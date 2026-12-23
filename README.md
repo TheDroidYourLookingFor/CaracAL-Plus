@@ -4,9 +4,16 @@
 
 **Run a Merchant, Warrior, Priest and Ranger without a browser window, and watch them from anywhere in a live dashboard.** The in-game scripts that play the characters are included.
 
-[Play Adventure Land](https://adventure.land/) · [Quick start](#quick-start) · [In-game scripts](CODE/adventureland/README.md) · [Report a problem](https://github.com/TheDroidYourLookingFor/CaracAL-Plus/issues)
+[Play Adventure Land](https://adventure.land/) · [Quick start](#quick-start) · [In-game scripts](InGame-Scripts/README.md) · [Report a problem](https://github.com/TheDroidYourLookingFor/CaracAL-Plus/issues)
 
 CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.js client for Adventure Land. It adds a dashboard, a setup page, the game client in your browser and a complete set of scripts for a team of four.
+
+## What is inside
+
+| Folder | For |
+| --- | --- |
+| [`CaracAL-Plus`](CaracAL-Plus/README.md) | Running the team without a browser, with the dashboard. Uses the scripts below by itself |
+| [`InGame-Scripts`](InGame-Scripts/README.md) | The Merchant and Trio scripts, to paste into the game's CODE. Works without CaracAL+ |
 
 ## Features
 
@@ -29,7 +36,7 @@ CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.j
 git clone https://github.com/TheDroidYourLookingFor/CaracAL-Plus.git
 ```
 
-3. Windows: double-click `start.bat`. Linux and macOS: run `sh start.sh`.
+3. Open the folder `CaracAL-Plus`. Windows: double-click `start.bat`. Linux and macOS: run `sh start.sh`.
 4. Open the address that the window shows and type in the setup code beside it.
 
 ![Setup page](docs/setup.png)
@@ -43,74 +50,13 @@ The setup page asks for your Adventure Land login, your characters, a login for 
 
 > **Look at the settings before you start the characters.** The Merchant sells, buys, banks and upgrades by the rules in the dashboard's Merchant windows. Unless you ticked "Start the characters right away", every character waits until you start it.
 
-## Start options
+More: [start options, Docker, rented servers, settings and troubleshooting](CaracAL-Plus/README.md).
 
-`start.bat` takes the same options.
-
-| Command | Use |
-| --- | --- |
-| `sh start.sh` | Start. Opens the setup page the first time |
-| `sh start.sh --setup` | Set up again, for example when the session is no longer valid |
-| `sh start.sh --setup-terminal` | Answer the questions in the terminal, without a browser |
-| `sh start.sh --setup --remote` | Open the setup page from another device on your home network |
-
-## Docker
-
-```text
-docker compose up -d
-docker compose logs caracal
-```
-
-The log shows the setup code. The pages are published on this computer only; set `PUBLISH_ADDRESS=0.0.0.0` to open them to your network. The folder must belong to user 1000, or set `APP_UID` and `APP_GID`. Keep the ports at 9024 and 8088 in the setup.
-
-## On a rented server
-
-Do not send your login over plain http. Choose one of these:
-
-- **Tunnel:** run `ssh -L 9024:localhost:9024 -L 8088:localhost:8088 you@your-server` and use the pages on your own computer.
-- **Your own domain:** choose "The internet, with my own domain" in the setup and put a web server with https in front. `Caddyfile.example` shows the two addresses it needs.
-
-## Settings file
-
-The setup writes `.env`. You can change it by hand and start again.
-
-| Name | Meaning |
-| --- | --- |
-| `TEAM_MERCHANT`, `TEAM_WARRIOR`, `TEAM_PRIEST`, `TEAM_RANGER` | Your characters. `none` leaves a role empty |
-| `TEAM_REALM` | Server a character starts on until you choose another in the dashboard |
-| `TEAM_AUTOSTART` | `true` starts the characters together with CaracAL+ |
-| `PI_PUBLIC_VIEW` | `true` lets visitors look without logging in. They cannot change anything |
-| `CARACAL_BIND_HOST` | `127.0.0.1` for this computer only, `0.0.0.0` for your network |
-| `PI_MONITOR_PORT`, `CLIENT_PORT` | Ports of the dashboard and the game client |
-| `AL_CODE_API_TOKEN` | Optional. Downloads the CODE of your game account at each start and runs that instead |
-
-## Keep private
-
-`.env` holds your game session, which opens your account. **Never share it**, and delete it before you pass the folder on. `vendor/caracAL/localStorage`, `vendor/caracAL/logs`, `runtime` and the `pi-monitor-*.json` files hold your characters' data. Git ignores all of them.
-
-## Repository map
-
-```text
-/
-├── start.sh, start.bat          start here
-├── docker-compose.yml           the same in Docker
-├── CODE/adventureland/          in-game scripts, also usable without CaracAL+
-├── scripts/                     setup, game client and login
-└── vendor/caracAL/              caracAL with the dashboard
-```
-
-## Troubleshooting
-
-| Problem | Try |
-| --- | --- |
-| "It keeps stopping" | The session has probably expired. Run `start.sh --setup` |
-| The setup code is refused | After ten wrong codes, stop CaracAL+ and start it again for a new one |
-| A character does not start | Start it in the dashboard, and check that it is not played elsewhere |
-| A port is in use | Choose other ports under "More options" in the setup |
+`CaracAL-Plus/.env` holds your game session, which opens your account. **Never share it.**
 
 ## Credits
 
-- [caracAL](https://github.com/numbereself/caracAL) by numbereself, MIT licence, in `vendor/caracAL`.
+- [caracAL](https://github.com/numbereself/caracAL) by numbereself, MIT licence, in `CaracAL-Plus/vendor/caracAL`.
 - Parts of the Live view follow the caracAL version by MooTheCows, also MIT.
 - Adventure Land and its graphics belong to its makers. This repository contains none of them; the client is downloaded from adventure.land.
 
@@ -120,4 +66,4 @@ Fork and submit pull requests for additions. [Create issues](https://github.com/
 
 ## License
 
-GNU General Public License v3.0, see [LICENSE](LICENSE). The files taken from caracAL stay under the MIT licence in `vendor/caracAL/LICENSE`.
+GNU General Public License v3.0, see [LICENSE](LICENSE). The files taken from caracAL stay under the MIT licence in `CaracAL-Plus/vendor/caracAL/LICENSE`.

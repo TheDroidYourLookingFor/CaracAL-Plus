@@ -1,6 +1,6 @@
 # 🗡️ In-game scripts | Merchant and Trio for Adventure Land
 
-**A Merchant and a team of Warrior, Priest and Ranger that fight, supply and equip each other.** An optional Rogue farms on its own or joins the team. The same scripts run in the browser and in CaracAL+, which already contains them.
+**A Merchant and a team of Warrior, Priest and Ranger that fight, supply and equip each other.** An optional Rogue farms on its own or joins the team. The same scripts run in the browser and in [CaracAL+](../CaracAL-Plus/README.md), which takes them from this folder by itself.
 
 ## Install in the game
 
