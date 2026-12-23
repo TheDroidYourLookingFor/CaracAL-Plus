@@ -1,4 +1,4 @@
-![CaracAL+](docs/banner.svg)
+![CaracAL+](CaracAL-Plus/docs/banner.svg)
 
 # ⚔️ CaracAL+ | Headless team runner for Adventure Land
 
@@ -12,8 +12,8 @@ CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.j
 
 | Folder | For |
 | --- | --- |
-| [`CaracAL-Plus`](CaracAL-Plus/README.md) | Running the team without a browser, with the dashboard. Uses the scripts below by itself |
-| [`InGame-Scripts`](InGame-Scripts/README.md) | The Merchant and Trio scripts, to paste into the game's CODE. Works without CaracAL+ |
+| [`CaracAL-Plus`](CaracAL-Plus/README.md) | Running the team without a browser, with the dashboard. Complete on its own: the scripts are already in its `CODE` folder |
+| [`InGame-Scripts`](InGame-Scripts/README.md) | A clean copy of the Merchant and Trio scripts, to paste into the game's CODE. Works without CaracAL+ |
 
 ## Features
 
@@ -39,7 +39,7 @@ git clone https://github.com/TheDroidYourLookingFor/CaracAL-Plus.git
 3. Open the folder `CaracAL-Plus`. Windows: double-click `start.bat`. Linux and macOS: run `sh start.sh`.
 4. Open the address that the window shows and type in the setup code beside it.
 
-![Setup page](docs/setup.png)
+![Setup page](CaracAL-Plus/docs/setup.png)
 
 The setup page asks for your Adventure Land login, your characters, a login for the dashboard and who may open it. Your game password goes to adventure.land only and is not saved. The first start downloads the game client, which takes a few minutes.
 

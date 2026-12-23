@@ -1,0 +1,875 @@
+var CAVE_DORR = { map: "main", x: 816, y: 1200 };
+var CAVE_GATHER_MS = 6 * 60 * 1000;
+var CAVE_RETRY_MS = 60 * 60 * 1000;
+var CAVE_VISIT_CHECK_MS = 10 * 60 * 1000;
+var CAVE_FLOOR_ENDS_AT_MS = [16.5 * 60 * 1000, 9 * 60 * 1000, 0];
+var CAVE_HISTORY_KEY = "droid_trio_cave_history_v1";
+var CAVE_CELL = 16;
+var CAVE_HOSTILE_SIDES = { enemy: true, predator: true, duel_left: true, duel_right: true };
+
+var caveNextTryAt = now() + 90000;
+var caveVisitBusy = false;
+var caveEnterBusy = false;
+var caveEnterTries = 0;
+var caveGatherAt = 0;
+var caveResumeCheckAt = 0;
+var caveResumeUntil = 0;
+var caveWasInside = false;
+var caveRun = null;
+var caveNav = {};
+var cavePath = null;
+
+function caveLog(message, level) {
+    if (caveRun) caveRun.log = [{ at: now(), text: message }].concat(caveRun.log).slice(0, 14);
+    trioActivity("cave", message, level || "info");
+}
+
+function caveSay(doing) {
+    if (caveRun) caveRun.doing = doing;
+    set_message("Cave: " + doing);
+}
+
+function caveWhy(error) {
+    return error && (error.reason || error.message) || "unknown reason";
+}
+
+function caveQuiet(promise) {
+    if (promise && promise.catch) promise.catch(function () { });
+    return promise;
+}
+
+function freshCaveRun(id) {
+    return { id: id, startedAt: now(), votedId: null, votedAt: 0, skipped: {}, arrivedAt: {}, shops: {}, talkAt: 0, buyAt: 0,
+        doorAt: 0, exitAt: 0, leaveSince: 0, waitSince: 0, publishedAt: 0, focusId: null, deaths: 0, wasRip: false, chests: {}, items: {},
+        lastState: null, doing: "", log: [], goalId: null, goalSince: 0, cleanSince: 0, amber: 0, purse: 0 };
+}
+
+/** Realm hour as a fraction. The nightly bosses come at 23:00 and 00:00. */
+function caveRealmHour() {
+    var schedule = parent.S && parent.S.schedule;
+    var offset = schedule && Number.isFinite(schedule.time_offset) ? schedule.time_offset :
+        { US: -5, EU: 1, ASIA: 7 }[server.region] || 0;
+    return ((now() / 3600000 + offset) % 24 + 24) % 24;
+}
+
+function caveClashesWithRaid() {
+    var ticked = TRIO_RAID_BOSS_TYPES.some(function (type) { return interruptBossTypes && interruptBossTypes[type]; });
+    var hour = caveRealmHour();
+    return ticked && (hour >= 22.4 || hour < 0.5);
+}
+
+/** Why the run cannot start now, or null. */
+function caveNotNow() {
+    if (!CONFIG.dailyCave) return "switched off";
+    if (typeof cave_info !== "function" || TEAM.length !== 3) return "needs exactly three members";
+    if (!setupComplete || scriptPaused || maintenanceActive || character.rip) return "Warrior is busy";
+    if (bossInterruptState || (character.s && character.s.hopsickness)) return "event running";
+    if (caveClashesWithRaid()) return "nightly bosses are due";
+    var courier = freshCourierState();
+    if (courier && ["rendezvous", "delivering", "servicing"].indexOf(courier.phase) !== -1) return "delivery running";
+    var states = freshTeamStates().filter(function (state) {
+        return state.readyForParty && !state.rip && state.serverRegion === server.region && state.serverId === server.id &&
+            state.hpPotionCount >= 100 && state.mpPotionCount >= 100;
+    });
+    return states.length === 3 ? null : "not everyone is ready with 100 potions";
+}
+
+function publishCaveRun(phase, forMs) {
+    var status = phase === "inside" && character.cave ? caveStatus(character.cave) : undefined;
+    set(TRIO_CAVE_KEY, { phase: phase, at: now(), until: now() + forMs, run: caveRun && caveRun.id || null, status: status });
+}
+
+/** For the Cave window of the dashboard. */
+function caveStatus(cave) {
+    var items = {};
+    Object.keys(caveRun.items).forEach(function (id) { var got = caveRun.items[id]; items[got.name] = (items[got.name] || 0) + got.q; });
+    return {
+        floor: cave.floor, ends: now() + caveTimeLeft(), started: caveRun.startedAt, doing: caveRun.doing, goal: caveRun.goalId,
+        amber: caveRun.amber, gold: cave.gold || 0, deaths: caveRun.deaths, items: items, log: caveRun.log,
+        day: cave.limits ? [cave.limits.amber_spawned || 0, cave.limits.amber || 0] : null,
+        choice: cave.choice && !cave.choice.resolved ? cave.choice.title : null,
+        rooms: (cave.objectives || []).filter(function (room) { return room.floor === cave.floor; }).map(function (room) {
+            return { id: room.id, name: room.name || room.kind, x: Math.round(room.x), y: Math.round(room.y), done: !!room.done,
+                required: !!room.required, skipped: caveRun.skipped[room.id] > now() };
+        }),
+        doors: (cave.doors || []).map(function (door) { return { x: Math.round(door.x), y: Math.round(door.y), down: !!door.down, locked: !!door.locked }; }),
+        team: caveMates().concat([character]).map(function (mate) {
+            return { name: mate.name, x: Math.round(mate.x), y: Math.round(mate.y), hp: Math.round(ratio(mate.hp, mate.max_hp) * 100), rip: !!mate.rip };
+        })
+    };
+}
+
+function endCaveRun(message, level, retryMs) {
+    set(TRIO_CAVE_KEY, null);
+    caveGatherAt = 0;
+    caveEnterTries = 0;
+    caveNextTryAt = now() + retryMs;
+    if (message) caveLog(message, level);
+}
+
+/** Warrior: look once in a while whether today's visit is still open, and call the Trio together. */
+function considerCave() {
+    if (now() < caveNextTryAt || caveVisitBusy) return;
+    if (caveNotNow()) { caveNextTryAt = now() + 15000; return; }
+    caveVisitBusy = true;
+    caveNextTryAt = now() + CAVE_VISIT_CHECK_MS;
+    cave_info().then(function (visit) {
+        if (!visit || !visit.available || caveNotNow()) return;
+        caveGatherAt = now();
+        caveEnterTries = 0;
+        publishCaveRun("gather", CAVE_GATHER_MS);
+        caveLog("Off to the Cave of Many Dreams.", "success");
+    }).catch(function (error) {
+        caveLog("Could not check the daily cave: " + caveWhy(error) + ".", "warning");
+    }).then(function () { caveVisitBusy = false; });
+}
+
+function walkToDorr() {
+    if (character.map === CAVE_DORR.map && distance(character, CAVE_DORR) < 70) {
+        if (smart.moving) caveQuiet(stop("smart"));
+        return true;
+    }
+    if (!smart.moving && !is_transporting(character) && !(character.c && character.c.town)) {
+        cancelSmartTravel();
+        justCancelledTravel = false;
+        startSmartTravel(CAVE_DORR, true);
+    }
+    return false;
+}
+
+function cavePartyComplete() {
+    var names = parent.party_list || [];
+    return names.length === 3 && TEAM.every(function (name) { return names.indexOf(name) !== -1; });
+}
+
+function gatherForCave() {
+    if (!walkToDorr()) { set_message("To the cave"); return; }
+    var chaser = trioVisibleEntities().filter(function (entity) {
+        return entity.type === "monster" && !entity.dead && TEAM.indexOf(entity.target) !== -1 && is_in_range(entity);
+    })[0];
+    if (chaser && can_attack(chaser)) { caveQuiet(attack(chaser)); return; }
+    set_message("Waiting at the cave");
+    if (role !== "warrior" || caveEnterBusy) return;
+    var here = TEAM.every(function (name) {
+        var mate = name === character.name ? character : trioVisiblePlayer(name);
+        return mate && !mate.rip && distance(mate, CAVE_DORR) < 130;
+    });
+    if (!here || !cavePartyComplete()) return;
+    caveEnterBusy = true;
+    caveEnterTries++;
+    cave_enter().then(function () { caveLog("Entered the cave.", "success"); }).catch(function (error) {
+        caveLog("Dorr did not let us in: " + caveWhy(error) + ".", "warning");
+        if (caveWhy(error) === "daily_opening_used" || caveEnterTries >= 6) endCaveRun("No cave run now.", "warning", CAVE_RETRY_MS);
+    }).then(function () { trioTimeout(function () { caveEnterBusy = false; }, 5000); });
+}
+
+/** Thrown out by a disconnect or a script restart: the place is kept until the clock runs out. */
+function resumeCave() {
+    if (now() >= caveResumeCheckAt && !caveVisitBusy) {
+        caveResumeCheckAt = now() + 15000;
+        caveVisitBusy = true;
+        cave_info().then(function (visit) {
+            var open = visit && visit.resume;
+            var ours = open && open.remaining_ms > 45000 && (!open.server || open.server === server.region + server.id);
+            caveResumeUntil = ours ? now() + 25000 : 0;
+        }).catch(function () { }).then(function () { caveVisitBusy = false; });
+    }
+    if (now() >= caveResumeUntil) return false;
+    set_message("Back to the cave");
+    if (!walkToDorr() || caveEnterBusy) return true;
+    caveEnterBusy = true;
+    caveQuiet(cave_enter()).then(function () { caveLog("Back in the cave.", "success"); }, function () { })
+        .then(function () { trioTimeout(function () { caveEnterBusy = false; }, 5000); });
+    return true;
+}
+
+function trioCaveOutside() {
+    var run = get(TRIO_CAVE_KEY);
+    var fresh = !!(run && run.phase && run.until > now());
+    if (caveWasInside) {
+        caveWasInside = false;
+        caveNav = {};
+        cavePath = null;
+        caveResumeCheckAt = 0;
+        var over = caveRun && caveRun.lastState && caveRun.lastState.expires <= now() + 1000;
+        if (caveRun && caveRun.leaveSince || over || !fresh) { finishCaveRun(); fresh = false; }
+        nextMaintenanceAttemptAt = now() + 60000;
+    }
+    if (scriptPaused || character.rip) return false;
+    if (fresh && run.phase === "gather") {
+        if (role === "warrior" && !caveGatherAt) { endCaveRun(null, null, 60000); return false; }
+        if (role === "warrior" && now() - caveGatherAt > CAVE_GATHER_MS - 5000) {
+            endCaveRun("The Trio did not get together at Dorr in time" +
+                (cavePartyComplete() ? "" : " (the party must be just the three of them)") + "; trying again in an hour.", "warning", CAVE_RETRY_MS);
+            return false;
+        }
+        if (role === "warrior" && now() - run.at > 5000) publishCaveRun("gather", CAVE_GATHER_MS);
+        maintainCaveParty();
+        loot();
+        usePotions();
+        gatherForCave();
+        return true;
+    }
+    if (fresh && run.phase === "inside") {
+        if (resumeCave()) { usePotions(); return true; }
+        return false;
+    }
+    if (role === "warrior") considerCave();
+    return false;
+}
+
+var cavePartyAt = 0;
+function maintainCaveParty() {
+    if (now() - cavePartyAt < 10000) return;
+    cavePartyAt = now();
+    maintainParty();
+}
+
+function caveMates() {
+    return TEAM.filter(function (name) { return name !== character.name; }).map(trioVisiblePlayer).filter(function (mate) {
+        return mate && !mate.rip && mate.map === character.map;
+    });
+}
+
+function caveMonsters() {
+    var choice = character.cave.choice;
+    var all = [];
+    for (var id in parent.entities) {
+        var entity = parent.entities[id];
+        if (!entity || entity.type !== "monster" || entity.dead || entity.visible === false || !entity.cave || entity.cave.citizen ||
+            !CAVE_HOSTILE_SIDES[entity.cave.side] || entity.mtype === "cave_darkmage") continue;
+        all.push(entity);
+    }
+    return all.filter(function (entity) {
+        if (entity.cave.side === "duel_left" || entity.cave.side === "duel_right") return !all.some(function (other) {
+            return other !== entity && other.cave.room === entity.cave.room && /^duel/.test(other.cave.side) &&
+                (other.hp < entity.hp || (other.hp === entity.hp && other.id < entity.id));
+        });
+        if (entity.cave.side === "predator" && choice && choice.kind === "rogue" && choice.resolved && choice.result === "watch") {
+            for (var id in parent.entities) {
+                var other = parent.entities[id];
+                if (other && !other.dead && other.mtype === "cave_rogue" && other.cave && other.cave.side === "victim" &&
+                    other.cave.room === entity.cave.room) return false;
+            }
+        }
+        return true;
+    });
+}
+
+/** Monsters in the fight: after someone, or close enough to wake up anyway. */
+function caveEngaged() {
+    var anchor = role === "warrior" ? character : trioVisiblePlayer(CONFIG.warrior) || character;
+    return caveMonsters().filter(function (entity) {
+        return (entity.target && distance(character, entity) < 600) || (distance(anchor, entity) < 240 && caveSameRoom(anchor, entity));
+    });
+}
+
+var caveNearby = {};
+function caveSameRoom(anchor, entity) {
+    var known = caveNearby[entity.id];
+    if (known && now() - known.at < 1500) return known.near;
+    var points = findCavePath(character.map, { x: anchor.x, y: anchor.y }, { x: entity.x, y: entity.y }, 380);
+    caveNearby[entity.id] = { at: now(), near: !!points };
+    return !!points;
+}
+
+function pickCaveFocus(engaged) {
+    var best = null, bestScore = Infinity;
+    engaged.forEach(function (entity) {
+        var score = distance(character, entity);
+        if (entity.id === caveRun.focusId) score -= 80;
+        if (entity.target && entity.target !== character.name && isTeammate(entity.target)) score -= 200;
+        if (entity.max_hp > 30000) score += 60;
+        if (score < bestScore) { bestScore = score; best = entity; }
+    });
+    return best;
+}
+
+function caveFocus(engaged) {
+    if (role === "warrior") {
+        var focus = pickCaveFocus(engaged);
+        var id = focus ? focus.id : null;
+        if (id !== caveRun.focusId) {
+            caveRun.focusId = id;
+            if (focus) change_target(focus);
+        }
+        return focus;
+    }
+    var warrior = trioVisiblePlayer(CONFIG.warrior);
+    var his = warrior && engaged.filter(function (entity) { return entity.id === warrior.target; })[0];
+    if (his && (is_in_range(his) || role === "priest")) return his;
+    return engaged.filter(function (entity) { return is_in_range(entity); }).sort(function (a, b) { return a.hp - b.hp; })[0] || his || engaged[0] || null;
+}
+
+function caveAttack(target) {
+    return !!target && is_in_range(target) && can_attack(target) &&
+        performCombatAction("attack", function () { return attack(target); }, 0, target);
+}
+
+function caveCast(name, target, reserveMp) {
+    var checked = Array.isArray(target) ? target : target ? [target] : [];
+    if (!skillReady(name, reserveMp) || !checked.every(function (entity) { return is_in_range(entity, name); })) return false;
+    return castCombatSkill(name, target);
+}
+
+function caveWarriorFight(engaged, focus) {
+    var onMates = engaged.filter(function (entity) {
+        return entity.target && entity.target !== character.name && isTeammate(entity.target);
+    });
+    var near = engaged.filter(function (entity) { return distance(character, entity) < 150; });
+    if (ratio(character.hp, character.max_hp) < 0.5 && character.targets > 0 && caveCast("hardshell")) return;
+    if (!(character.s && character.s.warcry) && engaged.length && caveCast("warcry", null, 300)) return;
+    if (onMates.length >= 2 && ratio(character.hp, character.max_hp) > 0.5 && caveCast("agitate", null, 100)) return;
+    var stray = onMates.filter(function (entity) { return is_in_range(entity, "taunt"); })[0];
+    if (stray && caveCast("taunt", stray)) return;
+    if (near.length >= 3 && ratio(character.hp, character.max_hp) < 0.7 && caveCast("stomp")) return;
+    if (near.length >= 2 && ratio(character.mp, character.max_mp) > 0.35 && caveCast("cleave")) return;
+    if (focus && distance(character, focus) > character.range + 60 && caveCast("charge", focus)) return;
+    caveAttack(focus) || caveAttack(engaged.filter(function (entity) { return is_in_range(entity); })[0]);
+}
+
+function caveRangerFight(engaged, focus) {
+    if (!focus) return;
+    var mp = ratio(character.mp, character.max_mp);
+    var inRange = [focus].concat(engaged.filter(function (entity) { return entity !== focus; })).filter(function (entity) {
+        return is_in_range(entity, "3shot");
+    });
+    if (mp > 0.45 && inRange.length >= 4 && caveCast("5shot", inRange.slice(0, 5))) return;
+    if (mp > 0.35 && inRange.length >= 2 && caveCast("3shot", inRange.slice(0, 3))) return;
+    if (focus.hp > character.attack * 6 && mp > 0.5 && !(focus.s && focus.s.marked) && caveCast("huntersmark", focus)) return;
+    if (focus.hp > character.attack * 1.5 && mp > 0.5 && caveCast("supershot", focus)) return;
+    caveAttack(focus);
+}
+
+function cavePriestFight(engaged, focus) {
+    var hurt = caveMates().concat([character]).filter(function (mate) { return ratio(mate.hp, mate.max_hp) < 0.85; })
+        .sort(function (a, b) { return ratio(a.hp, a.max_hp) - ratio(b.hp, b.max_hp); });
+    if (hurt.length >= 2 && ratio(hurt[1].hp, hurt[1].max_hp) < 0.7 && caveCast("partyheal")) return;
+    var patient = hurt.filter(function (mate) { return mate === character || is_in_range(mate, "heal"); })[0];
+    if (patient && can_heal(patient)) { performCombatAction("heal", function () { return heal(patient); }); return; }
+    if (!focus) return;
+    if (focus.hp > 8000 && !(focus.s && focus.s.cursed) && caveCast("curse", focus, 600)) return;
+    if (engaged.length >= 3 && caveCast("darkblessing", null, 1200)) return;
+    caveAttack(focus);
+}
+
+function caveFightTick() {
+    if (!character.cave || character.cave.paused || character.rip || scriptPaused || !caveRun) return;
+    var engaged = caveEngaged();
+    var focus = caveFocus(engaged);
+    if (role === "priest") cavePriestFight(engaged, focus);
+    else if (role === "warrior") caveWarriorFight(engaged, focus);
+    else caveRangerFight(engaged, focus);
+}
+
+(function caveFightLoop() {
+    var wait = 500;
+    try {
+        if (character.cave) { wait = 70; caveFightTick(); }
+    } catch (error) {
+        wait = 1000;
+        console.log("cave fight failed", error);
+    }
+    trioTimeout(caveFightLoop, wait);
+})();
+
+function caveCanStep(nav, map, x, y, toX, toY) {
+    var key = x + "," + y + ">" + toX + "," + toY;
+    if (nav[key] === undefined) nav[key] = can_move({ map: map, x: x, y: y, going_x: toX, going_y: toY, base: character.base });
+    return nav[key];
+}
+
+/**
+ * A* over a 16 px grid, tested with the game's own collision check. Returns the corner points, or null.
+ * With a limit: null when the way is longer than that.
+ */
+function findCavePath(map, from, to, limit) {
+    var nav = caveNav[map] = caveNav[map] || {};
+    var base = character.base;
+    function free(ax, ay, bx, by) { return can_move({ map: map, x: ax, y: ay, going_x: bx, going_y: by, base: base }); }
+    if (free(from.x, from.y, to.x, to.y)) return [{ x: to.x, y: to.y }];
+
+    var heap = [], nodes = {}, opened = 0;
+    function guess(x, y) { return Math.hypot(x - to.x, y - to.y); }
+    function push(node) {
+        var i = heap.push(node) - 1;
+        while (i > 0) {
+            var up = (i - 1) >> 1;
+            if (heap[up].f <= heap[i].f) break;
+            var swap = heap[up]; heap[up] = heap[i]; heap[i] = swap; i = up;
+        }
+    }
+    function pop() {
+        var top = heap[0], last = heap.pop();
+        if (heap.length) {
+            heap[0] = last;
+            for (var i = 0; ;) {
+                var left = i * 2 + 1, small = i;
+                if (left < heap.length && heap[left].f < heap[small].f) small = left;
+                if (left + 1 < heap.length && heap[left + 1].f < heap[small].f) small = left + 1;
+                if (small === i) break;
+                var swap = heap[small]; heap[small] = heap[i]; heap[i] = swap; i = small;
+            }
+        }
+        return top;
+    }
+    function open(x, y, g, prev) {
+        var key = x + "," + y, known = nodes[key];
+        if (known && known.g <= g || limit && g + guess(x, y) > limit) return;
+        var node = nodes[key] = { x: x, y: y, g: g, f: g + guess(x, y), prev: prev };
+        push(node);
+    }
+    var sx = Math.round(from.x / CAVE_CELL) * CAVE_CELL, sy = Math.round(from.y / CAVE_CELL) * CAVE_CELL;
+    for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++) {
+        var cx = sx + i * CAVE_CELL, cy = sy + j * CAVE_CELL;
+        if (free(from.x, from.y, cx, cy)) open(cx, cy, Math.hypot(cx - from.x, cy - from.y), null);
+    }
+    var end = null, nearest = null;
+    while (heap.length && opened < 60000) {
+        var node = pop();
+        if (node.closed || nodes[node.x + "," + node.y] !== node) continue;
+        node.closed = true;
+        opened++;
+        var left = guess(node.x, node.y);
+        if (!nearest || left < nearest.left) nearest = { left: left, node: node };
+        if (left < CAVE_CELL * 1.5 && free(node.x, node.y, to.x, to.y)) { end = node; break; }
+        for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+            if (!dx && !dy) continue;
+            var x = node.x + dx * CAVE_CELL, y = node.y + dy * CAVE_CELL, there = nodes[x + "," + y];
+            if (there && there.closed) continue;
+            if (caveCanStep(nav, map, node.x, node.y, x, y)) open(x, y, node.g + (dx && dy ? 22.6 : 16), node);
+        }
+    }
+    var points = [];
+    if (end) points.push({ x: to.x, y: to.y });
+    else if (nearest && nearest.left < (limit ? 30 : 90)) end = nearest.node;
+    else return null;
+    for (; end; end = end.prev) points.unshift({ x: end.x, y: end.y });
+
+    var corners = [], at = { x: from.x, y: from.y }, index = 0;
+    while (index < points.length) {
+        var next = index;
+        for (var ahead = Math.min(points.length - 1, index + 60); ahead > index; ahead--) {
+            if (free(at.x, at.y, points[ahead].x, points[ahead].y)) { next = ahead; break; }
+        }
+        corners.push(points[next]);
+        at = points[next];
+        index = next + 1;
+    }
+    return corners;
+}
+
+function caveStop() {
+    cavePath = null;
+    if (character.moving) caveQuiet(stop("move"));
+}
+
+/** Go to a spot on this map; true once within `slack` of it. */
+function caveWalk(spot, slack) {
+    var x = character.real_x, y = character.real_y;
+    if (Math.hypot(spot.x - x, spot.y - y) <= slack) { caveStop(); return true; }
+    if (!can_walk(character)) return false;
+    var path = cavePath;
+    if (path && path.map === character.map) {
+        if (Math.hypot(path.x - x, path.y - y) > 3) { path.x = x; path.y = y; path.movedAt = now(); }
+        if (now() - path.movedAt > 1500) { path = null; caveNav[character.map] = {}; }
+    } else path = null;
+    if (!path || Math.hypot(path.to.x - spot.x, path.to.y - spot.y) > 30) {
+        var points = findCavePath(character.map, { x: x, y: y }, spot);
+        if (!points) {
+            if (!caveRun.lostAt || now() - caveRun.lostAt > 10000) {
+                caveRun.lostAt = now();
+                caveLog("Found no way to (" + Math.round(spot.x) + ", " + Math.round(spot.y) + ").", "warning");
+            }
+            cavePath = null;
+            return false;
+        }
+        path = cavePath = { map: character.map, to: { x: spot.x, y: spot.y }, points: points, x: x, y: y, movedAt: now() };
+    }
+    while (path.points.length > 1 && can_move_to(path.points[1].x, path.points[1].y)) path.points.shift();
+    var next = path.points[0];
+    if (Math.hypot(next.x - x, next.y - y) < 1) { cavePath = null; return false; }
+    if (!character.moving || Math.hypot(character.going_x - next.x, character.going_y - next.y) > 4) caveQuiet(move(next.x, next.y));
+    return false;
+}
+
+/** What a reply is worth, in Cave Amber. Null: never. */
+function caveOptionValue(option, kind) {
+    var worth = { cave_parcel: 1.5, cave_rescue: 2.5, cave_boss: 3 };
+    if (option.effect === "wolves" || option.hazard === "wolves") return null;
+    var value = -(option.amber || 0) - (option.cost || 0) / 15000;
+    if (option.effect === "venture") {
+        var total = 0, sum = 0;
+        option.outcomes.forEach(function (outcome) {
+            var gain = (worth[outcome.reward] || 0) + (outcome.amber || 0) + (outcome.gold || 0) / 15000 +
+                (outcome.flags ? 0.3 : 0) + (outcome.join || outcome.ally ? 0.8 : 0) + (outcome.shadow ? 1.6 : 0);
+            if (outcome.fight) gain += worth.cave_parcel + outcome.fight[1] * 0.08;
+            total += outcome.weight;
+            sum += outcome.weight * gain;
+        });
+        return value + sum / total;
+    }
+    if (/^hunt/.test(option.effect) && kind !== "hunt") return value + ({ hunt_quick: 2.1, hunt_helper: 2, hunt_late: 1.5, hunt: 1.4 }[option.effect] || 0);
+    var effects = {
+        save: 2.6, lure: 2.7, hire: 3, cover: 1.8, watch: 0.4, both: 0.3,
+        left: 2.7, right: 2.7, testimony: 2.8, neither: 2.4, peace: 1,
+        hunt_double: 5.2, hunt_helper: 4.4, hunt: 4, hunt_quick: 2.1, hunt_late: 2.1,
+        plant: 3, practice: 1.6, careful: 1.3, use_tool: 1.6, exchange: 1.5, escort: 2.2, guide: 0.9,
+        gift: 2, small_gift: 1, moths: 2, dice_room: 1.8, favor: 1.2, dice: 0.02, dice6: 0, die: 0.3, free_die: 0.2,
+        bad_fight: 0.3, bad_double: 0.4, fight: 1.6, risk: 1.6, tool: 0.3, lamp: 0.4, decoy: 0.2, reveal: 0.7, appraise: 0.1,
+        time: -(option.seconds || 45) / 30
+    };
+    return value + (effects[option.effect] || 0);
+}
+
+function caveChoiceDefinition(choice) {
+    var encounters = G.events.dreams && G.events.dreams.encounters || [];
+    return encounters.filter(function (encounter) {
+        return encounter.kind === choice.kind && encounter.name === choice.title && choice.options.every(function (option) {
+            return encounter.options.some(function (known) { return known.id === option.id; });
+        });
+    })[0];
+}
+
+function pickCaveOption(choice) {
+    var open = choice.options.filter(function (option) { return !option.unavailable; });
+    var landing = open.filter(function (option) { return option.id === "landing"; })[0];
+    if (landing) return landing;
+    var definition = caveChoiceDefinition(choice);
+    if (choice.kind === "rogue") {
+        var armed = (choice.scene || []).some(function (actor) {
+            return Object.keys(actor.slots || {}).some(function (slot) { return actor.slots[slot] && actor.slots[slot].name === "cave_backstabber"; });
+        });
+        var watch = open.filter(function (option) { return option.id === "watch"; })[0];
+        if (armed && watch) return watch;
+    }
+    var best = null, bestValue = -Infinity;
+    open.forEach(function (option) {
+        var known = definition && definition.options.filter(function (entry) { return entry.id === option.id; })[0];
+        var value = known ? caveOptionValue(known, definition.kind) : -(option.amber || 0) - (option.cost || 0) / 15000;
+        if (value !== null && value > bestValue) { bestValue = value; best = option; }
+    });
+    return best || open[open.length - 1] || null;
+}
+
+function voteInCave(choice) {
+    if (!choice || choice.resolved || choice.id === caveRun.votedId || now() - caveRun.votedAt < 2000) return;
+    var option = pickCaveOption(choice);
+    if (!option) return;
+    caveRun.votedAt = now();
+    cave_reply(choice.id, option.id).then(function () {
+        caveRun.votedId = choice.id;
+    }).catch(function (error) {
+        if (["vote_closed", "already_voted", "stale_choice"].indexOf(caveWhy(error)) !== -1) caveRun.votedId = choice.id;
+        else caveLog("Vote refused: " + caveWhy(error) + ".", "warning");
+    });
+}
+
+function lootCaveChests() {
+    for (var id in parent.chests) {
+        var chest = parent.chests[id];
+        if (chest.map && chest.map !== character.map || distance(character, chest) > 380 || now() - (caveRun.chests[id] || 0) < 1500) continue;
+        caveRun.chests[id] = now();
+        caveQuiet(parent.open_chest(id));
+        return;
+    }
+}
+
+function nearestCaveChest() {
+    return Object.keys(parent.chests).map(function (id) { return parent.chests[id]; }).filter(function (chest) {
+        return !chest.map || chest.map === character.map;
+    }).sort(function (a, b) { return distance(character, a) - distance(character, b); })[0];
+}
+
+var CAVE_SHOP_SKIP = { broom: true, tshirt0: true, tshirt1: true, tshirt2: true };
+function buyInCaveShop(objective) {
+    var cave = character.cave;
+    var shop = cave.choice && cave.choice.shop;
+    var seen = caveRun.shops[objective.id] = caveRun.shops[objective.id] || { since: now(), tries: 0 };
+    if (seen.done || now() - seen.since > 20000) return true;
+    if (!shop || shop.room !== objective.id) {
+        if (now() - caveRun.talkAt > 2000) {
+            caveRun.talkAt = now();
+            caveQuiet(cave_talk(objective.id));
+        }
+        return false;
+    }
+    if (shop.sold || CAVE_SHOP_SKIP[shop.name] || cave.gold < shop.price || seen.tries >= 3) return seen.done = true;
+    if (now() - caveRun.buyAt > 3000) {
+        caveRun.buyAt = now();
+        seen.tries++;
+        cave_buy(objective.id).then(function (bought) {
+            seen.done = true;
+            caveLog("Bought " + (G.items[bought.item] && G.items[bought.item].name || bought.item) + " for cave gold.", "success");
+        }).catch(function () { });
+    }
+    return false;
+}
+
+function caveTimeLeft() {
+    return Math.max(0, character.cave.expires - now() - (character.cave.server_time ? character.cave.server_time - caveRun.stateAt : 0));
+}
+
+function caveEscort(objective) {
+    for (var id in parent.entities) {
+        var entity = parent.entities[id];
+        if (entity && !entity.dead && entity.type === "monster" && entity.cave && entity.cave.side === "ally" && entity.cave.room === objective.id) return entity;
+    }
+    return null;
+}
+
+function caveNearest(list) {
+    return list.sort(function (a, b) { return distance(character, a) - distance(character, b); })[0];
+}
+
+function caveWayLength(spot) {
+    var at = { x: character.real_x, y: character.real_y }, points = findCavePath(character.map, at, spot), length = 0;
+    if (!points) return Infinity;
+    points.forEach(function (point) { length += Math.hypot(point.x - at.x, point.y - at.y); at = point; });
+    return length;
+}
+
+/**
+ * The next room, by the way there and not in a straight line, and then kept until it is done or skipped. Choosing again on
+ * every step sent the Warrior back and forth between two camps: the way round a wall to one brought the other closer.
+ */
+function caveChooseRoom(rooms) {
+    var kept = rooms.filter(function (room) { return room.id === caveRun.goalId; })[0];
+    if (kept) return kept;
+    var best = null, bestLength = Infinity;
+    rooms.forEach(function (room) {
+        var length = caveWayLength(room);
+        if (!best || length < bestLength) { best = room; bestLength = length; }
+    });
+    caveRun.goalId = best ? best.id : null;
+    caveRun.goalSince = now();
+    return best;
+}
+
+/** Time the open jobs and the way to the stairs will take, going from one to the nearest next. */
+function caveTimeNeeded(jobs, last) {
+    var left = jobs.slice(), at = { x: character.x, y: character.y }, way = 0;
+    while (left.length) {
+        left.sort(function (a, b) { return Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y); });
+        way += Math.hypot(left[0].x - at.x, left[0].y - at.y);
+        at = left.shift();
+    }
+    if (last) way += Math.hypot(last.x - at.x, last.y - at.y);
+    return jobs.length * 40000 + way * 1.5 / Math.max(30, character.speed) * 1000;
+}
+
+function nextCaveGoal() {
+    var cave = character.cave, timeLeft = caveTimeLeft();
+    var todo = (cave.objectives || []).filter(function (objective) {
+        return objective.floor === cave.floor && !objective.done && !(caveRun.skipped[objective.id] > now());
+    });
+    var shops = (cave.objectives || []).filter(function (objective) {
+        return objective.floor === cave.floor && /:shop$/.test(objective.id) &&
+            !(caveRun.shops[objective.id] && caveRun.shops[objective.id].done) && distance(character, objective) < 900;
+    });
+    var doors = cave.doors || [];
+    var down = doors.filter(function (door) { return door.down; })[0];
+    todo = todo.map(function (objective) {
+        var escort = objective.required && caveRun.arrivedAt[objective.id] && caveEscort(objective);
+        var stairs = escort && (down || doors[0]);
+        return stairs ? { id: objective.id, required: true, escort: escort, x: stairs.x, y: stairs.y } : objective;
+    }).filter(function (objective) { return !/:shop$/.test(objective.id) && objective.kind !== "citizen"; });
+    var required = todo.filter(function (objective) { return objective.required; });
+    var extras = todo.filter(function (objective) { return !objective.required; });
+    if (shops.length && cave.gold >= 2000 && timeLeft > 30000) return { type: "shop", spot: shops[0], id: shops[0].id };
+    var onExtra = extras.some(function (objective) { return objective.id === caveRun.goalId; });
+    var timeForExtras = timeLeft - caveTimeNeeded(required, down) + (onExtra ? 30000 : 0) >
+        CAVE_FLOOR_ENDS_AT_MS[cave.floor] + (cave.floor === 2 ? 40000 : 0);
+    if (cave.limits && cave.limits.amber_spawned >= cave.limits.amber && cave.floor < 2) timeForExtras = false;
+    var goal = caveChooseRoom(cave.floor === 2 && required.length || !timeForExtras ? required : required.concat(extras));
+    if (goal && goal.escort) return { type: "escort", spot: goal, escort: goal.escort };
+    if (goal) return { type: "room", spot: goal, id: goal.id };
+    if (down && down.locked) { caveRun.skipped = {}; return null; }
+    var chest = nearestCaveChest();
+    if (down) return chest && timeLeft > CAVE_FLOOR_ENDS_AT_MS[cave.floor] - 150000 ? { type: "chest", spot: chest } : { type: "door", spot: down };
+    if (chest && timeLeft > 15000 && !(caveRun.leaveSince && now() - caveRun.leaveSince > 20000)) return { type: "chest", spot: chest };
+    return { type: "leave" };
+}
+
+function takeCaveDoor(door) {
+    if (!caveWalk(door, 8) || now() - caveRun.doorAt < 3000) return;
+    var exits = G.maps[character.map] && G.maps[character.map].doors || [];
+    caveRun.doorAt = now();
+    caveQuiet(transport(door.to, exits[door.id] && exits[door.id][5] || 0));
+}
+
+function leaveCave() {
+    if (!caveRun.leaveSince) caveRun.leaveSince = now();
+    set_message("Leaving the cave");
+    if (role === "warrior") publishCaveRun("leave", 30000);
+    if (now() - caveRun.leaveSince < (role === "warrior" ? 4000 : 1000) || now() - caveRun.exitAt < 5000) return;
+    caveRun.exitAt = now();
+    cave_exit().catch(function (error) { caveLog("Could not leave: " + caveWhy(error) + ".", "warning"); });
+}
+
+function caveLead(engaged) {
+    var focus = engaged.length ? caveFocus(engaged) : null;
+    if (focus) {
+        caveRun.waitSince = 0;
+        caveRun.goalSince = now();
+        caveSay(G.monsters[focus.mtype] && G.monsters[focus.mtype].name || "fight");
+        caveWalk(focus, Math.max(12, character.range * 0.7));
+        return;
+    }
+    if (caveTimeLeft() < 20000) { leaveCave(); return; }
+    var goal = nextCaveGoal();
+    if (!goal) return;
+    if (goal.type === "leave") { leaveCave(); return; }
+
+    var mates = caveMates();
+    var behind = (character.cave.roster || []).filter(function (member) { return !member.left && !member.disconnected; }).length - 1 - mates.length;
+    var apart = behind > 0 || mates.some(function (mate) { return distance(character, mate) > 260; });
+    var tired = goal.type === "room" && distance(character, goal.spot) > 230 && mates.concat([character]).some(function (mate) {
+        return ratio(mate.hp, mate.max_hp) < 0.7 || (mate.name === CONFIG.priest && mate.max_mp && ratio(mate.mp, mate.max_mp) < 0.4);
+    });
+    if (apart || tired) {
+        if (!caveRun.waitSince) caveRun.waitSince = now();
+        if (now() - caveRun.waitSince < (behind > 0 ? 40000 : 12000)) {
+            caveSay(apart ? "waiting for the others" : "catching breath");
+            caveStop();
+            return;
+        }
+    } else caveRun.waitSince = 0;
+
+    if (goal.type === "door") { caveSay("next floor"); if (!apart || behind > 0) takeCaveDoor(goal.spot); return; }
+    if (goal.type === "escort") {
+        caveSay("escort");
+        var gap = distance(character, goal.escort);
+        if (gap > 220 || caveRun.fetching && gap > 30) { caveRun.fetching = true; caveWalk(goal.escort, 25); return; }
+        caveRun.fetching = false;
+        if (!caveWalk(goal.spot, 5)) caveRun.stairsSince = now();
+        else if (now() - (caveRun.stairsSince || 0) > 10000) { caveRun.stairsSince = now(); caveRun.fetching = true; }
+        return;
+    }
+    if (goal.type === "shop") {
+        caveSay("shop");
+        if (caveWalk(goal.spot, 90) && buyInCaveShop(goal.spot)) caveRun.shops[goal.id].done = true;
+        return;
+    }
+    if (goal.type === "chest") { caveSay("chests"); caveWalk(goal.spot, 150); return; }
+
+    caveSay(goal.spot.name || goal.id);
+    if (!caveRun.arrivedAt[goal.id] && now() - caveRun.goalSince > 90000) {
+        caveRun.skipped[goal.id] = now() + 90000;
+        caveLog("Could not reach " + (goal.spot.name || goal.id) + "; going on.", "warning");
+        return;
+    }
+    if (!caveWalk(goal.spot, 60)) {
+        if (distance(character, goal.spot) > 130) { caveRun.cleanSince = now(); return; }
+    }
+    caveRun.arrivedAt[goal.id] = caveRun.arrivedAt[goal.id] || now();
+    if (now() - caveRun.cleanSince > 45000) {
+        caveRun.skipped[goal.id] = now() + 90000;
+        caveLog("Nothing happens at " + (goal.spot.name || goal.id) + "; going on.", "warning");
+    }
+}
+
+function caveFollow(engaged) {
+    var run = get(TRIO_CAVE_KEY);
+    if (run && run.phase === "leave" && run.until > now()) { leaveCave(); return; }
+    var warrior = trioVisiblePlayer(CONFIG.warrior);
+    var focus = engaged.length ? caveFocus(engaged) : null;
+    if (warrior && warrior.map === character.map) {
+        if (focus && !warrior.rip) {
+            caveSay("fighting");
+            var away = distance(character, warrior);
+            if (role === "priest" && away > 130) caveWalk(warrior, 90);
+            else if (!is_in_range(focus)) caveWalk(focus, character.range * 0.8);
+            else caveStop();
+            return;
+        }
+        caveSay("following");
+        var escorting = (character.cave.objectives || []).some(function (objective) {
+            return objective.required && !objective.done && objective.floor === character.cave.floor && caveEscort(objective);
+        });
+        if (distance(character, warrior) > (escorting ? 25 : 70)) caveWalk(warrior, escorting ? 15 : 45);
+        return;
+    }
+    var state = freshWarriorState();
+    if (!state || !state.map || (run && run.phase !== "inside")) { if (caveTimeLeft() < 20000) leaveCave(); return; }
+    if (state.map === character.map) { caveWalk(state, 60); return; }
+    var door = (character.cave.doors || []).filter(function (entry) { return entry.to === state.map && !entry.locked; })[0];
+    if (door) { caveSay("next floor"); takeCaveDoor(door); }
+}
+
+function noteCaveState(cave) {
+    if (cave === caveRun.lastState) return;
+    caveRun.lastState = cave;
+    caveRun.stateAt = now();
+    caveRun.amber += Math.max(0, (cave.amber || 0) - caveRun.purse);
+    caveRun.purse = cave.amber || 0;
+    var choice = cave.choice;
+    if (role === "warrior" && choice && choice.resolved && choice.id !== caveRun.loggedId) {
+        caveRun.loggedId = choice.id;
+        caveLog(choice.title + ": " + (choice.result_label || choice.result));
+    }
+    (cave.rewards || []).forEach(function (receipt) {
+        if (receipt && receipt.item && receipt.id) caveRun.items[receipt.id] = { name: receipt.item.name, q: receipt.item.q || 1, to: receipt.recipient };
+    });
+}
+
+function finishCaveRun() {
+    var last = caveRun && caveRun.lastState;
+    if (role === "warrior") {
+        if (last) {
+            var items = {};
+            Object.keys(caveRun.items).forEach(function (id) { var got = caveRun.items[id]; items[got.name] = (items[got.name] || 0) + got.q; });
+            var entry = { at: now(), minutes: Math.round((now() - caveRun.startedAt) / 6000) / 10, floor: last.floor + 1,
+                amber: caveRun.amber, deaths: caveRun.deaths, items: items };
+            var history = get(CAVE_HISTORY_KEY);
+            set(CAVE_HISTORY_KEY, [entry].concat(Array.isArray(history) ? history : []).slice(0, 30));
+            var found = Object.keys(items).map(function (name) {
+                return items[name] + "x " + (G.items[name] && G.items[name].name || name);
+            }).join(", ");
+            caveLog("Cave run over: floor " + entry.floor + ", " + entry.amber + " Amber" + (found ? ", " + found : "") + ", " +
+                entry.deaths + " Warrior deaths, " + entry.minutes + " minutes.", "success");
+        }
+        endCaveRun(null, null, CAVE_VISIT_CHECK_MS);
+    }
+    caveRun = null;
+}
+
+function trioCaveInside() {
+    var cave = character.cave;
+    if (!caveRun || caveRun.id !== cave.run) {
+        caveRun = freshCaveRun(cave.run);
+        caveNav = {};
+        cavePath = null;
+        cancelSmartTravel();
+    }
+    caveWasInside = true;
+    noteCaveState(cave);
+    if (role === "warrior" && !caveRun.leaveSince && now() - caveRun.publishedAt > 3000) {
+        caveRun.publishedAt = now();
+        publishCaveRun("inside", caveTimeLeft() + 60000);
+    }
+    if (typeof applyMerchantDashboardControl === "function") applyMerchantDashboardControl();
+    voteInCave(cave.choice);
+    if (scriptPaused) { set_message("Paused"); return; }
+    if (character.rip && !caveRun.wasRip) { caveRun.deaths++; cavePath = null; }
+    caveRun.wasRip = !!character.rip;
+    if (character.rip) {
+        caveSay("fallen");
+        if (!cave.paused && now() - lastRespawnAt > 8000) { lastRespawnAt = now(); caveQuiet(respawn()); }
+        return;
+    }
+    if (cave.paused) { cavePath = null; caveRun.cleanSince = now(); caveSay("deciding"); return; }
+    lootCaveChests();
+    usePotions();
+    var engaged = caveEngaged();
+    if (engaged.length || !caveRun.cleanSince) caveRun.cleanSince = now();
+    if (role === "warrior") caveLead(engaged);
+    else caveFollow(engaged);
+}
+
+/** Called first in mainLoop. True: the cave has this character, skip everything else. */
+function trioCaveTick() {
+    if (character.cave) { trioCaveInside(); return true; }
+    if (character.cave_entering) return true;
+    return trioCaveOutside();
+}

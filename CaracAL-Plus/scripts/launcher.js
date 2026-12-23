@@ -85,35 +85,21 @@ function stop() {
   const wait = setInterval(() => { if (!running.size) { clearInterval(wait); process.exit(0); } }, 100);
 }
 
-/** Copies new and changed scripts and removes those that are gone, so that an edit counts at the character's next start. */
-function mirror(from, to) {
-  fs.mkdirSync(to, { recursive: true });
-  const names = fs.readdirSync(from).filter((name) => name.endsWith(".js"));
-  for (const name of fs.readdirSync(to)) if (!names.includes(name)) fs.rmSync(path.join(to, name), { force: true });
-  for (const name of names) {
-    const source = path.join(from, name), target = path.join(to, name), old = fs.statSync(target, { throwIfNoEntry: false });
-    if (!old || old.size !== fs.statSync(source).size || old.mtimeMs < fs.statSync(source).mtimeMs) fs.copyFileSync(source, target);
-  }
-}
-
 /**
- * Chooses the scripts that the characters run. The account's own CODE is used once it has been downloaded with a token,
- * and stays in CODE. Otherwise it is the InGame-Scripts folder, through a working copy in runtime/code.
+ * Chooses the scripts that the characters run. With a token, the CODE of the game account is downloaded into a folder
+ * of its own and runs from there. Otherwise, or when that download never worked, it is the included CODE folder,
+ * which nothing overwrites.
  */
-function choose_scripts() {
+async function choose_scripts() {
   if (process.env.ADVENTURELAND_CODE_ROOT) return;
-  const account = path.join(ROOT, "CODE", "adventureland");
-  if (process.env.AL_CODE_API_TOKEN && fs.existsSync(path.join(account, "headless", "AccountCodeMap.js"))) {
-    process.env.ADVENTURELAND_CODE_ROOT = account;
-    console.log("The characters run the CODE of your game account.");
-    return;
+  if (process.env.AL_CODE_API_TOKEN) {
+    const account = process.env.ADVENTURELAND_CODE_ROOT = path.join(ROOT, "runtime", "account-code", "adventureland");
+    await run("sync-account-code.js", ["--root", ROOT, "--quiet"]);
+    if (fs.existsSync(path.join(account, "headless", "AccountCodeMap.js"))) return console.log("The characters run the CODE of your game account.");
+    console.log("The CODE of your game account could not be downloaded.");
   }
-  const source = path.join(ROOT, "..", "InGame-Scripts", "codes"), copy = path.join(ROOT, "runtime", "code", "adventureland");
-  if (!fs.existsSync(source)) throw new Error("The folder InGame-Scripts is missing. Keep it beside the CaracAL-Plus folder.");
-  mirror(source, path.join(copy, "codes"));
-  setInterval(() => { try { mirror(source, path.join(copy, "codes")); } catch (error) { console.log("InGame-Scripts could not be read: " + error.message); } }, 5000).unref();
-  process.env.ADVENTURELAND_CODE_ROOT = copy;
-  console.log("The characters run the scripts in InGame-Scripts.");
+  process.env.ADVENTURELAND_CODE_ROOT = path.join(ROOT, "CODE", "adventureland");
+  console.log("The characters run the included scripts.");
 }
 
 /** Puts the start files of the characters beside the in-game scripts. */
@@ -135,8 +121,7 @@ async function main() {
   for (const folder of [path.join(CARACAL, "logs"), path.join(CARACAL, "localStorage"), path.join(CARACAL, "game_files"), path.join(ROOT, "runtime"), path.join(ROOT, "client", "export")]) fs.mkdirSync(folder, { recursive: true });
   console.log("Checking the game client. The first download takes a few minutes.");
   if (!await run("update-client-cache.js") && !fs.existsSync(path.join(ROOT, "client", "export", "LATEST_VERSION.txt"))) throw new Error("The game client could not be downloaded. Check the internet connection and start again.");
-  if (process.env.AL_CODE_API_TOKEN) await run("sync-account-code.js", ["--root", ROOT, "--quiet"]);
-  choose_scripts();
+  await choose_scripts();
   install_headless_entries();
   keep("Bots and dashboard", path.join(CARACAL, "main.js"), CARACAL);
   keep("Game client", path.join(ROOT, "scripts", "pi-client-server.js"), ROOT);

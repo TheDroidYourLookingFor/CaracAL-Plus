@@ -1,0 +1,779 @@
+(function checkTrioMovementModules() {
+    var required = [
+        [75, "TrioTravel", "travelToTeamOrMonsters"]
+    ];
+    var missing = required.filter(function (entry) { return typeof globalThis[entry[2]] !== "function"; })
+        .map(function (entry) { return entry[1] + " (slot " + entry[0] + ")"; });
+    if (!missing.length) return;
+    var message = "Trio movement parts not loaded: " + missing.join(", ") +
+        ". Check trioModuleSlotsFull / trioModuleSlotsLite in the character loader.";
+    game_log(message, "red");
+    throw new Error(message);
+})();
+
+var TRIO_POSITION_LEGACY_PREFIX = "droid_trio_position_v1_";
+
+var TRIO_POSITION_HUNT_INTERVAL_MS = 15000;
+
+var TRIO_POSITION_MOVE_INTERVAL_MS = 2000;
+
+var TRIO_POSITION_LARGE_MOVE_DISTANCE = 120;
+
+var trioPositionLastSnapshot = null;
+
+var trioPositionLastStoredAt = 0;
+
+var trioDeathRecordedForCurrentRip = false;
+
+var TRIO_WARRIOR_TARGET_PUBLISH_MS = 750;
+
+var trioWarriorTargetPublishedAt = 0;
+
+var TRIO_WARRIOR_DESTINATION_PUBLISH_MS = 1000;
+
+var trioWarriorDestinationPublishedAt = 0;
+
+var trioLeaderHandoffSignature = null;
+
+var trioLeaderHandoffResetAt = 0;
+
+var trioLeaderHandoffLogAt = 0;
+
+var trioLeaderHandoffProgressAt = 0;
+
+var trioLeaderHandoffPosition = null;
+
+var TRIO_PATH_SEARCH_MAX_MS = 300000;
+
+var trioLeaderHandoffSearchAt = 0;
+
+var trioLeaderHandoffSearchLogged = false;
+
+var trioLeaderHandoffLastValidAt = 0;
+
+function trioLeaderMovementHandoff(leader) {
+    if (role === "warrior") return false;
+
+    var timestamp = now();
+    var leaderX = leader && Number(leader.x);
+    var leaderY = leader && Number(leader.y);
+    var leaderMap = leader && leader.map;
+    var leaderInstance = leader && (leader.instance !== undefined ? leader.instance : leader.in);
+    var validPosition = !!leaderMap && isFinite(leaderX) && isFinite(leaderY);
+    if (!validPosition) {
+        if ((travelPromise || (typeof smart !== "undefined" && smart.moving)) &&
+            trioLeaderHandoffLastValidAt && timestamp - trioLeaderHandoffLastValidAt <= 10000) {
+            set_message("Waiting for Warrior position");
+            return true;
+        }
+        if (typeof holdTrioPosition === "function") holdTrioPosition();
+        else if (typeof cancelSmartTravel === "function") cancelSmartTravel();
+        if (typeof clearFollowerCombatTarget === "function") clearFollowerCombatTarget();
+        travelRetryCount = 0;
+        travelRetryBlockedDestination = null;
+        trioLeaderHandoffSignature = null;
+        trioLeaderHandoffResetAt = 0;
+        trioLeaderHandoffProgressAt = 0;
+        trioLeaderHandoffPosition = null;
+        trioLeaderHandoffSearchAt = 0;
+        trioLeaderHandoffSearchLogged = false;
+        trioLeaderHandoffLastValidAt = 0;
+        set_message("Waiting for Warrior position");
+        if (timestamp - trioLeaderHandoffLogAt >= 15000) {
+            trioLeaderHandoffLogAt = timestamp;
+            trioActivity("movement", "Warrior position is incomplete; follower movement is paused.", "warning");
+        }
+        return true;
+    }
+
+    trioLeaderHandoffLastValidAt = timestamp;
+
+    var signature = leaderMap + "|" + String(leaderInstance);
+    var mapChanged = trioLeaderHandoffSignature !== null &&
+        trioLeaderHandoffSignature !== signature;
+    trioLeaderHandoffSignature = signature;
+    var goal = leader.destination;
+    var onCourse = !!(travelPromise && goal && lastTravelDestination === goal.map + "|" + Number(goal.x) + "|" + Number(goal.y));
+    if (mapChanged && !onCourse) {
+        lastTravelDestination = null;
+        if (typeof holdTrioPosition === "function") holdTrioPosition();
+        else if (typeof cancelSmartTravel === "function") cancelSmartTravel();
+        travelRetryCount = 0;
+        travelRetryBlockedDestination = null;
+        trioLeaderHandoffResetAt = 0;
+        if (typeof trioFollowerMoveTargetChanged === "function") trioFollowerMoveTargetChanged(null);
+        trioLeaderHandoffProgressAt = timestamp;
+        trioLeaderHandoffPosition = null;
+        trioLeaderHandoffSearchAt = 0;
+        trioLeaderHandoffSearchLogged = false;
+    }
+
+    var retryWindow = Math.max(5000, Number(CONFIG.travelRetryMs) || 0);
+    var routeActive = !!travelPromise || (typeof smart !== "undefined" && smart.moving);
+    if (!routeActive || is_transporting(character)) {
+        trioLeaderHandoffProgressAt = timestamp;
+        trioLeaderHandoffPosition = null;
+        trioLeaderHandoffSearchAt = 0;
+        trioLeaderHandoffSearchLogged = false;
+    } else {
+        var smartPathSearching = typeof smart !== "undefined" && smart && smart.moving &&
+            !smart.found;
+        if (smartPathSearching) {
+            if (!trioLeaderHandoffSearchAt) trioLeaderHandoffSearchAt = timestamp;
+            var searchDuration = timestamp - trioLeaderHandoffSearchAt;
+            if (searchDuration >= retryWindow * 2 && !trioLeaderHandoffSearchLogged) {
+                trioLeaderHandoffSearchLogged = true;
+                trioActivity("movement", "Smart path search to " + smart.map + " (" +
+                    Math.round(Number(smart.x) || 0) + ", " + Math.round(Number(smart.y) || 0) +
+                    ") is still active after " + Math.round(searchDuration / 1000) +
+                    "s; keeping it alive instead of restarting it.", "info");
+            }
+        } else if (trioLeaderHandoffSearchAt) {
+            trioLeaderHandoffSearchAt = 0;
+            trioLeaderHandoffSearchLogged = false;
+            trioLeaderHandoffProgressAt = timestamp;
+            trioLeaderHandoffPosition = null;
+        }
+
+        var followerX = Number(character.x);
+        var followerY = Number(character.y);
+        var followerMap = character.map;
+        var moved = !trioLeaderHandoffPosition ||
+            trioLeaderHandoffPosition.map !== followerMap ||
+            !isFinite(followerX) || !isFinite(followerY) ||
+            Math.sqrt(Math.pow(followerX - trioLeaderHandoffPosition.x, 2) +
+                Math.pow(followerY - trioLeaderHandoffPosition.y, 2)) >= 20;
+        if (moved || !trioLeaderHandoffProgressAt) {
+            trioLeaderHandoffProgressAt = timestamp;
+            trioLeaderHandoffPosition = { map: followerMap, x: followerX, y: followerY };
+        }
+    }
+
+    var routeIdle = travelPromise && !(typeof smart !== "undefined" && smart.moving) &&
+        !is_moving(character) && !is_transporting(character);
+    var smartPathStillSearching = typeof smart !== "undefined" && smart && smart.moving &&
+        !smart.found;
+    var pathSearchExpired = smartPathStillSearching && trioLeaderHandoffSearchAt > 0 &&
+        timestamp - trioLeaderHandoffSearchAt >= TRIO_PATH_SEARCH_MAX_MS;
+    var routeBlocked = routeActive && !is_transporting(character) &&
+        (pathSearchExpired || (!smartPathStillSearching && trioLeaderHandoffProgressAt > 0 &&
+            timestamp - trioLeaderHandoffProgressAt >= retryWindow * 2));
+    if ((routeIdle || routeBlocked) && lastTravelAt > 0 &&
+        timestamp - lastTravelAt >= retryWindow * 2 &&
+        timestamp - trioLeaderHandoffResetAt >= retryWindow * 2) {
+        trioLeaderHandoffResetAt = timestamp;
+        if (typeof holdTrioPosition === "function") holdTrioPosition();
+        else if (typeof cancelSmartTravel === "function") cancelSmartTravel();
+        travelRetryCount = 0;
+        travelRetryBlockedDestination = null;
+        trioLeaderHandoffProgressAt = timestamp;
+        trioLeaderHandoffPosition = null;
+        trioLeaderHandoffSearchAt = 0;
+        trioLeaderHandoffSearchLogged = false;
+        if (timestamp - trioLeaderHandoffLogAt >= 15000) {
+            trioLeaderHandoffLogAt = timestamp;
+            trioActivity("movement", pathSearchExpired ?
+                "Smart path search to " + smart.map + " exceeded " +
+                    Math.round(TRIO_PATH_SEARCH_MAX_MS / 1000) + "s; releasing it for a bounded retry." :
+                "Follower made no progress after route planning; releasing the route for a bounded retry.", "warning");
+        }
+    }
+    return false;
+}
+
+function trioPositionStorage() {
+    return alStorageArea();
+}
+
+function trioPositionStorageKey(name) {
+    return alStorageKey(name, "TrioMovement", "position", TRIO_POSITION_LEGACY_PREFIX + encodeURIComponent(String(name)));
+}
+
+function trioPositionIsMoving() {
+    return Boolean(
+        (typeof smart !== "undefined" && smart && smart.moving) ||
+        (typeof travelPromise !== "undefined" && travelPromise) ||
+        (typeof is_moving === "function" && is_moving(character)) ||
+        (typeof is_transporting === "function" && is_transporting(character)) ||
+        (character && character.c && character.c.town)
+    );
+}
+
+function trioPersistPositionSnapshot(force) {
+    if (!character || !character.name || !character.map) return;
+
+    var x = parseFloat(character.x), y = parseFloat(character.y);
+    if (!isFinite(x) || !isFinite(y)) return;
+
+    var timestamp = now();
+    var z = character.z;
+    if (z === undefined || z === null) z = character.in;
+    var snapshot = {
+        name: character.name,
+        x: x,
+        y: y,
+        z: z,
+        map: character.map,
+        instance: character.in,
+        serverRegion: server.region,
+        serverId: server.id,
+        ctype: character.ctype,
+        skin: character.skin,
+        cx: character.cx || [],
+        moving: trioPositionIsMoving(),
+        updatedAt: timestamp
+    };
+
+    var previous = trioPositionLastSnapshot;
+    var mapChanged = !!(previous && (
+        previous.map !== snapshot.map ||
+        String(previous.instance) !== String(snapshot.instance) ||
+        previous.serverRegion !== snapshot.serverRegion ||
+        previous.serverId !== snapshot.serverId
+    ));
+    var movedDistance = previous && previous.map === snapshot.map &&
+        isFinite(previous.x) && isFinite(previous.y) ?
+        Math.sqrt(Math.pow(snapshot.x - previous.x, 2) + Math.pow(snapshot.y - previous.y, 2)) : 0;
+    var interval = snapshot.moving ? TRIO_POSITION_MOVE_INTERVAL_MS : TRIO_POSITION_HUNT_INTERVAL_MS;
+    if (!force && !mapChanged && movedDistance < TRIO_POSITION_LARGE_MOVE_DISTANCE &&
+        timestamp - trioPositionLastStoredAt < interval) return;
+
+    var storage = trioPositionStorage();
+    if (!storage) return;
+    try {
+        alStorageWrite(trioPositionStorageKey(snapshot.name), snapshot);
+        trioPositionLastSnapshot = snapshot;
+        trioPositionLastStoredAt = timestamp;
+    } catch (_) { }
+}
+
+var trioRecoveryActionInFlight = {};
+var trioRecoveryFailureCountedAt = {};
+
+function countTrioRecoveryFailure(name) {
+    var skill = name === "use_hp" || name === "use_mp" ? name : "other";
+    var timestamp = now();
+    if (trioRecoveryFailureCountedAt[skill] &&
+        timestamp - trioRecoveryFailureCountedAt[skill] < 1000) return;
+    trioRecoveryFailureCountedAt[skill] = timestamp;
+    try {
+        if (typeof errlog_count === "function") errlog_count("trio recovery rejected " + skill);
+    } catch (_) { }
+}
+
+function useTrioRecoverySkill(name, potion) {
+    if (trioRecoveryActionInFlight[name]) return false;
+    trioRecoveryActionInFlight[name] = true;
+    var request;
+    try {
+        request = use_skill(name);
+    } catch (error) {
+        trioRecoveryActionInFlight[name] = false;
+        countTrioRecoveryFailure(name);
+        return false;
+    }
+    Promise.resolve(request).then(function (result) {
+        if (result && (result.failed || result.success === false)) countTrioRecoveryFailure(name);
+        if (potion) recordFarmingAction(name, potion, !!(result && result.success === true));
+    }).catch(function () {
+        countTrioRecoveryFailure(name);
+    }).then(function () {
+        trioRecoveryActionInFlight[name] = false;
+    });
+    return true;
+}
+
+function usePotions() {
+
+    if (typeof useVitalityElixirIfNeeded === "function") useVitalityElixirIfNeeded();
+    if (character.rip) return false;
+
+    if (trioRecoveryActionInFlight.use_hp || trioRecoveryActionInFlight.use_mp) return true;
+
+    var hpRatio = ratio(character.hp, character.max_hp);
+    var mpRatio = ratio(character.mp, character.max_mp);
+
+    var recoverySkill = null;
+    if (hpRatio < CONFIG.retreatBelow) recoverySkill = "use_hp";
+    else if (mpRatio < 0.20) recoverySkill = "use_mp";
+    else if (hpRatio < 0.70) recoverySkill = "use_hp";
+    else if (mpRatio < CONFIG.potionMpBelow) recoverySkill = "use_mp";
+    else if (hpRatio < CONFIG.potionHpBelow) recoverySkill = "use_hp";
+    else if (mpRatio < 1) recoverySkill = "use_mp";
+
+    if (!recoverySkill || is_on_cooldown(recoverySkill) ||
+        trioRecoveryActionInFlight[recoverySkill]) return false;
+
+    var potion = potionMeasurement(recoverySkill);
+    if (!potion) return false;
+    return useTrioRecoverySkill(recoverySkill, potion);
+}
+
+function holdTrioDeathTravel() {
+    if (typeof alIsStopped === "function" && alIsStopped()) return false;
+    var routeActive = Boolean(typeof smart !== "undefined" && smart && smart.moving) ||
+        Boolean(typeof travelPromise !== "undefined" && travelPromise);
+    var walking = typeof is_moving === "function" && is_moving(character);
+    if (!routeActive && !walking) return false;
+    holdTrioPosition();
+    return true;
+}
+
+function handleTrioDeath() {
+    if (!character.rip) {
+        trioDeathRecordedForCurrentRip = false;
+        return false;
+    }
+
+    if (!trioDeathRecordedForCurrentRip) {
+        trioDeathRecordedForCurrentRip = true;
+        if (typeof regroupTownPromise !== "undefined" && regroupTownPromise) {
+            regroupTownPromise = null;
+            regroupTownStartedAt = now();
+        }
+        holdTrioDeathTravel();
+        sessionDeaths++;
+        if (role === "warrior" && typeof recordTrioDeathForProtection === "function") {
+            recordTrioDeathForProtection();
+        }
+    }
+    set_message("RIP - Respawning");
+    if (now() - lastRespawnAt > 4000) {
+        lastRespawnAt = now();
+        try {
+            var respawnRequest = respawn();
+            if (respawnRequest && respawnRequest.catch) {
+                respawnRequest.catch(function (error) {
+                    if (typeof game_log === "function") {
+                        game_log("Respawn failed: " +
+                            (error && (error.reason || error.message) || "unknown error"), "orange");
+                    }
+                });
+            }
+        } catch (error) {
+            if (typeof game_log === "function") {
+                game_log("Respawn could not start: " +
+                    (error && (error.reason || error.message) || "unknown error"), "orange");
+            }
+        }
+    }
+    return true;
+}
+
+function publishMovingWarriorTarget(targetChanged, target) {
+    if (role !== "warrior") return;
+    if (!targetChanged && (!target || now() - trioWarriorTargetPublishedAt <
+        TRIO_WARRIOR_TARGET_PUBLISH_MS)) return;
+    trioWarriorTargetPublishedAt = now();
+    publishOwnState(ownState());
+}
+
+function publishWarriorTravelDestination() {
+    if (role !== "warrior" || !coordinatedHuntDestination || scriptPaused ||
+        maintenanceActive || character.rip || is_transporting(character) ||
+        (character.c && character.c.town)) return;
+    var timestamp = now();
+    if (timestamp - trioWarriorDestinationPublishedAt <
+        TRIO_WARRIOR_DESTINATION_PUBLISH_MS) return;
+    trioWarriorDestinationPublishedAt = timestamp;
+    publishOwnState(ownState());
+}
+
+var trioHolidayRoute = null;
+var trioHolidayClaim = false;
+function trioHolidayStep() {
+    if (trioHolidayClaim) { set_message("Holiday Spirit"); return true; }
+    if (typeof alHolidayTree !== "function" || now() < alHolidayRetryAt) return false;
+    var tree = alHolidayTree();
+    if (trioHolidayRoute) {
+        var owned = travelPromise && travelPromise === trioHolidayRoute.attempt;
+        if (owned && tree && now() < trioHolidayRoute.until) {
+            set_message("Holiday tree");
+            return true;
+        }
+        if (owned) cancelSmartTravel();
+        trioHolidayRoute = null;
+        if (!tree || alNpcDistance(tree) > 250) {
+            alHolidayRetryAt = now() + 60000;
+            return false;
+        }
+    }
+    if (!tree || bossInterruptState || movementIsBusy() || characterIsUnderAttack() ||
+        !maintenanceActivityIsClear() || character.hp < character.max_hp * 0.7) return false;
+    if (alNpcDistance(tree) <= 250) {
+        trioHolidayClaim = true;
+        alClaimHolidaySpirit().finally(function () { trioHolidayClaim = false; });
+        set_message("Holiday Spirit");
+        return true;
+    }
+    if (!startSmartTravel(tree.destination, true)) {
+        alHolidayRetryAt = now() + 60000;
+        return false;
+    }
+    trioHolidayRoute = { attempt: travelPromise, until: now() + 90000 };
+    set_message("Holiday tree");
+    return true;
+}
+
+var trioCombatPlan = null;
+var trioCombatRestUntil = 0;
+var trioCombatWakeTimer = null;
+var TRIO_COMBAT_PLAN_MAX_AGE_MS = 700;
+
+var trioRaidWalk = null;
+
+/**
+ * The Trio stacks on the melee group, not at each class's attack radius.
+ * Use a real player's position rather than averaging across opposite sides of a wall.
+ */
+function trioRaidStack(target) {
+    if (!target || target.mtype === "crabxx" || TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) === -1 || !target.target || isCurrentPartyMember(target.target) ||
+        target.dead || target.visible === false || target.map && target.map !== character.map ||
+        target.in != null && target.in !== character.in) return null;
+
+    var players = trioVisibleEntities().filter(function (p) {
+        return p.type === "character" && p.name && !p.npc && !p.rip && !p.dead && p.hp > 0 &&
+            p.visible !== false && !isCurrentPartyMember(p) && (!p.map || p.map === character.map) &&
+            (p.in == null || p.in === character.in) && Math.hypot(p.x - target.x, p.y - target.y) <= 65;
+    });
+    var best = target;
+    var bestScore = -Infinity;
+    for (var p of players) {
+        var score = -Math.hypot(p.x - target.x, p.y - target.y);
+        for (var q of players) {
+            var gap = Math.hypot(p.x - q.x, p.y - q.y);
+            if (gap <= 30) score += 100 - gap;
+        }
+        if (score > bestScore) { bestScore = score; best = p; }
+    }
+    var dx = best.x - target.x, dy = best.y - target.y;
+    var scale = Math.min(1, 23 / (Math.hypot(dx, dy) || 1));
+    var x = target.x + dx * scale, y = target.y + dy * scale;
+    if (typeof can_move_to === "function" && !can_move_to(x, y)) return { x: target.x, y: target.y };
+    return { x: x, y: y };
+}
+
+function runRoleCombat(target) {
+    if (trioRaidStandDown(target)) return;
+    if (role === "warrior") warriorCombat(target);
+    else if (role === "ranger") rangerCombat(target);
+    else if (role === "rogue") {
+        if (typeof rogueTrioCombat === "function") rogueTrioCombat(target);
+    } else priestCombat(target);
+}
+
+function msToNextAttack() {
+    var next = parent && parent.next_skill && parent.next_skill.attack;
+    var ms = next ? new Date(next).getTime() - Date.now() : 0;
+    return Math.max(0, ms || 0, (combatRetryAt.attack || 0) - now());
+}
+
+function trioCombatTick() {
+    var plan = trioCombatPlan;
+    if (!plan || character.rip || scriptPaused || now() - plan.at > TRIO_COMBAT_PLAN_MAX_AGE_MS) return;
+    var target = null;
+    if (plan.id) {
+        target = get_entity(plan.id);
+        if (!target || target.dead) {
+            trioCombatPlan = null;
+            if (role === "warrior" || multiTargetSkillsAllowed()) mainLoop();
+            return;
+        }
+        if (role !== "priest" && !is_in_range(target)) return;
+    }
+    if (msToNextAttack() > 0 || now() < trioCombatRestUntil ||
+        Object.prototype.hasOwnProperty.call(pendingCombatActions, "attack")) return;
+    var before = pendingCombatActionCount;
+    runRoleCombat(target);
+    if (pendingCombatActionCount === before) trioCombatRestUntil = now() + 100;
+}
+
+function trioCombatLoop() {
+    trioCombatWakeTimer = null;
+    try { trioCombatTick(); }
+    catch (error) {
+        trioCombatRestUntil = now() + 1000;
+        if (typeof errlog_count === "function") errlog_count("trio combat tick failed");
+        console.log("trio combat tick failed", error);
+    }
+    scheduleTrioCombat(trioCombatPlan ? Math.max(15, Math.min(msToNextAttack(), 60)) : 100);
+}
+
+function scheduleTrioCombat(ms) {
+    if (trioCombatWakeTimer === null) trioCombatWakeTimer = trioTimeout(trioCombatLoop, ms);
+}
+
+function mainLoop() {
+    trioCombatPlan = null;
+    if (typeof trioCaveTick === "function" && trioCaveTick()) return;
+    if (handleTrioDeath()) return;
+    applyMerchantDashboardControl();
+    if (typeof applyPendingTrioDeathProtection === "function" &&
+        applyPendingTrioDeathProtection()) {
+        if (!character.rip && !(typeof alIsStopped === "function" && alIsStopped())) usePotions();
+        return;
+    }
+
+    if (role !== "warrior") {
+        var existingFollowerTarget = typeof get_targeted_monster === "function" ?
+            get_targeted_monster() : null;
+        if (existingFollowerTarget && !followerTargetMatchesWarrior(existingFollowerTarget)) {
+            clearFollowerCombatTarget();
+        }
+    }
+    trioPersistPositionSnapshot(false);
+    if (typeof sampleFarming === "function") sampleFarming();
+    rememberVisibleMonsterStats();
+    reconcileSafeCraft();
+
+    if (safeCraftState.pending && safeCraftState.pending.unresolved &&
+        !safeCraftAwaitingAck && !(character.q && character.q[safeCraftState.pending.kind])) {
+        var _scId = safeCraftState.pending.id || "";
+        var _scTs = parseInt(_scId.split("-").pop(), 10);
+        if (_scTs && now() - _scTs > 120000) {
+            game_log("Auto-clearing stuck safe-craft pending (unresolved >120s).", "orange");
+            finishSafeCraft("rejected");
+        }
+    }
+    justCancelledTravel = false;
+
+    publishWarriorTravelDestination();
+    var leader = syncFromWarrior();
+    if (handlePendingServerSwitch()) return;
+
+    if (!scriptPaused && !character.rip) {
+        if (handleCourierEquipment()) { usePotions(); return; }
+        if (handleCourierService()) {
+            if (!courierTransferActive) usePotions();
+            return;
+        }
+    }
+
+    var activeCourier = freshCourierState();
+    var courierRouteActive = !!(activeCourier &&
+        ["rendezvous", "delivering", "servicing"].indexOf(activeCourier.phase) !== -1 &&
+        activeCourier.currentMember === character.name &&
+        activeCourier.serverRegion === server.region && activeCourier.serverId === server.id);
+    if (!courierRouteActive && handleLeaderLossRecovery(leader)) return;
+    if (!courierRouteActive && !ensureWarriorServer()) return;
+    if (scriptPaused) {
+        set_message("Paused");
+        return;
+    }
+
+    loot();
+    usePotions();
+    if (role === "warrior") updateFightObservation();
+    if (trioRaidRestTick(leader)) return;
+
+    if (!setupComplete) {
+        if (!setupStarted && now() >= nextSetupAttemptAt) {
+            setupStarted = true;
+            runStartupSetup().catch(function (error) {
+                setupStarted = false;
+                nextSetupAttemptAt = now() + MAINTENANCE_RETRY_BACKOFF_MS;
+                game_log("Starter setup will retry: " +
+                    (error && (error.reason || error.message) || "setup failed"), "orange");
+            });
+        }
+        set_message("Starter setup");
+        return;
+    }
+
+    if (maintenanceActive) {
+        set_message("Town maintenance");
+        return;
+    }
+
+    if ((trioHolidayRoute || trioHolidayClaim) && trioHolidayStep()) return;
+    var leaderUnavailable = !leader || leader.rip || !(leader.hp > 0) || !leader.readyForParty;
+    if (role !== "warrior" && role !== "priest" && leaderUnavailable) {
+        trioLeaderMovementHandoff(null);
+        set_message("Waiting for Warrior");
+        return;
+    }
+
+    if (trioJoinLiveEvent(leader)) {
+        set_message("Joining the event");
+        return;
+    }
+
+    if (role !== "warrior" && trioLeaderMovementHandoff(leader)) return;
+
+    if (handleRegroupTravel()) return;
+
+    if (typeof handleMonsterHuntTrip === "function" && handleMonsterHuntTrip()) return;
+
+    var currentTarget = get_targeted_monster();
+    if (maintenanceNeeded() && maintenanceActivityIsClear() && (!currentTarget || currentTarget.dead) &&
+        !characterIsUnderAttack() && !movementIsBusy() && !travelPromise) {
+        runRecurringMaintenance().catch(function (error) {
+            maintenanceActive = false;
+            nextMaintenanceAt = now() + CONFIG.maintenanceEveryMs;
+            nextMaintenanceAttemptAt = now() + MAINTENANCE_RETRY_BACKOFF_MS;
+            game_log(error.reason || error.message || "Town maintenance failed", "orange");
+        });
+        return;
+    }
+
+    if (!courierRouteActive && (!currentTarget || currentTarget.dead) && trioHolidayStep()) return;
+
+    if (is_transporting(character) || (character.c && character.c.town)) {
+        set_message("Traveling");
+        return;
+    }
+
+    maybeInterruptForBoss();
+    maybeReassessMonster();
+
+    var formationCount = combatFormationStates().length;
+    var trioReady = role !== "warrior" || formationCount >= CONFIG.minimumCombatMembers;
+
+    var target = findCombatTarget();
+    var leaderTargetChanged = false;
+    if (role === "warrior") {
+        var previousTargetId = leaderTargetId;
+        leaderTargetId = target ? target.id : null;
+        leaderTargetChanged = leaderTargetId !== previousTargetId;
+        publishMovingWarriorTarget(leaderTargetChanged, target);
+    }
+    if (role === "warrior" && target) {
+        noSafeTargetSince = 0;
+        observeFight(target);
+    }
+
+    var isRoamingBossPull = !!target && !!bossWatchFallbackType() &&
+        target.mtype === selectedMonster;
+
+    if (ratio(character.hp, character.max_hp) < CONFIG.retreatBelow && target) {
+        set_message("Retreating");
+        retreatFrom(target);
+        return;
+    }
+
+    if (CONFIG.synchronizedTravel && role === "warrior" && coordinatedHuntDestination && !isRoamingBossPull &&
+        !trioAtCoordinatedDestination()) {
+        if (!arrivalHoldSince) arrivalHoldSince = now();
+        if (!arrivalHoldLogged) {
+            trioActivity("formation", "Holding the pull until all Trio members reach the shared hunt destination.", "warning");
+            arrivalHoldLogged = true;
+        }
+        if (now() - arrivalHoldSince < CONFIG.synchronizedArrivalTimeoutMs) {
+            set_message("Waiting for Trio at hunt area");
+            trioLogWait("Waiting for Trio at hunt area");
+
+            var nearPullPoint = distance(character, coordinatedHuntDestination) <=
+                Math.max(140, (character.range || 0) + 50);
+            if (nearPullPoint) {
+                holdTrioPosition();
+            } else {
+                travelToTeamOrMonsters();
+            }
+            return;
+        }
+        trioActivity("formation", "Arrival wait timed out; allowing the pull with the available members.", "warning");
+        arrivalHoldSince = 0;
+        arrivalHoldLogged = false;
+    } else if (role === "warrior" && arrivalHoldSince) {
+        trioActivity("formation", "All Trio members reached the shared hunt destination.", "success");
+        arrivalHoldSince = 0;
+        arrivalHoldLogged = false;
+    }
+
+    if (!target) {
+        clearFollowerCombatTarget();
+        maybeDowngradeMissingTarget();
+        if (role === "priest") {
+            trioCombatPlan = { id: null, at: now() };
+            priestCombat(null);
+        } else if (role === "ranger" && multiTargetSkillsAllowed()) {
+            trioCombatPlan = { id: null, at: now() };
+            rangerCombat(null);
+        }
+        var waitReason;
+        if (monsterMode === "auto" && formationCount < CONFIG.requiredReadyMembers) {
+            waitReason = "Forming trio " + formationCount + "/" + CONFIG.requiredReadyMembers;
+        } else {
+            waitReason = trioReady ? manualCombatWaitReason() : "Waiting for trio";
+        }
+        set_message(waitReason);
+        if (role === "warrior") trioLogWait(waitReason);
+        if (role === "warrior" && monsterMode === "auto" && autoSafetyHold) {
+            cancelSmartTravel();
+            var autoHoldReason = autoTargetGoal === "tracktrix" && typeof trioTracktrixProgress === "function" ?
+                trioTracktrixProgress().reason || "Waiting for Tracktrix progress" : "Recovering - no safe pull";
+            set_message(autoHoldReason);
+            trioLogWait(autoHoldReason);
+            return;
+        }
+        travelToTeamOrMonsters();
+        return;
+    }
+
+    if (!followerTargetMatchesWarrior(target)) {
+        clearFollowerCombatTarget();
+        return;
+    }
+
+    var stack = trioRaidStack(target);
+    var heldByOthers = !!target.target && !isCurrentPartyMember(target.target);
+    if (TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1 && !stack && !(target.mtype === "crabxx" && heldByOthers)) {
+        if (trioRaidWalk && trioRaidWalk === travelPromise) cancelSmartTravel();
+        trioRaidWalk = null;
+        trioRaidStandDown(target);
+        return;
+    }
+    if (role !== "warrior") {
+        var sharedWarrior = freshWarriorState();
+        var sharedTargetPosition = trioFreshWarriorTargetPosition(sharedWarrior);
+        setPrivateCombatTarget(target);
+        if (!sharedTargetPosition || sharedTargetPosition.id !== target.id) {
+            if (!is_in_range(target)) holdTrioPosition();
+            set_message("Waiting for fresh Warrior target coordinates");
+            return;
+        }
+        var targetRoute = stack ? "arrived" : trioRouteFollowerToWarriorTarget(sharedTargetPosition);
+        if (targetRoute !== "arrived") {
+            set_message(targetRoute === "instance" ? "Waiting for Warrior target instance" :
+                "Pathing to Warrior target " + sharedTargetPosition.type);
+            return;
+        }
+    }
+
+    var bossTargetActive = isRoamingBossPull;
+    if (stack) {
+        if (Math.hypot(character.x - stack.x, character.y - stack.y) > 12) {
+            if (trySmartMove(stack.x, stack.y, 20) === "moved") trioRaidWalk = travelPromise;
+        } else if (is_moving(character) || smart.moving || travelPromise) holdTrioPosition();
+    } else if (bossTargetActive) {
+        if (is_in_range(target)) holdTrioPosition();
+    } else if (is_in_range(target)) {
+        holdTrioPosition();
+    }
+
+    setPrivateCombatTarget(target);
+    if (role === "warrior" && leaderTargetChanged) {
+        if (target.mtype === "cutebee") {
+            trioActivity("combat", "Cute Bee spotted; switching Trio focus to entity " + target.id +
+                " at " + target.map + " (" + Math.round(target.x) + ", " + Math.round(target.y) + ").", "success");
+        } else {
+            trioActivity("combat", "Engaging " + target.mtype + " entity " + target.id + ".", "success");
+        }
+    }
+    set_message(target.mtype === "cutebee" ? "Prioritizing Cute Bee" :
+        "Fighting " + (target.mtype || selectedMonster));
+
+    trioCombatPlan = { id: target.id, at: now() };
+    runRoleCombat(target);
+}
+
+async function stock_up() {
+    var hpNeeded = Math.max(0, CONFIG.potionTarget - quantity("hpot0"));
+    var mpNeeded = Math.max(0, CONFIG.potionTarget - quantity("mpot0"));
+    if (!hpNeeded && !mpNeeded) return false;
+
+    await alGoToNpc("fancypots");
+    if (hpNeeded) await buy("hpot0", hpNeeded);
+    if (mpNeeded) await buy("mpot0", mpNeeded);
+    return true;
+}

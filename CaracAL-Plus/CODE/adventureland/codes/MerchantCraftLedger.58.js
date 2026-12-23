@@ -1,0 +1,632 @@
+function saveCraftLedger() { set(CRAFT_FUND_KEY, craftLedger); }
+
+function craftingUnitCharge(name) {
+    var price = G.items[name] && G.items[name].g;
+    if (!Number.isFinite(price) || price <= 0) return Infinity;
+    return price;
+}
+
+function craftFundingPlan(names) {
+    if (craftLedger.pending) return null;
+    var charge = 0, materials = 0, used = {};
+    for (var i = 0; i < names.length; i++) {
+        var name = names[i];
+        if (!name) continue;
+
+        var inInventory = character.items.reduce(function (sum, item) {
+            return sum + (item && item.name === name && !item.l && !item.b ? item.q || 1 : 0);
+        }, 0);
+        if ((used[name] || 0) < inInventory) used[name] = (used[name] || 0) + 1;
+        else if (G.items[name] && G.items[name].type === "offering") continue;
+        else if (craftIsRareScroll(name) && (craftMaterialStock(name) > (used[name] || 0) || craftBankGold() >= G.items[name].g)) continue;
+        else { charge += craftingUnitCharge(name); materials += (G.items[name] && G.items[name].g) || 0; }
+    }
+    if (!Number.isFinite(charge) || !goldAvailable(charge)) return null;
+    return { charge: charge, materials: materials, used: used };
+}
+
+function beginCraftExpense(plan, kind, extra) {
+    merchantCheckpoint();
+    if (craftLedger.pending || !goldAvailable(plan.charge)) return false;
+    craftLedger.pending = Object.assign({ kind: kind, charge: plan.charge, materials: plan.materials, used: plan.used, _createdAt: now() }, extra || {});
+    saveCraftLedger();
+    return true;
+}
+
+function finishCraftExpense() {
+    var pending = craftLedger.pending;
+    craftLedger.materials += pending.materials;
+    craftLedger.fees += pending.charge - pending.materials;
+    craftLedger.pending = null;
+    saveCraftLedger();
+}
+
+async function buyCraftingConsumable(name, count) {
+    var price = G.items[name] && G.items[name].g;
+    var charge = craftingUnitCharge(name) * count;
+    if (!count || !Number.isFinite(charge) || !goldAvailable(price * count) ||
+        !beginCraftExpense({ charge: charge, materials: price * count, used: {} }, "buy", { name: name, count: count })) return false;
+    try {
+        var inventoryBefore = merchantTotalItemQuantity(name);
+        var result = await buy(name, count);
+        if (result && (result.failed || result.success === false)) throw result;
+        var reportedQuantity = result && Number(result.q);
+        var inventoryDelta = merchantTotalItemQuantity(name) - inventoryBefore;
+        var actual = reportedQuantity > 0 ? Math.min(count, reportedQuantity) : Math.max(0, inventoryDelta);
+        if (!actual) throw new Error("Purchase quantity was not confirmed");
+        var unused = count - actual;
+        if (unused > 0) {
+            craftLedger.pending.charge = craftingUnitCharge(name) * actual;
+            craftLedger.pending.materials = price * actual;
+        }
+        finishCraftExpense();
+        return true;
+    } catch (error) {
+
+        logError("Crafting purchase", "Purchase outcome unresolved; production paused. " + errMsg(error));
+        throw error;
+    }
+}
+
+async function fundedCraft(kind, indexes, scrollIndex, offeringIndex, intent) {
+    intent = intent || captureCraftIntent(kind, indexes, scrollIndex, offeringIndex);
+    if (!craftIntentValid(intent) || intent.kind !== kind || JSON.stringify(intent.indices) !== JSON.stringify(indexes) ||
+        intent.scrollIndex !== scrollIndex || (intent.offeringIndex == null ? null : intent.offeringIndex) !== (offeringIndex == null ? null : offeringIndex) ||
+        indexes.some(function (index) {
+            return isProtectedMerchantItem(character.items[index]) &&
+                !merchantUpgradePolicyActive(character.items[index]);
+        }))
+        return { deferred: true };
+    var scroll = character.items[scrollIndex];
+    var offering = offeringIndex === undefined || offeringIndex === null ? null : character.items[offeringIndex];
+    if (!scroll || (offeringIndex != null && !offering)) return { deferred: true };
+    var normalScroll = scrollFor(character.items[indexes[0]], kind === "compound");
+    if (offering || scroll.name !== normalScroll) {
+        merchantActivity("production", character.items[indexes[0]].name + " +" + itemLevel(character.items[indexes[0]]) + ": using " + scroll.name +
+            (offering ? " and " + (offering.name === CRAFT_PRIMLING ? "a primling" : offering.name) : "") + ".", "info");
+    }
+    var plan = craftFundingPlan([scroll.name, offering && offering.name]);
+    if (!plan || !beginCraftExpense(plan, kind, { indexes: indexes, scroll: scroll.name })) {
+        setMerchantStep("Crafting paused — protecting the production gold reserve");
+        return { deferred: true };
+    }
+    var targetItemSnapshot = character.items[indexes[0]] ? {
+        name: character.items[indexes[0]].name,
+        level: itemLevel(character.items[indexes[0]])
+    } : null;
+    var scrollNameSnapshot = scroll ? scroll.name : "", offeringSnapshot = offering ? offering.name : null;
+    var goldCostSnapshot = [scroll, offering].reduce(function (sum, used) { return sum + (used && G.items[used.name] && Number(G.items[used.name].g) || 0); }, 0);
+    try {
+        var result = await submitSafeCraft(intent, function () {
+            craftLedger.pending.safetyId = intent.id;
+            saveCraftLedger();
+            return kind === "upgrade" ? upgrade(indexes[0], scrollIndex, offeringIndex) :
+                compound(indexes[0], indexes[1], indexes[2], scrollIndex, offeringIndex);
+        });
+        reconcileMerchantCraft();
+        try {
+            if (targetItemSnapshot && result && typeof result.success === "boolean") {
+                merchantRecordUpgraderAttempt(targetItemSnapshot.name, targetItemSnapshot.level, kind, scrollNameSnapshot, result.success, goldCostSnapshot, offeringSnapshot);
+            }
+        } catch (_) {}
+        return result;
+    } catch (error) {
+        logError("Crafting transaction", "Attempt outcome unresolved; production paused. " + errMsg(error));
+        throw error;
+    }
+}
+
+/**
+ * Writes upgrade/compound outcomes in the exact Halloween-Combine.28.js schema so
+ * Merchant Upgrade & Compound Rules -> Queue & Stats tracks cumulative stats and saved runs.
+ */
+function merchantRecordUpgraderAttempt(itemName, level, kind, scrollName, ok, goldCost, offeringName) {
+    if (typeof window === "undefined" || !window.localStorage || !character || !character.name) return;
+    var statsKey = "event_upgrader_stats_v1_" + character.name;
+    var runsKey = "event_upgrader_runs_v1_" + character.name;
+    var nowMs = Date.now();
+    var bump = function (obj, key) {
+        if (!obj[key]) obj[key] = { a: 0, s: 0, f: 0 };
+        obj[key].a += 1;
+        if (ok) obj[key].s += 1;
+        else obj[key].f += 1;
+    };
+    var readJson = function (key, fallback) {
+        try {
+            var raw = window.localStorage.getItem(key);
+            if (raw) return JSON.parse(raw);
+        } catch (_) {}
+        return fallback;
+    };
+    var writeJson = function (key, val) {
+        try { window.localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+        try { if (typeof set === "function") set(key, val); } catch (_) {}
+    };
+    var st = readJson(statsKey, null);
+    if (!st || typeof st !== "object" || !st.byItem) {
+        st = {
+            char: character.name, since: nowMs, attempts: 0, success: 0, fail: 0, itemsLost: 0,
+            byItem: {}, byLevel: { upgrade: {}, compound: {} }, scrollsUsed: {}, goldSpent: 0,
+            bankTrips: 0, maxed: 0, history: [], streak: 0, bestStreak: 0, worstStreak: 0
+        };
+    }
+    if (!st.byLevel) st.byLevel = { upgrade: {}, compound: {} };
+    if (!st.byLevel[kind]) st.byLevel[kind] = {};
+    if (!st.scrollsUsed) st.scrollsUsed = {};
+    if (!Array.isArray(st.history)) st.history = [];
+    st.attempts = (Number(st.attempts) || 0) + 1;
+    if (ok) {
+        st.success = (Number(st.success) || 0) + 1;
+        st.streak = (Number(st.streak) || 0) > 0 ? st.streak + 1 : 1;
+        if (st.streak > (Number(st.bestStreak) || 0)) st.bestStreak = st.streak;
+    } else {
+        st.fail = (Number(st.fail) || 0) + 1;
+        st.itemsLost = (Number(st.itemsLost) || 0) + (kind === "compound" ? 3 : 1);
+        st.streak = (Number(st.streak) || 0) < 0 ? st.streak - 1 : -1;
+        if (Math.abs(st.streak) > (Number(st.worstStreak) || 0)) st.worstStreak = Math.abs(st.streak);
+    }
+    if (offeringName) st.scrollsUsed[offeringName] = (Number(st.scrollsUsed[offeringName]) || 0) + 1;
+    var rule = typeof merchantProductionRule === "function" && merchantProductionRule(itemName, kind);
+    if (ok && rule && level + 1 >= Number(rule.maxLevel)) st.maxed = (Number(st.maxed) || 0) + 1;
+    st.bankTrips = (Number(st.bankTrips) || 0) + (mrt.upgradeBankTrips || 0);
+    mrt.upgradeBankTrips = 0;
+    if (scrollName) st.scrollsUsed[scrollName] = (Number(st.scrollsUsed[scrollName]) || 0) + 1;
+    if (goldCost > 0) st.goldSpent = (Number(st.goldSpent) || 0) + goldCost;
+    bump(st.byItem, itemName);
+    bump(st.byLevel[kind], String(level));
+    st.history.push({ t: nowMs, n: itemName, l: level, k: kind, ok: !!ok, sc: scrollName });
+    if (st.history.length > 200) st.history.shift();
+    writeJson(statsKey, st);
+
+    var runStore = readJson(runsKey, null);
+    if (!runStore || typeof runStore !== "object" || !Array.isArray(runStore.runs)) {
+        runStore = { runs: [], active: null };
+    }
+    if (runStore.active) {
+        var lastAt = (Array.isArray(runStore.active.history) && runStore.active.history.length)
+            ? Number(runStore.active.history[runStore.active.history.length - 1].t || runStore.active.start)
+            : Number(runStore.active.start || 0);
+        if (nowMs - lastAt > 5 * 60 * 1000) {
+            runStore.active.end = lastAt || nowMs;
+            runStore.runs.unshift(runStore.active);
+            runStore.runs = runStore.runs.slice(0, 75);
+            runStore.active = null;
+        }
+    }
+    if (!runStore.active) {
+        runStore.active = {
+            id: nowMs + "-" + Math.random().toString(36).slice(2, 7),
+            start: nowMs, end: null, attempts: 0, success: 0, fail: 0,
+            goldSpent: 0, byItem: {}, byLevel: { upgrade: {}, compound: {} }, history: []
+        };
+    }
+    var r = runStore.active;
+    if (!r.byLevel) r.byLevel = { upgrade: {}, compound: {} };
+    if (!r.byLevel[kind]) r.byLevel[kind] = {};
+    if (!Array.isArray(r.history)) r.history = [];
+    r.attempts = (Number(r.attempts) || 0) + 1;
+    if (ok) r.success = (Number(r.success) || 0) + 1;
+    else r.fail = (Number(r.fail) || 0) + 1;
+    if (goldCost > 0) r.goldSpent = (Number(r.goldSpent) || 0) + goldCost;
+    bump(r.byItem, itemName);
+    bump(r.byLevel[kind], String(level));
+    r.history.push({ t: nowMs, n: itemName, l: level, k: kind, ok: !!ok, sc: scrollName });
+    if (r.history.length > 200) r.history.shift();
+    writeJson(runsKey, runStore);
+}
+
+function merchantCraftPendingTimestamp(pending) {
+    if (!pending) return 0;
+    var candidates = [pending._createdAt, pending.createdAt];
+    if (pending.id) {
+        var parts = String(pending.id).split("-");
+        candidates.push(parts[parts.length - 1]);
+    }
+    for (var i = 0; i < candidates.length; i++) {
+        var timestamp = Number(candidates[i]);
+        if (Number.isFinite(timestamp) && timestamp > 0) return timestamp;
+    }
+    return 0;
+}
+
+function merchantCraftQueueActive(kind) {
+    return !!(safeCraftAwaitingAck || (character.q && kind && character.q[kind]));
+}
+
+function merchantCraftReservationAge(pending) {
+    var timestamp = merchantCraftPendingTimestamp(pending);
+    return timestamp ? Math.max(0, now() - timestamp) : 0;
+}
+
+function recoverStaleCraftReservation() {
+    var pending = craftLedger.pending;
+    if (!pending || character.rip || merchantCraftQueueActive(pending.kind)) return false;
+
+    var age = merchantCraftReservationAge(pending);
+    if (!age || age < 60000) return false;
+
+    var safePending = safeCraftState.pending;
+    if (safePending) {
+        if (merchantCraftQueueActive(safePending.kind)) return false;
+        var safeAge = merchantCraftReservationAge(safePending);
+        if (!safeAge || safeAge < 60000) return false;
+        var safeShape = Array.isArray(safePending.slots);
+        if (safeShape && !safePending.unresolved && !craftIntentValid(safePending)) return false;
+        finishSafeCraft("rejected");
+    }
+
+    var reason = pending.safetyId ? "unacknowledged craft" : "legacy transaction";
+    var charge = Number(pending.charge);
+    var used = pending.used;
+    if (used && typeof used === "object" && Number.isFinite(charge) && charge >= 0) {
+        merchant_reconcile_crafting("not_started");
+    } else {
+
+        craftLedger.pending = null;
+        saveCraftLedger();
+    }
+    game_log("Recovered stale craft reservation (" + reason + ") after " +
+        Math.floor(age / 1000) + "s with no active craft queue.", "orange");
+    merchantActivity("production", "Recovered a stale craft reservation; production and courier item processing resumed.", "warning");
+    return true;
+}
+
+function merchantCraftNoStartConfirmed(pending) {
+    if (!pending || !pending.before || !pending.failure) return false;
+    var actual = craftInventoryCountsForReconciliation(pending);
+    if (!actual) return false;
+    var keys = Object.keys(pending.failure).filter(function (key) {
+        return pending.failure[key] !== pending.before[key];
+    });
+    return craftCountsMatch(pending.before, actual, keys);
+}
+
+function reconcileMerchantCraft() {
+    reconcileSafeCraft();
+    if (recoverStaleCraftReservation()) return;
+    var safePending = safeCraftState.pending;
+
+    if (safePending && Array.isArray(safePending.slots) &&
+        !merchantCraftQueueActive(safePending.kind) &&
+        ((!safePending.inventoryUncertain && craftIntentValid(safePending)) ||
+         (safePending.inventoryUncertain && merchantCraftNoStartConfirmed(safePending)))) {
+        var safeTimestamp = merchantCraftPendingTimestamp(safePending);
+        if (safeTimestamp && now() - safeTimestamp > 15000) {
+            game_log("Inactive safe-craft intent recovered after 15s; no craft change was detected.", "orange");
+            merchantActivity("production", "Recovered an inactive craft intent after reconciling courier pickup and finding no craft change.", "warning");
+            finishSafeCraft("rejected");
+            reconcileSafeCraft();
+        }
+    }
+    var pending = craftLedger.pending, last = safeCraftState.last;
+    if (!pending) return;
+    if (pending.safetyId && last && last.id === pending.safetyId) {
+        if (last.outcome === "rejected") merchant_reconcile_crafting("not_started");
+        else finishCraftExpense();
+        return;
+    }
+
+    var pendingTimestamp = merchantCraftPendingTimestamp(pending);
+    var linkedSafePending = !safeCraftState.pending ||
+        (pending.safetyId && safeCraftState.pending.id === pending.safetyId);
+    if (pendingTimestamp && now() - pendingTimestamp > 120000 && linkedSafePending &&
+        !safeCraftAwaitingAck && !(character.q && character.q.upgrade) &&
+        !(character.q && character.q.compound)) {
+        if (safeCraftState.pending) finishSafeCraft("rejected");
+        game_log("Craft ledger recovered after 120s without an active craft queue.", "orange");
+        merchantActivity("production", "Recovered a stale craft ledger reservation so courier service and production can resume.", "warning");
+        merchant_reconcile_crafting("not_started");
+        return;
+    }
+
+    if (safeCraftState.pending && safeCraftState.pending.unresolved &&
+        !safeCraftAwaitingAck && !(character.q && character.q[safeCraftState.pending.kind])) {
+        var scId = safeCraftState.pending.id || "";
+        var scTs = parseInt(scId.split("-").pop(), 10);
+        if (scTs && now() - scTs > 120000) {
+            game_log("Auto-clearing stuck safe-craft pending (unresolved >120s).", "orange");
+            finishSafeCraft("rejected");
+            reconcileSafeCraft();
+        }
+    }
+
+    if (pending.safetyId) {
+        var parts = pending.safetyId.split("-");
+        var ts = parseInt(parts[parts.length - 1], 10);
+        if (ts && now() - ts > 120000 && !safeCraftState.pending && !safeCraftAwaitingAck &&
+            !(character.q && character.q.upgrade) && !(character.q && character.q.compound)) {
+            game_log("Craft reservation timed out after 120s \u2014 clearing stuck pending. Check craft ledger.", "orange");
+            merchant_reconcile_crafting("not_started");
+        }
+    } else if (merchantCraftPendingTimestamp(pending) &&
+        now() - merchantCraftPendingTimestamp(pending) > 120000 &&
+        !safeCraftState.pending && !safeCraftAwaitingAck &&
+        !(character.q && character.q.upgrade) && !(character.q && character.q.compound)) {
+
+        game_log("Non-craft pending reservation timed out \u2014 clearing.", "orange");
+        merchant_reconcile_crafting("not_started");
+    }
+}
+
+function merchant_reconcile_crafting(outcome) {
+    var pending = craftLedger.pending;
+    if (!pending || ["spent", "not_started"].indexOf(outcome) === -1) return false;
+    if (pending.safetyId && safeCraftState.pending) {
+        if (outcome !== "not_started" || !craft_reconcile_not_started()) return false;
+    }
+    if (outcome === "not_started") {
+        craftLedger.pending = null;
+        saveCraftLedger();
+    } else {
+        finishCraftExpense();
+    }
+    return true;
+}
+
+function goldAvailable(cost) {
+    return character.gold - cost >= MERCHANT_CONFIG.production.reserveGold;
+}
+
+function scrollFor(item, compound) {
+    var grade = Math.max(0, item_grade(item));
+    return (compound ? "cscroll" : "scroll") + grade;
+}
+
+var CRAFT_PRIMLING = "offeringp";
+var craftOfferingRetryAt = {};
+var CRAFT_OFFERINGS = ["offeringp", "offering", "offeringx"];
+
+/** Checkboxes of the Upgrade & Compound window. Legendary and Ultimate scrolls (grade 3 and up) have none: they are never used. */
+function craftRareAllowed(kind) {
+    var policy = MERCHANT_CONFIG.production.policy || {};
+    return !!(kind === "compound" ? policy.allowRareCompoundScroll : policy.allowRareScroll);
+}
+function craftOfferingAllowed(name) {
+    var allowed = (MERCHANT_CONFIG.production.policy || {}).offerings;
+    return allowed && allowed[name] !== undefined ? !!allowed[name] : name === CRAFT_PRIMLING;
+}
+function craftIsRareScroll(name) { return name === "scroll2" || name === "cscroll2"; }
+/** Rare gear (Shield M, Super Mittens, ...) needs a Rare scroll from +0 on. It never goes in without a primling. */
+function craftRareItem(name) { return item_grade({ name: name, level: 0 }) >= 2; }
+/** Gold in the bank, as last seen. */
+function craftBankGold() {
+    var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null);
+    return Math.max(0, Number(bank && bank.gold) || 0);
+}
+var CRAFT_CHEAP_ITEMS = ["ringsj", "hpbelt"];
+var CRAFT_SAFE_CHANCE = 0.9;
+
+function craftRuleIsAuto(rule) {
+    if (!rule || rule.scroll) return false;
+    if (rule.auto === undefined) return !rule.offering && !(Number(rule.higherScrollAt) > 0);
+    return !!rule.auto;
+}
+
+/** Bag plus what the last bank visit saw. */
+function craftMaterialStock(name) {
+    return merchantTotalItemQuantity(name) + (typeof courierVitalityBankStock === "function" ? Number(courierVitalityBankStock(name)) || 0 : 0);
+}
+
+/** The rule to use for exactly these items: Auto rules come back with their scroll and offering filled in, others unchanged. */
+function craftRuleFor(kind, items, rule) {
+    var first = items && items[0];
+    if (!first || !rule || rule.scroll || Number(rule.higherScrollAt) > 0 || (!craftRuleIsAuto(rule) && !rule.offering)) return rule;
+    var prefix = kind === "compound" ? "cscroll" : "scroll", needed = Math.max(0, item_grade(first));
+    if (needed > 2) return rule;
+    var offering = rule.offering || (craftRareItem(first.name) ? CRAFT_OFFERINGS.find(function (name) {
+        return G.items[name] && craftOfferingAllowed(name) && craftMaterialStock(name) > 0;
+    }) || CRAFT_PRIMLING : null);
+    var cheap = CRAFT_CHEAP_ITEMS.indexOf(first.name) !== -1;
+    var minChance = cheap ? 0 : rule.minChance === undefined ? 1 : Number(rule.minChance), plan = null;
+    for (var g = Math.max(needed, itemLevel(first) >= 3 ? 1 : 0); g <= 2; g++) {
+        var scroll = prefix + g;
+        if (!G.items[scroll] || (plan && g === 2 && g > needed && !(craftRareAllowed(kind) && (kind === "upgrade" || craftMaterialStock(scroll) > 0)))) break;
+        var plain = localCraftChance(kind, items, scroll), use = offering && !(plain && plain.lower >= CRAFT_SAFE_CHANCE) ? offering : null;
+        var bounds = use ? localCraftChance(kind, items, scroll, use) : plain;
+        if (!plan || (bounds && bounds.lower >= minChance)) plan = { scroll: scroll, offering: use, chance: bounds ? bounds.lower : null };
+        if (plan.chance === null || plan.chance >= minChance) break;
+    }
+    if (!plan) return rule;
+    var resolved = Object.assign({}, rule, { source: rule, scroll: plan.scroll, chance: plan.chance });
+    if (cheap) resolved.minChance = 0;
+    if (plan.offering) resolved.offering = plan.offering; else delete resolved.offering;
+    return resolved;
+}
+
+/** Safety settings of the Upgrade & Compound window, and rules waiting for an offering that is neither in the bag nor known to be in the bank. */
+function craftRuleBlocked(kind, items, rule) {
+    var first = items[0];
+    if (kind === "upgrade" && first.p) return true;
+    if (item_grade(first) > 2) return true;
+    var scroll = productionScrollFor(kind, items, rule);
+    if (craftIsRareScroll(scroll) && !craftRareAllowed(kind)) return true;
+    var bounds = rule.source && localCraftChance(kind, items, scroll, rule.offering);
+    if (bounds && bounds.lower < (rule.minChance === undefined ? 1 : Number(rule.minChance))) return true;
+    if (!rule.offering) return false;
+    if (!craftOfferingAllowed(rule.offering)) return true;
+    if (merchantTotalItemQuantity(rule.offering) > 0) return false;
+    return now() < (craftOfferingRetryAt[rule.offering] || 0) || !craftMaterialStock(rule.offering);
+}
+
+function productionScrollFor(kind, items, rule) {
+    var first = items && items[0];
+    if (first && kind === "compound" && items.length === 1) items = [first, first, first];
+    var base = first ? scrollFor(first, kind === "compound") : null;
+    if (base && rule && rule.scroll && G.items[rule.scroll] && G.items[rule.scroll].grade >= item_grade(first)) return rule.scroll;
+    var threshold = Number(rule && rule.higherScrollAt);
+    if (!base || !Number.isFinite(threshold) || threshold <= 0 ||
+        !MERCHANT_CONFIG.production.localChanceChecks || !G.items[base]) return base;
+
+    threshold = Math.max(0, Math.min(100, threshold)) / 100;
+    var baseGrade = Math.max(0, item_grade(first));
+    var selected = base;
+    for (var grade = baseGrade; grade <= 2; grade++) {
+        var candidate = (kind === "compound" ? "cscroll" : "scroll") + grade;
+        if (!G.items[candidate]) continue;
+        var bounds = localCraftChance(kind, items, candidate, rule && rule.offering);
+        if (!bounds) return selected;
+        selected = candidate;
+        if (bounds.lower >= threshold) return candidate;
+    }
+    return selected;
+}
+
+var CRAFT_BASE_CHANCES = {
+    upgrade: [
+        [null, .9999999, .98, .95, .7, .6, .4, .25, .15, .07, .024, .14, .11],
+        [null, .99998, .97, .94, .68, .58, .38, .24, .14, .066, .018, .13, .10],
+        [null, .97, .94, .92, .64, .52, .32, .232, .13, .062, .015, .12, .09]
+    ],
+    compound: [
+        [null, .99, .75, .40, .25, .20, .10, .08, .05, .05, .05],
+        [null, .90, .70, .40, .20, .15, .08, .05, .05, .05, .03],
+        [null, .80, .60, .32, .16, .10, .05, .03, .03, .03, .02]
+    ]
+};
+
+function localCraftChance(kind, items, scrollName, offeringName) {
+    if (!MERCHANT_CONFIG.production.localChanceChecks || !CRAFT_BASE_CHANCES[kind] ||
+        items.length !== (kind === "compound" ? 3 : 1) || items.some(function (item) { return !item || item.l; })) return null;
+    var first = items[0], def = G.items[first.name], scroll = G.items[scrollName];
+    var level = itemLevel(first), nextLevel = level + 1;
+    if (!def || !def[kind] || !Number.isInteger(level) || level < 0 || !scroll ||
+        scroll.type !== (kind === "compound" ? "cscroll" : "uscroll") || !Number.isFinite(scroll.grade) ||
+        items.some(function (item) { return item.name !== first.name || itemLevel(item) !== level; })) return null;
+    var grade = item_grade(first);
+    var initialGrade = Number.isFinite(def.igrade) ? def.igrade : item_grade({ name: first.name, level: 0 });
+
+    if (first.name === "lostearring") initialGrade = 2;
+    var baseGrade = kind === "compound" && level >= 3 ? item_grade({ name: first.name, level: level - 2 }) : initialGrade;
+    var row = CRAFT_BASE_CHANCES[kind][baseGrade];
+    var base = row && row[nextLevel];
+    if (!Number.isFinite(base) || !Number.isFinite(grade) || grade >= 4 || scroll.grade < grade) return null;
+    var offering = offeringName && G.items[offeringName];
+    if (offeringName && (!offering || offering.type !== "offering" || !Number.isFinite(offering.grade))) return null;
+    var probability = base, high = 0, grace = 0, cap;
+
+    var visibleGrace = items.reduce(function (sum, item) {
+        return sum + (Number.isFinite(item.grace) ? Math.max(0, item.grace) : 0);
+    }, 0);
+    if (kind === "upgrade") {
+        var initialGrace = Number.isFinite(def.igrace) ? def.igrace : [1, -1, -2][initialGrade];
+        if (!Number.isFinite(initialGrace)) return null;
+        grace = Math.max(0, Math.min(nextLevel + 1, visibleGrace + initialGrace));
+        grace = base * grace / nextLevel + grace / 1000;
+        if (scroll.grade > grade && nextLevel <= 10) { probability = probability * 1.2 + .01; high = 1; }
+        if (offering) {
+            if (offering.grade > grade + 1) { probability = probability * 1.7 + grace * 4; high = 1; }
+            else if (offering.grade > grade) { probability = probability * 1.5 + grace * 1.2; high = 1; }
+            else if (offering.grade === grade) probability = probability * 1.4 + grace;
+            else if (offering.grade === grade - 1) probability = probability * 1.15 + grace / 3.2;
+            else probability = probability * 1.08 + grace / 4;
+        } else probability += Math.max(0, grace / 4.8 - .4 / Math.pow(nextLevel - .999, 2));
+        cap = high ? Math.min(base + .36, base * 3) : Math.min(base + .24, base * 2);
+    } else {
+        if (scroll.grade > grade) { probability = probability * 1.1 + .001; high = scroll.grade - grade; }
+        if (offering) {
+            grace = .027 * (visibleGrace + .5);
+            if (offering.grade > grade + 1) { probability = probability * 1.64 + grace * 2; high = 1; }
+            else if (offering.grade > grade) { probability = probability * 1.48 + grace; high = 1; }
+            else if (offering.grade === grade) probability = probability * 1.36 + Math.min(30 * .027, grace);
+            else if (offering.grade === grade - 1) probability = probability * 1.15 + Math.min(25 * .019, grace) / Math.max(level - 2, 1);
+            else probability = probability * 1.08 + Math.min(15 * .015, grace) / Math.max(level - 1, 1);
+        } else probability += Math.min(25 * .007, .007 * visibleGrace) / Math.max(level - 1, 1);
+        if (def.type === "booster") return { lower: .9999999999999, upper: .9999999999999 };
+        cap = Math.min(base * (3 + high * .6), base + .2 + high * .05);
+    }
+    return { lower: Math.max(0, Math.min(1, probability, cap)), upper: Math.min(1, cap) };
+}
+
+async function evaluateCraftChanceRaw(kind, indices, scrollIndex, offeringIndex, minChance) {
+    var items = indices.map(function (index) { return character.items[index]; });
+    var scroll = character.items[scrollIndex];
+    var offering = offeringIndex == null ? null : character.items[offeringIndex];
+    var bounds = scroll && localCraftChance(kind, items, scroll.name, offering && offering.name);
+    if (bounds && (bounds.lower >= minChance || bounds.upper < minChance)) {
+        return { chance: bounds.lower >= minChance ? bounds.lower : bounds.upper, source: "local_bound" };
+    }
+
+    return kind === "upgrade" ? upgrade(indices[0], scrollIndex, offeringIndex, true) :
+        compound(indices[0], indices[1], indices[2], scrollIndex, offeringIndex, true);
+}
+
+async function evaluateCraftChance(kind, indices, scrollIndex, offeringIndex, minChance) {
+    var intent = captureCraftIntent(kind, indices, scrollIndex, offeringIndex);
+    if (!intent) return null;
+    safeCraftPreviewActive = true;
+    try {
+        var preview = await evaluateCraftChanceRaw(kind, indices, scrollIndex, offeringIndex, minChance);
+        return preview ? Object.assign({}, preview, { intent: intent }) : null;
+    } finally { safeCraftPreviewActive = false; }
+}
+
+function craftRejectionKey(kind, items, offering, minChance, scrollName) {
+    return JSON.stringify([G.version || null, MERCHANT_CONFIG.production.localChanceChecks, kind, items.map(function (item) {
+        return [item.name, itemLevel(item), item.grace || 0];
+    }).sort(), scrollName || scrollFor(items[0], kind === "compound"), offering || null, minChance]);
+}
+
+function craftRejection(kind, items, offering, minChance, scrollName) {
+    if (!items.length || items.some(function (item) { return !item; })) return null;
+    scrollName = scrollName || scrollFor(items[0], kind === "compound");
+    var key = craftRejectionKey(kind, items, offering, minChance, scrollName);
+    var record = mrt.rejectedCrafts[key];
+    if (record && now() >= record.retryAt) {
+        delete mrt.rejectedCrafts[key];
+        record = null;
+    }
+    if (!record) {
+        var bounds = localCraftChance(kind, items, scrollName, offering);
+        if (bounds && bounds.upper < minChance) {
+            rememberCraftRejection(kind, items, offering, minChance, { chance: bounds.upper, source: "local_bound" }, scrollName);
+            record = mrt.rejectedCrafts[key];
+        }
+    }
+    return record || null;
+}
+
+function rememberCraftRejection(kind, items, offering, minChance, preview, scrollName) {
+    var validChance = preview && Number.isFinite(preview.chance);
+    var reason = items[0].name + " +" + itemLevel(items[0]) + ": " +
+        (validChance ? (preview.source === "local_bound" ? "at most " : "") + (preview.chance * 100).toFixed(1) + "% chance; needs " +
+            (minChance * 100).toFixed(0) + "%" : "chance preview unavailable");
+    var record = {
+        kind: kind, name: items[0].name, level: itemLevel(items[0]),
+        offering: offering, minChance: minChance, scrollName: scrollName || scrollFor(items[0], kind === "compound"), reason: reason,
+        retryAt: now() + (validChance ? MERCHANT_CONFIG.production.rejectedChanceRetryMs : 30000)
+    };
+    mrt.rejectedCrafts[craftRejectionKey(kind, items, offering, minChance, record.scrollName)] = record;
+    setMerchantStep("Deferred " + reason);
+    merchantActivity("production", "Deferred " + reason + ". Recheck in " +
+        merchantFormatDuration(record.retryAt - now()) + ".", "info");
+}
+
+function activeCraftDeferral() {
+    for (var key in mrt.rejectedCrafts) {
+        var record = mrt.rejectedCrafts[key];
+        if (now() >= record.retryAt) { delete mrt.rejectedCrafts[key]; continue; }
+        var count = record.kind === "compound" ? 3 : 1;
+        var items = findItems(record.name, record.level).slice(0, count).map(function (i) { return character.items[i]; });
+        if (items.length === count && craftRejectionKey(record.kind, items, record.offering, record.minChance, record.scrollName) === key) return record;
+    }
+    return null;
+}
+
+function eligibleCraftIndices(kind, name, level, offering, minChance, rule) {
+    var indices = findItems(name, level);
+    var groups = kind === "compound" ? matchingCraftGroups(indices) : indices.map(function (index) { return [index]; });
+    while (groups.length) {
+        var group = groups.shift();
+        var items = group.map(function (i) { return character.items[i]; });
+        var scrollName = rule ? productionScrollFor(kind, items, rule) : null;
+        if (!craftRejection(kind, items, offering, minChance, scrollName)) return group;
+    }
+    return [];
+}
+
+function craftSuppliesAvailable(item, kind, offering, rule) {
+    var scrollName = item ? productionScrollFor(kind, [item], rule) : null;
+    return item && findItem(scrollName, undefined, true) !== -1 &&
+        (!offering || findItem(offering, undefined, true) !== -1) &&
+        !!craftFundingPlan([scrollName, offering]);
+}

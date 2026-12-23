@@ -3,7 +3,7 @@
 node_modules/
 client/
 runtime/
-CODE/
+CODE/adventureland/headless/
 vendor/caracAL/config.js
 vendor/caracAL/game_files/
 vendor/caracAL/localStorage/
