@@ -189,7 +189,8 @@ function merchantPontyPlan(found) {
     var config = MERCHANT_CONFIG.ponty, owned = {}, wanted = [], skipped = [];
     var day = Number(config.dayLimit) > 0 ? Number(config.dayLimit) - merchantPontySpentToday() : Infinity;
     var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null);
-    var purse = Number(config.keepGold) > 0 ? character.gold + (Number(bank && bank.gold) || 0) - Number(config.keepGold) : Infinity;
+    var bankGold = bank ? Number(bank.gold) : NaN, bankKnown = Number.isFinite(bankGold);
+    var purse = Number(config.keepGold) > 0 ? character.gold + (bankKnown ? bankGold : 0) - Number(config.keepGold) : Infinity;
     found.map(function (entry) { return { entry: entry, limit: merchantPontyLimit(entry.listing.name) }; }).sort(function (left, right) {
         return Number(!!right.limit.always) - Number(!!left.limit.always) || left.entry.price - right.entry.price;
     }).forEach(function (row) {
@@ -200,7 +201,7 @@ function merchantPontyPlan(found) {
             else if (!(price > 0) && (Number(row.limit.maxPrice) > 0 || day !== Infinity || purse !== Infinity)) reason = "price unknown";
             else if (Number(row.limit.maxPrice) > 0 && price / quantity > Number(row.limit.maxPrice)) reason = "over the price limit";
             else if (price > day) reason = "over the 24-hour limit";
-            else if (price > purse) reason = "would go below the gold to keep";
+            else if (price > purse) reason = bankKnown ? "would go below the gold to keep" : "the gold in the bank is not known yet";
             if (reason) return skipped.push({ listing: row.entry.listing, price: price, reason: reason });
             day -= price;
         }

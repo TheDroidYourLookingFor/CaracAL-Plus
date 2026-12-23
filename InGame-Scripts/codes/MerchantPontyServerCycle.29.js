@@ -36,7 +36,7 @@ function merchantPontyHomeIdleTown() {
     var home = merchantPontyServerCycleHomeServer();
     var current = merchantPontyServerCycleCurrentServer();
     return !!home && !!current && merchantPontyServerCycleSameServer(home, current) &&
-        !!idle.map && character.map === idle.map && !character.in;
+        !!idle.map && character.map === idle.map && (!character.in || character.in === character.map);
 }
 
 function merchantPontyCheckEveryMs() {

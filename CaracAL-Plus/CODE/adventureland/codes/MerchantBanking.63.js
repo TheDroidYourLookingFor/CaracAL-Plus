@@ -3,6 +3,11 @@ var MERCHANT_BANK_SNAPSHOT_KEY = alSharedStorageKey(
     [alTeam().merchant + ".MerchantBankUI.bankSnapshot", "savedBank"]
 );
 
+/** The bank as he last saw it, also after a server change. Null when he has never seen it. */
+function merchantBankViewerLoadLocal() {
+    try { return alStorageRead(MERCHANT_BANK_SNAPSHOT_KEY, null); } catch (_) { return null; }
+}
+
 function merchantBankViewerSaveLocal(bankData, refresh) {
     if (!bankData) return;
     try {
