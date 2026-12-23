@@ -40,6 +40,7 @@
   const LIVE_BATTLE_TEXT_KEY = "caracal-live-battle-text-on";
   const LIVE_CLIENTS_KEY = "caracal-live-clients";
   const LIVE_VIEW_MODE_KEY = "caracal-live-view-mode";
+  const LIVE_CARD_ORDER_KEY = "caracal-live-card-order";
   const LIVE_BG_MODE_KEY = "caracal-live-bg-mode";
   const LIVE_THEME_KEY = "caracal-live-theme";
   const LIVE_SIDEBAR_COLLAPSED_KEY = "caracal-live-sidebar-collapsed";
@@ -3682,6 +3683,9 @@
         border-color: var(--clive-border);
         background: linear-gradient(180deg, rgba(255, 255, 255, .065), rgba(0, 0, 0, .36));
       }
+      body.caracal-live-layout .clive-char-ctrl-row[data-order-name] { cursor: grab; user-select: none; }
+      body.caracal-live-layout .clive-char-ctrl-row.is-dragged { cursor: grabbing; border-color: var(--clive-accent); opacity: .75; }
+      body.caracal-live-layout .clive-row-grip { display: inline-block; padding: 4px 8px 4px 0; opacity: .5; touch-action: none; }
       body.caracal-live-layout .clive-char-ctrl-row strong {
         font-size: 12.5px; letter-spacing: .01em;
       }
@@ -12208,6 +12212,54 @@
 
   const liveClientsStarting = new Set();
   const liveCardOrder = [];
+  try { liveCardOrder.push(...JSON.parse(opsReadStorage(LIVE_CARD_ORDER_KEY, "[]")).filter((name) => typeof name === "string")); } catch (_) {}
+  let liveCardDragged = "";
+
+  /** Puts a character in the place of another one and remembers the order. Says whether anything moved. */
+  function liveCardMove(name, target) {
+    const [from, to] = [liveCardOrder.indexOf(name), liveCardOrder.indexOf(target)];
+    if (from < 0 || to < 0 || from === to) return false;
+    liveCardOrder.splice(from, 1);
+    liveCardOrder.splice(to, 0, name);
+    opsWriteStorage(LIVE_CARD_ORDER_KEY, JSON.stringify(liveCardOrder));
+    return true;
+  }
+
+  /** Lets a row of the Character Controls list be dragged up or down: by the whole row with a mouse, by the grip on a touch screen. */
+  function liveCardDragStart(event) {
+    if (event.button !== 0 || event.target.closest("button")) return;
+    if (event.pointerType === "touch" && !event.target.closest(".clive-row-grip")) return;
+    event.preventDefault();
+    const name = event.currentTarget.dataset.orderName;
+    const move = (now) => {
+      if (now.pointerId !== event.pointerId) return;
+      if (!liveCardDragged) {
+        if (Math.abs(now.clientY - event.clientY) < 5) return;
+        liveCardDragged = name;
+        operationsRequestLiveRender();
+      }
+      const over = Array.from(document.querySelectorAll(".clive-char-ctrl-row[data-order-name]")).find((row) => {
+        const box = row.getBoundingClientRect();
+        return now.clientY >= box.top && now.clientY <= box.bottom;
+      });
+      if (over && liveCardMove(name, over.dataset.orderName)) operationsRequestLiveRender();
+    };
+    const end = (now) => {
+      if (now.pointerId !== event.pointerId) return;
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
+      if (!liveCardDragged) return;
+      liveCardDragged = "";
+      const swallow = (click) => click.stopPropagation();
+      window.addEventListener("click", swallow, true);
+      setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+      operationsRequestLiveRender();
+    };
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", end, true);
+    window.addEventListener("pointercancel", end, true);
+  }
   async function liveClientOpen(name) {
     if (operationsViewOnly || liveClientsStarting.has(name)) return;
     operationsSetLiveSelectedChar(name);
@@ -13457,9 +13509,14 @@
 
       mBody.appendChild(operationsMake("div", "clive-section-label", operationsViewOnly ? "Character Controls (Sign in required)" : "Character Controls"));
       snapshots.forEach((s) => {
-        const row = operationsMake("div", "clive-char-ctrl-row");
+        const row = operationsMake("div", `clive-char-ctrl-row${liveCardDragged === s.name ? " is-dragged" : ""}`);
+        row.dataset.orderName = s.name;
+        row.addEventListener("pointerdown", liveCardDragStart);
+        const grip = operationsMake("span", "clive-row-grip", "⠿");
+        grip.title = "Drag to change the order";
         const meta = operationsMake("div");
         meta.append(
+          grip,
           operationsMake("strong", "", s.name),
           operationsMake("span", "clive-pcard-ping", ` · Lv.${s.level} · ${s.status || "Idle"}`),
         );
