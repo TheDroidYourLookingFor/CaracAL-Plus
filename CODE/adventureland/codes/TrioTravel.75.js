@@ -1,0 +1,944 @@
+function combatTargetCacheKey() {
+    var leader = teamState[CONFIG.warrior];
+    return [role, character.map, character.in, character.party || "", selectedMonster,
+        monsterMode, leaderTargetId || "", server.region, server.id,
+        leader && leader.updatedAt || 0, _tickThreatVersion].join("|");
+}
+
+function clearFollowerCombatTarget() {
+    if (role === "warrior") return;
+
+    var current = typeof get_targeted_monster === "function" ? get_targeted_monster() : null;
+    if (!current && lastPrivateTargetId === null) return;
+    lastPrivateTargetId = "__trio_follower_clear__";
+    setPrivateCombatTarget(null);
+}
+
+function currentWarriorAssistTarget() {
+    if (role === "warrior") return null;
+
+    var leader = freshWarriorState();
+    if (!leader || leader.name !== CONFIG.warrior || !leader.readyForParty ||
+        leader.rip || !(leader.hp > 0) || !leader.targetId) {
+        clearFollowerCombatTarget();
+        return null;
+    }
+
+    var target = get_entity(leader.targetId);
+    if (target && monsterIsSafeToClaim(target, target.mtype)) return target;
+
+    clearFollowerCombatTarget();
+    return null;
+}
+
+function followerTargetMatchesWarrior(target) {
+    if (role === "warrior") return true;
+    var leader = freshWarriorState();
+    return !!(target && leader && leader.name === CONFIG.warrior &&
+        leader.readyForParty && !leader.rip && leader.hp > 0 &&
+        leader.targetId === target.id && monsterIsSafeToClaim(target, target.mtype));
+}
+
+function findCombatTarget() {
+    var timestamp = now();
+
+    if (role !== "warrior") {
+        var assistTarget = currentWarriorAssistTarget();
+        _combatTargetCacheKey = combatTargetCacheKey();
+        _combatTargetCacheAt = now();
+        _combatTargetCache = assistTarget;
+        return assistTarget;
+    }
+
+    var cacheKey = combatTargetCacheKey();
+    if (_combatTargetCacheKey === cacheKey && timestamp - _combatTargetCacheAt < 250) {
+        if (!_combatTargetCache || monsterIsSafeToClaim(_combatTargetCache, _combatTargetCache.mtype)) {
+            return _combatTargetCache;
+        }
+        _combatTargetCache = null;
+    }
+    var result = findCombatTargetUncached();
+    _combatTargetCacheKey = combatTargetCacheKey();
+    _combatTargetCacheAt = now();
+    _combatTargetCache = result;
+    return result;
+}
+
+function findCombatTargetUncached() {
+    var target = null;
+    var bestScore = Infinity;
+
+    if (role !== "warrior") {
+        return currentWarriorAssistTarget();
+    }
+
+    var nearbyCuteBee = findNearbyCombatTarget("cutebee");
+    if (nearbyCuteBee) return nearbyCuteBee;
+
+    var bossWatch = bossWatchFallbackType();
+
+    if (isTrioListedBossType(selectedMonster)) {
+        var nearbyBoss = findNearbyCombatTarget(selectedMonster);
+        if (nearbyBoss) return nearbyBoss;
+    }
+
+    if (leaderTargetId) {
+        target = get_entity(leaderTargetId);
+        if (target && monsterIsSafeToClaim(target, target.mtype)) return target;
+    }
+
+    target = urgentTeamThreat();
+    if (target) return target;
+
+    if (typeof get_nearest_monster === "function") {
+        var targetTypes = currentCombatMonsterTypes();
+        for (var typeIndex = 0; typeIndex < targetTypes.length; typeIndex++) {
+            var targetType = targetTypes[typeIndex];
+            var nearest = findNearbyCombatTarget(targetType);
+            if (nearest) return nearest;
+        }
+    }
+
+    var entities = trioVisibleEntities();
+    for (var entityIndex = 0; entityIndex < entities.length; entityIndex++) {
+        var candidate = entities[entityIndex];
+        if (!currentCombatType(candidate && candidate.mtype) ||
+            !monsterIsSafeToClaim(candidate, candidate.mtype)) continue;
+
+        var score = distance(character, candidate);
+        if (candidate.mtype === selectedMonster && bossWatchFallbackType()) score -= 20000;
+        if (candidate.target === CONFIG.warrior) score -= 20000;
+        else if (candidate.target && isCurrentPartyMember(candidate.target)) score -= 10000;
+
+        if (score < bestScore) {
+            bestScore = score;
+            target = candidate;
+        }
+    }
+
+    return target;
+}
+
+function visibleTeammates() {
+    var teammates = [character];
+
+    TEAM.forEach(function (name) {
+        if (name === character.name) return;
+        var teammate = trioVisiblePlayer(name);
+        if (teammate && !teammate.rip && isCurrentPartyMember(teammate)) teammates.push(teammate);
+    });
+
+    return teammates;
+}
+
+function mostInjuredTeammate(inRangeOnly, teammates) {
+    var injured = null;
+    var lowestRatio = 1;
+
+    (teammates || visibleTeammates()).forEach(function (teammate) {
+        if (inRangeOnly && !is_in_range(teammate, "heal")) return;
+        var healthRatio = ratio(teammate.hp, teammate.max_hp);
+        if (inRangeOnly && healthRatio >= CONFIG.healBelow) return;
+        if (healthRatio < lowestRatio) {
+            lowestRatio = healthRatio;
+            injured = teammate;
+        }
+    });
+
+    return injured;
+}
+
+function movementIsBusy() {
+
+    if (justCancelledTravel) return false;
+    return Boolean(typeof smart !== "undefined" && smart.moving) || Boolean(travelPromise) ||
+        is_moving(character) || is_transporting(character) ||
+        Boolean(character.c && character.c.town);
+}
+
+function trioTravelFailureType(result) {
+    var value = result;
+    if (result && typeof result === "object") {
+        value = result.reason || result.response || result.message ||
+            (result.data && (result.data.reason || result.data.response || result.data.message));
+    }
+    var reason = String(value || "").toLowerCase()
+        .replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+    if (reason.indexOf("interrupted") !== -1) return "interrupted";
+    if (reason.indexOf("timeout") !== -1) return "timeout";
+    if (reason.indexOf("invalid") !== -1) return "invalid_destination";
+    if (reason.indexOf("movement stopped") !== -1 || reason.indexOf("no path") !== -1 ||
+        reason.indexOf("path not found") !== -1 || reason === "failed") return "route_failed";
+    return "rejected";
+}
+
+function recordTrioTravelFailure(result) {
+    var failureType = trioTravelFailureType(result);
+    try {
+        if (typeof errlog_count === "function") errlog_count("trio smart move failed " + failureType);
+    } catch (_) { }
+    try {
+        trioActivity("movement", "Smart path request failed (" + failureType + "); bounded retry policy remains active.", "warning");
+    } catch (_) { }
+}
+
+function trioFollowerAnchorDistance() {
+    var configured = Math.max(40, Number(CONFIG.followDistance) || 180);
+    var range = Math.max(0, Number(character.range) || 0);
+    var minimum = role === "priest" ? 70 : 100;
+    var rangeLimit = role === "priest" ? range * 0.75 : range * 0.65;
+    var configuredLimit = role === "priest" ? configured * 0.60 : configured * 0.70;
+    if (!(rangeLimit > 0)) rangeLimit = configured;
+    return Math.max(Math.min(configured, minimum),
+        Math.min(configured, configuredLimit, rangeLimit));
+}
+
+function trioFollowerAnchor() {
+    if (role === "warrior") return null;
+
+    var visibleLeader = trioVisiblePlayer(CONFIG.warrior);
+    if (visibleLeader && visibleLeader.map === character.map &&
+        (visibleLeader.in === undefined || character.in === undefined ||
+            visibleLeader.in === character.in)) return visibleLeader;
+
+    var leader = freshWarriorState();
+    if (!leader || leader.map !== character.map ||
+        (leader.instance !== undefined && character.in !== undefined &&
+            leader.instance !== character.in)) return null;
+    return leader;
+}
+
+function trioRegroupFollowerToWarrior() {
+    if (role === "warrior") return false;
+
+    var anchor = trioFollowerAnchor();
+    if (!anchor) return false;
+    var desiredDistance = trioFollowerAnchorDistance();
+    return trioFollowMovingTarget(anchor, desiredDistance, desiredDistance + 20);
+}
+
+function trySmartMove(x, y, retargetDistance) {
+    if (is_transporting(character) || Boolean(character.c && character.c.town)) return "busy";
+    var destination = { map: character.map, x: Number(x), y: Number(y) };
+    if (!Number.isFinite(destination.x) || !Number.isFinite(destination.y)) return "blocked";
+    retargetDistance = Number(retargetDistance) || TRIO_FOLLOWER_RETARGET_PX;
+
+    var activePath = Boolean(typeof smart !== "undefined" && smart.moving) || Boolean(travelPromise);
+    if (activePath) {
+        var activeMap = typeof smart !== "undefined" && smart.map ||
+            (lastTravelDestination && lastTravelDestination.split("|")[0]);
+        var activeX = Number(typeof smart !== "undefined" && smart.x);
+        var activeY = Number(typeof smart !== "undefined" && smart.y);
+        if (activeMap === destination.map && Number.isFinite(activeX) && Number.isFinite(activeY) &&
+            Math.hypot(activeX - destination.x, activeY - destination.y) < retargetDistance) return "busy";
+        cancelSmartTravel();
+    } else if (!justCancelledTravel && is_moving(character)) {
+        return "busy";
+    }
+
+    var timestamp = now();
+    if (!justCancelledTravel && timestamp - lastDirectMoveAt < CONFIG.directMoveCooldownMs) return "cooldown";
+    lastDirectMoveAt = timestamp;
+    return startSmartTravel(destination, true) ? "moved" : "busy";
+}
+
+function setCoordinatedHuntDestination(destination) {
+    if (role !== "warrior") return;
+
+    if (!destination || !destination.map || !Number.isFinite(destination.x) ||
+        !Number.isFinite(destination.y)) {
+        if (coordinatedHuntDestination) {
+            coordinatedHuntDestination = null;
+            coordinatedTravelId++;
+            arrivalHoldSince = 0;
+            arrivalHoldLogged = false;
+            lastArrivalCheckAt = 0;
+            lastArrivalCheckResult = false;
+            publishOwnState();
+        }
+        return;
+    }
+
+    var next = {
+        map: destination.map,
+        x: destination.x,
+        y: destination.y
+    };
+    if (destination.instance !== undefined) next.instance = destination.instance;
+    else if (destination.in !== undefined) next.instance = destination.in;
+    else if (destination.map === character.map && character.in !== undefined) {
+        next.instance = character.in;
+    }
+    if (destination.z !== undefined && destination.z !== null) next.z = destination.z;
+    else if (destination.map === character.map) {
+        if (character.z !== undefined && character.z !== null) next.z = character.z;
+        else if (character.in !== undefined) next.z = character.in;
+    }
+    var previous = coordinatedHuntDestination;
+    if (previous && previous.map === next.map &&
+        String(previous.instance) === String(next.instance) &&
+        String(previous.z) === String(next.z) &&
+        distance(previous, next) < 40) return;
+
+    coordinatedHuntDestination = next;
+    coordinatedTravelId++;
+    arrivalHoldSince = 0;
+    arrivalHoldLogged = false;
+    lastArrivalCheckAt = 0;
+    lastArrivalCheckResult = false;
+    publishOwnState();
+    trioActivity("movement", "Shared hunt destination: " + next.map + " (" +
+        Math.round(next.x) + ", " + Math.round(next.y) + ").", "info");
+}
+
+function trioAtCoordinatedDestination() {
+    if (!CONFIG.synchronizedTravel || role !== "warrior" || !coordinatedHuntDestination) return true;
+    var timestamp = now();
+    if (timestamp - lastArrivalCheckAt < 500) return lastArrivalCheckResult;
+
+    var stagingDistance = Math.max(180, Math.min(300, CONFIG.followDistance * 1.5));
+    var arrivalDistance = Math.max(110, Math.min(160, CONFIG.followDistance * 0.8));
+    if (distance(character, coordinatedHuntDestination) > stagingDistance) {
+        lastArrivalCheckAt = timestamp;
+        lastArrivalCheckResult = false;
+        return false;
+    }
+    var ready = true;
+    for (var i = 0; i < TEAM.length; i++) {
+        var name = TEAM[i];
+        var state = name === character.name ? null : teamState[name];
+        var entity = trioVisiblePlayer(name);
+        var position = entity || state;
+        if (!position || position.rip || (state && state.updatedAt &&
+            timestamp - state.updatedAt > CONFIG.teammateTimeoutMs) ||
+            position.map !== character.map ||
+            (position.in !== undefined ? position.in : position.instance) !== character.in) {
+            ready = false;
+            break;
+        }
+
+        if (!position || distance(position, character) > arrivalDistance) {
+            ready = false;
+            break;
+        }
+    }
+    lastArrivalCheckAt = timestamp;
+    lastArrivalCheckResult = ready;
+    return ready;
+}
+
+var trioWarriorTravelGeneration = 0;
+var TRIO_WARRIOR_PATH_SEARCH_MAX_MS = 240000;
+
+function watchTrioWarriorTravel() {
+    if (role !== "warrior") return;
+    var generation = ++trioWarriorTravelGeneration;
+    var retryWindow = Math.max(5000, Number(CONFIG.travelRetryMs) || 0);
+    var progressAt = now();
+    var searchAt = 0;
+    var position = { map: character.map, instance: character.in,
+        x: Number(character.x), y: Number(character.y) };
+
+    function inspectRoute() {
+        if (generation !== trioWarriorTravelGeneration ||
+            (typeof alIsStopped === "function" && alIsStopped())) return;
+        var active = Boolean(travelPromise) || Boolean(typeof smart !== "undefined" && smart.moving);
+        if (!active) return;
+        var timestamp = now();
+        var transporting = is_transporting(character) || Boolean(character.c && character.c.town);
+        var searching = typeof smart !== "undefined" && smart.moving && !smart.found;
+        var moved = position.map !== character.map || position.instance !== character.in ||
+            Math.hypot(Number(character.x) - position.x, Number(character.y) - position.y) >= 20;
+        if (transporting || moved) {
+            progressAt = timestamp;
+            position = { map: character.map, instance: character.in,
+                x: Number(character.x), y: Number(character.y) };
+        }
+        if (searching) {
+            if (!searchAt || transporting) searchAt = timestamp;
+        } else if (searchAt) {
+            searchAt = 0;
+            progressAt = timestamp;
+        }
+        var searchExpired = searching && timestamp - searchAt >= TRIO_WARRIOR_PATH_SEARCH_MAX_MS;
+        var stalled = !searching && timestamp - progressAt >= retryWindow * 2;
+        if (!transporting && (searchExpired || stalled)) {
+            var retries = travelRetryCount;
+            holdTrioPosition();
+            travelRetryCount = retries;
+            trioActivity("movement", searchExpired ?
+                "Warrior path search exceeded " + Math.round(TRIO_WARRIOR_PATH_SEARCH_MAX_MS / 1000) +
+                    "s; releasing it for a bounded retry." :
+                "Warrior made no progress after route planning; releasing the route for a bounded retry.", "warning");
+            return;
+        }
+        trioTimeout(inspectRoute, Math.min(5000, retryWindow));
+    }
+    trioTimeout(inspectRoute, Math.min(5000, retryWindow));
+}
+
+function trioHuntTravelWaypoint(destination) {
+    if (destination.map !== character.map || !character.base ||
+        typeof can_move !== "function" || typeof can_move_to !== "function") return null;
+    var x = Number(character.real_x ?? character.x);
+    var y = Number(character.real_y ?? character.y);
+    var dx = destination.x - x;
+    var dy = destination.y - y;
+    var length = Math.hypot(dx, dy);
+    if (!Number.isFinite(length) || length < 100) return null;
+
+    for (var fraction of [0.5, 0.25, 0.75]) {
+        for (var offset of [0, 80, -80, 160, -160, 320, -320, 480, -480]) {
+            var wx = x + dx * fraction - dy * offset / length;
+            var wy = y + dy * fraction + dx * offset / length;
+            if (can_move_to(wx, wy) && can_move({ map: character.map, x: wx, y: wy,
+                going_x: destination.x, going_y: destination.y, base: character.base })) {
+                return { x: wx, y: wy };
+            }
+        }
+    }
+    return null;
+}
+
+function startSmartTravel(destination, force, huntTransition) {
+    if ((typeof alIsStopped === "function" && alIsStopped()) || !destination || travelPromise || movementIsBusy()) return false;
+
+    var destinationKey = destination.map + "|" + destination.x + "|" + destination.y;
+    if (force) {
+        travelRetryBlockedDestination = null;
+        travelRetryCount = 0;
+    } else if (travelRetryBlockedDestination === destinationKey) {
+        return false;
+    } else if (lastTravelDestination === destinationKey) {
+        if (now() - lastTravelAttempt < CONFIG.travelRetryMs * 2) {
+            return false;
+        }
+        travelRetryCount++;
+        if (travelRetryCount > maxTravelRetries) {
+            travelRetryBlockedDestination = destinationKey;
+            trioActivity("movement", "Travel stalled after " + maxTravelRetries +
+                " retries; waiting for a new destination.", "warning");
+            return false;
+        }
+    } else {
+        travelRetryCount = 0;
+        travelRetryBlockedDestination = null;
+    }
+
+    if (!force && now() - lastTravelAt < CONFIG.travelRetryMs) return false;
+
+    lastTravelAt = now();
+    lastTravelAttempt = lastTravelAt;
+    lastTravelDestination = destinationKey;
+    trioActivity("movement", "Starting path to " + (destination.map || character.map) +
+        " (" + Math.round(destination.x || 0) + ", " + Math.round(destination.y || 0) + ").", "info");
+    var attempt;
+    var directRoute = destination.map === character.map &&
+        Number.isFinite(Number(destination.x)) && Number.isFinite(Number(destination.y)) &&
+        typeof can_move_to === "function" && typeof move === "function" &&
+        can_move_to(Number(destination.x), Number(destination.y));
+    try {
+        var waypoint = !directRoute && huntTransition && typeof move === "function" ?
+            trioHuntTravelWaypoint(destination) : null;
+        var walkingTo = directRoute ? destination : waypoint;
+        attempt = walkingTo ? move(Number(walkingTo.x), Number(walkingTo.y)) : smart_move(destination);
+    } catch (error) {
+        recordTrioTravelFailure(error);
+        return false;
+    }
+    travelPromise = attempt || true;
+    watchTrioWarriorTravel();
+
+    function clearAttempt(result) {
+        if (travelPromise === attempt || (travelPromise === true && !attempt)) {
+            travelPromise = null;
+            if (result && (result.failed || result.success === false)) {
+                recordTrioTravelFailure(result);
+                return;
+            }
+            if (waypoint) {
+                lastTravelAt = 0;
+                lastTravelDestination = null;
+                return;
+            }
+            trioActivity("movement", "Path request finished; checking for a nearby " +
+                ((G.monsters[selectedMonster] && G.monsters[selectedMonster].name) || selectedMonster) + ".", "info");
+        }
+    }
+
+    function failAttempt(error) {
+        if (travelPromise !== attempt && !(travelPromise === true && !attempt)) return;
+        travelPromise = null;
+        recordTrioTravelFailure(error);
+    }
+
+    if (attempt && attempt.then) attempt.then(clearAttempt, failAttempt);
+    else trioTimeout(clearAttempt, CONFIG.travelRetryMs);
+    return true;
+}
+
+function cancelSmartTravel() {
+    trioWarriorTravelGeneration++;
+    var previousAttempt = travelPromise;
+    travelPromise = null;
+    if (smart.moving) {
+        var result = trioStop("smart");
+        if (result && result.catch) result.catch(function () {});
+    } else if (previousAttempt && is_moving(character) && !is_transporting(character)) {
+        var moveResult = trioStop("move");
+        if (moveResult && moveResult.catch) moveResult.catch(function () {});
+    }
+    if (previousAttempt) justCancelledTravel = true;
+
+    travelRetryCount = 0;
+    return previousAttempt;
+}
+
+function holdTrioPosition() {
+    cancelSmartTravel();
+    if (is_moving(character) && !is_transporting(character)) {
+        var result = trioStop("move");
+        if (result && result.catch) result.catch(function () {});
+    }
+}
+
+var TRIO_WALK_RETARGET_PX = 60;
+var TRIO_WALK_RETARGET_MS = 750;
+var trioWalkGoal = null;
+var trioWalkGoalAt = 0;
+var trioFollowerMoveTarget = null;
+var TRIO_FOLLOWER_RETARGET_PX = 60;
+
+function trioFollowerMoveTargetChanged(anchor) {
+    if (!anchor) {
+        trioFollowerMoveTarget = null;
+        return true;
+    }
+
+    var target = {
+        map: anchor.map,
+        x: Number(anchor.x) || 0,
+        y: Number(anchor.y) || 0,
+        targetId: anchor.targetId,
+        instance: anchor.in !== undefined ? anchor.in : anchor.instance
+    };
+    var previous = trioFollowerMoveTarget;
+    var changed = !previous || previous.map !== target.map ||
+        (previous.instance !== undefined && target.instance !== undefined &&
+            previous.instance !== target.instance) ||
+        (previous.targetId !== undefined && target.targetId !== undefined &&
+            previous.targetId !== target.targetId) ||
+        Math.hypot(previous.x - target.x, previous.y - target.y) >= TRIO_FOLLOWER_RETARGET_PX;
+    trioFollowerMoveTarget = target;
+    return changed;
+}
+
+function trioFreshWarriorTargetPosition(leader) {
+    if (!leader || leader.name !== CONFIG.warrior || !leader.targetId || !leader.targetLive) return null;
+    var position = leader.targetPosition;
+    var timestamp = now();
+    if (!position || position.id !== leader.targetId || !position.map ||
+        !Number.isFinite(Number(position.x)) || !Number.isFinite(Number(position.y)) ||
+        !position.updatedAt || timestamp - position.updatedAt > 2500) return null;
+    return {
+        id: position.id,
+        type: position.type || leader.targetType || selectedMonster,
+        map: position.map,
+        instance: position.instance,
+        x: Number(position.x),
+        y: Number(position.y),
+        updatedAt: position.updatedAt
+    };
+}
+
+function trioRouteFollowerToWarriorTarget(position) {
+    if (!position || role === "warrior") return "waiting";
+    if (is_transporting(character) || (character.c && character.c.town)) return "waiting";
+
+    if (position.map === character.map && position.instance !== undefined &&
+        character.in !== undefined && position.instance !== character.in) {
+        holdTrioPosition();
+        trioFollowerMoveTargetChanged(null);
+        return "instance";
+    }
+
+    var stopDistance = Math.max(70, Math.min(140, (Number(character.range) || 100) * 0.75));
+    var inRange = position.map === character.map &&
+        distance(character, { x: position.x, y: position.y }) <= stopDistance;
+    if (inRange) {
+        if (smart.moving || travelPromise || is_moving(character)) holdTrioPosition();
+        trioFollowerMoveTargetChanged(null);
+        return "arrived";
+    }
+
+    var targetChanged = trioFollowerMoveTargetChanged({
+        id: position.id,
+        targetId: position.id,
+        map: position.map,
+        instance: position.instance,
+        x: position.x,
+        y: position.y
+    });
+    if (smart.moving || travelPromise) {
+        var pathChanged = targetChanged;
+        if (smart.moving) {
+            var smartX = Number(smart.x);
+            var smartY = Number(smart.y);
+            pathChanged = smart.map !== position.map || !isFinite(smartX) ||
+                !isFinite(smartY) ||
+                Math.hypot(smartX - position.x, smartY - position.y) >=
+                    TRIO_FOLLOWER_RETARGET_PX;
+        }
+        if (!pathChanged) return "traveling";
+        if (smart.moving && !smart.found &&
+            smart.map === position.map) {
+            return "traveling";
+        }
+        cancelSmartTravel();
+    } else if (movementIsBusy()) {
+        return is_moving(character) ? "traveling" : "waiting";
+    }
+
+    var started = startSmartTravel({ map: position.map, x: position.x, y: position.y }, targetChanged);
+    if (started) {
+        trioActivity("movement", "Pathing to Warrior target " + position.type + " (entity " +
+            position.id + ") at " + position.map + " (" + Math.round(position.x) + ", " +
+            Math.round(position.y) + ").", "info");
+    }
+    return started ? "traveling" : "waiting";
+}
+
+function trioFollowMovingTarget(target, desiredDistance, stopDistance) {
+    if (!target) return false;
+    stopDistance = stopDistance === undefined ? desiredDistance : stopDistance;
+
+    var activePath = (typeof smart !== "undefined" && smart.moving) || travelPromise;
+    if (distance(character, target) <= stopDistance) {
+        trioFollowerMoveTargetChanged(null);
+        if (activePath) cancelSmartTravel();
+        return false;
+    }
+
+    var targetChanged = trioFollowerMoveTargetChanged(target);
+    if (activePath && !targetChanged) return true;
+    if (activePath) cancelSmartTravel();
+    moveToward(target, desiredDistance, true);
+    return true;
+}
+
+function walkTowardContinuous(entity, desiredDistance) {
+    if (!entity) return;
+    if (is_transporting(character) || Boolean(character.c && character.c.town)) return;
+
+    var cancelled = justCancelledTravel;
+    var currentDistance = distance(character, entity);
+    if (currentDistance <= desiredDistance) return;
+
+    var dx = entity.x - character.x;
+    var dy = entity.y - character.y;
+    var centerDistance = Math.sqrt(dx * dx + dy * dy);
+    if (!(centerDistance > 1)) return;
+    var pathTolerance = Number(typeof smart !== "undefined" && smart.edge) || 20;
+    var pathDistance = Math.max(0, desiredDistance - pathTolerance - 2);
+    var portion = Math.min(1, (currentDistance - pathDistance) / centerDistance);
+    var x = character.x + dx * portion;
+    var y = character.y + dy * portion;
+    var timestamp = now();
+
+    if (!cancelled && (Boolean(typeof smart !== "undefined" && smart.moving) || Boolean(travelPromise))) {
+        if (!trioWalkGoal || timestamp - trioWalkGoalAt < TRIO_WALK_RETARGET_MS) return;
+        var shiftX = x - trioWalkGoal.x;
+        var shiftY = y - trioWalkGoal.y;
+        if (shiftX * shiftX + shiftY * shiftY < TRIO_WALK_RETARGET_PX * TRIO_WALK_RETARGET_PX) return;
+        cancelSmartTravel();
+    } else if (!cancelled && movementIsBusy()) {
+        return;
+    } else if (!cancelled && timestamp - lastDirectMoveAt < CONFIG.directMoveCooldownMs) {
+        return;
+    }
+    trioWalkGoal = { x: x, y: y };
+    trioWalkGoalAt = timestamp;
+    trySmartMove(x, y, TRIO_WALK_RETARGET_PX);
+}
+
+function moveToward(entity, desiredDistance, continuous) {
+    if (!entity) return;
+    walkTowardContinuous(entity, desiredDistance);
+}
+
+/**
+ * Called only for a blocked straight retreat. Re-read the formation each tick;
+ * never queue a delayed step that could interrupt a new travel owner.
+ */
+function rangerEscapeStep(entity, dx, dy) {
+    var leader = trioVisiblePlayer(CONFIG.warrior);
+    var healer = trioVisiblePlayer(CONFIG.priest);
+    if (![leader, healer].every(function (p) {
+        return p && !p.rip && p.hp > 0 && p.map === character.map && p.in === character.in;
+    })) return null;
+    var reach = ((G.skills.heal || {}).range || healer.range || 0) * 0.9;
+    var best = null;
+    var bestScore = -Infinity;
+    for (var angle of [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2]) {
+        for (var step of [80, 40]) {
+            var x = character.x + step * (dx * Math.cos(angle) - dy * Math.sin(angle));
+            var y = character.y + step * (dy * Math.cos(angle) + dx * Math.sin(angle));
+            var fromLeader = Math.hypot(x - leader.x, y - leader.y);
+            if (!(fromLeader <= CONFIG.followDistance && Math.hypot(x - healer.x, y - healer.y) <= reach)) continue;
+            var clearance = Math.hypot(x - entity.x, y - entity.y);
+            var score = clearance - fromLeader * 0.2;
+            if (score > bestScore && clearance > Math.hypot(character.x - entity.x, character.y - entity.y) &&
+                can_move_to(x, y)) {
+                best = { x: x, y: y };
+                bestScore = score;
+            }
+        }
+    }
+    return best;
+}
+
+function retreatFrom(entity) {
+    if (!entity) return;
+    if (role === "ranger" && (smart.moving || travelPromise || scriptPaused || character.rip || alIsStopped() ||
+        is_transporting(character) || (character.c && character.c.town))) return;
+
+    if (smart.moving || travelPromise) cancelSmartTravel();
+
+    if (movementIsBusy()) return;
+
+    var dx = character.x - entity.x;
+    var dy = character.y - entity.y;
+    var length = Math.sqrt(dx * dx + dy * dy) || 1;
+    var retreatDist = 100;
+    var x = character.x + dx / length * retreatDist;
+    var y = character.y + dy / length * retreatDist;
+
+    if (role === "ranger" && typeof can_move_to === "function" && !can_move_to(x, y)) {
+        var escape = rangerEscapeStep(entity, dx / length, dy / length);
+        if (!escape) return;
+        x = escape.x;
+        y = escape.y;
+    }
+    trySmartMove(x, y, 40);
+}
+
+function travelToTeamOrMonsters() {
+    if (role !== "warrior") {
+        var leader = freshWarriorState();
+        if (!leader || leader.rip || leader.scriptPaused || !leader.map ||
+            !isFinite(Number(leader.x)) || !isFinite(Number(leader.y))) {
+            holdTrioPosition();
+            set_message("Waiting for a fresh Warrior position");
+            return;
+        }
+
+        var regroupDestination = sharedRegroupTravelPlan &&
+            sharedRegroupTravelPlan.phase === "travel" &&
+            sharedRegroupTravelPlan.destination && sharedRegroupTravelPlan.destination.map &&
+            isFinite(Number(sharedRegroupTravelPlan.destination.x)) &&
+            isFinite(Number(sharedRegroupTravelPlan.destination.y)) ?
+            sharedRegroupTravelPlan.destination : null;
+        var sharedTargetPosition = trioFreshWarriorTargetPosition(leader);
+        if (!regroupDestination && sharedTargetPosition) {
+            var targetRoute = trioRouteFollowerToWarriorTarget(sharedTargetPosition);
+            set_message(targetRoute === "instance" ? "Waiting for Warrior target instance" :
+                "Following Warrior target " + sharedTargetPosition.type);
+            return;
+        }
+        if (!regroupDestination && leader.targetId && leader.targetLive) {
+            holdTrioPosition();
+            set_message("Waiting for fresh Warrior target coordinates");
+            return;
+        }
+        var visibleLeader = trioVisiblePlayer(CONFIG.warrior);
+        var nearbyVisibleLeader = visibleLeader && visibleLeader.map === character.map &&
+            (visibleLeader.in === undefined || character.in === undefined ||
+                visibleLeader.in === character.in) ? visibleLeader : null;
+        var leaderDestination = leader.destination && leader.destination.map &&
+            isFinite(Number(leader.destination.x)) && isFinite(Number(leader.destination.y)) ?
+            leader.destination : null;
+        var leaderIsEngaged = !!(leader.targetId && leader.targetLive);
+
+        if (!regroupDestination && !leaderDestination && nearbyVisibleLeader) {
+            if (trioFollowMovingTarget(nearbyVisibleLeader, trioFollowerAnchorDistance(),
+                trioFollowerAnchorDistance())) {
+                set_message("Following Warrior toward " +
+                    (leader.targetName || leader.selectedMonster || selectedMonster));
+            }
+            return;
+        }
+
+        var target = regroupDestination || (leaderIsEngaged ? leader : null) ||
+            leaderDestination || visibleLeader || leader;
+        var destination = {
+            map: target.map,
+            x: Number(target.x),
+            y: Number(target.y)
+        };
+        var targetDestination = target.destination || target;
+        if (targetDestination.instance !== undefined) destination.instance = targetDestination.instance;
+        else if (targetDestination.in !== undefined) destination.instance = targetDestination.in;
+        if (targetDestination.z !== undefined && targetDestination.z !== null) {
+            destination.z = targetDestination.z;
+        }
+        if (!destination.map || !isFinite(destination.x) || !isFinite(destination.y)) {
+            holdTrioPosition();
+            set_message("Waiting for a valid Warrior destination");
+            return;
+        }
+
+        var sameInstance = destination.instance === undefined || character.in === undefined ||
+            String(destination.instance) === String(character.in);
+        var inRange = destination.map === character.map && sameInstance &&
+            distance(character, { x: destination.x, y: destination.y }) <= trioFollowerAnchorDistance();
+        if (inRange) {
+            if (smart.moving || travelPromise || is_moving(character)) holdTrioPosition();
+            trioFollowerMoveTargetChanged(null);
+            return;
+        }
+
+        var destinationKey = destination.map + "|" + destination.x + "|" + destination.y;
+        var pathChanged = lastTravelDestination !== destinationKey;
+        if (travelPromise) {
+            if (smart.moving) {
+                var smartX = Number(smart.x);
+                var smartY = Number(smart.y);
+                pathChanged = smart.map !== destination.map || !isFinite(smartX) ||
+                    !isFinite(smartY) ||
+                    Math.hypot(smartX - destination.x, smartY - destination.y) >=
+                        TRIO_FOLLOWER_RETARGET_PX;
+            }
+            if (!pathChanged) {
+                set_message("Following Warrior toward " + destination.map);
+                return;
+            }
+            if (smart.moving && !smart.found &&
+                smart.map === destination.map &&
+                !(destination.map === character.map && can_move_to(destination.x, destination.y))) {
+                set_message("Following Warrior toward " + destination.map);
+                return;
+            }
+            cancelSmartTravel();
+        } else if (movementIsBusy()) {
+            return;
+        }
+
+        if (startSmartTravel(destination, pathChanged, !!regroupDestination)) {
+            set_message("Following Warrior toward " + destination.map);
+        }
+        return;
+    }
+
+    if (movementIsBusy()) return;
+
+    if (travelPromise) return;
+    var travelType = selectedMonster;
+    var plannedDestination = regroupTravelPlan && regroupTravelPlan.phase === "travel" &&
+        regroupTravelPlan.destination ? regroupTravelPlan.destination : null;
+    var staticBossDestination = plannedDestination ? null : trioStaticBossDestination(selectedMonster);
+    var dest = plannedDestination || staticBossDestination || findTrainingDestination(selectedMonster);
+    if (!dest && bossWatchFallbackType()) {
+        travelType = bossWatchFallbackType();
+        staticBossDestination = trioStaticBossDestination(travelType);
+        dest = staticBossDestination || findTrainingDestination(travelType);
+    }
+    if (!dest) {
+        setCoordinatedHuntDestination(null);
+        return;
+    }
+    setCoordinatedHuntDestination(dest);
+
+    if (plannedDestination) {
+        if (dest.map !== character.map || distance(character, dest) > 160) {
+            startSmartTravel(dest, false, true);
+        }
+        return;
+    }
+
+    if (dest.map === character.map && distance(character, dest) < 300) {
+
+        var searchesSpawn = monsterMode === "auto" ||
+            (typeof monsterHuntSearchesSpawn === "function" && monsterHuntSearchesSpawn());
+        if (searchesSpawn && !bossWatchFallbackType()) {
+            var searchPoints = [
+                [150, 0], [0, 150], [-150, 0], [0, -150],
+                [105, 105], [-105, 105], [-105, -105], [105, -105]
+            ];
+            var searchPoint = searchPoints[
+                Math.floor(now() / CONFIG.spawnSearchIntervalMs) % searchPoints.length
+            ];
+            var searchDestination = {
+                map: dest.map,
+                x: dest.x + searchPoint[0],
+                y: dest.y + searchPoint[1]
+            };
+            if (distance(character, searchDestination) > 70) {
+                trySmartMove(searchDestination.x, searchDestination.y, TRIO_WALK_RETARGET_PX);
+            }
+            set_message("Searching for " + selectedMonster);
+        } else if (searchesSpawn) {
+            set_message("Waiting for " + selectedMonster);
+        }
+        return;
+    }
+
+    startSmartTravel(dest);
+}
+
+var lastTravelAttempt = 0;
+var lastTravelDestination = null;
+var travelRetryCount = 0;
+var maxTravelRetries = 3;
+var travelRetryBlockedDestination = null;
+
+var _trainingDestCache = {};
+
+var _trainingDestCacheMap = null;
+
+function findTrainingDestination(monsterType) {
+    if (_trainingDestCacheMap !== character.map) {
+        _trainingDestCache = {};
+        _trainingDestCacheMap = character.map;
+    }
+    if (_trainingDestCache.hasOwnProperty(monsterType)) return _trainingDestCache[monsterType];
+
+    var locations = [];
+
+    for (var mapName in G.maps) {
+        var map = G.maps[mapName];
+        if (!map || map.ignore || map.instance || map.pvp || map.event) continue;
+
+        (map.monsters || []).forEach(function (pack) {
+            if (pack.type !== monsterType || pack.count === 0) return;
+
+            if (pack.boundary) {
+                locations.push({
+                    map: mapName,
+                    x: (pack.boundary[0] + pack.boundary[2]) / 2,
+                    y: (pack.boundary[1] + pack.boundary[3]) / 2
+                });
+            } else if (pack.position) {
+                locations.push({
+                    map: mapName,
+                    x: pack.position[0],
+                    y: pack.position[1]
+                });
+            }
+        });
+    }
+
+    locations.sort(function (a, b) {
+        var aPriority = a.map === character.map ? 0 : (a.map === "main" ? 1 : 2);
+        var bPriority = b.map === character.map ? 0 : (b.map === "main" ? 1 : 2);
+        if (aPriority !== bPriority) return aPriority - bPriority;
+
+        if (a.map === character.map && b.map === character.map) {
+            return distance(character, a) - distance(character, b);
+        }
+        return a.map < b.map ? -1 : 1;
+    });
+
+    var result = locations.length ? locations[0] : null;
+    _trainingDestCache[monsterType] = result;
+    return result;
+}

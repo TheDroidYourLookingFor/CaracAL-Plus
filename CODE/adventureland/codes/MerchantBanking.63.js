@@ -1,0 +1,831 @@
+var MERCHANT_BANK_SNAPSHOT_KEY = alSharedStorageKey(
+    "MerchantBankUI", "BankSnapshot", "v1",
+    [alTeam().merchant + ".MerchantBankUI.bankSnapshot", "savedBank"]
+);
+
+function merchantBankViewerSaveLocal(bankData, refresh) {
+    if (!bankData) return;
+    try {
+        var snapshot = JSON.parse(JSON.stringify(bankData));
+        snapshot.__refresh = {
+            status: refresh && refresh.status || "ready",
+            seenAt: refresh && refresh.seenAt || now(),
+            error: refresh && refresh.error || null
+        };
+        if (alStorageWrite(MERCHANT_BANK_SNAPSHOT_KEY, snapshot) && typeof alStorageRemove === "function") {
+            alStorageRemove(alTeam().merchant + ".MerchantBankUI.bankSnapshot");
+        }
+    } catch (_) { }
+}
+
+function merchantRecordBankOutcome(outcome, details, category) {
+    if (["success", "error", "no-op", "warning"].indexOf(outcome) === -1) outcome = "error";
+    var job = category === "courier" ? "courier" : "bank";
+    var safeDetails = {};
+    if (details && details.message) safeDetails.message = String(details.message).slice(0, 160);
+    if (details && details.reason) safeDetails.reason = String(details.reason).slice(0, 80);
+    var logger = job === "courier" && typeof merchantLogCourierJobOutcome === "function" ?
+        merchantLogCourierJobOutcome :
+        (typeof merchantLogBankJobOutcome === "function" ? merchantLogBankJobOutcome : null);
+    if (logger) {
+        logger(outcome, safeDetails);
+        return;
+    }
+    if (typeof errlog_count === "function") errlog_count("merchant job " + job + " " + outcome);
+    if (safeDetails.message) {
+        var level = outcome === "error" ? "error" : (outcome === "warning" ? "warning" :
+            (outcome === "success" ? "success" : "info"));
+        merchantActivity(job === "courier" ? "courier" : "banking", safeDetails.message, level);
+    }
+}
+
+function merchantBankViewerMarkRefreshFailed(error, category) {
+    var message = errMsg(error) || String(error || "unknown bank refresh error");
+    var snapshot = null;
+    try { snapshot = alStorageRead(MERCHANT_BANK_SNAPSHOT_KEY, null); } catch (_) { }
+    if (!snapshot || typeof snapshot !== "object") snapshot = {};
+    merchantBankViewerSaveLocal(snapshot, {
+        status: "refresh_failed",
+        seenAt: now(),
+        error: (category ? category + ": " : "") + message
+    });
+    game_log("Bank operation failed — bank contents are not authoritative: " + message, "red");
+    merchantRecordBankOutcome("error", {
+        message: "Bank operation failed; keeping the last bank snapshot visible and not treating it as empty.",
+        reason: message
+    }, category || "banking");
+}
+
+async function merchantRefreshBank(category, operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    try {
+        await merchantOperationAwait(merchantGo("bank", { useTown: false }), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+    } catch (error) {
+        merchantOperationCheckpoint(operationOwner);
+        merchantBankViewerMarkRefreshFailed(error, category || "banking");
+        throw error;
+    }
+    merchantOperationCheckpoint(operationOwner);
+    for (var waitUntil = now() + 3000; !character.bank && now() < waitUntil;) {
+        await merchantOperationAwait(sleep(100), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+    }
+    if (!character.bank) {
+        var unavailable = new Error("Bank data unavailable after reaching the bank");
+        merchantBankViewerMarkRefreshFailed(unavailable, category || "banking");
+        throw unavailable;
+    }
+    merchantBankCountsRefresh();
+    return character.bank;
+}
+
+function bankItemStorageBlocked() { return now() < bankSpaceState.retryAt; }
+
+function merchantBankScrollPlan() {
+    if ((typeof safeCraftState !== "undefined" && safeCraftState && safeCraftState.pending) ||
+        (typeof craftLedger !== "undefined" && craftLedger && craftLedger.pending) ||
+        character.q && (character.q.upgrade || character.q.compound)) return null;
+    if (typeof allPendingUpgrades !== "function" || typeof allPendingCompounds !== "function" ||
+        typeof scrollShoppingList !== "function") return null;
+
+    var needed = scrollShoppingList(allPendingUpgrades(true), allPendingCompounds(true));
+    var remaining = {};
+    Object.keys(needed).forEach(function (name) { remaining[name] = quantity(name); });
+    var slots = {};
+    for (var j = 0; j < character.items.length; j++) {
+        var candidate = character.items[j];
+        var candidateDefinition = candidate && G.items && G.items[candidate.name];
+        var candidateType = String(candidateDefinition && candidateDefinition.type || "").toLowerCase();
+        if ((candidateType === "uscroll" || candidateType === "cscroll") &&
+            !Object.prototype.hasOwnProperty.call(remaining, candidate.name)) {
+            remaining[candidate.name] = quantity(candidate.name);
+        }
+    }
+    for (var i = character.items.length - 1; i >= 0; i--) {
+        var item = character.items[i];
+        if (!item || !G.items || !G.items[item.name]) continue;
+        var type = String(G.items[item.name].type || "").toLowerCase();
+        if (type !== "uscroll" && type !== "cscroll") continue;
+        var stackSize = Math.max(1, Math.floor(Number(item.q) || 1));
+        var keep = Number(needed[item.name]) || 0;
+        if ((Number(remaining[item.name]) || 0) - stackSize >= keep) {
+            slots[i] = true;
+            remaining[item.name] -= stackSize;
+        }
+    }
+    return slots;
+}
+
+function merchantSurplusScrollsNeedStorage() {
+    var plan = merchantBankScrollPlan();
+    return !!(plan && Object.keys(plan).length);
+}
+
+var merchantBankCraftTried = {};
+
+function merchantListKind(item) {
+    var def = item && G.items[item.name];
+    var kind = def && def.type !== "booster" && (def.compound ? "compound" : def.upgrade ? "upgrade" : null);
+    return kind && merchantProductionRule(item.name, kind) && merchantUpgradePolicyActive(item, kind) ? kind : null;
+}
+
+function merchantWaitingMaterial(item) {
+    if (!item || !MERCHANT_CONFIG.bank.enabled || item.l || item.b || !merchantListKind(item) || reservedForReturn(item)) return false;
+    if (typeof courierRequestedGearItem === "function" && courierRequestedGearItem(item)) return false;
+    if (MERCHANT_CONFIG.market.listings.some(function (listing) { return listing.name === item.name; })) return false;
+    var busy = cachedResult("waitingMaterialBusy", 500, smartUpgradeBusySlots);
+    return !!busy && !busy[character.items.indexOf(item)];
+}
+
+function merchantBankMaterials(bank) {
+    var found = [];
+    Object.keys(bank || {}).forEach(function (pack) {
+        if (!/^items\d+$/.test(pack) || !Array.isArray(bank[pack])) return;
+        bank[pack].forEach(function (item, index) {
+            if (item && !item.l && !item.b && item.p !== "legacy" && merchantListKind(item)) found.push({ item: item, pack: pack, index: index, key: craftPropertyKey(item) });
+        });
+    });
+    return found;
+}
+
+/** What is worth taking out: [{ key, kind, take }], sets to combine first. Only work production would really do. */
+function merchantBankCraftSets(bank) {
+    if (!MERCHANT_CONFIG.bank.enabled || !productionGoalsMet() || safeCraftState.pending || craftLedger.pending) return [];
+    var groups = {};
+    merchantBankMaterials(bank).forEach(function (entry) { (groups[entry.key] = groups[entry.key] || { bank: [], bag: [] }).bank.push(entry.item); });
+    character.items.forEach(function (item) {
+        if (!item || item.l || item.b || reservedForReturn(item)) return;
+        var group = groups[craftPropertyKey(item)];
+        if (group) group.bag.push(item);
+    });
+    return Object.keys(groups).map(function (key) {
+        var group = groups[key], kind = merchantListKind(group.bank[0]), all = group.bag.concat(group.bank), tried = merchantBankCraftTried[key];
+        if (tried && tried.total === all.length && now() - tried.at < 30 * 60 * 1000) return null;
+        if (kind === "compound" && (group.bag.length >= 3 || all.length < 3)) return null;
+        var items = kind === "compound" ? all.slice(0, 3) : [group.bank[0]], rule = craftRuleFor(kind, items, merchantProductionRule(items[0].name, kind));
+        if (!merchantProductionJobAllowed(kind, items, rule, false)) return null;
+        var bounds = localCraftChance(kind, items, productionScrollFor(kind, items, rule), rule.offering);
+        if (bounds && bounds.lower < (rule.minChance === undefined ? 1 : rule.minChance)) return null;
+        return { key: key, kind: kind, level: itemLevel(items[0]), total: all.length,
+            take: kind === "compound" ? Math.floor(all.length / 3) * 3 - group.bag.length : group.bank.length };
+    }).filter(Boolean).sort(function (a, b) { return a.kind === b.kind ? b.level - a.level : a.kind === "compound" ? -1 : 1; });
+}
+
+/**
+ * A new load is fetched only when nothing in the bag can be worked on any more. Pieces that are done for now are put away on that trip,
+ * so they do not count as taking up room.
+ */
+function merchantBankCraftReady() {
+    var busy = cachedResult("waitingMaterialBusy", 500, smartUpgradeBusySlots);
+    if (!busy || Object.keys(busy).length) return false;
+    var room = freeSlots() + (bankItemStorageBlocked() ? 0 : character.items.filter(merchantWaitingMaterial).length);
+    return room >= 7 && cachedResult("bankCraftSets", 15000, function () {
+        return merchantBankCraftSets(character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null)).length > 0;
+    });
+}
+
+async function runBankCrafts() {
+    var owner = merchantOperationOwner();
+    await doBank(false);
+    setMerchantStep("Fetching items on the upgrade list from the bank");
+    await merchantOperationAwait(merchantRefreshBank("production", owner), owner);
+    var taken = { compound: 0, upgrade: 0 }, free = function () { return character.items.filter(function (item) { return !item; }).length; };
+    for (var set of merchantBankCraftSets(character.bank)) {
+        var take = set.kind === "upgrade" ? Math.min(set.take, 12, free() - 6) : set.take;
+        while (set.kind === "compound" && take > 0 && free() - take < 4) take -= 3;
+        if (take <= 0) continue;
+        merchantBankCraftTried[set.key] = { at: now(), total: set.total };
+        for (; take > 0; take--) {
+            var entry = merchantBankMaterials(character.bank).filter(function (candidate) {
+                return candidate.key === set.key && bank_packs[candidate.pack] && merchantBankFloorAllowed(bank_packs[candidate.pack][0]);
+            }).sort(function (a, b) { return Number(bank_packs[b.pack][0] === character.map) - Number(bank_packs[a.pack][0] === character.map); })[0];
+            if (!entry) break;
+            if (bank_packs[entry.pack][0] !== character.map) {
+                await merchantVisitSupplyFloor(bank_packs[entry.pack][0], owner);
+                take++;
+                continue;
+            }
+            var before = free();
+            await merchantAwait("Bank retrieve", bank_retrieve(entry.pack, entry.index), owner);
+            for (var until = now() + 2500; free() >= before && now() < until;) await merchantOperationAwait(sleep(100), owner);
+            merchantOperationCheckpoint(owner);
+            if (free() >= before) throw new Error("The bank did not hand over " + entry.item.name);
+            invalidateInventoryCaches();
+            taken[set.kind]++;
+        }
+    }
+    merchantBankCountsRefresh();
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+    if (!taken.compound && !taken.upgrade) return;
+    mrt.upgradeBankTrips = (mrt.upgradeBankTrips || 0) + 1;
+    merchantActivity("production", "Took " + (taken.compound + taken.upgrade) + " item(s) on the upgrade list out of the bank.", "info");
+    if (taken.compound) await runInventoryCompounds();
+    if (taken.upgrade) await runBatchedProduction();
+}
+
+function hasBankableItems(forCourierSpace) {
+    var scrollPlan = merchantBankScrollPlan();
+    return character.items.some(function (item) {
+        if (merchantWaitingMaterial(item)) return true;
+        if (!item || !merchantLootPolicyAllowsBank(item)) return false;
+        var index = character.items.indexOf(item);
+        var definition = G.items && G.items[item.name];
+        var type = String(definition && definition.type || "").toLowerCase();
+        if (type === "uscroll" || type === "cscroll") return !!(scrollPlan && scrollPlan[index]);
+        return !shouldKeep(item, forCourierSpace);
+    });
+}
+
+function hasProtectedPolicyItemsToBank() {
+    return character.items.some(function (item) {
+        return item && MERCHANT_BANKABLE_PROTECTED_ITEMS[item.name] &&
+            merchantLootPolicyAllowsBank(item) && !shouldKeep(item, false);
+    });
+}
+
+function merchantExplicitBankPolicyItemsNeedStorage() {
+    return !bankItemStorageBlocked() && hasProtectedPolicyItemsToBank();
+}
+
+function needsBank() {
+    if (!MERCHANT_CONFIG.bank.enabled) return false;
+    if (mrt.forceBank) return true;
+    if (now() - mrt.lastBankCheck < MERCHANT_CONFIG.bank.checkEveryMs) return false;
+    mrt.lastBankCheck = now();
+
+    var hasBankable = !bankItemStorageBlocked() && hasBankableItems(false);
+    return (hasBankable && (freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots ||
+        merchantSurplusScrollsNeedStorage() || character.items.some(merchantWaitingMaterial) ||
+        merchantExplicitBankPolicyItemsNeedStorage())) ||
+        character.gold > MERCHANT_CONFIG.bank.carryGold;
+}
+
+async function doBank(forCourierSpace) {
+    var operationOwner = merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    queueReturnDeliveries();
+    var forced = mrt.forceBank;
+    mrt.forceBank = false;
+    var canStore = hasBankableItems(forCourierSpace) && (forced || !bankItemStorageBlocked());
+    var excess = Math.max(0, character.gold - MERCHANT_CONFIG.bank.carryGold);
+    if (!forced && !canStore && !excess) return 0;
+    setMerchantStep(forCourierSpace ? "Banking eligible loot to make room for courier pickups" : "Depositing excess gold and eligible loot");
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(merchantRefreshBank("banking", operationOwner), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+
+    excess = Math.max(0, character.gold - MERCHANT_CONFIG.bank.carryGold);
+    merchantOperationCheckpoint(operationOwner);
+    if (excess) {
+        try {
+            await merchantAwait("Bank deposit", bank_deposit(excess));
+        } catch (error) {
+            merchantOperationCheckpoint(operationOwner);
+            merchantRecordBankOutcome("error", {
+                message: "Bank gold deposit failed",
+                reason: errMsg(error)
+            }, "banking");
+            throw error;
+        }
+
+        operationOwner.runtime.sessionGoldBanked = (operationOwner.runtime.sessionGoldBanked || 0) + excess;
+        merchantOperationCheckpoint(operationOwner);
+    }
+    var stored = 0;
+
+    var bankFull = false;
+    var failedStores = 0;
+    var scrollPlan = merchantBankScrollPlan();
+    var waiting = character.items.map(merchantWaitingMaterial);
+    var storable = character.items.map(function (entry, slot) { return waiting[slot] || !!entry && merchantLootPolicyAllowsBank(entry); });
+    for (var i = character.items.length - 1; canStore && i >= 0; i--) {
+
+        var item = character.items[i];
+        if (!item || !storable[i]) continue;
+        var definition = item && G.items && G.items[item.name];
+        var type = String(definition && definition.type || "").toLowerCase();
+        if (type === "uscroll" || type === "cscroll") {
+            if (!scrollPlan || !scrollPlan[i]) continue;
+        } else if (!waiting[i] && shouldKeep(item, forCourierSpace)) continue;
+        setMerchantStep("Banking " + character.items[i].name + " — " + stored + " stack(s) stored");
+        try {
+            merchantOperationCheckpoint(operationOwner);
+            var result = await merchantOperationAwait(bank_store(i), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+            if (result && (result.failed || result.success === false)) throw result;
+            stored++;
+        } catch (e) {
+            merchantOperationCheckpoint(operationOwner);
+            if (e && e.merchantInterrupted) throw e;
+            if (errMsg(e) === "bank_full" || (e && e.response === "bank_full")) {
+                bankFull = true;
+                bankSpaceState.retryAt = now() + MERCHANT_CONFIG.bank.fullRetryMs;
+                saveMerchantBankSpaceState();
+                game_log("Bank full — pausing item deposits for " + merchantFormatDuration(MERCHANT_CONFIG.bank.fullRetryMs) +
+                    "; selling surplus instead.", "orange");
+                break;
+            }
+            failedStores++;
+            logError("Bank slot " + i, e);
+        }
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+    merchantBankCountsRefresh();
+    if (stored && !bankFull) { bankSpaceState.retryAt = 0; saveMerchantBankSpaceState(); }
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+    mrt.lastBankCheck = now();
+    if (bankFull) game_log("Bank item storage paused.", "orange");
+    else if (failedStores) game_log("Banking completed with " + failedStores + " item storage error(s).", "orange");
+    else game_log("Banking complete.", "green");
+    var summary = "Banked " + stored + " item stack(s) and " + excess.toLocaleString() + " gold.";
+    if (failedStores) summary += " " + failedStores + " item stack(s) could not be stored.";
+    if (bankFull) summary += " Bank full; item storage is paused.";
+    var outcome = bankFull || failedStores ? "warning" : (stored || excess ? "success" : "no-op");
+    if (outcome === "no-op") summary = "Banking found no eligible items or excess gold.";
+    merchantRecordBankOutcome(outcome, { message: summary }, "banking");
+    return stored;
+}
+
+/**
+ * Shared bank retrieval helpers
+ * The first stack of itemName in the live bank (only the packs of the map the Merchant stands in), or null.
+ * The live bank exposes all owned packs. Access is separate from ownership.
+ */
+function merchantBankFloorAllowed(floor) {
+    if (!character.bank || !["bank", "bank_b", "bank_u"].includes(character.map)) return false;
+    var unlocked = character.bank.unlocked || {};
+    return floor === character.map || floor === "bank" ||
+        (floor === "bank_b" && !!unlocked.bank_b) ||
+        (floor === "bank_u" && !!unlocked.bank_b && !!unlocked.bank_u);
+}
+
+async function merchantVisitSupplyFloor(floor, owner) {
+    merchantOperationCheckpoint(owner);
+    var map = G.maps && G.maps[floor];
+    var spawn = map && map.spawns && map.spawns[floor === "bank_u" ? 1 : 0];
+    if (!merchantBankFloorAllowed(floor) || !spawn || !Number.isFinite(spawn[0]) || !Number.isFinite(spawn[1]))
+        throw new Error("Cannot confirm bank access to " + floor);
+    await merchantOperationAwait(merchantGo({map: floor, x: spawn[0], y: spawn[1]}, {useTown:false}), owner);
+    merchantOperationCheckpoint(owner);
+    for (var until = now() + 3000; !character.bank && now() < until;) {
+        await merchantOperationAwait(sleep(100), owner);
+        merchantOperationCheckpoint(owner);
+    }
+    if (character.rip || character.map !== floor || !character.bank || !character.bank.unlocked ||
+        !character.bank.unlocked[floor]) throw new Error("Could not verify arrival at " + floor);
+    merchantBankCountsRefresh();
+}
+
+function merchantFindBankStack(itemName, floor) {
+    var bank = character.bank;
+    if (!bank) return null;
+    var packs = Object.keys(bank).filter(function (pack) { return /^items\d+$/.test(pack) && Array.isArray(bank[pack]); });
+    for (var p = 0; p < packs.length; p++) {
+        var pack = packs[p];
+        if (typeof bank_packs !== "undefined" && bank_packs[pack] && bank_packs[pack][0] !== (floor || character.map)) continue;
+        for (var i = 0; i < bank[pack].length; i++) {
+            var item = bank[pack][i];
+            if (item && item.name === itemName && !item.l && !item.b) return { pack: pack, index: i };
+        }
+    }
+    return null;
+}
+
+/** Pulls whole stacks of itemName out of the bank until the inventory holds `wanted` of it (or the bank has no more). Returns how many it took. */
+async function merchantBankTake(itemName, wanted, category, operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    wanted = Math.max(0, Math.floor(Number(wanted) || 0));
+    if (!wanted) return 0;
+    var taken = 0;
+    for (var pass = 0; pass < 6 && merchantTotalItemQuantity(itemName) < wanted; pass++) {
+        var found = merchantFindBankStack(itemName);
+        if (!found) break;
+        var before = merchantTotalItemQuantity(itemName);
+        setMerchantStep("Taking " + itemName + " out of the bank");
+        try {
+            merchantOperationCheckpoint(operationOwner);
+            var result = await merchantAwait("Bank retrieve", bank_retrieve(found.pack, found.index), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+            if (result && (result.failed || result.success === false)) throw result;
+        } catch (e) {
+            merchantOperationCheckpoint(operationOwner);
+            if (e && e.merchantInterrupted) throw e;
+            merchantBankViewerMarkRefreshFailed(e, category || "banking");
+            logError("Bank retrieve " + itemName, e, category || "banking");
+            throw e;
+        }
+        merchantOperationCheckpoint(operationOwner);
+        var waitUntil = now() + 2500;
+        while (merchantTotalItemQuantity(itemName) <= before && now() < waitUntil) { await merchantOperationAwait(sleep(100), operationOwner); merchantOperationCheckpoint(operationOwner); }
+        merchantOperationCheckpoint(operationOwner);
+        var gained = merchantTotalItemQuantity(itemName) - before;
+        if (gained <= 0) {
+            var noChange = new Error("Bank retrieve completed without an inventory update for " + itemName);
+            merchantBankViewerMarkRefreshFailed(noChange, category || "banking");
+            throw noChange;
+        }
+        invalidateInventoryCaches();
+        merchantBankCountsRefresh();
+        taken += gained;
+    }
+    merchantOperationCheckpoint(operationOwner);
+    return taken;
+}
+
+/** Keep the older courier helper names as wrappers because the courier module calls them directly. */
+function courierFindBankStack(itemName) { return merchantFindBankStack(itemName); }
+
+async function courierBankTake(itemName, wanted, operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    return merchantBankTake(itemName, wanted, "courier", operationOwner);
+}
+
+/**
+ * Checks the live bank before buying a missing item. The live check is intentional: the Merchant may have been
+ * standing elsewhere when the item was manually moved into the bank, so a saved bank snapshot cannot be trusted
+ * to decide whether this trip is needed.
+ */
+async function merchantFetchBankItems(itemNeeds, category, operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    if (!MERCHANT_CONFIG.bank.enabled || character.rip || !itemNeeds) return {};
+    var names = Object.keys(itemNeeds).filter(function (name) {
+        return Math.max(0, Math.floor(Number(itemNeeds[name]) || 0)) > merchantTotalItemQuantity(name);
+    });
+    if (!names.length) return {};
+
+    setMerchantStep("Checking the bank for missing supplies");
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(merchantRefreshBank(category || "banking", operationOwner), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+
+    var taken = {};
+    if (character.map !== "bank") throw new Error("Bank arrival not confirmed");
+    for (var floor of ["bank", "bank_b", "bank_u"]) {
+        if (!merchantBankFloorAllowed(floor)) continue;
+        var needed = names.filter(function (name) {
+            return merchantTotalItemQuantity(name) < itemNeeds[name] && merchantFindBankStack(name, floor);
+        });
+        if (!needed.length) continue;
+        if (floor !== character.map) {
+            await merchantVisitSupplyFloor(floor, operationOwner);
+            for (var expected of needed) {
+                if (merchantTotalItemQuantity(expected) < itemNeeds[expected] && !merchantFindBankStack(expected))
+                    throw new Error("Bank stock changed during travel: " + expected);
+            }
+        }
+        for (var name of needed) {
+            var wanted = Math.max(0, Math.floor(Number(itemNeeds[name]) || 0));
+            var got = await merchantOperationAwait(merchantBankTake(name, wanted, category || "banking", operationOwner), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+            if (got) taken[name] = (taken[name] || 0) + got;
+        }
+        if (needed.some(function (name) {
+            return merchantTotalItemQuantity(name) < itemNeeds[name] && merchantFindBankStack(name);
+        })) break;
+    }
+    merchantOperationCheckpoint(operationOwner);
+
+    var retrieved = Object.keys(taken);
+    var retrievedSummary = retrieved.slice(0, 5).map(function (name) { return taken[name] + " " + name; }).join(", ");
+    if (retrieved.length > 5) retrievedSummary += " and " + (retrieved.length - 5) + " other item type(s)";
+    merchantRecordBankOutcome(retrieved.length ? "success" : "warning", {
+        message: retrieved.length ? "Retrieved " + retrievedSummary + " from the bank." :
+            "No requested items were available in the bank."
+    }, category || "banking");
+
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+
+    return taken;
+}
+
+/**
+ * Hot Chocolate first, then the Elixir of Vitality: when the route needs more elixirs than the inventory holds and the bank may have them, walk to the bank and take them out.
+ * The bank is only visited when the saved bank contents show one of the elixirs, or when it has not been looked at for vitalityElixirBankCheckMs.
+ */
+async function courierFetchVitalityElixirs(requests, operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    if (!MERCHANT_CONFIG.bank.enabled || !requests || !requests.length || character.rip) return 0;
+    var primary = courierVitalityElixirName();
+    var fallback = courierVitalityFallbackName();
+    var wanted = 0, fallbackOk = false;
+    requests.forEach(function (request) {
+        var need = Math.max(0, courierVitalityElixirNeedForVisit(request));
+        if (!need) return;
+        wanted += Math.min(need, Math.max(1, MERCHANT_CONFIG.supplies.maximumPerRequest || need));
+        if (courierMemberFallbackName(request)) fallbackOk = true;
+    });
+    if (!wanted) return 0;
+    var invPrimary = merchantTotalItemQuantity(primary);
+    if (invPrimary >= wanted) return 0;
+    var invFallback = fallbackOk ? merchantTotalItemQuantity(fallback) : 0;
+    var bankPrimary = courierVitalityBankStock(primary);
+    var bankFallback = fallbackOk ? courierVitalityBankStock(fallback) : 0;
+    var worthIt = bankPrimary > 0 ||
+        (wanted - invPrimary - invFallback > 0 && bankFallback > 0) ||
+        courierVitalityBankProbeDue();
+    if (!worthIt) return 0;
+
+    courierElixirBankState.checkedAt = now();
+    var taken = 0;
+    try {
+        setMerchantStep("Going to the bank for " + primary);
+        merchantOperationCheckpoint(operationOwner);
+        await merchantOperationAwait(merchantRefreshBank("courier", operationOwner), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+
+        invalidateCache("courierElixirBank_" + primary);
+        if (fallback) invalidateCache("courierElixirBank_" + fallback);
+        var gotPrimary = await merchantOperationAwait(courierBankTake(primary, wanted, operationOwner), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        var gotFallback = 0;
+        if (fallbackOk && fallback) {
+            var stillMissing = wanted - merchantTotalItemQuantity(primary) - merchantTotalItemQuantity(fallback);
+            if (stillMissing > 0) gotFallback = await merchantOperationAwait(courierBankTake(fallback, merchantTotalItemQuantity(fallback) + stillMissing, operationOwner), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+        }
+        merchantOperationCheckpoint(operationOwner);
+        taken = gotPrimary + gotFallback;
+
+        if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+
+        invalidateCache("courierElixirBank_" + primary);
+        if (fallback) invalidateCache("courierElixirBank_" + fallback);
+        merchantRecordBankOutcome(taken ? "success" : "warning", {
+            message: taken ?
+                "Took " + gotPrimary + " " + primary + (gotFallback ? " and " + gotFallback + " " + fallback : "") + " out of the bank for the courier route." :
+                "No " + primary + (fallbackOk && fallback ? " or " + fallback : "") + " in the bank."
+        }, "courier");
+    } catch (error) {
+        merchantOperationCheckpoint(operationOwner);
+        if (error && error.merchantInterrupted) throw error;
+        logError("Bank elixir fetch", error, "courier");
+        merchantActivity("courier", "Could not fetch elixirs from the bank; continuing with what is on hand.", "warning");
+    }
+    merchantOperationCheckpoint(operationOwner);
+    return taken;
+}
+
+function safeToVendorForCourier(item) {
+
+    if (!item || item.l || item.b || isProtectedMerchantItem(item)) return false;
+    var definition = G.items[item.name];
+    if (item.name === "gift0" || item.name === "gift1" ||
+        (definition && /anniversary/i.test(definition.explanation || ""))) return false;
+    return merchantLootPolicyDirectSell(item);
+}
+
+async function sellCourierJunk() {
+    var operationOwner = merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    setMerchantStep("Selling courier loot-policy items to an NPC");
+    var slots = [];
+    character.items.forEach(function (item, index) {
+        if (safeToVendorForCourier(item)) slots.push(index);
+    });
+    if (!slots.length) return 0;
+
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(merchantGo("town", { useTown: true }), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    var sold = 0, soldItems = 0, goldBefore = character.gold, estimatedGold = 0;
+    for (var i = slots.length - 1; i >= 0; i--) {
+        var slot = slots[i];
+        if (!safeToVendorForCourier(character.items[slot])) continue;
+        if (merchantNeverSellItem(character.items[slot])) continue;
+        try {
+            var courierSellQty = merchantLootSellQuantity(character.items[slot]);
+            var courierSellVal = computedItemValue(character.items[slot]) * courierSellQty;
+            merchantOperationCheckpoint(operationOwner);
+            await merchantAwait("Courier sale", sell(slot, courierSellQty), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+            sold++;
+            soldItems += courierSellQty;
+            estimatedGold += courierSellVal;
+        } catch (e) {
+            merchantOperationCheckpoint(operationOwner);
+            logError("Courier sale", e);
+        }
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+    if (sold) {
+        var courierGold = Math.max(0, Math.round(character.gold - goldBefore)) || Math.round(estimatedGold);
+        var courierMsg = "Sold " + soldItems + " item(s) to vendor for " + courierGold.toLocaleString() + " gold" +
+            (soldItems !== sold ? " (" + sold + " stack(s), courier)." : " (courier).");
+        game_log(courierMsg, "green");
+        console.log(courierMsg);
+        merchantActivity("courier", courierMsg, "success");
+    }
+    mrt.sessionJunkStacksSold += sold;
+    return sold;
+}
+
+function _computeOverflowCandidates() {
+    var cfg = MERCHANT_CONFIG.overflow;
+    if (!cfg || !cfg.enabled) return [];
+
+    var kept = {};
+    var candidates = [];
+
+    var indexes = character.items.map(function (_, index) { return index; });
+    indexes.sort(function (a, b) { return itemLevel(character.items[b]) - itemLevel(character.items[a]) || a - b; });
+    for (var position = 0; position < indexes.length; position++) {
+        var i = indexes[position], it = character.items[i];
+        if (!it) continue;
+        if (isProtectedMerchantItem(it, true)) continue;
+        var lootAction = merchantLootRuleAction(it);
+        if (cfg.neverSell && cfg.neverSell[it.name] && lootAction !== "upgrade") continue;
+        if (lootAction === "sell") {
+            candidates.push(i);
+            continue;
+        }
+        if (lootAction !== "upgrade" || merchantUpgradeExcessAction(it) !== "sell") continue;
+        if (!bankItemStorageBlocked() && merchantWaitingMaterial(it)) continue;
+
+        var key = "__upgrade_excess__" + it.name;
+        kept[key] = (kept[key] || 0) + 1;
+        if (!merchantUpgradePolicyActive(it) || kept[key] > 1) candidates.push(i);
+    }
+    return candidates;
+}
+
+function overflowCandidates() {
+    return cachedResult("overflowCandidates", 1000, _computeOverflowCandidates);
+}
+
+function needsOverflowCleanup() {
+    var cfg = MERCHANT_CONFIG.overflow;
+    if (!cfg || !cfg.enabled) return false;
+
+    if (now() - (mrt.lastOverflowCheck || 0) < 60000) return false;
+    var candidates = overflowCandidates();
+    if (!candidates.length) return false;
+    return freeSlots() <= cfg.triggerAtFreeSlots;
+}
+
+async function doOverflowCleanup(targetSlots, maxSales) {
+    var operationOwner = merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    setMerchantStep("Clearing excess inventory under the configured selling rules");
+    mrt.lastOverflowCheck = now();
+    queueReturnDeliveries();
+    var candidates = overflowCandidates();
+    if (!candidates.length) return 0;
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(merchantGo("town", { useTown: true }), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    var sold = 0;
+    var soldItems = 0;
+    var goldEarned = 0;
+    var goldBefore = character.gold;
+
+    var attempted = {};
+    var _overflowDirty = false;
+
+    for (var i = 0; i < character.items.length && sold < (maxSales || Infinity); i++) {
+        merchantOperationCheckpoint(operationOwner);
+        queueReturnDeliveries();
+
+        if (!candidates.length || _overflowDirty) {
+            candidates = overflowCandidates().filter(function (index) {
+                return !attempted[index + ":" + courierItemSignature(character.items[index])];
+            });
+            _overflowDirty = false;
+        }
+        if (!candidates.length) break;
+        var slot = candidates[candidates.length - 1];
+        var it = character.items[slot];
+        if (!it) { _overflowDirty = true; continue; }
+
+        if (merchantNeverSellItem(it)) { _overflowDirty = true; continue; }
+        if (!merchantLootPolicyAllowsSell(it)) { _overflowDirty = true; continue; }
+        if (isProtectedMerchantItem(it, true)) { _overflowDirty = true; continue; }
+        attempted[slot + ":" + courierItemSignature(it)] = true;
+        try {
+            var qty = it.q || 1;
+            var value = computedItemValue(it) * qty;
+            merchantOperationCheckpoint(operationOwner);
+            var result = await merchantOperationAwait(sell(slot, qty), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+            if (result && (result.failed || result.success === false)) throw result;
+            sold++;
+            soldItems += qty;
+            goldEarned += value;
+            _overflowDirty = true;
+        } catch (e) {
+            merchantOperationCheckpoint(operationOwner);
+            if (e && e.merchantInterrupted) throw e;
+            _overflowDirty = true;
+            logError("Overflow sell", e);
+        }
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+    if (sold) {
+        var overflowGold = Math.max(0, Math.round(character.gold - goldBefore)) || Math.round(goldEarned);
+        var overflowMsg = "Overflow cleanup: sold " + soldItems + " item(s) to vendor for " + overflowGold.toLocaleString() + " gold" +
+            (soldItems !== sold ? " (" + sold + " stack(s))." : ".");
+        game_log(overflowMsg, "#FFA500");
+        console.log(overflowMsg);
+        merchantActivity("system", overflowMsg, "warning");
+    }
+    return sold;
+}
+
+function explicitSellIdentity(item) {
+    if (!item) return "";
+    return [item.name, itemLevel(item), item.p || "", item.q || 1,
+        item.rid || item.id || ""].join("|");
+}
+
+function explicitSellCandidates() {
+    var result = [];
+    for (var i = 0; i < character.items.length; i++) {
+        var it = character.items[i];
+        if (!it || it.l || it.b) continue;
+        var explicitSell = merchantLootPolicyDirectSell(it);
+        if (!explicitSell) continue;
+
+        if (merchantNeverSellItem(it)) continue;
+        if (isProtectedMerchantItem(it)) continue;
+        if (isPendingCraftItem(it) || safeCraftPreviewActive) continue;
+        if (reservedForReturn(it)) continue;
+        result.push({
+            identity: explicitSellIdentity(it),
+            name: it.name,
+            level: itemLevel(it),
+            quantity: itemQty(it)
+        });
+    }
+    return result;
+}
+
+function needsExplicitSell() {
+
+    if (now() - (mrt.lastExplicitSellCheck || 0) < 60000) return false;
+    return explicitSellCandidates().length > 0;
+}
+
+/** inPlace: a shop is already in reach, so sell from here. */
+async function doExplicitSell(inPlace) {
+    var operationOwner = merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    mrt.lastExplicitSellCheck = now();
+    var candidates = explicitSellCandidates();
+    if (!candidates.length) return 0;
+    setMerchantStep("Selling " + candidates.length + " item(s) marked for sale by loot policy");
+    merchantOperationCheckpoint(operationOwner);
+    var shopInReach = typeof merchantShopInReach === "function" && merchantShopInReach();
+    if (!inPlace && !shopInReach) await merchantOperationAwait(merchantGo("town", { useTown: true }), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    var sold = 0, soldItems = 0, goldEarned = 0, goldBefore = character.gold;
+    for (var c = 0; c < candidates.length; c++) {
+        var candidate = candidates[c];
+        var slot = -1;
+        for (var candidateIndex = 0; candidateIndex < character.items.length; candidateIndex++) {
+            var candidateItem = character.items[candidateIndex];
+            var candidateExplicitSell = candidateItem && merchantLootPolicyDirectSell(candidateItem);
+            if (!candidateExplicitSell) continue;
+            if (explicitSellIdentity(candidateItem) === candidate.identity ||
+                (candidateItem.name === candidate.name && itemLevel(candidateItem) === candidate.level)) {
+                slot = candidateIndex;
+                break;
+            }
+        }
+        var it = slot === -1 ? null : character.items[slot];
+        if (!it) continue;
+        var qty = merchantLootSellQuantity(it);
+        var value = computedItemValue(it) * qty;
+        try {
+            merchantOperationCheckpoint(operationOwner);
+            await merchantAwait("Explicit sell of " + it.name, sell(slot, qty), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+            sold++;
+            soldItems += qty;
+            goldEarned += value;
+        } catch (e) {
+            merchantOperationCheckpoint(operationOwner);
+            if (e && e.merchantInterrupted) throw e;
+            logError("Explicit sell slot " + slot, e);
+        }
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+    if (sold) {
+        var explicitGold = Math.max(0, Math.round(character.gold - goldBefore)) || Math.round(goldEarned);
+        var explicitMsg = "Sold " + soldItems + " item(s) to vendor for " + explicitGold.toLocaleString() + " gold" +
+            (soldItems !== sold ? " (" + sold + " stack(s))." : ".");
+        game_log(explicitMsg, "#FFA500");
+        console.log(explicitMsg);
+        merchantActivity("system", explicitMsg, "warning");
+    }
+    return sold;
+}

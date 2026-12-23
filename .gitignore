@@ -1,0 +1,13 @@
+.env
+.env.new
+node_modules/
+client/
+runtime/
+CODE/adventureland/headless/
+CODE/adventureland/.sync.json
+vendor/caracAL/config.js
+vendor/caracAL/game_files/
+vendor/caracAL/localStorage/
+vendor/caracAL/logs/
+vendor/caracAL/pi-monitor-settings.json
+vendor/caracAL/pi-monitor-window-layout.json

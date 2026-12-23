@@ -1,0 +1,963 @@
+(function checkMerchantCourierModules() {
+    var required = [
+        [65, "MerchantCourierRequests", "courierTripNeeded"]
+    ];
+    var missing = required.filter(function (entry) { return typeof globalThis[entry[2]] !== "function"; })
+        .map(function (entry) { return entry[1] + " (slot " + entry[0] + ")"; });
+    if (!missing.length) return;
+    var message = "Merchant courier parts not loaded: " + missing.join(", ") +
+        ". Check merchantModuleSlotsFull / merchantModuleSlotsLite in the character loader.";
+    game_log(message, "red");
+    throw new Error(message);
+})();
+
+function lootChests() {
+    if (!MERCHANT_CONFIG.lootNearbyChests || mrt.courierTripId || mrt.phase === "Courier trip" || mrt.courierPhase !== "idle") return;
+
+    var chests = parent.chests;
+    if (!chests || typeof chests !== "object") return;
+    var hasChests = false;
+    for (var _cid in chests) { hasChests = true; break; }
+    if (!hasChests) return;
+    if (freeSlots() <= 2) return;
+    if (MERCHANT_CONFIG.booster.enabled && MERCHANT_CONFIG.booster.autoMode) {
+        Promise.resolve(setBoosterMode(MERCHANT_CONFIG.booster.lootMode)).catch(function (e) { logError("Loot booster", e); });
+    }
+
+    loot();
+}
+
+/**
+ * A resolved send promise is only the server command acknowledgement. The
+ * client inventory/bank snapshot is the durable acknowledgement used by the
+ * exchange and inventory flows: stack quantities can change without changing
+ * freeSlots(). Stand transitions are separate movement/idle state and must not
+ * count as proof that an inventory handoff settled.
+ */
+function merchantCourierHandoffState() {
+    var items = Array.isArray(character.items) ? character.items.map(function (item) {
+        if (!item) return null;
+        return [item.name, item.q || 1, item.level || 0, item.p || null, !!item.l, !!item.b];
+    }) : [];
+    var bank = character.bank || null;
+    try {
+        return JSON.stringify({
+            gold: Number(character.gold) || 0,
+            items: items,
+            bank: bank
+        });
+    } catch (_) {
+        return JSON.stringify({ gold: Number(character.gold) || 0, items: items });
+    }
+}
+
+async function merchantCourierWaitForHandoffAck(before, label, operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    var waitMs = Math.max(2000, Math.min(10000,
+        Number(MERCHANT_CONFIG.courier.pickupWaitMs) || 5000));
+    var deadline = now() + waitMs;
+    while (now() < deadline) {
+        merchantOperationCheckpoint(operationOwner);
+        if (merchantCourierHandoffState() !== before) return true;
+        await merchantOperationAwait(sleep(250), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+    merchantActivity("courier", label + " acknowledged by the command, but inventory/bank state did not change; keeping it pending.", "warning");
+    return false;
+}
+
+async function deliverSupply(request) {
+    var operationOwner = merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    if (!MERCHANT_CONFIG.supplies.enabled) return;
+    setMerchantStep("Delivering " + (request.item || "gold") + " to " + request.receiver);
+    var receiver = request.receiver;
+    if (!isTrusted(receiver)) return;
+
+    if (request.gold) {
+        var gold = Math.min(
+            Math.max(0, Math.floor(request.gold)),
+            MERCHANT_CONFIG.supplies.maximumGoldPerRequest,
+            Math.max(0, character.gold - MERCHANT_CONFIG.supplies.reserveGold)
+        );
+        if (!gold) return;
+        if (!get_player(receiver)) {
+            var state = get(MERCHANT_CONFIG.statePrefix);
+
+            if (!state) throw new Error(receiver + " not visible");
+        }
+        var target = get_player(receiver);
+        if (!target || distance(character, target) > 400) {
+            throw new Error(receiver + " not in range for gold transfer");
+        }
+        merchantOperationCheckpoint(operationOwner);
+        var goldBefore = merchantCourierHandoffState();
+        await merchantAwait("Gold transfer to " + receiver, send_gold(receiver, gold), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        if (!await merchantOperationAwait(merchantCourierWaitForHandoffAck(goldBefore, "Gold transfer to " + receiver, operationOwner), operationOwner)) { merchantOperationCheckpoint(operationOwner); return; }
+        merchantOperationCheckpoint(operationOwner);
+        merchantActivity("supplies", "Sent " + gold.toLocaleString() + " gold to " + receiver + ".", "success");
+        return;
+    }
+    merchantOperationCheckpoint(operationOwner);
+
+    if (!MERCHANT_CONFIG.supplies.allowedItems[request.item]) return;
+    var qty = Math.min(
+        Math.max(1, Math.floor(request.quantity || 1)),
+        MERCHANT_CONFIG.supplies.maximumPerRequest
+    );
+
+    if (MERCHANT_CONFIG.supplies.buyMissingPotions &&
+        (request.item === "hpot0" || request.item === "mpot0" ||
+            request.item === "hpot1" || request.item === "mpot1")) {
+        var reserve = merchantSupplyReserve(request.item);
+        var missing = Math.max(0, qty + reserve - merchantTotalItemQuantity(request.item));
+        if (missing) {
+            var cost = (G.items[request.item].g || 0) * missing;
+            if (character.gold - cost >= MERCHANT_CONFIG.supplies.reserveGold) {
+                merchantOperationCheckpoint(operationOwner);
+                await merchantOperationAwait(merchantGoNpc(find_npc("fancypots"), "fancypots"), operationOwner);
+                merchantOperationCheckpoint(operationOwner);
+                merchantOperationCheckpoint(operationOwner);
+                await merchantAwait("Supply purchase of " + request.item, buy(request.item, missing), operationOwner);
+                merchantOperationCheckpoint(operationOwner);
+            }
+            merchantOperationCheckpoint(operationOwner);
+        }
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+
+    var receiverEntity = get_player(receiver);
+    if (!receiverEntity || distance(character, receiverEntity) > 400) {
+        throw new Error(receiver + " not in range for item delivery");
+    }
+
+    var reserve = merchantSupplyReserve(request.item);
+    var totalAvailable = Math.max(0, merchantTotalItemQuantity(request.item) - reserve);
+    var deliverable = Math.min(qty, totalAvailable);
+    if (deliverable <= 0) throw new Error("No " + request.item + " available above merchant reserve");
+
+    var slots = merchantSupplyStacks(request.item);
+    if (!slots.length) throw new Error("No " + request.item + " available");
+    var remaining = deliverable;
+    var sentQty = 0;
+    for (var s = 0; s < slots.length && remaining > 0; s++) {
+        var idx = slots[s];
+        var stack = character.items[idx];
+        if (!stack || stack.name !== request.item || stack.l || stack.b) continue;
+        var stackQty = Math.min(remaining, itemQty(stack));
+        if (stackQty <= 0) continue;
+        merchantOperationCheckpoint(operationOwner);
+        var itemBefore = merchantCourierHandoffState();
+        await merchantAwait("Item transfer of " + request.item + " to " + receiver,
+            send_item(receiver, idx, stackQty), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        if (!await merchantOperationAwait(merchantCourierWaitForHandoffAck(itemBefore,
+            "Item transfer of " + request.item + " to " + receiver, operationOwner), operationOwner)) { merchantOperationCheckpoint(operationOwner); break; }
+        merchantOperationCheckpoint(operationOwner);
+        sentQty += stackQty;
+        remaining -= stackQty;
+    }
+    merchantOperationCheckpoint(operationOwner);
+    if (!sentQty) throw new Error("No " + request.item + " available above merchant reserve");
+    game_log("Delivered " + request.item + " to " + receiver, "green");
+    merchantActivity("supplies", "Delivered " + sentQty + " × " + request.item + " to " + receiver + ".", "success");
+}
+
+function courierShoppingPlan(requests) {
+    var totals = combinedPotionNeeds(requests);
+    var potionRefillRequested = requests.some(function (request) {
+        return courierPotionNeedForVisit(request, "hpot0") > 0 ||
+            courierPotionNeedForVisit(request, "mpot0") > 0;
+    });
+    var onHandHp = Math.max(0, quantity("hpot0"));
+    var onHandMp = Math.max(0, quantity("mpot0"));
+    var desiredHp = Math.max(0, totals.hpot0 - onHandHp);
+    var desiredMp = Math.max(0, totals.mpot0 - onHandMp);
+
+    var hpPrice = (G.items.hpot0 && G.items.hpot0.g) || 0;
+    var mpPrice = (G.items.mpot0 && G.items.mpot0.g) || 0;
+    var fullCost = desiredHp * hpPrice + desiredMp * mpPrice;
+    var budget = Math.max(0, character.gold - MERCHANT_CONFIG.courier.shoppingGoldReserve);
+    var buyHp = desiredHp;
+    var buyMp = desiredMp;
+
+    if (fullCost > budget && fullCost > 0) {
+        var fraction = budget / fullCost;
+        buyHp = hpPrice ? Math.floor(desiredHp * fraction) : desiredHp;
+        buyMp = mpPrice ? Math.floor(desiredMp * fraction) : desiredMp;
+        var remainingBudget = Math.max(0, budget - buyHp * hpPrice - buyMp * mpPrice);
+        if (hpPrice && buyHp < desiredHp) {
+            var extraHp = Math.min(desiredHp - buyHp, Math.floor(remainingBudget / hpPrice));
+            buyHp += extraHp;
+            remainingBudget -= extraHp * hpPrice;
+        }
+        if (mpPrice && buyMp < desiredMp) {
+            var extraMp = Math.min(desiredMp - buyMp, Math.floor(remainingBudget / mpPrice));
+            buyMp += extraMp;
+        }
+    }
+
+    return {
+        totals: totals,
+        potionRefillRequested: potionRefillRequested,
+        onHandHp: onHandHp,
+        onHandMp: onHandMp,
+        desiredHp: desiredHp,
+        desiredMp: desiredMp,
+        buyHp: buyHp,
+        buyMp: buyMp,
+        fullCost: fullCost,
+        purchaseCost: buyHp * hpPrice + buyMp * mpPrice
+    };
+}
+
+async function buyCourierPotions(requests, operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    var plan = courierShoppingPlan(requests);
+    merchantActivity("courier", "Combined potion need: " + plan.totals.hpot0 + " HP / " +
+        plan.totals.mpot0 + " MP; on hand: " + plan.onHandHp + " HP / " + plan.onHandMp + " MP.", "info");
+
+    if (!plan.desiredHp && !plan.desiredMp) {
+        merchantActivity("courier", "On-hand potion stock covers the route; shopping skipped.", "success");
+        return plan;
+    }
+    if (!plan.buyHp && !plan.buyMp) {
+        merchantActivity("courier", "Courier shopping budget is unavailable; continuing with on-hand stock.", "warning");
+        return plan;
+    }
+    if (plan.buyHp < plan.desiredHp || plan.buyMp < plan.desiredMp) {
+        merchantActivity("courier", "Buying a budget-limited order of " + plan.buyHp + " HP / " +
+            plan.buyMp + " MP potions, then continuing with on-hand stock.", "warning");
+    } else {
+        merchantActivity("courier", "Buying " + plan.buyHp + " HP / " + plan.buyMp +
+            " MP potions for " + plan.purchaseCost.toLocaleString() + " gold.", "info");
+    }
+
+    publishCourierState("shopping", null, plan.totals);
+    try {
+        merchantOperationCheckpoint(operationOwner);
+        await merchantOperationAwait(merchantGoNpc(find_npc("fancypots"), "fancypots"), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        if (plan.buyHp) await merchantAwait("Courier HP purchase", buy("hpot0", plan.buyHp), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        if (plan.buyMp) await merchantAwait("Courier MP purchase", buy("mpot0", plan.buyMp), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+    } catch (error) {
+        merchantOperationCheckpoint(operationOwner);
+        logError("Courier shopping", error, "courier");
+        merchantActivity("courier", "Shopping failed; continuing the route with on-hand stock.", "warning");
+    }
+    merchantOperationCheckpoint(operationOwner);
+    return plan;
+}
+
+async function sendCourierItem(receiver, itemName, amount, personalReserve, operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    amount = Math.max(0, Math.floor(amount || 0));
+    if (!amount) return 0;
+    var available = Math.max(0, quantity(itemName) - personalReserve);
+    amount = Math.min(amount, available, MERCHANT_CONFIG.supplies.maximumPerRequest);
+    if (!amount) return 0;
+    var delivered = 0;
+    var handoffUnverified = false;
+
+    var attempts = 0;
+    while (delivered < amount && attempts++ < character.items.length + 2) {
+        var slots = merchantSupplyStacks(itemName);
+        if (!slots.length) break;
+        var slot = slots[0];
+        var stack = itemQty(character.items[slot]);
+        var sendQuantity = Math.min(stack, amount - delivered);
+        if (!sendQuantity) break;
+        merchantOperationCheckpoint(operationOwner);
+        var itemBefore = merchantCourierHandoffState();
+        var result = await merchantAwait("Courier " + itemName + " transfer",
+            send_item(receiver, slot, sendQuantity), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        if (!await merchantOperationAwait(merchantCourierWaitForHandoffAck(itemBefore,
+            "Courier " + itemName + " transfer", operationOwner), operationOwner)) {
+            merchantOperationCheckpoint(operationOwner);
+            handoffUnverified = true;
+            break;
+        }
+        merchantOperationCheckpoint(operationOwner);
+        var actual = result && Number(result.q);
+        delivered += actual > 0 && actual <= sendQuantity ? actual : sendQuantity;
+    }
+    merchantOperationCheckpoint(operationOwner);
+    return handoffUnverified ? null : delivered;
+}
+
+function merchantCourierServiceRange() {
+    var configured = Number(MERCHANT_CONFIG.courier.serviceRange);
+    return Number.isFinite(configured) ? Math.min(400, Math.max(50, configured)) : 350;
+}
+
+function merchantCourierStandOffDistance() {
+    return Math.max(25, Math.min(300, merchantCourierServiceRange() - 50));
+}
+
+function merchantCourierPlayerInRange(name) {
+    var player = get_player(name);
+    if (!player || player.rip || player.map !== character.map ||
+        (player.in && character.in && player.in !== character.in)) return null;
+    return distance(character, player) <= merchantCourierServiceRange() ? player : null;
+}
+
+function merchantCourierMoveOptions(name, destination) {
+    var outboundFromTown = destination && character.map === "main" && destination.map === "main" &&
+        Math.hypot(Number(character.x), Number(character.y)) <= 250 &&
+        Math.hypot(Number(destination.x) - Number(character.x),
+            Number(destination.y) - Number(character.y)) >= 500;
+    return {
+        useTown: false,
+        timeoutMs: Math.max(10000, Number(MERCHANT_CONFIG.courier.rendezvousTimeoutMs) || 180000),
+        arrivalCheck: function () { return merchantCourierPlayerInRange(name); },
+        cacheSmartRoute: outboundFromTown ? "courier-main-from-town" : null
+    };
+}
+
+/**
+ * True when the character can walk in a straight line from the member's spot to the point. can_move is the game's own wall check over
+ * G.geometry (the check smart_move's search uses). The member stands on ground the merchant can reach, so a point that passes is reachable
+ * too; a point inside a cliff, lake or wall fails. Without can_move there is no opinion and the point is accepted (the old behaviour).
+ */
+function merchantCourierStandPointReachable(memberSpot, point) {
+    if (typeof can_move !== "function") return true;
+    try {
+        return !!can_move({
+            map: memberSpot.map, x: Number(memberSpot.x), y: Number(memberSpot.y),
+            going_x: point.x, going_y: point.y, base: character.base
+        });
+    } catch (_) {
+        return true;
+    }
+}
+
+function merchantCourierStandOffDestination(destination) {
+    var targetX = Number(destination.x);
+    var targetY = Number(destination.y);
+    var dx = Number(character.x) - targetX;
+    var dy = Number(character.y) - targetY;
+    var length = Math.sqrt(dx * dx + dy * dy);
+
+    if (destination.map !== character.map || !Number.isFinite(length) || length < 1) {
+        dx = 1;
+        dy = 0;
+        length = 1;
+    }
+
+    var offset = merchantCourierStandOffDistance();
+    var first = {
+        map: destination.map,
+        x: targetX + dx / length * offset,
+        y: targetY + dy / length * offset
+    };
+    if (merchantCourierStandPointReachable(destination, first)) return first;
+
+    var baseAngle = Math.atan2(dy, dx);
+    var turns = [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180];
+    var factors = [1, 2 / 3, 1 / 3];
+    for (var t = 0; t < turns.length; t++) {
+        var angle = baseAngle + turns[t] * Math.PI / 180;
+        for (var f = 0; f < factors.length; f++) {
+            if (!t && !f) continue;
+            var point = {
+                map: destination.map,
+                x: targetX + Math.cos(angle) * offset * factors[f],
+                y: targetY + Math.sin(angle) * offset * factors[f]
+            };
+            if (merchantCourierStandPointReachable(destination, point)) return point;
+        }
+    }
+    return { map: destination.map, x: targetX, y: targetY };
+}
+
+async function rendezvousWithMember(request, operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    if (!request || !request.name) throw new Error("Courier member is unavailable for handoff");
+    var name = request.name;
+    for (var attempt = 0; attempt < 3; attempt++) {
+        var latest = currentCourierRequest(name, request, false);
+        if (!latest) throw new Error(name + " is unavailable for courier handoff");
+        var alreadyInRange = merchantCourierPlayerInRange(name);
+        if (alreadyInRange) return alreadyInRange;
+        publishCourierState("rendezvous", name);
+        merchantOperationCheckpoint(operationOwner);
+
+        var dest = { map: latest.map, x: latest.x, y: latest.y };
+        if (latest.coordinatedHuntDestination &&
+            Number.isFinite(latest.coordinatedHuntDestination.x) &&
+            Number.isFinite(latest.coordinatedHuntDestination.y) &&
+            latest.coordinatedHuntDestination.map) {
+            dest = { map: latest.coordinatedHuntDestination.map,
+                     x: latest.coordinatedHuntDestination.x,
+                     y: latest.coordinatedHuntDestination.y };
+        }
+        var standOff = merchantCourierStandOffDestination(dest);
+        try {
+            await merchantOperationAwait(merchantGo(standOff, merchantCourierMoveOptions(name, standOff)), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+        } catch (error) {
+            merchantOperationCheckpoint(operationOwner);
+            var errorText = error && (error.message || error.reason || String(error));
+            if (/Merchant movement timed out/i.test(String(errorText))) {
+                if (typeof merchantClearMovementFailure === "function") merchantClearMovementFailure(standOff);
+                if (attempt < 2) {
+                    merchantActivity("courier", "Rendezvous with " + name + " timed out; refreshing the member position and retrying (" +
+                        (attempt + 2) + "/3).", "warning");
+                    await merchantOperationAwait(sleep(500), operationOwner);
+                    merchantOperationCheckpoint(operationOwner);
+                    continue;
+                }
+                merchantOperationCheckpoint(operationOwner);
+            }
+            merchantOperationCheckpoint(operationOwner);
+            if (!error || error.reason !== "failed") throw error;
+            if (standOff.x === dest.x && standOff.y === dest.y) {
+                var noPath = new Error("Path not found to " + name + " at " + merchantDestinationText(dest));
+                noPath.reason = "failed";
+                throw noPath;
+            }
+            merchantActivity("courier", "No path to the stand-off point " + merchantDestinationText(standOff) + " near " + name +
+                "; walking to " + name + " itself.", "warning");
+            try {
+                await merchantOperationAwait(merchantGo({ map: dest.map, x: dest.x, y: dest.y }, merchantCourierMoveOptions(name, dest)), operationOwner);
+                merchantOperationCheckpoint(operationOwner);
+            } catch (exactError) {
+                merchantOperationCheckpoint(operationOwner);
+                if (exactError && exactError.reason === "failed") {
+                    var noPathExact = new Error("Path not found to " + name + " at " + merchantDestinationText(dest));
+                    noPathExact.reason = "failed";
+                    throw noPathExact;
+                }
+                throw exactError;
+            }
+            merchantOperationCheckpoint(operationOwner);
+        }
+        merchantOperationCheckpoint(operationOwner);
+        latest = currentCourierRequest(name, request, true);
+        if (!latest) throw new Error(name + " withdrew before courier handoff");
+        var player = merchantCourierPlayerInRange(name);
+        if (player) return player;
+    }
+    merchantOperationCheckpoint(operationOwner);
+    throw new Error("Could not rendezvous with " + name);
+}
+
+var courierReceivedStacks = {};
+
+function preparePendingCraftForPickup(request) {
+    reconcileMerchantCraft();
+    var pending = safeCraftState.pending;
+    if (!pending || pending.inventoryUncertain) return;
+    var held = pendingCraftItemNames();
+
+    pending.quarantinedItems = {};
+    character.items.forEach(function (item) {
+        if (!item || (held && held.indexOf(item.name) === -1)) return;
+        var identity = craftItemIdentity(item);
+        pending.quarantinedItems[identity] = (pending.quarantinedItems[identity] || 0) + (item.q || 1);
+    });
+    pending.inventoryUncertain = true;
+    set(SAFE_CRAFT_KEY, safeCraftState);
+}
+
+async function serviceCourierMember(request, operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    var name = request.name;
+    merchantOperationCheckpoint(operationOwner);
+    var player = await merchantOperationAwait(rendezvousWithMember(request, operationOwner), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+
+    publishCourierState("delivering", name);
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(sleep(750), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    player = get_player(name) || player;
+    if (!player || distance(character, player) > MERCHANT_CONFIG.courier.serviceRange) {
+        merchantOperationCheckpoint(operationOwner);
+        var retryRequest = currentCourierRequest(name, request, false);
+        if (!retryRequest) throw new Error(name + " withdrew before courier retry");
+        await merchantOperationAwait(rendezvousWithMember(retryRequest, operationOwner), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        player = get_player(name);
+    }
+    merchantOperationCheckpoint(operationOwner);
+
+    var latest = currentCourierRequest(name, request, true);
+    if (!latest) throw new Error(name + " withdrew before courier delivery");
+    await merchantOperationAwait(castMluckOnTarget(player, true), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    var initialPickupCount = Math.max(0, latest.courier.pickupCount || 0);
+    var receivedBefore = courierReceivedStacks[name] || 0;
+    preparePendingCraftForPickup(latest);
+    publishCourierState("servicing", name);
+    var pickupStateBefore = merchantCourierHandoffState();
+    var deadline = now() + MERCHANT_CONFIG.courier.pickupWaitMs;
+    var serviceLimit = deadline + character.items.length * 2000;
+    var lastReceived = courierReceivedStacks[name] || 0;
+    while (now() < deadline && now() < serviceLimit) {
+        merchantOperationCheckpoint(operationOwner);
+        await merchantOperationAwait(sleep(750), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        if (!merchantCourierPlayerInRange(name)) {
+            var movingRequest = readCourierRequest(name);
+            if (!movingRequest) break;
+            try {
+                await merchantOperationAwait(rendezvousWithMember(movingRequest, operationOwner), operationOwner);
+                merchantOperationCheckpoint(operationOwner);
+            } catch (error) {
+                merchantOperationCheckpoint(operationOwner);
+                logError("Courier follow-up for " + name, error, "courier");
+                break;
+            }
+            merchantOperationCheckpoint(operationOwner);
+        }
+        merchantOperationCheckpoint(operationOwner);
+        latest = readCourierRequest(name) || latest;
+        publishCourierState("servicing", name);
+        var received = courierReceivedStacks[name] || 0;
+        if (received > lastReceived) deadline = now() + MERCHANT_CONFIG.courier.pickupWaitMs;
+        lastReceived = received;
+        if (!latest) break;
+        setMerchantStep("Collecting from " + name + " — " + (latest.courier.pickupCount || 0) +
+            " stack(s) left; " + freeSlots() + " merchant slots free");
+        var pickupComplete = !latest.courier.pickupCount;
+        if (pickupComplete || freeSlots() < MERCHANT_CONFIG.courier.minimumPickupFreeSlots) break;
+    }
+    merchantOperationCheckpoint(operationOwner);
+    var pickedUpSoFar = Math.max(0, (courierReceivedStacks[name] || 0) - receivedBefore);
+    var remainingPickupCount = Math.min(
+        latest && latest.courier ? Math.max(0, latest.courier.pickupCount || 0) : initialPickupCount,
+        Math.max(0, initialPickupCount - pickedUpSoFar));
+
+    latest = currentCourierRequest(name, request, true) || latest;
+    publishCourierState("delivering", name);
+    merchantOperationCheckpoint(operationOwner);
+    var hpSent = await merchantOperationAwait(sendCourierItem(
+        name, "hpot0", courierPotionNeedForVisit(latest, "hpot0"), 0
+    , operationOwner).catch(function (error) {
+        merchantOperationCheckpoint(operationOwner);
+        if (error && error.merchantInterrupted) throw error;
+         logError("Courier HP delivery to " + name, error, "courier"); return null; }), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    var mpSent = await merchantOperationAwait(sendCourierItem(
+        name, "mpot0", courierPotionNeedForVisit(latest, "mpot0"), 0
+    , operationOwner).catch(function (error) {
+        merchantOperationCheckpoint(operationOwner);
+        if (error && error.merchantInterrupted) throw error;
+         logError("Courier MP delivery to " + name, error, "courier"); return null; }), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    var elixirName = courierVitalityElixirName(latest);
+    var elixirNeed = courierVitalityElixirNeedForVisit(latest);
+    var elixirSent = await merchantOperationAwait(sendCourierItem(
+        name, elixirName, elixirNeed, 0
+    , operationOwner).catch(function (error) {
+        merchantOperationCheckpoint(operationOwner);
+        if (error && error.merchantInterrupted) throw error;
+
+        logError("Courier vitality elixir delivery to " + name, error, "courier"); return null;
+    }), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    var fallbackElixirName = courierMemberFallbackName(latest);
+    if (fallbackElixirName && elixirSent !== null && elixirSent < elixirNeed) {
+        var fallbackSent = await merchantOperationAwait(sendCourierItem(
+            name, fallbackElixirName, elixirNeed - elixirSent, 0
+        , operationOwner).catch(function (error) {
+        merchantOperationCheckpoint(operationOwner);
+        if (error && error.merchantInterrupted) throw error;
+
+            logError("Courier fallback elixir delivery to " + name, error, "courier"); return null;
+        }), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        if (fallbackSent !== null && fallbackSent) {
+            elixirSent += fallbackSent;
+            merchantActivity("courier", "No more " + elixirName + " for " + name + "; gave " + fallbackSent + " " + fallbackElixirName + " instead.", "info");
+        }
+    }
+    merchantOperationCheckpoint(operationOwner);
+    var gearRequest = courierValidGearRequest(latest);
+    var gearSent = gearRequest ? await merchantOperationAwait(sendCourierItem(name, gearRequest.name, 1, 0, operationOwner).catch(function (error) {
+        merchantOperationCheckpoint(operationOwner);
+        if (error && error.merchantInterrupted) throw error;
+        logError("Gear Tiers delivery to " + name, error, "courier"); return null;
+    }), operationOwner) : 0;
+    merchantOperationCheckpoint(operationOwner);
+    if (gearRequest && !gearSent) {
+        merchantActivity("courier", "Requested Gear Tiers item " + gearRequest.name +
+            " was not available to deliver to " + name + ".", "warning");
+    }
+    publishCourierState("delivering", name, { hpSent: hpSent, mpSent: mpSent });
+
+    var returnedItems = 0;
+    merchantOperationCheckpoint(operationOwner);
+    publishCourierState("delivering", name, { hpSent: hpSent, mpSent: mpSent });
+    var returnStateBefore = merchantCourierHandoffState();
+    try { returnedItems = await merchantOperationAwait(deliverReturnItems(name), operationOwner);
+    merchantOperationCheckpoint(operationOwner); }
+    catch (error) {
+        merchantOperationCheckpoint(operationOwner);
+        if (error && error.merchantInterrupted) throw error;
+        logError("Equipment return to " + name, error);
+    }
+    merchantOperationCheckpoint(operationOwner);
+    mrt.courierPendingPickups[name] = remainingPickupCount > 0;
+    var pickedUp = Math.max(0, (courierReceivedStacks[name] || 0) - receivedBefore);
+
+    merchantOperationCheckpoint(operationOwner);
+    var pickupAcknowledged = initialPickupCount === 0 ||
+        (pickedUp > 0 && await merchantOperationAwait(merchantCourierWaitForHandoffAck(
+            pickupStateBefore, "Pickup from " + name, operationOwner), operationOwner));
+    merchantOperationCheckpoint(operationOwner);
+    var returnAcknowledged = !returnedItems || await merchantOperationAwait(merchantCourierWaitForHandoffAck(
+        returnStateBefore, "Equipment return to " + name, operationOwner), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    var outboundAcknowledged = hpSent !== null && mpSent !== null && elixirSent !== null && gearSent !== null;
+    var stateVerified = outboundAcknowledged && pickupAcknowledged && returnAcknowledged;
+    var verifiedTransfers = (hpSent > 0 ? hpSent : 0) + (mpSent > 0 ? mpSent : 0) +
+        (elixirSent > 0 ? elixirSent : 0) + (gearSent > 0 ? gearSent : 0) +
+        (pickupAcknowledged ? pickedUp : 0) +
+        (returnAcknowledged ? returnedItems : 0);
+    if (!stateVerified || remainingPickupCount > 0) {
+        mrt.courierPendingPickups[name] = true;
+        if (!stateVerified) merchantActivity("courier", "One or more handoffs with " + name +
+            " remain unverified; confirmed transfers still count and remaining supplies will retry.", "warning");
+    } else {
+        delete mrt.courierPendingPickups[name];
+    }
+
+    if (verifiedTransfers) mrt.sessionDeliveries++;
+    if (stateVerified) mrt.courierServiceCount = (mrt.courierServiceCount || 0) + 1;
+    mrt.lastCourierService = name;
+    var transferred = verifiedTransfers > 0;
+    if (transferred) delete courierEmptyVisits[name];
+    else if (latest) {
+        courierEmptyVisits[name] = { stamp: courierRequestStamp(latest),
+            retryAt: now() + Math.max(5 * 60 * 1000, MERCHANT_CONFIG.courier.capacityRetryMs) };
+        merchantActivity("courier", "No transfers with " + name + "; automatic retry waits for an inventory change or five minutes. Courier forces a retry.", "warning");
+    }
+    game_log("Courier visit to " + name + ": " + pickedUp + " pickup(s), " + returnedItems + " equipment return(s).",
+        transferred ? "green" : "orange");
+    merchantActivity("courier", "Serviced " + name + ": " + hpSent + " HP potions, " +
+        mpSent + " MP potions, " + elixirSent + " vitality elixirs, " + pickedUp +
+        " stack(s) collected; " + returnedItems + " equipment return(s).", transferred ? "success" : "warning");
+    if (remainingPickupCount) {
+        merchantActivity("courier", name + " still has " + remainingPickupCount +
+            " stack(s) awaiting pickup.", "warning");
+    }
+
+    return { remainingPickupCount: remainingPickupCount, pickedUp: pickedUp, returnedItems: returnedItems,
+        handoffAcknowledged: stateVerified, pickupAcknowledged: pickupAcknowledged,
+        capacityLimited: freeSlots() < MERCHANT_CONFIG.courier.minimumPickupFreeSlots };
+}
+
+async function runCourierTrip(operationOwner) {
+    operationOwner = operationOwner || merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    var forced = mrt.forceCourier;
+    var warrior = readCourierRequest(MERCHANT_CONFIG.warrior);
+    if (warrior && (warrior.serverRegion !== server.region || warrior.serverId !== server.id)) return;
+    var courierRegion = warrior ? warrior.serverRegion : server.region;
+    var courierServerId = warrior ? warrior.serverId : server.id;
+    var requests = freshCourierRequests(courierRegion, courierServerId);
+    requests = requests.filter(function (request) {
+        return (forced ? courierServiceableRequest(request) : courierActionableRequest(request)) &&
+            !courierRequestBlocked(request);
+    });
+    if (!requests.length) {
+
+        mrt.forceCourier = false;
+        return;
+    }
+
+    var routeMembers = freshCourierRequests(courierRegion, courierServerId).filter(
+        courierServiceableRequest
+    );
+    routeMembers.forEach(function (member) {
+        if (!requests.some(function (request) { return request.name === member.name; })) {
+            requests.push(member);
+        }
+    });
+
+    var deliveriesBefore = mrt.sessionDeliveries;
+    var courierServicesBefore = mrt.courierServiceCount || 0;
+    var servicedMembers = [];
+    var failedMembers = [];
+    mrt.forceCourier = false;
+    requests.sort(function (a, b) {
+        return Number(!!b.courier.critical) - Number(!!a.courier.critical) ||
+            (b.courier.pickupCount || 0) - (a.courier.pickupCount || 0);
+    });
+
+    var pickupSlots = requests.some(function (request) {
+        return Number(request.courier.pickupCount) > 0;
+    }) ? MERCHANT_CONFIG.courier.minimumPickupFreeSlots : 0;
+    var hasCapacity = await merchantOperationAwait(prepareCourierCapacity(Math.max(MERCHANT_CONFIG.courier.minimumPickupFreeSlots,
+        Math.min(character.items.length, pickupSlots)), forced, true), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    if (!hasCapacity && !forced && !requests.some(courierHasDelivery)) return;
+    if (!hasCapacity && forced) {
+        merchantActivity("courier", "Forced visit proceeding with pickups blocked; delivering available supplies and equipment.", "warning");
+    }
+
+    mrt.courierTripId = character.name + "-" + now();
+    operationOwner.tripId = mrt.courierTripId;
+    merchantTravelMluckSeen = {};
+    queueReturnDeliveries();
+    merchantActivity("courier", "Planned courier route: " + requests.map(function (r) {
+        var reasons = courierRequestReasons(r);
+        return r.name + " (" + (reasons.length ? reasons.join(", ") : "potion top-off") + ")";
+    }).join(", ") + ".", "info");
+    publishCourierState("planning", null, { members: requests.map(function (r) { return r.name; }) });
+
+    var bankGearNeeds = {};
+    requests.forEach(function (request) {
+        var target = courierValidGearRequest(request);
+        if (target && merchantTotalItemQuantity(target.name) < 1) bankGearNeeds[target.name] = 1;
+    });
+    if (Object.keys(bankGearNeeds).length && MERCHANT_CONFIG.bank.enabled) {
+        try {
+            await merchantOperationAwait(merchantFetchBankItems(bankGearNeeds, "courier", operationOwner), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+        } catch (error) {
+            merchantOperationCheckpoint(operationOwner);
+            if (error && error.merchantInterrupted) throw error;
+            merchantActivity("courier", "Could not retrieve requested Gear Tiers items from the bank: " +
+                (error && (error.message || error.reason) || "bank unavailable") + ".", "warning");
+        }
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+
+    await merchantOperationAwait(castMluckOnCourierTeam(), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(buyCourierPotions(requests, operationOwner), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(courierFetchVitalityElixirs(requests, operationOwner), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+
+    var capacityAfterShopping = await merchantOperationAwait(prepareCourierCapacity(Math.max(
+        MERCHANT_CONFIG.courier.minimumPickupFreeSlots,
+        Math.min(character.items.length, pickupSlots)), forced), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    if (!capacityAfterShopping && !forced && !requests.some(courierHasDelivery)) return;
+
+    for (var i = 0; i < requests.length; i++) {
+        for (var pass = 0; pass < MERCHANT_CONFIG.courier.maxPickupPasses; pass++) {
+            var current = readCourierRequest(requests[i].name);
+            if (!courierServiceableRequest(current) || current.serverRegion !== server.region ||
+                current.serverId !== server.id) break;
+            if (pass > 0 && !current.courier.hpNeeded && !current.courier.mpNeeded &&
+                !current.courier.vitalityElixirNeed && !courierValidGearRequest(current) &&
+                !current.courier.pickupCount) break;
+            try {
+
+                if (current.courier.pickupCount && freeSlots() < MERCHANT_CONFIG.courier.minimumPickupFreeSlots) {
+                    var ready = await merchantOperationAwait(prepareCourierCapacity(MERCHANT_CONFIG.courier.minimumPickupFreeSlots), operationOwner);
+                    merchantOperationCheckpoint(operationOwner);
+                    if (!ready && !forced && !courierHasDelivery(current)) break;
+                }
+                merchantOperationCheckpoint(operationOwner);
+                mrt.courierCurrentMember = current.name;
+                merchantOperationCheckpoint(operationOwner);
+                var result = await merchantOperationAwait(serviceCourierMember(current, operationOwner), operationOwner);
+                merchantOperationCheckpoint(operationOwner);
+                if (result.handoffAcknowledged && servicedMembers.indexOf(current.name) === -1) servicedMembers.push(current.name);
+                failedMembers = failedMembers.filter(function (entry) { return entry.name !== current.name; });
+                if (!result.handoffAcknowledged && !result.pickupAcknowledged) break;
+                if (!result.remainingPickupCount) break;
+                if (result.capacityLimited) {
+
+                    if (!(await merchantOperationAwait(prepareCourierCapacity(MERCHANT_CONFIG.overflow.targetFreeSlots, false, true), operationOwner))) { merchantOperationCheckpoint(operationOwner); break; }
+                    merchantOperationCheckpoint(operationOwner);
+                } else if (!result.pickedUp && !result.returnedItems) break;
+                merchantOperationCheckpoint(operationOwner);
+
+            } catch (error) {
+                merchantOperationCheckpoint(operationOwner);
+                logError("Courier service for " + current.name, error, "courier");
+                if (!failedMembers.some(function (entry) { return entry.name === current.name; })) {
+                    failedMembers.push({
+                        name: current.name,
+                        message: error && (error.message || error.reason || String(error))
+                    });
+                }
+                break;
+            }
+            merchantOperationCheckpoint(operationOwner);
+        }
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+
+    if (mrt.sessionDeliveries > deliveriesBefore ||
+        (mrt.courierServiceCount || 0) > courierServicesBefore) {
+        await merchantOperationAwait(returnFromCourierWithTown(), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+    mrt.courierCurrentMember = null;
+    publishCourierState("cleanup", null);
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(sellCourierJunk(), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(runInventoryCompounds(), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(doOverflowCleanup(), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(doExplicitSell(), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+
+    merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(processCourierItems(), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+
+    if (mrt.courierReturnQueue.length > 0) {
+        publishCourierState("returning", null);
+        for (var r = 0; r < requests.length; r++) {
+            var returnMember = requests[r].name;
+            var hasReturns = mrt.courierReturnQueue.some(function (q) {
+                return q.member === returnMember && courierReturnReady(q, readCourierRequest(returnMember));
+            });
+            if (!hasReturns) continue;
+
+            var memberState = readCourierRequest(returnMember) || requests[r];
+            if (memberState && memberState.map) {
+                mrt.courierCurrentMember = returnMember;
+                publishCourierState("returning", returnMember);
+                try {
+                    merchantOperationCheckpoint(operationOwner);
+                    await merchantOperationAwait(serviceCourierMember(memberState, operationOwner), operationOwner);
+                    merchantOperationCheckpoint(operationOwner);
+                } catch (error) {
+                    merchantOperationCheckpoint(operationOwner);
+                    logError("Equipment return to " + returnMember, error);
+                }
+                merchantOperationCheckpoint(operationOwner);
+            }
+            merchantOperationCheckpoint(operationOwner);
+        }
+        merchantOperationCheckpoint(operationOwner);
+        mrt.courierCurrentMember = null;
+    }
+    merchantOperationCheckpoint(operationOwner);
+
+    if (mrt.sessionDeliveries > deliveriesBefore) {
+        await merchantOperationAwait(restockMerchantPotionReserve("Courier return"), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+
+    merchantOperationCheckpoint(operationOwner);
+    var postCourierBankNeeded = courierPostCleanupBankNeeded();
+    if (postCourierBankNeeded) await merchantOperationAwait(doBank(), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    mrt.sessionCourierTrips++;
+    mrt.nextCourierAt = now() + MERCHANT_CONFIG.courier.tripCooldownMs;
+    publishCourierState("complete", null);
+    mrt.courierTripId = null;
+    operationOwner.tripId = null;
+    var notServiced = requests.map(function (request) { return request.name; }).filter(function (name) {
+        return servicedMembers.indexOf(name) === -1;
+    });
+    var completionMessage = "Courier route completed for " + servicedMembers.length + "/" + requests.length + " client(s).";
+    if (notServiced.length) {
+        completionMessage += " Not fully serviced: " + notServiced.join(", ") +
+            "; remaining work stays queued for the next courier.";
+    }
+    merchantActivity("courier", completionMessage, notServiced.length ? "warning" : "success");
+}
+
+function courierPostCleanupBankNeeded() {
+    if (!MERCHANT_CONFIG.bank.enabled) return false;
+    if (mrt.forceBank || character.gold > MERCHANT_CONFIG.bank.carryGold) return true;
+    return !bankItemStorageBlocked() && hasBankableItems(false);
+}
+
+function ensureCourierServer() {
+    if (!MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer) return false;
+
+    if (merchantServerSwitchRequest()) return false;
+    var warrior = get(MERCHANT_CONFIG.courier.warriorStateKey);
+    if (!warrior || !warrior.updatedAt || now() - warrior.updatedAt > MERCHANT_CONFIG.courier.requestFreshMs ||
+        !warrior.serverRegion || !warrior.serverId) return false;
+    if (server.region === warrior.serverRegion && server.id === warrior.serverId) return false;
+    if (now() - mrt.lastServerJoinAt < 15000) return true;
+
+    mrt.lastServerJoinAt = now();
+    startAction("Joining trio server", async function () {
+        await closeStand();
+        merchantCheckpoint();
+        publishCourierState("changing_server", null, {
+            destinationRegion: warrior.serverRegion,
+            destinationId: warrior.serverId
+        });
+        change_server(warrior.serverRegion, warrior.serverId);
+    });
+    return true;
+}
+
+async function executeCourierTrip() {
+    var operationOwner = merchantOperationOwner();
+    merchantOperationCheckpoint(operationOwner);
+    var deliveriesBefore = mrt.sessionDeliveries;
+    var courierServicesBefore = mrt.courierServiceCount || 0;
+    var courierTripsBefore = mrt.sessionCourierTrips;
+    var courierReturnState = { townUsed: false, townMap: null };
+    var courierWasServiced = false;
+    var urgentPickupBacklog = false;
+    mrt.courierTownCastUsedThisTrip = false;
+    mrt.courierTownCastMap = null;
+    try {
+        await merchantOperationAwait(runCourierTrip(operationOwner), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+    } finally {
+        merchantOperationAssertOwned(operationOwner);
+        var wasInterrupted = !!mrt.courierTripId;
+        try {
+
+            courierWasServiced = mrt.sessionDeliveries > deliveriesBefore ||
+                (mrt.courierServiceCount || 0) > courierServicesBefore;
+            if (courierWasServiced) await merchantOperationAwait(returnFromCourierWithTown(), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+        } finally {
+            merchantOperationAssertOwned(operationOwner);
+            if (wasInterrupted) publishCourierState("interrupted", null);
+            mrt.courierTripId = null;
+            operationOwner.tripId = null;
+            mrt.courierCurrentMember = null;
+            mrt.courierPhase = "idle";
+            urgentPickupBacklog = courierWasServiced && !wasInterrupted &&
+                courierUrgentPickupPending();
+            if (urgentPickupBacklog) {
+                mrt.nextCourierAt = 0;
+                merchantActivity("courier", "Pickup backlog remains; starting the next load without an idle detour.", "info");
+            } else if (!wasInterrupted) {
+                mrt.nextCourierAt = Math.max(mrt.nextCourierAt, now() + MERCHANT_CONFIG.courier.tripCooldownMs);
+            }
+            courierReturnState = {
+                townUsed: mrt.courierTownCastUsedThisTrip,
+                townMap: mrt.courierTownCastMap
+            };
+        }
+        merchantOperationCheckpoint(operationOwner);
+        if (!urgentPickupBacklog) await merchantOperationAwait(returnToIdleAfterTask(courierWasServiced ||
+            mrt.sessionCourierTrips > courierTripsBefore, courierReturnState), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+    }
+    merchantOperationCheckpoint(operationOwner);
+}

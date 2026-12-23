@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CaracAL+ setup</title>
+<style>
+  :root { color-scheme: dark; --line: #3a3a3a; --gold: #f0c766; --mute: #a8a8a8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111; color: #eee; font: 16px/1.5 system-ui, sans-serif; }
+  main { width: min(640px, 100%); margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0; color: var(--gold); font-size: 26px; }
+  h2 { margin: 0 0 4px; font-size: 18px; }
+  p { margin: 4px 0 14px; color: var(--mute); font-size: 14px; }
+  section { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: #1a1a1a; }
+  label { display: block; margin-top: 12px; font-size: 14px; }
+  label > span { display: block; margin-bottom: 4px; }
+  input:not([type=checkbox]):not([type=radio]), select { width: 100%; padding: 9px 10px; border: 1px solid #555; border-radius: 5px; background: #0d0d0d; color: #eee; font: inherit; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; }
+  .check input { margin-top: 4px; }
+  .check small { display: block; color: var(--mute); }
+  button { margin-top: 18px; padding: 10px 18px; border: 0; border-radius: 5px; background: var(--gold); color: #1a1400; font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .error { margin: 14px 0 0; color: #ff8a8a; }
+  .error:empty { display: none; }
+  details { margin-top: 14px; } summary { cursor: pointer; color: var(--mute); font-size: 14px; }
+  a { color: var(--gold); }
+  [hidden] { display: none !important; }
+  @media (max-width: 520px) { .two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>CaracAL+ setup</h1>
+  <p>Four short steps. Everything is saved in the file .env on the computer that runs CaracAL+.</p>
+
+  <form id="login">
+    <section>
+      <h2>1. Your Adventure Land account</h2>
+      <p>The setup code is printed in the window where CaracAL+ was started. Your password goes to adventure.land only and is not saved.</p>
+      <label><span>Setup code</span><input name="code" autocomplete="off" required></label>
+      <div id="by-password">
+        <label><span>E-mail</span><input name="email" type="email" autocomplete="username"></label>
+        <label><span>Password</span><input name="password" type="password" autocomplete="current-password"></label>
+      </div>
+      <details>
+        <summary>Use a session instead of the password</summary>
+        <p>In the game, run <code>show_json(parent.user_id + "-" + parent.user_auth)</code> as CODE and paste the result without the quotes. Never share it: it opens your account.</p>
+        <label><span>Session</span><input name="session" type="password" autocomplete="off"></label>
+      </details>
+      <button>Read my characters</button>
+      <p class="error" role="alert"></p>
+    </section>
+  </form>
+
+  <form id="rest" hidden>
+    <section>
+      <h2>2. Your team</h2>
+      <p>One character for each role. A role may stay empty, but the Trio scripts are made for a Warrior, a Priest and a Ranger together.</p>
+      <div class="two">
+        <label><span>Merchant</span><select name="merchant"></select></label>
+        <label><span>Warrior</span><select name="warrior"></select></label>
+        <label><span>Priest</span><select name="priest"></select></label>
+        <label><span>Ranger</span><select name="ranger"></select></label>
+        <label><span>Game server</span><select name="realm"></select></label>
+      </div>
+      <label class="check"><input type="checkbox" name="autostart"><span>Start the characters right away
+        <small>Leave this off to look at the merchant and loot settings first. You start each character in the dashboard.</small></span></label>
+    </section>
+    <section>
+      <h2>3. Login for the dashboard</h2>
+      <p>A new user name and password only for these pages. Do not use your game password.</p>
+      <div class="two">
+        <label><span>User name</span><input name="user" value="admin" autocomplete="off" required></label>
+        <label><span>Password, at least 10 characters</span><input name="newPassword" type="password" autocomplete="new-password" minlength="10" required></label>
+      </div>
+    </section>
+    <section>
+      <h2>4. Who may open the pages</h2>
+      <label class="check"><input type="radio" name="access" value="local" checked><span>Only this computer</span></label>
+      <label class="check"><input type="radio" name="access" value="network"><span>My home network
+        <small>Other devices open it by this computer's address. Not encrypted, so do not use it on a rented server.</small></span></label>
+      <label class="check"><input type="radio" name="access" value="domain"><span>The internet, with my own domain
+        <small>Needs a web server with https in front, such as Caddy. The README has an example.</small></span></label>
+      <div id="domain" class="two" hidden>
+        <label><span>Address of the dashboard</span><input name="monitorHost" placeholder="bots.example.com"></label>
+        <label><span>Address of the game client</span><input name="clientHost" placeholder="play.example.com"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="publicView"><span>Visitors may look without logging in
+        <small>They see characters, items and gold, but cannot change anything.</small></span></label>
+      <details>
+        <summary>More options</summary>
+        <div class="two">
+          <label><span>Port of the dashboard</span><input name="monitorPort" type="number" min="1" max="65535" value="9024"></label>
+          <label><span>Port of the game client</span><input name="clientPort" type="number" min="1" max="65535" value="8088"></label>
+        </div>
+        <label><span>CODE API token (optional)</span><input name="codeToken" type="password" autocomplete="off" placeholder="mcp_..."></label>
+        <p>With a token, CaracAL+ downloads the CODE saved in your game account and runs that. Without one it runs the scripts that came with it.</p>
+      </details>
+      <button>Save and start</button>
+      <p class="error" role="alert"></p>
+    </section>
+  </form>
+
+  <section id="done" hidden>
+    <h2>Saved</h2>
+    <p id="progress" role="status">CaracAL+ now downloads the game client. The first time this takes a few minutes. The dashboard opens here by itself.</p>
+    <p><a id="open" href="/">Open the dashboard</a></p>
+  </section>
+</main>
+<script>
+  const login = document.getElementById("login"), rest = document.getElementById("rest"), done = document.getElementById("done");
+
+  /** Sends a form's answers to the setup server and shows its message when something is wrong. */
+  async function send(form, path, body) {
+    const button = form.querySelector("button"), error = form.querySelector(".error");
+    button.disabled = true;
+    error.textContent = "";
+    try {
+      const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const result = await response.json();
+      if (!result.ok) throw new Error(result.error);
+      return result;
+    } catch (problem) {
+      error.textContent = problem.message;
+      return null;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  /** Fills the character and server lists, with the highest character of each class chosen. */
+  function fill({ characters, servers }) {
+    for (const role of ["merchant", "warrior", "priest", "ranger"]) {
+      const own = characters.filter((entry) => entry.type === role).sort((a, b) => b.level - a.level);
+      rest.elements[role].replaceChildren(...own.map((entry) => new Option(`${entry.name} (level ${entry.level})`, entry.name)), new Option("Nobody", ""));
+    }
+    rest.elements.realm.replaceChildren(...servers.map((key) => new Option(key, key)));
+  }
+
+  login.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const { code, email, password, session } = Object.fromEntries(new FormData(login));
+    const account = await send(login, "/api/account", { code, email, password, session });
+    if (!account) return;
+    login.elements.password.value = login.elements.session.value = "";
+    fill(account);
+    rest.hidden = false;
+    rest.scrollIntoView({ behavior: "smooth" });
+  });
+
+  rest.addEventListener("change", () => { document.getElementById("domain").hidden = rest.elements.access.value !== "domain"; });
+
+  rest.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const { merchant, warrior, priest, ranger, newPassword, ...answers } = Object.fromEntries(new FormData(rest));
+    const saved = await send(rest, "/api/save", { ...answers, code: login.elements.code.value, password: newPassword, team: { merchant, warrior, priest, ranger } });
+    if (!saved) return;
+    login.hidden = rest.hidden = true;
+    done.hidden = false;
+    const target = answers.access === "domain" ? `https://${answers.monitorHost}/` : `${location.protocol}//${location.hostname}:${answers.monitorPort}/`;
+    document.getElementById("open").href = target;
+    if (answers.access === "domain") {
+      document.getElementById("progress").textContent = "CaracAL+ now downloads the game client, which takes a few minutes the first time. Then open the dashboard at your address.";
+      return;
+    }
+    setInterval(() => fetch(target + "pi-auth/state", { mode: "no-cors" }).then(() => { location.href = target; }, () => {}), 4000);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+bots.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:9024 {
+		header_up X-Auth-Client-IP {client_ip}
+	}
+}
+
+play.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8088 {
+		header_up X-Auth-Client-IP {client_ip}
+	}
+}

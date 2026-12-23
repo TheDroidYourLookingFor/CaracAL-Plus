@@ -1,0 +1,1239 @@
+var MERCHANT_PONTY_LOG_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantPontyLog", "entries");
+var MERCHANT_PONTY_LOG_VERSION = 1;
+var MERCHANT_PONTY_LOG_MAX_ENTRIES = 300;
+var MERCHANT_PONTY_LOG_MAX_CHARS = 200000;
+var MERCHANT_PONTY_LOG_MAX_ITEMS = 40;
+
+function merchantPontyLogRead() {
+    var data = alStorageRead(MERCHANT_PONTY_LOG_KEY, null);
+    var entries = data && data.version === MERCHANT_PONTY_LOG_VERSION && Array.isArray(data.entries) ? data.entries : [];
+    return entries.filter(function (entry) {
+        return entry && typeof entry === "object" && Number.isFinite(Number(entry.at)) && (entry.kind === "run" || entry.kind === "event");
+    });
+}
+
+function merchantPontyLogSerialized(entries) {
+    return JSON.stringify({ version: MERCHANT_PONTY_LOG_VERSION, entries: entries });
+}
+
+function merchantPontyLogWrite(entries) {
+    if (entries.length > MERCHANT_PONTY_LOG_MAX_ENTRIES) entries = entries.slice(entries.length - MERCHANT_PONTY_LOG_MAX_ENTRIES);
+    while (entries.length > 1 && merchantPontyLogSerialized(entries).length > MERCHANT_PONTY_LOG_MAX_CHARS) {
+        entries = entries.slice(Math.max(1, Math.ceil(entries.length / 10)));
+    }
+    if (alStorageWrite(MERCHANT_PONTY_LOG_KEY, { version: MERCHANT_PONTY_LOG_VERSION, entries: entries })) return true;
+    entries = entries.slice(Math.floor(entries.length / 2));
+    return alStorageWrite(MERCHANT_PONTY_LOG_KEY, { version: MERCHANT_PONTY_LOG_VERSION, entries: entries });
+}
+
+function merchantPontyLogItems(list) {
+    return (Array.isArray(list) ? list : []).slice(0, MERCHANT_PONTY_LOG_MAX_ITEMS).map(function (item) {
+        var out = { name: String(item && item.name || "?") };
+        if (item && Number(item.level) > 0) out.level = Number(item.level);
+        if (item && Number(item.q) > 1) out.q = Number(item.q);
+        if (item && Number(item.price) > 0) out.price = Math.round(Number(item.price));
+        if (item && item.error) out.error = String(item.error).slice(0, 140);
+        return out;
+    });
+}
+
+function merchantPontyLogItemKey(item) {
+    return (item.name || "") + "|" + (item.level || 0) + "|" + (item.q || 1) + "|" + (item.price || 0);
+}
+
+function merchantPontyLogNormalizeRun(run) {
+    var wanted = Array.isArray(run.wanted) ? run.wanted : [];
+    var entry = {
+        kind: "run",
+        at: Number(run.at) || Date.now(),
+        end: Number(run.end) || Date.now(),
+        count: 1,
+        server: String(run.server || ""),
+        source: String(run.source || "auto"),
+        outcome: String(run.outcome || "ok"),
+        listings: Math.max(0, Number(run.listings) || 0),
+        wantedCount: wanted.length,
+        wanted: merchantPontyLogItems(wanted),
+        bought: merchantPontyLogItems(run.bought),
+        failed: merchantPontyLogItems(run.failed),
+        unaffordable: merchantPontyLogItems(run.unaffordable),
+        skipped: merchantPontyLogItems(run.skipped),
+        inventoryFull: !!run.inventoryFull
+    };
+    if (run.reason) entry.reason = String(run.reason).slice(0, 200);
+    if (Number.isFinite(Number(run.goldBefore))) entry.goldBefore = Math.round(Number(run.goldBefore));
+    if (Number.isFinite(Number(run.goldAfter))) entry.goldAfter = Math.round(Number(run.goldAfter));
+    if (run.bank && typeof run.bank === "object") {
+        entry.bank = {};
+        ["trip", "skipped", "needed", "bankGold", "withdrew"].forEach(function (key) {
+            if (run.bank[key] !== undefined && run.bank[key] !== null && run.bank[key] !== "") entry.bank[key] = run.bank[key];
+        });
+    }
+    entry.lastAt = entry.end;
+    entry.sig = [entry.outcome, entry.reason || "", entry.server, entry.source, entry.inventoryFull ? 1 : 0,
+        entry.wanted.map(merchantPontyLogItemKey).join(","), entry.skipped.map(merchantPontyLogItemKey).join(","), entry.unaffordable.map(merchantPontyLogItemKey).join(","),
+        entry.bank ? (entry.bank.trip ? "trip" : "") + (entry.bank.skipped || "") : ""].join("#");
+    return entry;
+}
+
+function merchantPontyLogHadEffect(entry) {
+    return entry.outcome === "error" || entry.outcome === "interrupted" || (entry.bought && entry.bought.length) ||
+        (entry.failed && entry.failed.length) || (entry.bank && Number(entry.bank.withdrew) > 0);
+}
+
+function merchantPontyLogAddRun(run) {
+    try {
+        var entry = merchantPontyLogNormalizeRun(run || {});
+        var entries = merchantPontyLogRead();
+        var last = entries[entries.length - 1];
+        if (last && last.kind === "run" && !merchantPontyLogHadEffect(last) && !merchantPontyLogHadEffect(entry) && last.sig === entry.sig) {
+            last.count = (Number(last.count) || 1) + 1;
+            last.lastAt = entry.end;
+            last.end = entry.end;
+            last.listings = entry.listings;
+            if (entry.goldAfter !== undefined) last.goldAfter = entry.goldAfter;
+        } else {
+            entries.push(entry);
+        }
+        return merchantPontyLogWrite(entries);
+    } catch (_) {
+        return false;
+    }
+}
+
+function merchantPontyLogAddEvent(text, level) {
+    try {
+        var entries = merchantPontyLogRead();
+        entries.push({
+            kind: "event",
+            at: Date.now(),
+            server: typeof merchantPontyServerLabel === "function" ? merchantPontyServerLabel() : "",
+            level: level || "info",
+            text: String(text || "").slice(0, 300)
+        });
+        return merchantPontyLogWrite(entries);
+    } catch (_) {
+        return false;
+    }
+}
+
+function merchantInventoryTotal(name, level) {
+    return (character.items || []).reduce(function (total, item) {
+        return total + (item && item.name === name && itemLevel(item) === level ? itemQty(item) : 0);
+    }, 0);
+}
+
+async function buySecondhandListing(listing) {
+    if (typeof buy_secondhand === "function") return await Promise.resolve(buy_secondhand(listing));
+    throw new Error("Verified secondhand purchase API is unavailable");
+}
+
+function merchantPontyItemSelected(name) {
+    var configured = MERCHANT_CONFIG.ponty && MERCHANT_CONFIG.ponty.items;
+    return Array.isArray(configured) && configured.indexOf(name) !== -1;
+}
+
+/**
+ * Ponty's listings carry no price field. The server charges calculate_item_value * 2 (* 3 for cash-shop items) * quantity when a
+ * listing is bought (node/server.js "sbuy"), and the client's Ponty window computes the same number, so it is computed here.
+ * Returns 0 when the value cannot be computed; the buy is then still tried and the server decides.
+ */
+function merchantPontyListingPrice(listing) {
+    if (!listing || !listing.name) return 0;
+    var value = computedItemValue(listing);
+    if (!(value > 0)) return 0;
+    var definition = G.items && G.items[listing.name];
+    return Math.ceil(value * (definition && definition.cash ? 3 : 2) * (listing.q || 1));
+}
+
+function merchantPontyServerLabel() {
+    return typeof server !== "undefined" && server && server.id ? String(server.region || "") + " " + String(server.id) : "";
+}
+
+var MERCHANT_PONTY_SPENT_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantPontyLog", "spent");
+var MERCHANT_PONTY_DAY_MS = 24 * 60 * 60 * 1000;
+
+function merchantPontyLimit(name) {
+    var limits = MERCHANT_CONFIG.ponty && MERCHANT_CONFIG.ponty.limits;
+    return (Array.isArray(limits) ? limits : []).find(function (limit) { return limit && limit.name === name; }) || {};
+}
+
+function merchantPontySpentRead() {
+    var data = alStorageRead(MERCHANT_PONTY_SPENT_KEY, null);
+    return (data && Array.isArray(data.entries) ? data.entries : []).filter(function (entry) {
+        return entry && Number(entry.gold) > 0 && Date.now() - Number(entry.at) < MERCHANT_PONTY_DAY_MS;
+    });
+}
+
+function merchantPontySpentToday() {
+    return merchantPontySpentRead().reduce(function (sum, entry) { return sum + Number(entry.gold); }, 0);
+}
+
+function merchantPontySpentAdd(gold) {
+    if (!(gold > 0)) return;
+    var entries = merchantPontySpentRead();
+    entries.push({ at: Date.now(), gold: Math.round(gold) });
+    alStorageWrite(MERCHANT_PONTY_SPENT_KEY, { version: 1, entries: entries });
+}
+
+/** Bag plus bank as last seen, every level counted. */
+function merchantPontyOwned(name) {
+    return merchantTotalItemQuantity(name) + (typeof courierVitalityBankStock === "function" ? Number(courierVitalityBankStock(name)) || 0 : 0);
+}
+
+/**
+ * Which of these listings may be bought: { wanted, skipped: [{ listing, price, reason }] }. Ponty sells a stack only as a whole, so one
+ * that would go over a limit is left. "Always" items come first and ignore every limit.
+ */
+function merchantPontyPlan(found) {
+    var config = MERCHANT_CONFIG.ponty, owned = {}, wanted = [], skipped = [];
+    var day = Number(config.dayLimit) > 0 ? Number(config.dayLimit) - merchantPontySpentToday() : Infinity;
+    var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null);
+    var purse = Number(config.keepGold) > 0 ? character.gold + (Number(bank && bank.gold) || 0) - Number(config.keepGold) : Infinity;
+    found.map(function (entry) { return { entry: entry, limit: merchantPontyLimit(entry.listing.name) }; }).sort(function (left, right) {
+        return Number(!!right.limit.always) - Number(!!left.limit.always) || left.entry.price - right.entry.price;
+    }).forEach(function (row) {
+        var name = row.entry.listing.name, quantity = Number(row.entry.listing.q) || 1, price = row.entry.price, reason = "";
+        if (owned[name] === undefined) owned[name] = merchantPontyOwned(name);
+        if (!row.limit.always) {
+            if (Number(row.limit.keep) > 0 && owned[name] + quantity > Number(row.limit.keep)) reason = "have " + owned[name] + " of " + row.limit.keep;
+            else if (!(price > 0) && (Number(row.limit.maxPrice) > 0 || day !== Infinity || purse !== Infinity)) reason = "price unknown";
+            else if (Number(row.limit.maxPrice) > 0 && price / quantity > Number(row.limit.maxPrice)) reason = "over the price limit";
+            else if (price > day) reason = "over the 24-hour limit";
+            else if (price > purse) reason = "would go below the gold to keep";
+            if (reason) return skipped.push({ listing: row.entry.listing, price: price, reason: reason });
+            day -= price;
+        }
+        purse -= price;
+        owned[name] += quantity;
+        wanted.push(row.entry);
+    });
+    return { wanted: wanted, skipped: skipped };
+}
+
+/**
+ * Reads Ponty's stock and returns { total, wanted: [{ listing, price }], skipped } with the buy-list listings the limits allow, and the rest.
+ * Returns null when the stock reply has no usable listing array.
+ */
+async function merchantPontyReadStock() {
+    var stock = await Promise.resolve(get_secondhands());
+    var listings = stock && (stock.items || stock);
+    if (!Array.isArray(listings)) return null;
+    var wanted = listings.filter(function (listing) {
+        return listing && listing.name && listing.rid && merchantPontyItemSelected(listing.name);
+    }).map(function (listing) {
+        return { listing: listing, price: merchantPontyListingPrice(listing) };
+    });
+    var plan = merchantPontyPlan(wanted);
+    return { total: listings.length, wanted: plan.wanted, skipped: plan.skipped };
+}
+
+var MERCHANT_PONTY_GOLD_RETRY_MS = 10 * 60 * 1000;
+
+/** One item of a Ponty log entry (see MerchantPontyLog.97.js). */
+function merchantPontyRunItem(listing, price, error) {
+    var item = { name: listing.name, level: itemLevel(listing), q: listing.q || 1, price: price || 0 };
+    if (error) item.error = String(error);
+    return item;
+}
+
+/**
+ * Walks to the bank and withdraws up to `shortfall` gold for the Ponty purchases. Returns the gold withdrawn. Returns 0 without a
+ * trip when bank use is disabled or the bank ran short on the previous trip less than ten minutes ago. What happened is noted in run.bank.
+ */
+async function merchantPontyWithdrawGold(shortfall, run) {
+    shortfall = Math.ceil(shortfall);
+    if (!(shortfall > 0)) return 0;
+    if (!MERCHANT_CONFIG.bank || MERCHANT_CONFIG.bank.enabled === false) {
+        run.bank = { trip: false, skipped: "disabled", needed: shortfall };
+        warnUnsupportedMerchantApi("ponty_gold", "Ponty needs " + shortfall.toLocaleString() + " more gold, but bank use is disabled in the configuration.");
+        return 0;
+    }
+    if (now() < (mrt.pontyGoldRetryAt || 0)) {
+        run.bank = { trip: false, skipped: "cooldown", needed: shortfall };
+        return 0;
+    }
+
+    setMerchantStep("Fetching " + shortfall.toLocaleString() + " gold from the bank for Ponty");
+    merchantCheckpoint();
+    await merchantGo("bank", { useTown: false });
+    if (!character.bank) throw new Error("Bank data unavailable");
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+
+    var bankGold = Math.floor(Number(character.bank.gold) || 0);
+    var amount = Math.min(bankGold, shortfall);
+    run.bank = { trip: true, needed: shortfall, bankGold: bankGold, withdrew: 0 };
+    if (amount < shortfall) mrt.pontyGoldRetryAt = now() + MERCHANT_PONTY_GOLD_RETRY_MS;
+    if (amount <= 0) {
+        merchantActivity("banking", "Ponty needs " + shortfall.toLocaleString() + " more gold, but the bank has none.", "warning");
+        return 0;
+    }
+    merchantCheckpoint();
+    await merchantAwait("Bank withdraw", bank_withdraw(amount));
+    await sleep(400);
+    run.bank.withdrew = amount;
+    merchantActivity("banking", "Withdrew " + amount.toLocaleString() + " gold from the bank for Ponty" +
+        (amount < shortfall ? " (the bank could not cover the full " + shortfall.toLocaleString() + ")" : "") + ".", amount < shortfall ? "warning" : "success");
+    return amount;
+}
+
+/**
+ * Buys the listings of buy-list items that the limits allow (merchantPontyPlan) and keeps them. No profit check. When the gold in the inventory does not cover the listings, the shortfall is withdrawn from the bank first.
+ * options.source says what started the check (recorded in the Ponty log): "auto" (default), "manual", "sweep" or "sweep (manual)".
+ */
+async function doPonty(options) {
+    options = options || {};
+    setMerchantStep("Checking Ponty's buy list");
+    if (!MERCHANT_CONFIG.ponty.enabled) return;
+    var quick = !options.force && typeof merchantPontyQuickCheckSpot === "function" && merchantPontyQuickCheckSpot();
+    if (quick) {
+        if (typeof merchantPontyQuickCheckDue === "function" && !merchantPontyQuickCheckDue()) return;
+        mrt.lastPontyQuickCheckAt = now();
+    } else {
+        var checkEveryMs = typeof merchantPontyCheckEveryMs === "function" ?
+            merchantPontyCheckEveryMs() : MERCHANT_CONFIG.ponty.checkEveryMs;
+        if (!options.force && now() - mrt.lastPontyCheck < checkEveryMs) return;
+        mrt.lastPontyCheck = now();
+    }
+
+    var run = {
+        at: Date.now(), server: merchantPontyServerLabel(), source: options.source || "auto", outcome: "ok", reason: "",
+        listings: 0, wanted: [], bought: [], failed: [], unaffordable: [], skipped: [], inventoryFull: false, bank: null, goldBefore: character.gold
+    };
+    try {
+        return await merchantPontyRun(run);
+    } catch (error) {
+        run.outcome = error && error.merchantInterrupted ? "interrupted" : "error";
+        run.reason = String(errMsg(error));
+        if (quick && run.outcome === "error" && typeof MERCHANT_PONTY_HOME_QUICK_ERROR_BACKOFF_MS === "number") {
+            mrt.lastPontyQuickCheckAt = now() + MERCHANT_PONTY_HOME_QUICK_ERROR_BACKOFF_MS;
+        }
+        throw error;
+    } finally {
+        run.end = Date.now();
+        run.goldAfter = character.gold;
+        try {
+            if (typeof merchantPontyLogAddRun === "function") merchantPontyLogAddRun(run);
+        } catch (_) { }
+    }
+}
+
+async function merchantPontyRun(run) {
+    var configuredItems = MERCHANT_CONFIG.ponty && Array.isArray(MERCHANT_CONFIG.ponty.items) ?
+        MERCHANT_CONFIG.ponty.items : [];
+    if (!configuredItems.length) {
+        merchantActivity("market", "Ponty buying is enabled, but no items are selected. Open PONTY ITEMS to choose a buy list.", "warning");
+        run.outcome = "skipped";
+        run.reason = "Ponty buying is enabled but no items are selected";
+        return;
+    }
+    if (typeof get_secondhands !== "function" || typeof buy_secondhand !== "function") {
+        warnUnsupportedMerchantApi("secondhand_api", "Ponty buying skipped: verified secondhand APIs are unavailable.");
+        run.outcome = "skipped";
+        run.reason = "the secondhand APIs (get_secondhands / buy_secondhand) are unavailable";
+        return;
+    }
+
+    var pontyNpc = find_npc("secondhands");
+    if (!pontyNpc) {
+        run.outcome = "skipped";
+        run.reason = "Ponty is not on this map";
+        return;
+    }
+    var scan = null;
+    if (typeof alNpcInRange === "function" && alNpcInRange(pontyNpc, "secondhands")) {
+        merchantCheckpoint();
+        scan = await merchantPontyReadStock();
+        if (scan && scan.wanted.length) scan = null;
+    }
+    if (!scan) {
+        await merchantGoNpc(pontyNpc, "secondhands");
+        scan = await merchantPontyReadStock();
+    }
+    if (!scan) {
+        warnUnsupportedMerchantApi("secondhand_stock", "Ponty buying skipped: the secondhand stock reply had no listing array.");
+        run.outcome = "skipped";
+        run.reason = "the secondhand stock reply had no listing array";
+        return;
+    }
+
+    var withdrawn = 0;
+    if (scan.wanted.length) {
+        var needed = scan.wanted.reduce(function (total, entry) { return total + entry.price; }, 0);
+        if (needed > character.gold) {
+            withdrawn = await merchantPontyWithdrawGold(needed - character.gold, run);
+            if (withdrawn > 0) {
+                await merchantGoNpc(pontyNpc, "secondhands");
+                scan = await merchantPontyReadStock() || scan;
+            }
+        }
+    }
+    run.listings = scan.total;
+    run.wanted = scan.wanted.map(function (entry) { return merchantPontyRunItem(entry.listing, entry.price); });
+    run.skipped = scan.skipped.map(function (entry) { return merchantPontyRunItem(entry.listing, entry.price, entry.reason); });
+
+    var bought = 0, spent = 0, tooExpensive = 0, inventoryFull = false;
+    for (var i = 0; i < scan.wanted.length; i++) {
+        var listing = scan.wanted[i].listing;
+        var price = scan.wanted[i].price;
+        if (price > 0 && price > character.gold) {
+            tooExpensive++;
+            run.unaffordable.push(merchantPontyRunItem(listing, price));
+            continue;
+        }
+        if (freeSlots() < 1) { inventoryFull = true; break; }
+
+        var level = itemLevel(listing);
+        var beforeTotal = merchantInventoryTotal(listing.name, level);
+        var goldBefore = character.gold;
+        try {
+            merchantCheckpoint();
+            await buySecondhandListing(listing);
+            await sleep(500);
+            if (merchantInventoryTotal(listing.name, level) <= beforeTotal) throw new Error("Ponty purchase was not confirmed in inventory");
+            bought++;
+            var paid = Math.max(0, goldBefore - character.gold) || price;
+            spent += paid;
+            if (!merchantPontyLimit(listing.name).always) merchantPontySpentAdd(paid);
+            run.bought.push(merchantPontyRunItem(listing, paid));
+            merchantActivity("market", "Bought " + (listing.q > 1 ? listing.q + "x " : "") + listing.name +
+                (level ? " +" + level : "") + " from Ponty for " + paid.toLocaleString() + " gold.", "success");
+        } catch (e) {
+            if (e && e.merchantInterrupted) throw e;
+            logError("Ponty buy", e);
+            run.failed.push(merchantPontyRunItem(listing, price, errMsg(e)));
+            if (/cost|gold|distance|space|full/i.test(String(errMsg(e)))) break;
+        }
+    }
+    run.inventoryFull = inventoryFull;
+
+    if (bought || withdrawn || now() - (mrt.lastPontyScanLogAt || 0) > 10 * 60 * 1000) {
+        mrt.lastPontyScanLogAt = now();
+        var label = merchantPontyServerLabel();
+        merchantActivity("market", "Ponty scan" + (label ? " on " + label : "") + ": " + scan.total + " listing(s), " + scan.wanted.length +
+            " to buy, " + (scan.skipped.length ? scan.skipped.length + " left because of limits, " : "") + bought + " bought" + (spent ? " for " + spent.toLocaleString() + " gold" : "") +
+            (tooExpensive ? ", " + tooExpensive + " not affordable right now" : "") + (inventoryFull ? ", inventory full" : "") + ".",
+            bought ? "success" : (scan.wanted.length ? "warning" : "info"));
+    }
+    return bought;
+}
+
+function marketParcelExchangeCandidate() {
+    var config = MERCHANT_CONFIG.marketParcel;
+    if (!config || config.enabled === false) return null;
+    for (var i = 0; i < character.items.length; i++) {
+        var item = character.items[i];
+        if (!item || item.name !== "marketparcel" || item.l || item.b) continue;
+        return { index: i, item: item };
+    }
+    return null;
+}
+
+function marketParcelServiceNeeded() {
+    var config = MERCHANT_CONFIG.marketParcel;
+    if (!config || config.enabled === false ||
+        freeSlots() < Math.max(1, Number(config.minimumFreeSlots) || 1)) return false;
+    return !!marketParcelExchangeCandidate() &&
+        now() - mrt.lastMarketParcelActionAt >= (Number(config.checkEveryMs) || 60000);
+}
+
+async function runMarketParcelServices() {
+    var config = MERCHANT_CONFIG.marketParcel || {};
+    var minimumFreeSlots = Math.max(1, Number(config.minimumFreeSlots) || 1);
+    var maxPerRun = Math.max(1, Number(config.maxPerRun) || 50);
+    var exchanged = 0;
+    mrt.lastMarketParcelActionAt = now();
+    if (typeof exchange !== "function") {
+        merchantActivity("market", "Market Parcel found, but exchange is unavailable.", "warning");
+        return false;
+    }
+    if (freeSlots() < minimumFreeSlots) return false;
+
+    await closeStand();
+    if (!(await alNpcReady("exchange"))) await smart_move("exchange");
+    merchantCheckpoint();
+
+    while (exchanged < maxPerRun && freeSlots() >= minimumFreeSlots) {
+        var candidate = marketParcelExchangeCandidate();
+        if (!candidate) break;
+        if (character.q && character.q.exchange) break;
+        var before = merchantInventorySnapshot();
+        var result = await Promise.resolve(exchange(candidate.index));
+        if (result && (result.failed || result.success === false)) throw result;
+        await sleep(500);
+        if (!merchantInventoryChanged(before)) {
+            merchantActivity("market", "Market Parcel exchange at Xyn was not confirmed; stopping the batch.", "warning");
+            break;
+        }
+        exchanged++;
+        mrt.lastMarketParcelActionAt = now();
+    }
+
+    if (exchanged > 0) {
+        merchantActivity("market", "Exchanged " + exchanged + " Market Parcel" + (exchanged === 1 ? "" : "s") + " at Xyn.", "success");
+    }
+    return exchanged > 0;
+}
+
+function holidayExchangeStock(itemName) {
+    var stock = merchantTotalItemQuantity(itemName);
+    var saved = character.bank || (typeof alStorageRead === "function" ? alStorageRead(MERCHANT_BANK_SNAPSHOT_KEY, null) : null);
+    Object.keys(saved || {}).forEach(function (pack) {
+        if (!/^items\d+$/.test(pack) || !Array.isArray(saved[pack])) return;
+        saved[pack].forEach(function (item) { if (item && item.name === itemName && !item.l && !item.b) stock += item.q || 1; });
+    });
+    return stock;
+}
+
+function holidayReserve(name) {
+    var reserves = MERCHANT_CONFIG.holidayExchange.reserves || {};
+    var amount = reserves[name] === undefined ? 0 : reserves[name];
+    return Number.isSafeInteger(amount) && amount >= 0 ? amount : Infinity;
+}
+
+function holidayJobAllowed(job) {
+    var config = MERCHANT_CONFIG.holidayExchange;
+    var events = typeof server !== "undefined" && server.status || parent && parent.S;
+    return !!(config && config.enabled && events && events.holidayseason && !character.rip &&
+        config.items && config.items[job.name] === job.npc && G.items[job.name] && G.items[job.name].e === job.cost &&
+        freeSlots() > MERCHANT_CONFIG.bank.minimumFreeSlots && !(character.q && character.q.exchange) &&
+        !mrt.forceCourier && !courierTripNeeded() && !threatNearby());
+}
+
+function holidayExchangeSlot(job) {
+    if (!holidayJobAllowed(job) || merchantTotalItemQuantity(job.name) < job.cost + holidayReserve(job.name)) return -1;
+    return character.items.findIndex(function (item) {
+        return item && item.name === job.name && !item.l && !item.b && itemQty(item) >= job.cost;
+    });
+}
+
+function nextHolidayExchange() {
+    var config = MERCHANT_CONFIG.holidayExchange;
+    var events = typeof server !== "undefined" && server.status || parent && parent.S;
+    if (!config || !config.enabled || !events || !events.holidayseason) return null;
+    var names = Object.keys(config.items || {});
+    for (var i = 0; i < names.length; i++) {
+        var definition = G.items[names[i]];
+        if (!definition || !Number.isSafeInteger(definition.e) || definition.e <= 0) continue;
+        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * config.minimumExchanges) continue;
+        var location = find_npc(config.items[names[i]]);
+        if (location) return { name: names[i], cost: definition.e, npc: config.items[names[i]], location: location };
+    }
+    return null;
+}
+
+function holidayExchangeNeeded() {
+    var config = MERCHANT_CONFIG.holidayExchange;
+    return !!config && now() - mrt.lastHolidayExchangeAt >= config.checkEveryMs &&
+        freeSlots() > MERCHANT_CONFIG.bank.minimumFreeSlots && !!nextHolidayExchange();
+}
+
+/**
+ * Mass Exchange halves one exchange (Mass Exchange++ takes 90% off), so it is cast before every
+ * single one. False when it cannot be cast in time: the caller stops rather than exchange slowly.
+ */
+async function readyExchangeBoost(canContinue) {
+    if ((character.level || 0) < (G.skills.massexchange.level || 0)) return true;
+    var deadline = now() + 30000;
+    while (now() < deadline) {
+        if (canContinue && !canContinue()) return false;
+        if (character.s && (character.s.massexchangepp || character.s.massexchange)) return true;
+        merchantCheckpoint();
+        if (await useExchangeBoost()) {
+            var shown = now() + 1000;
+            while (!(character.s && (character.s.massexchangepp || character.s.massexchange)) && now() < shown) {
+                merchantCheckpoint();
+                if (canContinue && !canContinue()) return false;
+                await sleep(25);
+            }
+            return !!(character.s && (character.s.massexchangepp || character.s.massexchange));
+        }
+        setMerchantStep("Waiting for MP to cast Mass Exchange");
+        await sleep(100);
+    }
+    return false;
+}
+
+/** Any NPC that sells goods also buys, from up to 400 away: at Faith that is the inn's bartender. */
+function merchantShopInReach() {
+    var map = G.maps && G.maps[character.map];
+    return (map && map.npcs || []).some(function (npc) {
+        var spot = npc.position;
+        return spot && G.npcs[npc.id] && G.npcs[npc.id].items &&
+            Math.hypot(spot[0] - character.x, spot[1] - character.y) < 350;
+    });
+}
+
+async function runHolidayExchange() {
+    var config = MERCHANT_CONFIG.holidayExchange;
+    mrt.lastHolidayExchangeAt = now();
+    var job = nextHolidayExchange();
+    if (!job || !holidayJobAllowed(job)) return false;
+    if (holidayExchangeSlot(job) < 0 && MERCHANT_CONFIG.bank.enabled) {
+        var wanted = {};
+        wanted[job.name] = holidayReserve(job.name) + Math.max(config.minimumExchanges, Math.ceil(config.maxRunMs / 2000)) * job.cost;
+        await merchantFetchBankItems(wanted, "banking");
+        invalidateInventoryCaches();
+    }
+    if (holidayExchangeSlot(job) < 0) return false;
+    var label = G.items[job.name].name;
+    setMerchantStep("Taking " + label + " to the exchange");
+    await merchantGoNpc(job.location, job.npc);
+
+    var startedAt = now();
+    var done = 0;
+    while (now() - startedAt < config.maxRunMs) {
+        merchantCheckpoint();
+        if (freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots + 1 && merchantShopInReach()) {
+            await doExplicitSell(true);
+            invalidateInventoryCaches();
+        }
+        if (freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots) break;
+        /** The fighters' supplies come first; the rest is exchanged on the next trip. */
+        var canContinue = function () { return now() - startedAt < config.maxRunMs && holidayExchangeSlot(job) >= 0; };
+        if (!canContinue() || !(await readyExchangeBoost(canContinue))) break;
+        merchantCheckpoint();
+        if (now() - startedAt >= config.maxRunMs) break;
+        var index = holidayExchangeSlot(job);
+        if (index === -1) break;
+        setMerchantStep("Exchanging " + label + " (" + (done + 1) + ")");
+        await merchantAwait("Exchanging " + label, exchange(index));
+        invalidateInventoryCaches();
+        done++;
+    }
+    mrt.lastHolidayExchangeAt = now();
+    if (done) {
+        mrt.lastHolidayExchangeAt -= Math.max(0, config.checkEveryMs - 15000);
+        merchantActivity("production", "Exchanged " + done + " " + label + " turn-in" + (done === 1 ? "" : "s") + " in " +
+            Math.round((now() - startedAt) / 1000) + "s using Mass Exchange.", "success");
+    }
+    return done > 0;
+}
+
+function rareGiftExchangeCandidate() {
+    for (var i = 0; i < character.items.length; i++) {
+        var item = character.items[i];
+        if (item && item.name === "gift0" && !item.l && !item.b) return { index: i, item: item };
+    }
+    return null;
+}
+
+function rareGiftServiceNeeded() {
+    return freeSlots() >= 1 && !!rareGiftExchangeCandidate() &&
+        now() - mrt.lastRareGiftActionAt >= 5000;
+}
+
+async function runRareGiftServices() {
+    var exchanged = 0;
+    var maxPerRun = 50;
+    mrt.lastRareGiftActionAt = now();
+    if (typeof exchange !== "function") {
+        merchantActivity("market", "Rare Gift found, but exchange is unavailable.", "warning");
+        return false;
+    }
+    if (freeSlots() < 1) return false;
+
+    await closeStand();
+    if (!(await alNpcReady("exchange"))) await smart_move("exchange");
+    merchantCheckpoint();
+
+    while (exchanged < maxPerRun && freeSlots() >= 1) {
+        var candidate = rareGiftExchangeCandidate();
+        if (!candidate || (character.q && character.q.exchange)) break;
+        var before = merchantInventorySnapshot();
+        var result = await Promise.resolve(exchange(candidate.index));
+        if (result && (result.failed || result.success === false)) throw result;
+        await sleep(500);
+        if (!merchantInventoryChanged(before)) {
+            merchantActivity("market", "Rare Gift exchange at Xyn was not confirmed; stopping the batch.", "warning");
+            break;
+        }
+        exchanged++;
+        mrt.lastRareGiftActionAt = now();
+    }
+
+    if (exchanged > 0) {
+        merchantActivity("market", "Exchanged " + exchanged + " Rare Gift" +
+            (exchanged === 1 ? "" : "s") + " at Xyn.", "success");
+    }
+    return exchanged > 0;
+}
+
+function seasonalExchangeCandidate() {
+    var config = MERCHANT_CONFIG.seasonal;
+    if (!config.enabled || !config.merrit || !config.merrit.enabled) return null;
+    var names = config.merrit.exchangeItems || [];
+    for (var i = 0; i < character.items.length; i++) {
+        var item = character.items[i];
+        if (!item || names.indexOf(item.name) === -1 || item.l || item.b) continue;
+        var def = merchantItemDefinition(item);
+        if (def && def.e) return { index: i, item: item };
+    }
+    return null;
+}
+
+function seasonalServiceNeeded() {
+    return !!seasonalExchangeCandidate() &&
+        now() - mrt.lastSeasonalCheck >= MERCHANT_CONFIG.seasonal.merrit.checkEveryMs;
+}
+
+async function runSeasonalServices() {
+    var candidate = seasonalExchangeCandidate();
+    mrt.lastSeasonalCheck = now();
+    if (!candidate) return false;
+    if (typeof exchange !== "function") {
+        merchantActivity("market", "Merrit item found, but exchange is unavailable.", "warning");
+        return false;
+    }
+    var dest = find_npc(MERCHANT_CONFIG.seasonal.merrit.npcId || "merrit");
+    if (!dest) {
+        merchantActivity("market", "Merrit is not available on this server; preserving " + candidate.item.name + ".", "info");
+        return false;
+    }
+    await merchantGoNpc(dest, MERCHANT_CONFIG.seasonal.merrit.npcId || "merrit");
+    merchantCheckpoint();
+    var before = merchantInventorySnapshot();
+    var result = await Promise.resolve(exchange(candidate.index));
+    if (result && (result.failed || result.success === false)) throw result;
+    await sleep(500);
+    if (!merchantInventoryChanged(before)) {
+        merchantActivity("market", "Merrit exchange for " + candidate.item.name + " was not confirmed.", "warning");
+        return false;
+    }
+    merchantActivity("market", "Exchanged " + candidate.item.name + " at Merrit.", "success");
+    return true;
+}
+
+var MERCHANT_ANNIVERSARY_RECIPES = [
+    "sixcake", "candleward", "guestbook", "paradequiver",
+    "homecominghelm", "homecomingcoat", "homecomingcape",
+    "reunionbow", "keepsakependant", "makeawishjar"
+];
+
+var MERCHANT_ANNIVERSARY_OPEN_ITEMS = ["sixcake", "anniversarygift", "candy0", "candy1"];
+
+var MERCHANT_ANNIVERSARY_COMPOUND_ITEMS = ["guestbook", "keepsakependant", "pendant"];
+
+function anniversaryEvent() {
+    var liveState = typeof S !== "undefined" && S && S.anniversary;
+    if (liveState) return liveState;
+    return typeof server !== "undefined" && server && server.status && server.status.anniversary;
+}
+
+function anniversaryRealm() {
+    return server.region + " " + server.id;
+}
+
+function eventInventoryCounts() {
+    var counts = {};
+    [
+        "ornament", "candycane", "mistletoe", "gift0",
+        "slice_strawberry", "slice_citrus", "slice_honey", "slice_mint",
+        "slice_blueberry", "slice_nightberry", "sixcake", "anniversarygift",
+        "guestbook", "keepsakependant", "pendant",
+        "candy0", "candy1", "witchparcel", "verdantspore", "frostscale", "embercoal", "gloomfeather",
+        "brownenvelope", "5bucks",
+        "candypop",
+        "goldenegg", "eastereggs",
+        "marketparcel"
+    ].forEach(function (name) { counts[name] = quantity(name); });
+    return counts;
+}
+
+function anniversaryCounts() {
+    return eventInventoryCounts();
+}
+
+function anniversaryRecipeName() {
+    var recipe = MERCHANT_CONFIG.anniversary.craftRecipe;
+    return MERCHANT_ANNIVERSARY_RECIPES.indexOf(recipe) !== -1 ? recipe : "sixcake";
+}
+
+function anniversaryOpenName() {
+    var name = MERCHANT_CONFIG.anniversary.openItem;
+    if (MERCHANT_ANNIVERSARY_OPEN_ITEMS.indexOf(name) === -1) name = "sixcake";
+    if (quantity(name) > 0) return name;
+    for (var i = 0; i < MERCHANT_ANNIVERSARY_OPEN_ITEMS.length; i++) {
+        if (quantity(MERCHANT_ANNIVERSARY_OPEN_ITEMS[i]) > 0) return MERCHANT_ANNIVERSARY_OPEN_ITEMS[i];
+    }
+    return name;
+}
+
+function anniversaryCraftCost(recipe) {
+
+    if (recipe === "sixcake") return 100000;
+    if (recipe === "makeawishjar") return 250000;
+    var definition = G.craft && G.craft[recipe];
+    return Number(definition && (definition.gold || definition.cost || definition.g)) || 0;
+}
+
+function anniversaryStatusText(value) {
+    if (value === null || value === undefined) return "—";
+    if (typeof value === "string") return value;
+    if (value.reason) return value.reason;
+    if (value.rewarded === false) return "not rewarded";
+    if (value.success === false) return "failed";
+    return value.status || "complete";
+}
+
+function anniversaryLogResult(label, result) {
+    mrt.anniversaryStatus = result || { status: "complete" };
+    var text = anniversaryStatusText(result);
+    merchantActivity("production", "Anniversary " + label + ": " + text + ".", text === "complete" ? "success" : "info");
+    return result;
+}
+
+function anniversaryCheckLive(requireLive) {
+    var event = anniversaryEvent();
+    if (!event || !event.active) throw new Error("The 10th anniversary event is not active");
+    if (requireLive && event.live === false) throw new Error("Anniversary live actions are currently closed");
+    return event;
+}
+
+function anniversaryFindMatchingTriple(name) {
+    var groups = {};
+    for (var i = 0; i < character.items.length; i++) {
+        var item = character.items[i];
+        if (!item || item.name !== name || item.l || item.b || item.level) continue;
+        var key = craftPropertyKey(item);
+        (groups[key] || (groups[key] = [])).push(i);
+    }
+    var keys = Object.keys(groups);
+    for (var k = 0; k < keys.length; k++) {
+        if (groups[keys[k]].length >= 3) return groups[keys[k]].slice(0, 3);
+    }
+    return null;
+}
+
+async function visitAnniversaryFeaturedPlayer() {
+    var round = anniversaryCheckLive(true);
+    var ticket = character.s && character.s.anniversary_visit;
+    var status = character.anniversary;
+    if (status && status.realm === anniversaryRealm() && round && status.round === round.round && status.reason !== "ready") {
+        return anniversaryLogResult("visit", status);
+    }
+    if (character.s && (character.s.hopsickness || character.s.realmfatigue) ||
+        !ticket || ticket.ms <= 0 || ticket.round !== round.round ||
+        ticket.realm !== anniversaryRealm() || Date.now() >= ticket.expires ||
+        Date.now() >= round.expires) {
+        return anniversaryLogResult("visit", status || { reason: "no_visit" });
+    }
+    if (round.available === false) return anniversaryLogResult("visit", {
+        reason: "target_unavailable", target: round.target
+    });
+
+    await closeStand();
+    await smart_move({ map: round.map, x: round.x, y: round.y });
+    merchantCheckpoint();
+    var current = anniversaryEvent();
+    ticket = character.s && character.s.anniversary_visit;
+    if (!current || !current.active || !current.live || current.available === false ||
+        current.round !== round.round || current.id !== round.id || !ticket || ticket.ms <= 0 ||
+        Date.now() >= ticket.expires || Date.now() >= current.expires) return;
+
+    var player = get_player(current.target);
+    if (!player || distance(character, player) > 80) return anniversaryLogResult("visit", {
+        reason: "distance", target: current.target
+    });
+    if (!G.skills || !G.skills.ikissyou || typeof use_skill !== "function") {
+        return anniversaryLogResult("visit", {
+            reason: "unsupported_skill",
+            skill: "ikissyou",
+            target: current.target
+        });
+    }
+    var result = await use_skill("ikissyou", player);
+    mrt.lastAnniversaryVisitAt = now();
+    return anniversaryLogResult("visit", result);
+}
+
+async function craftAnniversaryRecipe(recipe) {
+    recipe = recipe || anniversaryRecipeName();
+    if (MERCHANT_ANNIVERSARY_RECIPES.indexOf(recipe) === -1) throw new Error("Unsupported anniversary recipe: " + recipe);
+    anniversaryCheckLive(false);
+    if (typeof auto_craft !== "function") throw new Error("auto_craft is unavailable in this client");
+    if (freeSlots() < MERCHANT_CONFIG.anniversary.minimumFreeSlots) throw new Error("Not enough free inventory slots for an anniversary craft");
+    var fee = anniversaryCraftCost(recipe);
+    if (character.gold < fee + MERCHANT_CONFIG.anniversary.reserveGold) {
+        throw new Error("Keeping the configured gold reserve would block this craft");
+    }
+    var baker = find_npc("anniversary_baker");
+    if (!baker) {
+        merchantActivity("production", "Anniversary baker is unavailable on this client; skipping event craft.", "warning");
+        return anniversaryLogResult("craft " + recipe, { reason: "unsupported_npc" });
+    }
+    await closeStand();
+    if (!(await alNpcReady(baker, "anniversary_baker"))) await smart_move(baker);
+    merchantCheckpoint();
+    var result = await Promise.resolve(auto_craft(recipe));
+    mrt.lastAnniversaryActionAt = now();
+    return anniversaryLogResult("craft " + recipe, result);
+}
+
+async function openAnniversaryReward(name) {
+    name = name || anniversaryOpenName();
+    if (MERCHANT_ANNIVERSARY_OPEN_ITEMS.indexOf(name) === -1) throw new Error("Unsupported anniversary reward: " + name);
+    if (name !== "candy0" && name !== "candy1") anniversaryCheckLive(false);
+    if (freeSlots() < MERCHANT_CONFIG.anniversary.minimumFreeSlots) throw new Error("Leave at least " + MERCHANT_CONFIG.anniversary.minimumFreeSlots + " free slots before opening rewards");
+    await closeStand();
+    if (!(await alNpcReady("exchange"))) await smart_move("exchange");
+    merchantCheckpoint();
+    var slot = locate_item(name);
+    if (slot === -1) throw new Error("No " + name + " in inventory");
+    if (!character.items[slot] || character.items[slot].l || (character.q && character.q.exchange)) {
+        throw new Error(name + " is locked or an exchange is already active");
+    }
+    var before = merchantInventorySnapshot();
+    var result = await Promise.resolve(exchange(slot));
+    await sleep(500);
+    if (!merchantInventoryChanged(before)) throw new Error("Exchange was not confirmed in inventory");
+    mrt.lastAnniversaryActionAt = now();
+    return anniversaryLogResult("open " + name, result || { status: "complete" });
+}
+
+async function compoundAnniversaryCopies(previewOnly) {
+    anniversaryCheckLive(false);
+    var config = MERCHANT_CONFIG.anniversary.compound;
+    var itemName = MERCHANT_ANNIVERSARY_COMPOUND_ITEMS.indexOf(config.itemName) !== -1 ? config.itemName : "guestbook";
+    var copies = anniversaryFindMatchingTriple(itemName);
+    if (!copies) throw new Error("Need three matching +0 " + itemName + " copies");
+    var scroll = findItem(config.scrollName || "cscroll2", undefined, true);
+    if (scroll === -1) throw new Error("Need an unlocked " + (config.scrollName || "cscroll2"));
+    var offering = config.offeringSlot === null || config.offeringSlot === "" ? null : Number(config.offeringSlot);
+    if (offering !== null && (!Number.isInteger(offering) || !character.items[offering])) throw new Error("Offering slot is not valid");
+    var preview = previewOnly !== undefined ? previewOnly : !!config.previewOnly;
+    var result = preview ? await Promise.resolve(compound(copies[0], copies[1], copies[2], scroll, offering, true)) :
+        await Promise.resolve(compound(copies[0], copies[1], copies[2], scroll, offering));
+    if (!preview) mrt.lastAnniversaryActionAt = now();
+    return anniversaryLogResult((preview ? "compound preview " : "compound ") + itemName, result);
+}
+
+function anniversaryVisitReady() {
+    var event = anniversaryEvent();
+    var ticket = character.s && character.s.anniversary_visit;
+    return !!(event && event.active && event.live && ticket && ticket.ms > 0 &&
+        ticket.round === event.round && ticket.realm === anniversaryRealm() &&
+        Date.now() < ticket.expires && Date.now() < event.expires);
+}
+
+function anniversaryServiceNeeded() {
+    var c = MERCHANT_CONFIG.anniversary;
+    if (!c || !c.enabled) return false;
+    if (c.autoVisit && anniversaryVisitReady() && now() - mrt.lastAnniversaryVisitAt >= c.visitEveryMs) return true;
+
+    if (c.autoOpen && MERCHANT_ANNIVERSARY_OPEN_ITEMS.some(function (name) { return quantity(name) > 0; }) &&
+        freeSlots() >= c.minimumFreeSlots &&
+        now() - mrt.lastAnniversaryActionAt >= (c.openDelayMs || 1500)) return true;
+    if (now() - mrt.lastAnniversaryActionAt < c.visitEveryMs) return false;
+    if (c.autoCraft || (c.autoCompound && !c.compound.previewOnly)) return true;
+    return false;
+}
+
+async function runAnniversaryServices() {
+    var c = MERCHANT_CONFIG.anniversary;
+    if (c.autoVisit && anniversaryVisitReady() && now() - mrt.lastAnniversaryVisitAt >= c.visitEveryMs) {
+        await visitAnniversaryFeaturedPlayer();
+        return;
+    }
+    if (c.autoCraft) {
+        await craftAnniversaryRecipe(c.craftRecipe);
+        return;
+    }
+    if (c.autoOpen && quantity(anniversaryOpenName()) > 0) {
+        var opened = 0;
+        var maxOpenings = 50;
+
+        while (freeSlots() >= c.minimumFreeSlots && opened < maxOpenings) {
+            var openName = anniversaryOpenName();
+            if (quantity(openName) <= 0) break;
+            var before = quantity(openName);
+            if (opened > 0) await sleep(Math.max(0, c.openDelayMs || 1500));
+            await openAnniversaryReward(openName);
+            opened++;
+            if (quantity(openName) >= before) {
+                merchantActivity("production", "Reward opening made no inventory progress; stopping the batch.", "warning");
+                break;
+            }
+        }
+        return;
+    }
+    if (c.autoCompound && !c.compound.previewOnly) await compoundAnniversaryCopies(false);
+}
+
+var LEO_CRAFT_REQUEST_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "LeoCraft", "request", "droid_leo_craft_request_v1");
+var LEO_CRAFT_STATUS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "LeoCraft", "status", "droid_leo_craft_status_v1");
+var leoCraftCheckedAt = 0;
+
+function leoCraftRecipe(name) {
+    var recipe = G.craft && Object.prototype.hasOwnProperty.call(G.craft, name) ? G.craft[name] : null;
+    return recipe && !recipe.quest && Array.isArray(recipe.items) ? recipe : null;
+}
+
+function leoCraftKey(name, level) { return name + "+" + (Number(level) || 0); }
+
+function leoCraftUsable(item) { return !!item && !item.l && !item.b && !item.giveaway && item.name !== "placeholder"; }
+
+function leoCraftStackable(name) { return !!(G.items[name] && G.items[name].s); }
+
+/** The job to work on, or null. A new request replaces a finished or running one; "stop" ends it. */
+function leoCraftJob() {
+    var request = get(LEO_CRAFT_REQUEST_KEY);
+    if (!request || request.source !== "CaracAL+" || typeof request.id !== "string") return null;
+    var job = get(LEO_CRAFT_STATUS_KEY);
+    if (job && job.id === request.id) {
+        if (request.op === "stop" && !job.finishedAt) leoCraftFinish(job, "Stopped.");
+        return job.finishedAt ? null : job;
+    }
+    if (request.op === "stop") {
+        if (job && !job.finishedAt) leoCraftFinish(job, "Stopped.");
+        return null;
+    }
+    if (now() - Number(request.requestedAt) > 10 * 60 * 1000) return null;
+    job = { id: request.id, startedAt: now(), finishedAt: 0, step: "Waiting for the Merchant to be free", spent: 0, fetched: {}, tries: 0, retryAt: 0,
+        maxGold: Math.max(0, Number(request.maxGold) || 0), returnLeftovers: request.returnLeftovers !== false, items: [] };
+    (Array.isArray(request.items) ? request.items : []).slice(0, 120).forEach(function (entry) {
+        if (!entry || !leoCraftRecipe(entry.name)) return;
+        job.items.push({ name: entry.name, count: Math.max(0, Math.min(9999, Math.floor(Number(entry.count) || 0))), done: 0, note: "" });
+    });
+    if (!job.items.length) { leoCraftFinish(job, "Nothing in this list can be made by Leo."); return null; }
+    set(LEO_CRAFT_STATUS_KEY, job);
+    return job;
+}
+
+function leoCraftSave(job, step) {
+    if (step) { job.step = step; setMerchantStep(step); }
+    job.updatedAt = now();
+    set(LEO_CRAFT_STATUS_KEY, job);
+}
+
+function leoCraftFinish(job, message) {
+    job.finishedAt = now();
+    job.message = message;
+    leoCraftSave(job, "");
+    merchantActivity("production", "Leo's workshop: " + message, "info");
+}
+
+function leoCraftNeeded() {
+    if (now() - leoCraftCheckedAt < 1500) return false;
+    leoCraftCheckedAt = now();
+    var job = leoCraftJob();
+    return !!job && now() >= (job.retryAt || 0);
+}
+
+function leoCraftStopped(job) {
+    var request = get(LEO_CRAFT_REQUEST_KEY);
+    return !request || request.id !== job.id || request.op === "stop";
+}
+
+function leoCraftStacks(items) {
+    var stock = {};
+    items.forEach(function (item) {
+        if (!leoCraftUsable(item)) return;
+        var key = leoCraftKey(item.name, item.level);
+        stock[key] = (stock[key] || 0) + (item.q || 1);
+    });
+    return stock;
+}
+
+function leoCraftBankItems() {
+    var items = [];
+    Object.keys(character.bank || {}).forEach(function (pack) {
+        if (!/^items\d+$/.test(pack) || !Array.isArray(character.bank[pack]) || typeof bank_packs === "undefined" || !bank_packs[pack] ||
+            !merchantBankFloorAllowed(bank_packs[pack][0])) return;
+        character.bank[pack].forEach(function (item, index) {
+            if (leoCraftUsable(item)) items.push({ name: item.name, level: item.level, q: item.q, p: item.p, pack: pack, index: index, floor: bank_packs[pack][0] });
+        });
+    });
+    return items;
+}
+
+/**
+ * What this round makes from the bag plus `bank` (pass [] to use the bag alone), in the order of the list and within free slots and gold.
+ * Returns { crafts: [{ entry, count }], need: { key: quantity wanted in the bag }, gold }.
+ */
+function leoCraftPlan(job, bank, gold) {
+    var bag = leoCraftStacks(character.items), stock = leoCraftStacks(bank);
+    Object.keys(bag).forEach(function (key) { stock[key] = (stock[key] || 0) + bag[key]; });
+    var room = Math.max(0, freeSlots() - 1), need = {}, crafts = [], cost = 0;
+    if (job.maxGold) gold = Math.min(gold, job.maxGold - job.spent);
+    function slotsFor(extra, results) {
+        var slots = results;
+        Object.keys(Object.assign({}, need, extra)).forEach(function (key) {
+            var name = key.slice(0, key.lastIndexOf("+")), wanted = (need[key] || 0) + (extra[key] || 0), held = bag[key] || 0;
+            if (wanted > held) slots += leoCraftStackable(name) ? (held ? 0 : 1) : wanted - held;
+        });
+        return slots;
+    }
+    var resultSlots = 0;
+    job.items.forEach(function (entry) {
+        var left = (entry.count || 9999) - entry.done, recipe = leoCraftRecipe(entry.name);
+        entry.note = "";
+        if (left <= 0 || !recipe) return;
+        var parts = {}, single = false;
+        recipe.items.forEach(function (part) {
+            parts[leoCraftKey(part[1], part[2])] = (parts[leoCraftKey(part[1], part[2])] || 0) + (part[0] || 1);
+            single = single || !leoCraftStackable(part[1]);
+        });
+        var count = left, short = "";
+        Object.keys(parts).forEach(function (key) {
+            var possible = Math.floor(((stock[key] || 0) - (need[key] || 0)) / parts[key]);
+            count = Math.min(count, possible);
+            if (possible < 1) short += (short ? ", " : "") + key.replace(/\+0$/, "") + " " + Math.max(0, (stock[key] || 0) - (need[key] || 0)) + "/" + parts[key];
+        });
+        if (count < 1) { entry.note = "Missing " + short; return; }
+        var price = Number(recipe.cost) || 0;
+        if (price) count = Math.min(count, Math.floor((gold - cost) / price));
+        if (count < 1) { entry.note = job.maxGold && job.maxGold - job.spent - cost < price ? "Gold limit reached" : "Not enough gold"; return; }
+        /** A piece that uses up a non-stacking item leaves that slot to its result. */
+        function extraFor(n) { var extra = {}; Object.keys(parts).forEach(function (key) { extra[key] = parts[key] * n; }); return extra; }
+        function resultsFor(n) { return single ? 0 : leoCraftStackable((recipe.output && recipe.output.name) || entry.name) ? 1 : n; }
+        while (count > 0 && slotsFor(extraFor(count), resultSlots + resultsFor(count)) > room) count--;
+        if (!count) { entry.note = "Not enough free bag slots"; return; }
+        var extra = extraFor(count);
+        Object.keys(extra).forEach(function (key) { need[key] = (need[key] || 0) + extra[key]; });
+        resultSlots += resultsFor(count);
+        cost += price * count;
+        crafts.push({ entry: entry, count: count });
+    });
+    return { crafts: crafts, need: need, gold: cost };
+}
+
+/** Whole stacks come out of the bank; the smallest stack that covers what is missing goes first, else the largest. */
+async function leoCraftFetch(job, plan, owner) {
+    var missing = function (key) { return (plan.need[key] || 0) - (leoCraftStacks(character.items)[key] || 0); };
+    var held = leoCraftStacks(character.items);
+    for (var floor of ["bank", "bank_b", "bank_u"]) {
+        var keys = Object.keys(plan.need).filter(function (key) {
+            return missing(key) > 0 && leoCraftBankItems().some(function (item) { return item.floor === floor && leoCraftKey(item.name, item.level) === key; });
+        });
+        if (!keys.length) continue;
+        if (character.map !== floor) await merchantVisitSupplyFloor(floor, owner);
+        for (var key of keys) {
+            for (var guard = 0; guard < 60 && missing(key) > 0; guard++) {
+                if (leoCraftStopped(job)) return;
+                var short = missing(key);
+                var stack = leoCraftBankItems().filter(function (item) { return item.floor === floor && leoCraftKey(item.name, item.level) === key; })
+                    .sort(function (a, b) {
+                        var qa = a.q || 1, qb = b.q || 1;
+                        return Number(!!a.p) - Number(!!b.p) || Number(qb >= short) - Number(qa >= short) || (qa >= short ? qa - qb : qb - qa);
+                    })[0];
+                if (!stack) break;
+                var before = short;
+                leoCraftSave(job, "Taking " + key.replace(/\+0$/, "") + " out of the bank");
+                await merchantAwait("Bank retrieve", bank_retrieve(stack.pack, stack.index), owner);
+                for (var until = now() + 2500; missing(key) >= before && now() < until;) await merchantOperationAwait(sleep(100), owner);
+                merchantOperationCheckpoint(owner);
+                if (missing(key) >= before) throw new Error("The bank did not hand over " + key);
+                if (!held[key]) job.fetched[key] = true;
+                invalidateInventoryCaches();
+            }
+        }
+    }
+    if (plan.gold > character.gold && character.bank) {
+        await merchantAwait("Bank withdrawal", bank_withdraw(Math.min(character.bank.gold || 0, Math.ceil(plan.gold - character.gold))), owner);
+        await merchantOperationAwait(sleep(500), owner);
+    }
+    merchantBankCountsRefresh();
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+}
+
+/** Bag slots for one craft: enough in one stack, plain pieces before shiny ones. Null when something is missing. */
+function leoCraftSlots(recipe) {
+    var used = {}, slots = [];
+    for (var part of recipe.items) {
+        var found = character.items.map(function (item, index) { return { item: item, index: index }; }).filter(function (entry) {
+            return leoCraftUsable(entry.item) && !used[entry.index] && entry.item.name === part[1] &&
+                (entry.item.level || 0) === (part[2] || 0) && (entry.item.q || 1) >= (part[0] || 1);
+        }).sort(function (a, b) { return Number(!!a.item.p) - Number(!!b.item.p); })[0];
+        if (!found) return null;
+        used[found.index] = true;
+        slots.push(found.index);
+    }
+    return slots;
+}
+
+async function leoCraftRound(job, plan, owner) {
+    var made = 0;
+    leoCraftSave(job, "Going to Leo");
+    await merchantGoNpc(find_npc("craftsman"), "craftsman");
+    for (var batch of plan.crafts) {
+        var recipe = leoCraftRecipe(batch.entry.name), price = Number(recipe.cost) || 0;
+        for (var n = 0; n < batch.count; n++) {
+            merchantOperationCheckpoint(owner);
+            if (leoCraftStopped(job)) return made;
+            var slots = leoCraftSlots(recipe);
+            if (!slots) { batch.entry.note = "Materials are split over several stacks"; break; }
+            if (character.gold < price) { batch.entry.note = "Not enough gold"; break; }
+            leoCraftSave(job, "Crafting " + batch.entry.name + " " + (batch.entry.done + 1) + (batch.entry.count ? "/" + batch.entry.count : ""));
+            await merchantAwait("Craft", craft.apply(null, slots), owner);
+            made++;
+            batch.entry.done++;
+            job.spent += price;
+            leoCraftSave(job);
+            invalidateInventoryCaches();
+            await merchantOperationAwait(sleep(200), owner);
+        }
+    }
+    return made;
+}
+
+async function leoCraftReturnLeftovers(job, owner) {
+    var isLeftover = function (item) {
+        return leoCraftUsable(item) && job.fetched[leoCraftKey(item.name, item.level)] &&
+            !job.items.some(function (entry) { return entry.done && entry.name === item.name; });
+    };
+    if (!job.returnLeftovers || !character.items.some(isLeftover)) return;
+    leoCraftSave(job, "Putting leftover materials back in the bank");
+    await merchantRefreshBank("production", owner);
+    for (var i = character.items.length - 1; i >= 0; i--) {
+        if (!isLeftover(character.items[i])) continue;
+        try { await merchantAwait("Bank store", bank_store(i), owner); }
+        catch (error) {
+            if (error && error.merchantInterrupted) throw error;
+            logError("Leo's workshop leftovers", error, "production");
+            break;
+        }
+    }
+    job.fetched = {};
+    invalidateInventoryCaches();
+    merchantBankCountsRefresh();
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+}
+
+async function runLeoCraft() {
+    var job = leoCraftJob(), owner = merchantOperationOwner();
+    if (!job) return;
+    try {
+        for (var round = 0; round < 500; round++) {
+            merchantOperationCheckpoint(owner);
+            if (leoCraftStopped(job)) break;
+            var plan = leoCraftPlan(job, [], character.gold);
+            var wanted = job.items.some(function (entry) { return !entry.count || entry.done < entry.count; });
+            if (!wanted) break;
+            var complete = job.items.every(function (entry) {
+                var batch = plan.crafts.find(function (craft) { return craft.entry === entry; });
+                return entry.count && entry.done + (batch ? batch.count : 0) >= entry.count;
+            });
+            if (!complete && MERCHANT_CONFIG.bank.enabled) {
+                leoCraftSave(job, "Going to the bank for materials");
+                await merchantRefreshBank("production", owner);
+                plan = leoCraftPlan(job, leoCraftBankItems(), character.gold + (Number(character.bank.gold) || 0));
+                if (plan.crafts.length) await leoCraftFetch(job, plan, owner);
+            }
+            if (!plan.crafts.length || !(await leoCraftRound(job, plan, owner))) break;
+            job.tries = 0;
+        }
+        await leoCraftReturnLeftovers(job, owner);
+        if (leoCraftStopped(job)) { leoCraftJob(); return; }
+        var made = job.items.filter(function (entry) { return entry.done; }).map(function (entry) { return entry.done + " " + entry.name; });
+        leoCraftFinish(job, made.length ? "Made " + made.join(", ") + " for " + job.spent.toLocaleString() + " gold." : "Nothing could be made.");
+    } catch (error) {
+        if (!(error && error.merchantInterrupted)) {
+            job.tries++;
+            job.retryAt = now() + 60000;
+            if (job.tries >= 3) { leoCraftFinish(job, "Gave up after an error: " + errMsg(error)); throw error; }
+        }
+        leoCraftSave(job, "Interrupted; continues shortly");
+        throw error;
+    }
+}

@@ -1,0 +1,215 @@
+"use strict";
+
+/**
+ * Keep the durable samples unchanged. The browser needs totals and balance
+ * points, not another copy of every character's cumulative item map each minute.
+ * All time ranges are computed in ONE pass over the samples (it used to be one
+ * full pass per range, which blocked the coordinator for ~10 s per refresh).
+ */
+function monitorStatsSummaries(store, sinces) {
+  const starts = sinces.map(since => (Number.isFinite(since) ? since : 0));
+  const allSamples = Array.isArray(store?.samples) ? store.samples : [];
+  const legacyExcluded = allSamples.some(sample => sample.version !== 2);
+  const parsed = [];
+  for (const sample of allSamples) {
+    if (sample.version !== 2) continue;
+    const time = Date.parse(sample.at);
+    if (Number.isFinite(time)) parsed.push({ sample, time });
+  }
+  let sorted = true;
+  for (let i = 1; i < parsed.length; i += 1) if (parsed[i].time < parsed[i - 1].time) { sorted = false; break; }
+  if (!sorted) parsed.sort((a, b) => a.time - b.time);
+  const states = starts.map(since => ({ since, sessions: new Set(), totals: { gold: 0, banked: 0, kills: 0, drops: 0, damage: 0,
+    dps: 0, dpsSamples: 0, items: {}, months: {}, observedSince: null, legacyExcluded } }));
+  const previous = new Map();
+  const known = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
+  for (const { sample, time } of parsed) {
+    const month = String(sample.at).slice(0, 7);
+    for (const state of states) {
+      state.inRange = time >= state.since;
+      if (state.inRange) {
+        state.sessions.add(sample.sessionKey);
+        if (!state.totals.observedSince) state.totals.observedSince = sample.at;
+        state.monthItems = state.totals.months[month] || (state.totals.months[month] = {});
+      }
+    }
+    for (const character of sample.characters || []) {
+      const rawEpoch = character.startedAt;
+      const number = typeof rawEpoch === "number" || /^\d+(?:\.\d+)?$/.test(String(rawEpoch || "")) ? Number(rawEpoch) : NaN;
+      const epoch = Number.isFinite(number) ? number : Date.parse(rawEpoch);
+      if (!Number.isFinite(epoch) || !epoch) continue;
+      const key = `${character.name}\u0000${epoch}`;
+      const last = previous.get(key);
+      const diff = field => known(character[field]) && known(last?.[field])
+        ? character[field] >= last[field] ? character[field] - last[field] : character[field] : 0;
+      const dGold = diff("goldEarned"), dBanked = diff("goldBanked"), dKills = diff("kills");
+      const itemCounts = character.itemCounts || {};
+      const itemAmounts = [];
+      for (const [name, value] of Object.entries(itemCounts)) {
+        const current = Math.max(0, Number(value) || 0);
+        const prior = last?.itemCounts?.[name];
+        const before = Math.max(0, Number(prior) || 0);
+        const knownBaseline = last && (prior !== undefined || !last.itemsPartial);
+        itemAmounts.push([name, knownBaseline ? current >= before ? current - before : current : 0]);
+      }
+      const damageEntries = Object.entries(character.damage || {});
+      const damageDeltas = damageEntries.map(([name, entry]) => {
+        const current = entry?.damage, before = last?.damage?.[name]?.damage;
+        return [entry, known(current) && known(before) ? current >= before ? current - before : current : 0];
+      });
+      for (const state of states) {
+        const totals = state.totals;
+        if (!state.inRange) {
+          for (const [name] of itemAmounts) if (totals.items[name] === undefined) totals.items[name] = 0;
+          continue;
+        }
+        totals.gold += dGold; totals.banked += dBanked; totals.kills += dKills;
+        for (const [name, amount] of itemAmounts) {
+          totals.drops += amount;
+          totals.items[name] = (totals.items[name] || 0) + amount;
+          state.monthItems[name] = (state.monthItems[name] || 0) + amount;
+        }
+        for (const [entry, delta] of damageDeltas) {
+          if (known(entry?.dps)) { totals.dps += entry.dps; totals.dpsSamples += 1; }
+          totals.damage += delta;
+        }
+      }
+      const checkpoint = { ...last, ...character, itemsPartial: last?.itemsPartial || Object.keys(itemCounts).length >= 60,
+        itemCounts: { ...(last?.itemCounts || {}), ...itemCounts }, damage: { ...(last?.damage || {}), ...(character.damage || {}) } };
+      for (const field of ["goldEarned", "goldBanked", "xpGained", "kills"]) if (!known(character[field])) checkpoint[field] = last?.[field];
+      for (const [name, entry] of damageEntries) {
+        checkpoint.damage[name] = { ...last?.damage?.[name], ...entry };
+        if (!known(entry?.damage)) checkpoint.damage[name].damage = last?.damage?.[name]?.damage;
+      }
+      previous.set(key, checkpoint);
+    }
+  }
+  const samples = allSamples.map(sample => ({ at: sample.at, bankGold: sample.bankGold, accountGold: sample.accountGold }));
+  return states.map(state => {
+    const totals = state.totals;
+    totals.avgDps = totals.dpsSamples ? totals.dps / totals.dpsSamples : null;
+    totals.sessionCount = state.sessions.size;
+    return { since: state.since, totals, sampleCount: allSamples.length, samples };
+  });
+}
+
+const EARNINGS_FULL_MS = 48 * 3600000;
+const EARNINGS_LIMIT = 43800;
+
+/**
+ * Running party totals of loot gold and XP: [time, loot, xp]. Kept apart from the
+ * samples, which expire. Every point for two days, then the last one of each hour.
+ */
+function appendEarnings(store, sample) {
+  const at = Date.parse(sample?.at);
+  if (sample?.version !== 2 || !Number.isFinite(at)) return;
+  const points = store.earnings || (store.earnings = []);
+  const last = store.earningsLast || (store.earningsLast = {});
+  const previous = points[points.length - 1];
+  if (previous && at <= previous[0]) return;
+  let loot = previous ? previous[1] : 0;
+  let xp = previous ? previous[2] : 0;
+  let known = false;
+  for (const { name, startedAt, goldEarned, xpGained } of sample.characters || []) {
+    if (!Number.isFinite(goldEarned) || !Number.isFinite(xpGained)) continue;
+    known = true;
+    const before = last[name];
+    if (before && before[0] === startedAt) {
+      loot += Math.max(0, goldEarned - before[1]);
+      xp += Math.max(0, xpGained - before[2]);
+    }
+    last[name] = [startedAt, goldEarned, xpGained];
+  }
+  if (known) points.push([at, loot, xp]);
+}
+
+function thinEarnings(points, now = Date.now()) {
+  const hour = (point) => Math.floor(point[0] / 3600000);
+  return points.filter((point, index) => now - point[0] < EARNINGS_FULL_MS || index === points.length - 1
+    || hour(points[index + 1]) !== hour(point)).slice(-EARNINGS_LIMIT);
+}
+
+function restoreEarnings(store, value) {
+  const valid = Array.isArray(value?.earnings) ? value.earnings.filter((point) => Array.isArray(point) && point.length === 3 && point.every(Number.isFinite)) : [];
+  store.earnings = valid;
+  store.earningsLast = valid.length && value.earningsLast && typeof value.earningsLast === "object" ? value.earningsLast : {};
+  for (const sample of store.samples) appendEarnings(store, sample);
+  store.earnings = thinEarnings(store.earnings);
+  return store;
+}
+
+const RANGE_HOURS = { "1h": 1, "6h": 6, "24h": 24, "7d": 168, "30d": 720, "1y": 8760, All: Infinity };
+
+/**
+ * Kills by monster, items looted and damage by fighter for each range. Counters only
+ * grow within a session, so a range is its last value minus the value at its start.
+ */
+function rangeBreakdowns(samples, now = Date.now()) {
+  const sessions = new Map();
+  for (const sample of Array.isArray(samples) ? samples : []) {
+    const at = Date.parse(sample?.at);
+    if (sample?.version !== 2 || !Number.isFinite(at)) continue;
+    for (const character of sample.characters || []) {
+      if (character.role === "merchant") continue;
+      const key = `${character.name}\u0000${character.startedAt}`;
+      if (!sessions.has(key)) sessions.set(key, []);
+      sessions.get(key).push({ at, character });
+    }
+  }
+  sessions.forEach((points) => points.sort((left, right) => left.at - right.at));
+  return Object.fromEntries(Object.entries(RANGE_HOURS).map(([range, hours]) => {
+    const since = hours === Infinity ? 0 : now - hours * 3600000;
+    const result = { from: now, kills: {}, items: {}, damage: {} };
+    const add = (target, end = {}, start = {}) => Object.entries(end).forEach(([name, value]) => {
+      const before = Number(start[name]) || 0;
+      const gain = value >= before ? value - before : value;
+      if (gain > 0) target[name] = (target[name] || 0) + gain;
+    });
+    sessions.forEach((points) => {
+      const end = points[points.length - 1];
+      if (end.at < since) return;
+      const startedAt = Number(end.character.startedAt) || Date.parse(end.character.startedAt);
+      let start = null;
+      for (const point of points) { if (point.at > since) break; start = point; }
+      if (!start && !(startedAt >= since)) start = points[0];
+      result.from = Math.min(result.from, start ? start.at : startedAt);
+      add(result.kills, end.character.mobKills, start?.character.mobKills);
+      add(result.items, end.character.itemCounts, start?.character.itemCounts);
+      const name = end.character.name;
+      const dealt = (point) => ({ [name]: point?.character.damage?.[name]?.damage || 0 });
+      add(result.damage, dealt(end), dealt(start));
+    });
+    return [range, result];
+  }));
+}
+
+/** Every sample for seven days, then one per six hours, so long ranges stay answerable. */
+function thinSamples(samples, limit, now = Date.now()) {
+  if (samples.length <= limit) return samples;
+  const slot = (sample) => Math.floor(Date.parse(sample.at) / 21600000);
+  return samples.filter((sample, index) => now - Date.parse(sample.at) < 7 * 86400000 || index === samples.length - 1
+    || slot(samples[index + 1]) !== slot(sample)).slice(-(limit + 1500));
+}
+
+function monitorStatsSummary(store, since = 0) {
+  return monitorStatsSummaries(store, [since])[0];
+}
+
+function monitorStatsResponse(store, { now = Date.now(), monthStart } = {}) {
+  const date = new Date(now);
+  const month = Number.isFinite(monthStart) && monthStart <= now && now - monthStart <= 32 * 86400000
+    ? monthStart : new Date(date.getFullYear(), date.getMonth(), 1).getTime();
+  const starts = { day: now - 86400000, week: now - 7 * 86400000, month,
+    year: now - 365 * 86400000, all: 0 };
+  const ranges = Object.keys(starts);
+  const results = monitorStatsSummaries(store, ranges.map(range => starts[range]));
+  const historyTotalsByRange = {};
+  ranges.forEach((range, index) => { historyTotalsByRange[range] = results[index].totals; });
+  const projection = results[results.length - 1];
+  return { samples: projection.samples, historyTotalsByRange, sampleCount: projection.sampleCount,
+    goldHistory: Array.isArray(store?.goldHistory) ? store.goldHistory : [],
+    earnings: Array.isArray(store?.earnings) ? store.earnings : [],
+    breakdowns: rangeBreakdowns(store?.samples, now) };
+}
+
+module.exports = { monitorStatsSummary, monitorStatsSummaries, monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, rangeBreakdowns, thinSamples };

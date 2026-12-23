@@ -1,0 +1,1042 @@
+(function checkMerchantMoveModules() {
+    var required = [
+        [61, "MerchantCore", "cachedResult"],
+        [63, "MerchantBanking", "doBank"]
+    ];
+    var missing = required.filter(function (entry) { return typeof globalThis[entry[2]] !== "function"; })
+        .map(function (entry) { return entry[1] + " (slot " + entry[0] + ")"; });
+    if (!missing.length) return;
+    var message = "Merchant movement parts not loaded: " + missing.join(", ") +
+        ". Check merchantModuleSlotsFull / merchantModuleSlotsLite in the character loader.";
+    game_log(message, "red");
+    throw new Error(message);
+})();
+
+function merchantSafetyOwner() {
+    return { runtime: mrt, lifecycle: typeof alLifecycleState === "function" ? alLifecycleState() : null,
+        recovery: mrt.escapePromise || null, tripId: mrt.courierTripId || null };
+}
+
+function merchantSafetyOwned(owner) {
+    return owner && owner.runtime === mrt && !character.rip &&
+        !(owner.lifecycle && owner.lifecycle.stopped) &&
+        !(typeof alIsStopped === "function" && alIsStopped()) &&
+        !(owner.lifecycle && typeof alLifecycleState === "function" && alLifecycleState() !== owner.lifecycle) &&
+        (mrt.escapePromise || null) === owner.recovery && (mrt.courierTripId || null) === owner.tripId;
+}
+
+function merchantSafetyCheckpoint(owner) {
+    if (merchantSafetyOwned(owner)) return;
+    var error = new Error("Merchant recovery ownership ended");
+    error.merchantInterrupted = true;
+    error.alStopped = true;
+    throw error;
+}
+
+function merchantSafetyFinish(owner, clearCancellation) {
+    if (owner.runtime !== mrt || mrt.escapePromise !== owner.recovery) return;
+    var owned = merchantSafetyOwned(owner);
+    mrt.escapePromise = null;
+    if (owned && clearCancellation) mrt.cancelRequested = false;
+}
+
+async function merchantSafetyMove(destination, owner) {
+    merchantSafetyCheckpoint(owner);
+    var deadline = null, watcher = null, stoppedCleanup = null;
+    try {
+        var expired = new Promise(function (_, reject) {
+            deadline = merchantTimeout(function () {
+                if (merchantSafetyOwned(owner)) {
+                    try { Promise.resolve(stop("smart")).catch(function () {}); } catch (_) { }
+                }
+                reject(new Error("Merchant recovery movement timed out"));
+            }, 20000);
+            watcher = merchantInterval(function () {
+                if (!merchantSafetyOwned(owner)) {
+                    var error = new Error("Merchant recovery ownership ended");
+                    error.merchantInterrupted = true;
+                    error.alStopped = true;
+                    reject(error);
+                }
+            }, 100);
+            if (deadline === null || watcher === null) {
+                var error = new Error("Merchant recovery stopped");
+                error.merchantInterrupted = true; error.alStopped = true; reject(error);
+            }
+        });
+        var races = [Promise.resolve().then(function () {
+            merchantSafetyCheckpoint(owner);
+            return smart_move(destination);
+        }), expired];
+        if (owner.lifecycle && Array.isArray(owner.lifecycle.cleanups)) {
+            races.push(new Promise(function (_, reject) {
+                stoppedCleanup = function () {
+                    var error = new Error("Merchant recovery stopped");
+                    error.merchantInterrupted = true; error.alStopped = true; reject(error);
+                };
+                owner.lifecycle.cleanups.push(stoppedCleanup);
+            }));
+        } else if (typeof alLifecycleStoppedPromise === "function") races.push(alLifecycleStoppedPromise().then(function () {
+                var error = new Error("Merchant recovery stopped");
+                error.merchantInterrupted = true; error.alStopped = true; throw error;
+            }));
+        var result = await Promise.race(races);
+        merchantSafetyCheckpoint(owner);
+        if (result && (result.failed || result.success === false)) throw result;
+        return result;
+    } finally {
+        if (deadline !== null) merchantClearTimeout(deadline);
+        if (watcher !== null) merchantClearInterval(watcher);
+        if (stoppedCleanup && owner.lifecycle && Array.isArray(owner.lifecycle.cleanups)) {
+            var index = owner.lifecycle.cleanups.indexOf(stoppedCleanup);
+            if (index !== -1) owner.lifecycle.cleanups.splice(index, 1);
+        }
+    }
+}
+
+async function merchantLeaveJailOnce() {
+    var timeout = null;
+    try {
+        return await Promise.race([
+            Promise.resolve().then(function () { return leave(); }),
+            new Promise(function (_, reject) {
+                timeout = setTimeout(function () { reject(new Error("Jail leave request timed out")); }, 8000);
+            })
+        ]);
+    } finally {
+        if (timeout !== null) clearTimeout(timeout);
+    }
+}
+
+async function merchantRecoverFromJail(lifecycle) {
+    while (character.map === "jail" && !character.rip && !(lifecycle && lifecycle.stopped)) {
+        if (now() < (mrt.nextJailLeaveAt || 0)) {
+            await sleep(250);
+            continue;
+        }
+        setMerchantStep("Talking to the Jailord to leave jail");
+        if (!mrt.lastJailNoticeAt || now() - mrt.lastJailNoticeAt >= 30000) {
+            mrt.lastJailNoticeAt = now();
+            merchantActivity("safety", "In jail; asking the Jailord to let me leave.", "warning");
+        }
+        try {
+            var result = await merchantLeaveJailOnce();
+            if (result && (result.failed || result.success === false)) {
+                throw new Error("Jail leave refused: " + String(result.reason || "unknown reason"));
+            }
+            var deadline = now() + 3000;
+            while (character.map === "jail" && now() < deadline && !(lifecycle && lifecycle.stopped)) {
+                await sleep(100);
+            }
+            if (character.map === "jail" && !(lifecycle && lifecycle.stopped)) {
+                throw new Error("Jail leave was not confirmed by a map change");
+            }
+            if (character.map !== "jail") {
+                merchantActivity("safety", "Left jail; resuming merchant work.", "success");
+            }
+        } catch (error) {
+            if (character.map !== "jail" || lifecycle && lifecycle.stopped) break;
+            logError("Jail exit", error, "safety");
+            mrt.nextJailLeaveAt = now() + 5000;
+        }
+    }
+}
+
+function checkMerchantEmergency() {
+    if (character.rip) {
+        mrt.cancelRequested = true;
+        if (smart.moving) Promise.resolve(stop("smart")).catch(function () {});
+        return true;
+    }
+    if (character.map === "jail") {
+        mrt.cancelRequested = true;
+        if (!mrt.lastJailStopAt || now() - mrt.lastJailStopAt >= 1000) {
+            mrt.lastJailStopAt = now();
+            Promise.resolve(stop("smart")).catch(function () {});
+        }
+        if (!mrt.escapePromise) {
+            var lifecycle = typeof alLifecycleState === "function" ? alLifecycleState() : null;
+            var recovery = merchantRecoverFromJail(lifecycle);
+            mrt.escapePromise = recovery;
+            recovery.catch(function (error) { logError("Jail recovery", error, "safety"); })
+                .then(function () { if (mrt.escapePromise === recovery) mrt.escapePromise = null; });
+        }
+        return true;
+    }
+    mrt.lastJailStopAt = 0;
+    var threat = threatNearby();
+    if (!threat && !mrt.escapePromise) return false;
+    if (mrt.escapePromise) return true;
+    if (threat && mrt.courierTripId) {
+        useCourierRescuePotions();
+        var warriorTarget = courierWarriorRescueTarget();
+        mrt.courierRescueUntil = now() + 8000;
+        if (now() - (mrt.lastRescueNoticeAt || 0) >= 3000) {
+            mrt.lastRescueNoticeAt = now();
+            try { merchantActivity("safety", warriorTarget ?
+                "Aggro during courier; continuing the route to the Warrior for a taunt and using HP potions." :
+                "Aggro during courier; continuing the route and using HP potions while waiting for the Warrior position.", "warning"); }
+            catch (_) { }
+        }
+        return false;
+    }
+    if (threat && now() < (mrt.courierRescueUntil || 0)) {
+        var nearbyWarrior = courierWarriorRescueTarget();
+        if (nearbyWarrior && distance(character, nearbyWarrior) <= 300) {
+            useCourierRescuePotions();
+            return false;
+        }
+    }
+    var rescueMember = nearbyCourierRescueMember();
+    if (threat && rescueMember && courierRescueTargetAllowed(threat) &&
+        ratio(character.hp, character.max_hp) > MERCHANT_CONFIG.emergencyHpBelow) {
+
+        usePotions();
+        if (now() - (mrt.lastRescueNoticeAt || 0) >= 3000) {
+            mrt.lastRescueNoticeAt = now();
+            merchantActivity("safety", "Threat nearby while approaching " +
+                mrt.courierCurrentMember + "; continuing route with HP support.", "warning");
+        }
+        return false;
+    }
+    if (threat && mrt.mluckPatrolActive &&
+        ratio(character.hp, character.max_hp) > MERCHANT_CONFIG.emergencyHpBelow) {
+
+        usePotions();
+        if (now() - (mrt.lastRescueNoticeAt || 0) >= 3000) {
+            mrt.lastRescueNoticeAt = now();
+            merchantActivity("safety", "Threat nearby during Merchant's Luck patrol; continuing route with HP support.", "warning");
+        }
+        return false;
+    }
+
+    mrt.cancelRequested = true;
+    if (now() < mrt.nextEscapeAt) return true;
+    mrt.nextEscapeAt = now() + 1000;
+    if (smart.moving) Promise.resolve(stop("smart")).catch(function () {});
+    merchantActivity("safety", "Threat detected; interrupting work to escape.", "warning");
+    var escapeOwner = merchantSafetyOwner();
+    var escapePromise = Promise.resolve().then(function () { return escapeDanger(threat, escapeOwner); })
+        .catch(function (error) { if (merchantSafetyOwned(escapeOwner)) logError("Emergency escape", error, "safety"); })
+        .then(function () { merchantSafetyFinish(escapeOwner, false); });
+    escapeOwner.recovery = escapePromise;
+    mrt.escapePromise = escapePromise;
+    return true;
+}
+
+function merchantUsePotion(skillName) {
+    merchantLastPotionSkill = skillName;
+    merchantPotionCastBusy = true;
+    Promise.resolve().then(function () { return use_skill(skillName); })
+        .catch(function () { })
+        .then(function () { merchantPotionCastBusy = false; });
+}
+
+var merchantLastPotionSkill = null;
+
+function usePotions() {
+    if (character.rip || merchantTownCastBusy || merchantPotionCastBusy) return;
+    var hp = ratio(character.hp, character.max_hp);
+    var mp = ratio(character.mp, character.max_mp);
+
+    var hpNeedsPotion = hp < MERCHANT_CONFIG.hpPotionBelow;
+    var mpNeedsPotion = mp < MERCHANT_CONFIG.mpPotionBelow;
+    var potionSkill = null;
+
+    if (hpNeedsPotion && mpNeedsPotion) {
+        potionSkill = hp <= MERCHANT_CONFIG.emergencyHpBelow ? "use_hp" : "use_mp";
+    } else if (hpNeedsPotion) {
+        potionSkill = "use_hp";
+    } else if (mpNeedsPotion) {
+        potionSkill = "use_mp";
+    }
+
+    if (potionSkill && !is_on_cooldown(potionSkill)) {
+        merchantUsePotion(potionSkill);
+    } else if (hp < MERCHANT_CONFIG.regenHpBelow && !is_on_cooldown("regen_hp")) {
+        merchantUsePotion("regen_hp");
+    } else if (mp < MERCHANT_CONFIG.regenMpBelow && !is_on_cooldown("regen_mp")) {
+        merchantUsePotion("regen_mp");
+    }
+}
+
+function useCourierRescuePotions() {
+    if (character.rip || merchantTownCastBusy || merchantPotionCastBusy) return;
+    var hp = ratio(character.hp, character.max_hp);
+
+    if (hp < MERCHANT_CONFIG.hpPotionBelow && !is_on_cooldown("use_hp")) {
+        merchantUsePotion("use_hp");
+    } else if (hp < MERCHANT_CONFIG.regenHpBelow && !is_on_cooldown("regen_hp")) {
+        merchantUsePotion("regen_hp");
+    } else if (hp >= MERCHANT_CONFIG.hpPotionBelow) {
+        usePotions();
+    }
+}
+
+var _merchantThreatCache = null;
+
+var _merchantThreatCacheAt = 0;
+
+var _merchantThreatCacheMap = null;
+
+var MERCHANT_THREAT_CACHE_MS = 1000;
+
+function threatNearby() {
+
+    var timestamp = now();
+    if (_merchantThreatCacheMap === character.map &&
+        timestamp - _merchantThreatCacheAt < MERCHANT_THREAT_CACHE_MS) {
+        return _merchantThreatCache;
+    }
+    _merchantThreatCache = get_nearest_monster({ target: character });
+    _merchantThreatCacheAt = timestamp;
+    _merchantThreatCacheMap = character.map;
+    return _merchantThreatCache;
+}
+
+function courierRescueTargetAllowed(threat) {
+    if (!MERCHANT_CONFIG.courier.rescueOnlyConfiguredTargets) return true;
+    var warrior = get(MERCHANT_CONFIG.courier.warriorStateKey);
+    var selected = warrior && (warrior.monster || warrior.selectedMonster);
+    return !!selected && !!threat && threat.mtype === selected;
+}
+
+function nearbyCourierRescueMember() {
+    if (!mrt.courierTripId || !mrt.courierCurrentMember) return null;
+    var member = get_player(mrt.courierCurrentMember);
+    if (!member || member.map !== character.map ||
+        (member.in && character.in && member.in !== character.in)) return null;
+    var range = Math.max(MERCHANT_CONFIG.courier.serviceRange || 0,
+        MERCHANT_CONFIG.courier.rescueContinueRange || 0);
+    return distance(character, member) <= range ? member : null;
+}
+
+function courierWarriorRescueTarget() {
+    var name = MERCHANT_CONFIG.warrior;
+    var target = null;
+    try { target = typeof get_player === "function" ? get_player(name) : null; } catch (_) { target = null; }
+    if (target && target.name !== name) target = null;
+    if (target && target.map && target.map !== character.map) target = null;
+    if (target && ((target.in || character.in) && target.in !== character.in)) target = null;
+    if (!target || !Number.isFinite(Number(target.x)) || !Number.isFinite(Number(target.y))) {
+        var state = null;
+        try { state = typeof readCourierRequest === "function" ? readCourierRequest(name) : null; } catch (_) { }
+        if (!state || state.map !== character.map || state.serverRegion !== server.region ||
+            state.serverId !== server.id || ((state.instance || character.in) && state.instance !== character.in) ||
+            !Number.isFinite(Number(state.x)) || !Number.isFinite(Number(state.y))) return null;
+        target = state;
+    }
+    return { name: name, map: target.map || character.map, x: Number(target.x), y: Number(target.y), in: target.in || target.instance || null };
+}
+
+async function escapeDanger(monster, owner) {
+    owner = owner || merchantSafetyOwner();
+    merchantSafetyCheckpoint(owner);
+    await closeStand();
+    merchantSafetyCheckpoint(owner);
+    if (skillOk("mcourage")) {
+        try { await use_skill("mcourage"); } catch (_) { }
+        merchantSafetyCheckpoint(owner);
+    }
+    if (monster && monster.map === character.map) {
+        var dx = character.x - monster.x;
+        var dy = character.y - monster.y;
+        var len = Math.sqrt(dx * dx + dy * dy) || 1;
+        var fled = false;
+
+        var angles = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2];
+        for (var a = 0; a < angles.length && !fled; a++) {
+            merchantSafetyCheckpoint(owner);
+            var cos = Math.cos(angles[a]);
+            var sin = Math.sin(angles[a]);
+            var rx = dx / len * cos - dy / len * sin;
+            var ry = dx / len * sin + dy / len * cos;
+            var ex = character.x + rx * 200;
+            var ey = character.y + ry * 200;
+            if (can_move_to(ex, ey)) {
+                await merchantSafetyMove({ map: character.map, x: ex, y: ey }, owner);
+                fled = true;
+                await sleep(600);
+                merchantSafetyCheckpoint(owner);
+            }
+        }
+    }
+    if (ratio(character.hp, character.max_hp) < MERCHANT_CONFIG.emergencyHpBelow &&
+        !is_transporting(character)) {
+        merchantSafetyCheckpoint(owner);
+        await merchantTownCast(owner);
+    }
+}
+
+function merchantDestinationKey(destination) {
+    if (typeof destination === "string") return destination;
+    if (!destination) return "missing";
+    return [destination.map || "", destination.x, destination.y, destination.to || destination.id || destination.name || ""].join(":");
+}
+
+function merchantDestinationValid(destination) {
+    if (destination === "town" || destination === "bank") return true;
+    if (!destination || typeof destination !== "object") return false;
+    if (destination.to === "town" || destination.to === "bank") return true;
+    return typeof destination.map === "string" && Number.isFinite(Number(destination.x)) &&
+        Number.isFinite(Number(destination.y));
+}
+
+function merchantMovementBlocked(destination) {
+    var retry = merchantMovementRetries[merchantDestinationKey(destination)];
+    return !!retry && now() < retry.retryAt;
+}
+
+function merchantRecordMovementFailure(destination) {
+    var key = merchantDestinationKey(destination);
+    merchantMovementRetries[key] = { retryAt: now() + 30000 };
+}
+
+function merchantClearMovementFailure(destination) {
+    delete merchantMovementRetries[merchantDestinationKey(destination)];
+}
+
+function merchantDestinationText(destination) {
+    if (typeof destination === "string") return destination;
+    if (!destination) return "the next stop";
+    var label = destination.name || destination.id || destination.map || character.map;
+    if (Number.isFinite(destination.x) && Number.isFinite(destination.y)) {
+        label += " (" + Math.round(destination.x) + ", " + Math.round(destination.y) + ")";
+    }
+    return label;
+}
+
+function merchantStandPurchaseDestination() {
+    var t = now();
+    if (merchantStandDestinationCache && t - merchantStandDestinationCacheAt < 30000) {
+        return Object.assign({}, merchantStandDestinationCache);
+    }
+    var configured = MERCHANT_CONFIG.market && MERCHANT_CONFIG.market.spot;
+    var npc = null;
+    try { npc = typeof find_npc === "function" ? find_npc("standmerchant") : null; } catch (_) { npc = null; }
+    var candidate = npc && Number.isFinite(Number(npc.x)) && Number.isFinite(Number(npc.y)) ?
+        Object.assign({ map: "main" }, npc) : configured;
+    if (!merchantDestinationValid(candidate)) throw new Error("standmerchant destination unavailable");
+    merchantStandDestinationCache = { map: candidate.map || "main", x: Number(candidate.x), y: Number(candidate.y) };
+    merchantStandDestinationCacheAt = t;
+    return Object.assign({}, merchantStandDestinationCache);
+}
+
+var merchantSmartRouteCache = {};
+
+function merchantReuseSmartRoute(key, destination) {
+    var cached = key && merchantSmartRouteCache[key];
+    if (!cached || !destination || character.map !== cached.map ||
+        destination.map !== cached.map || !Array.isArray(cached.plot) ||
+        !cached.plot.length ||
+        Math.hypot(Number(destination.x) - cached.x, Number(destination.y) - cached.y) > 250 ||
+        typeof can_move_to !== "function") return false;
+    try {
+        if (!can_move_to(cached.plot[0].x, cached.plot[0].y)) return false;
+    } catch (_) { return false; }
+    smart.plot = cached.plot.map(function (point) { return Object.assign({}, point); });
+    smart.try_exact_spot = false;
+    smart.searching = true;
+    smart.found = true;
+    merchantActivity("courier", "Reusing the known town-to-trio path for this pickup load.", "info");
+    return true;
+}
+
+function merchantWatchSmartRoute(key, destination) {
+    if (!key || !destination || destination.map !== character.map) return null;
+    var intervalId = null;
+    var stopWatching = function () {
+        if (intervalId) {
+            if (typeof merchantClearInterval === "function") merchantClearInterval(intervalId);
+            else clearInterval(intervalId);
+        }
+        intervalId = null;
+    };
+    var watch = function () {
+        if (!smart.moving || smart.map !== destination.map ||
+            smart.x !== destination.x || smart.y !== destination.y) {
+            stopWatching();
+            return;
+        }
+        if (smart.found && Array.isArray(smart.plot) && smart.plot.length > 1) {
+            var plot = smart.plot;
+            if (plot.every(function (point) {
+                return point && point.map === destination.map &&
+                    Number.isFinite(point.x) && Number.isFinite(point.y) &&
+                    !point.town && !point.transport;
+            })) {
+                merchantSmartRouteCache[key] = {
+                    map: destination.map, x: Number(destination.x), y: Number(destination.y),
+                    plot: plot.map(function (point) { return { map: point.map, x: point.x, y: point.y }; })
+                };
+            }
+            stopWatching();
+            return;
+        }
+    };
+    intervalId = merchantInterval(watch, 25);
+    return stopWatching;
+}
+
+async function merchantGo(destination, options) {
+    if (!merchantDestinationValid(destination)) {
+        merchantRecordMovementFailure(destination);
+        throw new Error("Invalid or unavailable movement destination: " + merchantDestinationText(destination));
+    }
+    if (merchantMovementBlocked(destination)) throw new Error("Movement temporarily backed off: " + merchantDestinationText(destination));
+    merchantCheckpoint();
+    await closeStand();
+    if (typeof movementBroomEquipNeeded === "function" && movementBroomEquipNeeded()) await wearMovementBroom();
+    var previousStep = mrt.currentStep;
+    var previousPhase = mrt.phase;
+    mrt.phase = "Traveling";
+    setMerchantStep("Traveling to " + merchantDestinationText(destination));
+    try {
+        var townDestination = destination === "town" || destination === "bank" ||
+            (destination && typeof destination === "object" &&
+             (destination.to === "town" || destination.to === "bank"));
+        if (townDestination && options && options.useTown === true) {
+            var townResult = await merchantGoTown(destination);
+            merchantClearMovementFailure(destination);
+            return townResult;
+        }
+        if (townDestination && !(options && options.townShortcut === false) &&
+            character.map !== "main" && !/^bank/.test(String(character.map)) &&
+            merchantTownShortcutMap(destination) !== character.map) {
+            var shortcutMap = merchantTownShortcutMap(destination) === "bank" ? "main" : merchantTownShortcutMap(destination);
+            merchantActivity("system", "Using Town instead of walking the whole way to " +
+                merchantDestinationText(destination) + " from " + character.map + ".", "info");
+            await merchantTownShortcut(shortcutMap, "Using Town on the " + shortcutMap + " map", merchantDestinationText(destination));
+        }
+
+        merchantCheckpoint();
+        if (!options || (!options.mluckPatrolSeen && !options.arrivalCheck && options.townShortcut !== false)) await merchantTownFirst(destination);
+        merchantCheckpoint();
+
+        var patrolSeen = (options && options.mluckPatrolSeen) || {};
+        await castMluckOnPatrolTargets(patrolSeen);
+        var directRoute = destination && typeof destination === "object" &&
+            destination.map === character.map && Number.isFinite(Number(destination.x)) &&
+            Number.isFinite(Number(destination.y)) && typeof can_move_to === "function" &&
+            typeof move === "function" &&
+            can_move_to(Number(destination.x), Number(destination.y));
+        var movePromise = Promise.resolve(directRoute ?
+            move(Number(destination.x), Number(destination.y)) : smart_move(destination));
+        var routeCacheKey = options && options.cacheSmartRoute;
+        var reusedSmartRoute = !directRoute && merchantReuseSmartRoute(routeCacheKey, destination);
+        var stopRouteWatch = directRoute || reusedSmartRoute ? null : merchantWatchSmartRoute(routeCacheKey, destination);
+        var movementTimeoutMs = Math.max(10000,
+            Number(options && options.timeoutMs) || Number(MERCHANT_CONFIG.movementTimeoutMs) || 120000);
+        var movementDeadline = now() + movementTimeoutMs;
+        var pathSearchDeadline = now() + 20000;
+        var arrivalTimerId = null;
+        var arrivalPromise = null;
+        if (options && typeof options.arrivalCheck === "function") {
+            arrivalPromise = new Promise(function (resolve) {
+                var checkArrival = function () {
+                    var arrival = null;
+                    try { arrival = options.arrivalCheck(); } catch (_) { arrival = null; }
+                    if (arrival) {
+                        try { if (smart.moving) stop("smart"); } catch (_) { }
+                        resolve(arrival);
+                        return;
+                    }
+                    arrivalTimerId = merchantTimeout(checkArrival, 250);
+                };
+                checkArrival();
+            });
+        }
+        if (patrolSeen) {
+            while (directRoute ? is_moving(character) : smart.moving) {
+                if (now() >= movementDeadline) {
+                    try { await stop(directRoute ? "move" : "smart"); } catch (_) { }
+                    throw new Error("Merchant movement timed out: " + merchantDestinationText(destination));
+                }
+                if (!directRoute && !smart.found && now() >= pathSearchDeadline) {
+                    try { await stop("smart"); } catch (_) { }
+                    throw new Error("Merchant path search timed out: " + merchantDestinationText(destination));
+                }
+                merchantCheckpoint();
+                var movementCastCount = await castMluckOnPatrolTargets(patrolSeen);
+                if (movementCastCount) {
+                    merchantActivity("mluck", "Patrol cast Merchant's Luck on " + movementCastCount +
+                        " nearby player" + (movementCastCount === 1 ? "" : "s") +
+                        " while traveling to " + merchantDestinationText(destination) + ".", "success");
+                }
+                await sleep(250);
+            }
+        }
+        var timeoutId;
+        var timeoutPromise = new Promise(function (_, reject) {
+            timeoutId = merchantTimeout(function () {
+                try {
+                    if (smart.moving) stop("smart");
+                    else if (is_moving(character) && !is_transporting(character)) stop("move");
+                } catch (_) { }
+                reject(new Error("Merchant movement timed out: " + merchantDestinationText(destination)));
+            }, Math.max(0, movementDeadline - now()));
+            if (timeoutId === null) reject(typeof alLifecycleAbortError === "function" ? alLifecycleAbortError() : new Error("Merchant script stopped"));
+        });
+        var result;
+        try {
+            var movementRaces = [movePromise, timeoutPromise];
+            if (arrivalPromise) movementRaces.push(arrivalPromise);
+            if (typeof alLifecycleStoppedPromise === "function") {
+                movementRaces.push(alLifecycleStoppedPromise().then(function () {
+                    try { if (smart.moving) stop("smart"); } catch (_) { }
+                    throw typeof alLifecycleAbortError === "function" ? alLifecycleAbortError() : new Error("Merchant script stopped");
+                }));
+            }
+            result = await Promise.race(movementRaces);
+        } finally {
+            if (timeoutId) {
+                if (typeof merchantClearTimeout === "function") merchantClearTimeout(timeoutId);
+                else clearTimeout(timeoutId);
+            }
+            if (arrivalTimerId) {
+                if (typeof merchantClearTimeout === "function") merchantClearTimeout(arrivalTimerId);
+                else clearTimeout(arrivalTimerId);
+            }
+            if (stopRouteWatch) stopRouteWatch();
+        }
+        merchantCheckpoint();
+        if (result && result.failed) throw result;
+        merchantClearMovementFailure(destination);
+        return result;
+    } catch (error) {
+        var arrivedAfterStop = null;
+        if (error && error.reason === "interrupted" && !mrt.cancelRequested && !character.rip &&
+            !(typeof alIsStopped === "function" && alIsStopped()) &&
+            options && typeof options.arrivalCheck === "function") {
+            try { arrivedAfterStop = options.arrivalCheck(); } catch (_) { arrivedAfterStop = null; }
+        }
+        if (arrivedAfterStop) {
+            merchantClearMovementFailure(destination);
+            return arrivedAfterStop;
+        }
+        if (!(typeof alIsStopped === "function" && alIsStopped())) merchantRecordMovementFailure(destination);
+        throw error;
+    } finally {
+        mrt.phase = previousPhase;
+        setMerchantStep(previousStep);
+    }
+}
+
+/**
+ * Uses an NPC: walks there with merchantGo only when the merchant is not already within the server's interaction range of it
+ * (alNpcReady in Shared.1). destination is find_npc(npcId); npcId picks the range for that NPC.
+ */
+async function merchantGoNpc(destination, npcId, options) {
+    if (merchantDestinationValid(destination) && typeof alNpcReady === "function") {
+        merchantCheckpoint();
+        await closeStand();
+        if (await alNpcReady(destination, npcId)) {
+            merchantCheckpoint();
+            merchantClearMovementFailure(destination);
+            return { success: true, inRange: true };
+        }
+    }
+    return merchantGo(destination, options);
+}
+
+async function waitForMerchantTownSkill() {
+    var deadline = now() + 15000;
+    while (!skillOk("use_town") && now() < deadline) {
+        merchantCheckpoint();
+        var nextTown = parent.next_skill && parent.next_skill.use_town;
+        var waitMs = nextTown ? Math.max(50, Number(nextTown) - now() + 25) : 250;
+        setMerchantStep("Waiting for Town before walking to town");
+        await sleep(Math.min(1000, waitMs));
+    }
+    if (!skillOk("use_town")) {
+        throw new Error("Town skill unavailable; refusing to walk to town");
+    }
+}
+
+async function merchantCastTown(description) {
+    var attempts = 0;
+    while (attempts < 2) {
+        attempts++;
+        try {
+            await waitForMerchantTownSkill();
+            merchantCheckpoint();
+            setMerchantStep(description || "Using Town");
+            var result = await merchantTownCast();
+            if (result && (result.failed || result.success === false)) throw result;
+            await sleep(250);
+            return result;
+        } catch (error) {
+            if (error && error.merchantInterrupted) throw error;
+            if (attempts >= 2) throw error;
+            merchantActivity("system", "Town cast did not complete; retrying once after potion/skill activity settles.", "warning");
+            await sleep(250);
+        }
+    }
+}
+
+/**
+ * Cross-map travel that lets the Town skill finish the job.
+ * Town always teleports to the CURRENT map's first spawn, so from a far map it cannot take the
+ * merchant home by itself. The cheap route is: walk only until the destination map is reached,
+ * stop right there, and use Town for the long walk across that map (door -> spawn).
+ */
+function merchantTownShortcutMap(destination) {
+    if (destination === "town") return "main";
+    if (destination === "bank") return "bank";
+    if (destination && typeof destination === "object") {
+        if (destination.to === "town") return "main";
+        if (destination.to === "bank") return "bank";
+    }
+    return null;
+}
+
+/** Where a destination lies on the main map, or null. */
+function merchantMainPoint(destination) {
+    if (destination === "town" || (destination && destination.to === "town")) return { x: 0, y: 0 };
+    if (destination === "bank" || (destination && destination.to === "bank")) return { x: 168, y: -134 };
+    if (!destination || typeof destination !== "object" || destination.map !== "main") return null;
+    var x = Number(destination.x), y = Number(destination.y);
+    return Number.isFinite(x) && Number.isFinite(y) ? { x: x, y: y } : null;
+}
+
+var MERCHANT_TOWN_SAVES = 600;
+
+/**
+ * Before any walk that ends on the main map: Town first when that is shorter (back from fishing, the mine or a courier delivery).
+ * From another map he walks out to main, then uses Town there. When Town fails he just walks.
+ */
+async function merchantTownFirst(destination) {
+    var target = merchantMainPoint(destination);
+    if (!target || /^bank/.test(String(character.map))) return false;
+    var spawn = G.maps && G.maps.main && G.maps.main.spawns && G.maps.main.spawns[0] || [0, 0];
+    var fromTown = Math.hypot(target.x - spawn[0], target.y - spawn[1]);
+    try {
+        if (character.map !== "main") {
+            if (fromTown > 800) return false;
+            setMerchantStep("Walking out to the main map, then Town");
+            await merchantWalkUntilMap("main", merchantDestinationText(destination));
+        }
+        if (character.map !== "main" ||
+            Math.hypot(target.x - character.x, target.y - character.y) - fromTown < MERCHANT_TOWN_SAVES) return false;
+        var result = await merchantCastTown("Using Town instead of walking back");
+        if (result && (result.failed || result.success === false)) throw result;
+        return true;
+    } catch (error) {
+        if (error && (error.merchantInterrupted || error.alStopped || (typeof alIsStopped === "function" && alIsStopped()))) throw error;
+        merchantActivity("system", "Town could not be used (" + ((error && (error.message || error.reason)) || String(error)) + "); walking instead.", "warning");
+        return false;
+    }
+}
+
+async function merchantWalkUntilMap(mapName, label) {
+    if (character.map === mapName) return false;
+    var timeoutMs = Math.max(10000, Number(MERCHANT_CONFIG.movementTimeoutMs) || 120000);
+    var deadline = now() + timeoutMs;
+    var settled = false;
+    var moveError = null;
+    var arrived = false;
+    var movePromise = Promise.resolve(smart_move({ map: mapName }));
+    movePromise.then(function () { settled = true; }, function (error) { settled = true; moveError = error; });
+    var haltWalk = async function () {
+        try {
+            var halted = stop();
+            if (halted && typeof halted.catch === "function") halted.catch(function () { });
+        } catch (_) { }
+        await sleep(50);
+    };
+    while (!settled) {
+        try {
+            merchantCheckpoint();
+        } catch (interrupted) {
+            await haltWalk();
+            throw interrupted;
+        }
+        var transporting = false;
+        try { transporting = typeof is_transporting === "function" && !!is_transporting(character); } catch (_) { }
+        if (character.map === mapName && !transporting) {
+            arrived = true;
+            await haltWalk();
+            break;
+        }
+        if (now() >= deadline) {
+            await haltWalk();
+            throw new Error("Merchant movement timed out: " + (label || mapName));
+        }
+        await sleep(100);
+    }
+    if (arrived) {
+        var settleDeadline = now() + 1500;
+        while (character.moving && now() < settleDeadline) await sleep(50);
+        return true;
+    }
+    if (character.map === mapName) return true;
+    if (moveError) throw moveError;
+    return false;
+}
+
+async function merchantTownShortcut(mapName, townMessage, label) {
+    var outcome = { arrived: character.map === mapName, townCast: false, error: null };
+    try {
+        if (!outcome.arrived) {
+            setMerchantStep("Walking only as far as " + mapName + ", then Town");
+            outcome.arrived = await merchantWalkUntilMap(mapName, label);
+        }
+        if (outcome.arrived && character.map === mapName) {
+            var result = await merchantCastTown(townMessage || "Using Town on " + mapName);
+            if (result && (result.failed || result.success === false)) throw result;
+            outcome.townCast = true;
+        }
+    } catch (error) {
+        if (error && (error.merchantInterrupted || (typeof alIsStopped === "function" && alIsStopped()))) throw error;
+        outcome.error = error;
+        var reason = (error && (error.message || error.reason)) || String(error);
+        merchantActivity("system", "Town shortcut failed (" + reason + ").", "warning");
+    }
+    return outcome;
+}
+
+/** In the middle of town already: Town would only spend 3 seconds to land on the same spot. The vendors reach much further than this. */
+function merchantAtTownSpawn() {
+    var spawn = G.maps && G.maps.main && G.maps.main.spawns && G.maps.main.spawns[0] || [0, 0];
+    return character.map === "main" && Math.hypot(character.x - spawn[0], character.y - spawn[1]) <= 100;
+}
+
+async function merchantGoTown(destination) {
+    var startedOffMain = character.map !== "main";
+    if (!merchantAtTownSpawn()) {
+        await merchantCastTown(startedOffMain ?
+            "Using Town before walking to the main map" : "Using Town");
+    }
+
+    if (startedOffMain) {
+        if (character.map !== "main") {
+            merchantCheckpoint();
+            setMerchantStep("Walking to the main map");
+            var mainResult = await smart_move({ map: "main" });
+            if (mainResult && (mainResult.failed || mainResult.success === false)) throw mainResult;
+        }
+        if (!merchantAtTownSpawn()) await merchantCastTown("Using Town on the main map");
+    }
+
+    if (destination === "bank" || (destination && destination.to === "bank")) {
+        merchantCheckpoint();
+        var bankResult = await smart_move(destination);
+        if (bankResult && (bankResult.failed || bankResult.success === false)) throw bankResult;
+        return bankResult;
+    }
+    return { success: true };
+}
+
+async function closeStand() {
+    if (character.stand) await close_stand();
+}
+
+var merchantTownCastOwner = null;
+
+async function merchantTownCast(owner) {
+    owner = owner || merchantSafetyOwner();
+    merchantSafetyCheckpoint(owner);
+    var token = {};
+    merchantTownCastOwner = token;
+    merchantTownCastBusy = true;
+    try {
+
+        var deadline = now() + 1500;
+        while (merchantPotionCastBusy && now() < deadline) {
+            await sleep(25);
+            merchantSafetyCheckpoint(owner);
+        }
+        merchantSafetyCheckpoint(owner);
+        if (merchantTownCastOwner !== token) throw new Error("Merchant Town cast superseded");
+        var result = await town();
+        merchantSafetyCheckpoint(owner);
+        return result;
+    } finally {
+        if (owner.runtime === mrt && merchantTownCastOwner === token) {
+            merchantTownCastBusy = false;
+            merchantTownCastOwner = null;
+        }
+    }
+}
+
+async function returnFromCourierWithTown() {
+    var idle = MERCHANT_CONFIG.idle;
+    var tripId = mrt.courierTripId;
+    if (!idle || !idle.townAfterCourier || !tripId ||
+        mrt.courierTownCastTripId === tripId || character.rip) return false;
+
+    if (character.map === idle.map && distance(character, idle) <= 50) {
+        mrt.courierTownCastTripId = tripId;
+        mrt.courierTownCastUsedThisTrip = true;
+        mrt.courierTownCastMap = character.map;
+        merchantActivity("courier", "Courier delivery complete; already at idle town, skipping Town cast.", "info");
+        return false;
+    }
+
+    mrt.courierTownCastTripId = tripId;
+    merchantActivity("courier", "Courier delivery complete; Town is deferred until the idle map so it returns home.", "info");
+    return false;
+}
+
+async function returnToIdleAfterTask(forceCourierTown, courierReturnState, allowTownReturn) {
+    forceCourierTown = !!forceCourierTown;
+    courierReturnState = courierReturnState || {};
+    allowTownReturn = allowTownReturn === undefined ? true : !!allowTownReturn || forceCourierTown;
+    var idle = MERCHANT_CONFIG.idle;
+
+    forceCourierTown = forceCourierTown && !!(idle && idle.townAfterCourier);
+    if (!idle || (!idle.returnAfterTasks && !forceCourierTown) || character.rip ||
+        mrt.cancelRequested || mrt.escapePromise) return;
+
+    if (!allowTownReturn && character.map === idle.map && distance(character, idle) <= 50) return;
+
+    await closeStand();
+
+    if (forceCourierTown || character.map !== idle.map || distance(character, idle) > 50) {
+        mrt.phase = "Returning to idle";
+        setMerchantStep("Returning to the waiting spot");
+        merchantActivity("system", "Returning to the idle waiting point after task completion.", "info");
+
+        var spawn = { x: 0, y: 0 };
+        var idleNearSpawn = idle.map === "main" && distance(idle, spawn) < 600;
+        var townThreshold = forceCourierTown ? 50 : 400;
+        var courierTownAlreadyUsed = forceCourierTown && !!courierReturnState.townUsed;
+        var courierTownStartedOffIdleMap = courierTownAlreadyUsed && courierReturnState.townMap &&
+            courierReturnState.townMap !== idle.map;
+
+        var courierNeedsFinalSameMapTown = forceCourierTown && courierTownAlreadyUsed &&
+            character.map === idle.map && distance(character, idle) > 50;
+        var shouldTownWarp = (forceCourierTown && (!courierTownAlreadyUsed || courierTownStartedOffIdleMap ||
+            courierNeedsFinalSameMapTown)) ||
+            (allowTownReturn && !forceCourierTown && idleNearSpawn && character.map === idle.map &&
+                distance(character, spawn) > townThreshold && skillOk("use_town"));
+        var crossMapCourierReturn = forceCourierTown && courierTownStartedOffIdleMap;
+        var townCastOnIdleMap = false;
+        if (forceCourierTown && character.map !== idle.map) {
+            crossMapCourierReturn = true;
+            setMerchantStep("Courier complete — walking to the idle map before Town");
+            merchantActivity("courier", "Courier complete; walking only as far as the idle map, then using Town.", "info");
+            var shortcut = await merchantTownShortcut(idle.map, "Courier complete — using Town on the idle map", "the idle map");
+            townCastOnIdleMap = shortcut.townCast;
+            shouldTownWarp = false;
+            if (!shortcut.townCast && character.map === idle.map && distance(character, idle) > 50) {
+                merchantActivity("courier", "Courier return paused because Town could not be used on the idle map.", "warning");
+                if (forceCourierTown) return;
+            }
+        }
+        else if (crossMapCourierReturn) {
+            shouldTownWarp = character.map !== idle.map || distance(character, idle) > 50;
+        }
+        if (shouldTownWarp && !townCastOnIdleMap) {
+            try {
+                if (forceCourierTown) {
+                    setMerchantStep(crossMapCourierReturn ?
+                        "Courier complete — using Town on the idle map" : "Courier complete — using Town skill");
+                    merchantActivity("courier", crossMapCourierReturn ?
+                        "Courier complete; using Town after reaching the idle map." :
+                        "Courier complete; using Town before returning to idle.", "info");
+                }
+                var townResult = await merchantCastTown(crossMapCourierReturn ?
+                    "Courier complete — using Town on the idle map" :
+                    "Returning to the idle town");
+                if (townResult && (townResult.failed || townResult.success === false)) throw townResult;
+            } catch (e) {
+                if (e && e.merchantInterrupted) throw e;
+                logError("returnToIdle town-warp", e);
+                var townError = (e && (e.message || e.reason)) || String(e);
+                merchantActivity("courier", forceCourierTown ?
+                    "Courier return paused because Town could not be used (" + townError + ")." :
+                    "Town skill could not be used (" + townError + "); walking to the idle waiting point instead.", "warning");
+                if (forceCourierTown) return;
+            }
+        }
+
+        if (character.map !== idle.map || distance(character, idle) > 50) {
+            await merchantGo({ map: idle.map, x: idle.x, y: idle.y }, { useTown: false });
+        }
+    }
+}
+
+async function waitQueue(name, timeoutMs) {
+    var deadline = now() + (timeoutMs || 30000);
+    while (character.q && character.q[name] && now() < deadline) {
+        merchantCheckpoint();
+        await sleep(25);
+    }
+    if (character.q && character.q[name]) throw new Error(name + " timed out");
+}
+
+/**
+ * options.quiet: no "started" / "completed" lines in the activity log for an action that runs very often and usually does nothing
+ * (the quick Ponty check); an interruption or an error is still logged.
+ */
+function startAction(label, fn, options) {
+    if ((typeof alIsStopped === "function" && alIsStopped()) || mrt.busy || mrt.escapePromise || mrt.cancelRequested || character.rip) return false;
+    mrt.busy = true;
+    mrt.phase = label;
+    mrt.action = label;
+    mrt.actionStartedAt = now();
+    _dashboardDirty = true;
+    setMerchantStep("Starting " + label.toLowerCase());
+    var category = merchantActionCategory(label);
+    var startedAt = now();
+    var quiet = !!(options && options.quiet);
+    var finishAction = function () {
+        mrt.busy = false;
+        mrt.phase = "Idle";
+        mrt.action = "Idle";
+        mrt.actionStartedAt = now();
+        _dashboardDirty = true;
+        try { invalidateInventoryCaches(); } catch (_) { }
+        try { setMerchantStep("Waiting for the next courier, banking, gathering, or production job"); }
+        catch (_) { }
+    };
+    var reportActionResult = function (error) {
+        try {
+            if (error) {
+                if (error.alStopped) return;
+                if (error.merchantInterrupted) {
+                    merchantActivity(category, label + " interrupted for survival.", "warning");
+                } else {
+                    logError(label, error, category);
+                }
+                return;
+            }
+            if (quiet && !mrt.cancelRequested) return;
+            var elapsed = Math.max(0, now() - startedAt);
+            var waitingForServerReconnect = label === "Ponty server sweep" &&
+                typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive();
+            merchantActivity(category, label + (mrt.cancelRequested ? " interrupted for survival." :
+                (waitingForServerReconnect ? " requested a server change; the sweep will resume after reconnect." :
+                    " completed in " + (elapsed / 1000).toFixed(1) + "s.")),
+                mrt.cancelRequested ? "warning" : "success");
+        } catch (reportError) {
+            try { game_log("Merchant " + label + " finished, but its status could not be recorded: " + errMsg(reportError), "orange"); }
+            catch (_) { }
+        }
+    };
+    if (!quiet) {
+        try { merchantActivity(category, label + " started.", "info"); }
+        catch (reportError) {
+            try { game_log("Merchant " + label + " started; activity logging failed: " + errMsg(reportError), "orange"); }
+            catch (_) { }
+        }
+    }
+    Promise.resolve().then(fn).then(function () {
+        reportActionResult(null);
+        finishAction();
+    }, function (error) {
+        reportActionResult(error);
+        finishAction();
+    });
+    return true;
+}
+
+async function runFiniteTask(fn, options) {
+    options = options || {};
+    try {
+        return await fn();
+    } finally {
+        await returnToIdleAfterTask(false, null, options.allowTownReturn);
+    }
+}

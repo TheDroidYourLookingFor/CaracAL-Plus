@@ -1,0 +1,122 @@
+"use strict";
+
+/** Each client keeps at most one replacement per character while TCP is blocked. */
+module.exports = function createSpectatorFeed() {
+  const frames = new Map();
+  const clients = new Set();
+  const encode = frame => "data: " + JSON.stringify(frame) + "\n\n";
+  const compact = new WeakMap();
+  const { Z_SYNC_FLUSH } = require("node:zlib").constants;
+  let sequence = 0;
+  function publish(character, frame) {
+    const live = { ...frame, character, sequence: ++sequence };
+    if (live.stopped) frames.delete(character);
+    else frames.set(character, { ...live, events: [] });
+    if (!clients.size) return;
+    let payload;
+    const full = () => (payload ??= encode(live));
+    for (const send of clients) send(character, full, live);
+  }
+
+  /**
+   * For the Live page: at most one picture per character in `every` ms, and the surroundings only of the character on
+   * screen. The game view draws the world from its own feed, so eight full pictures a second were wasted.
+   */
+  function slim(frame, view) {
+    if (frame.stopped) return frame;
+    const round = (thing) => ({ ...thing, x: Math.round(thing.x), y: Math.round(thing.y),
+      goingX: undefined, goingY: undefined, moving: undefined, speed: undefined });
+    return { at: frame.at, character: frame.character, sequence: frame.sequence, self: round(frame.self || {}),
+      entities: frame.character === view ? (frame.entities || []).map(round) : undefined };
+  }
+
+  function subscribeSlim(res, view, every) {
+    const sentAt = new Map();
+    const waiting = new Map();
+    let blocked = false;
+    let timer = setInterval(() => { if (!blocked) write(": keepalive\n\n"); }, 15000);
+    timer.unref?.();
+    const write = (text) => {
+      try { blocked = !res.write(text); res.flush?.(Z_SYNC_FLUSH); } catch { close(); }
+    };
+    const put = (name) => {
+      const frame = frames.get(name);
+      if (!frame || blocked) return;
+      sentAt.set(name, Date.now());
+      let cached = compact.get(frame);
+      if (!cached) compact.set(frame, cached = {});
+      const key = frame.character === view ? "nearby" : "self";
+      write(cached[key] ??= encode(slim(frame, view)));
+    };
+    const send = (name, _payload, frame) => {
+      if (frame.stopped) {
+        clearTimeout(waiting.get(name));
+        waiting.delete(name);
+        sentAt.delete(name);
+        return write(encode(frame));
+      }
+      if (waiting.has(name)) return;
+      const wait = (sentAt.get(name) || 0) + every - Date.now();
+      if (wait <= 0) return put(name);
+      const later = setTimeout(() => { waiting.delete(name); put(name); }, wait);
+      later.unref?.();
+      waiting.set(name, later);
+    };
+    const drain = () => { blocked = false; };
+    function close() {
+      clearInterval(timer);
+      for (const later of waiting.values()) clearTimeout(later);
+      waiting.clear();
+      clients.delete(send);
+      res.off("drain", drain);
+    }
+    res.once("close", close);
+    res.once("error", close);
+    res.on("drain", drain);
+    clients.add(send);
+    for (const name of frames.keys()) put(name);
+    return close;
+  }
+
+  function subscribe(res, wanted) {
+    const pending = new Map();
+    let blocked = false;
+    let closed = false;
+    const heartbeat = setInterval(() => {
+      if (!blocked) write(": keepalive\n\n");
+    }, 15000);
+    heartbeat.unref?.();
+
+    function close() {
+      closed = true;
+      clearInterval(heartbeat);
+      clients.delete(send);
+      pending.clear();
+      res.off("drain", drain);
+    }
+    function write(payload) {
+      try { blocked = !res.write(payload); }
+      catch { close(); }
+    }
+    function send(name, full) {
+      if (closed || (wanted && wanted !== name)) return;
+      const payload = full();
+      if (blocked) pending.set(name, payload);
+      else write(payload);
+    }
+    function drain() {
+      blocked = false;
+      for (const [name, payload] of pending) {
+        pending.delete(name);
+        write(payload);
+        if (blocked || closed) break;
+      }
+    }
+    res.once("close", close);
+    res.once("error", close);
+    res.on("drain", drain);
+    clients.add(send);
+    for (const [name, frame] of frames) send(name, () => encode(frame));
+  }
+  return { frames, publish, subscribe, subscribeSlim };
+};

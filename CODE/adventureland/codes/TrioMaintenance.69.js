@@ -1,0 +1,676 @@
+function starterLoadout() {
+    if (role === "rogue") return [];
+    return [{ name: STARTER_WEAPON[role], slot: "mainhand" }].concat(STARTER_ARMOR);
+}
+
+function findBestInventoryItem(itemName) {
+    var best = -1;
+    character.items.forEach(function (item, index) {
+        if (!item || item.name !== itemName || item.l) return;
+        if (best === -1 || itemLevel(item) > itemLevel(character.items[best])) best = index;
+    });
+    return best;
+}
+
+function equippedStarter(spec) {
+    var equipped = character.slots[spec.slot];
+    return equipped && equipped.name === spec.name ? equipped : null;
+}
+
+async function buyStarterLoadout() {
+    var loadout = starterLoadout();
+    var neededSpecs = loadout.filter(function (spec) {
+        var equipped = equippedStarter(spec);
+        return !equipped && findBestInventoryItem(spec.name) === -1;
+    });
+    if (!neededSpecs.length) return false;
+
+    await alGoToNpc("basics");
+
+    for (var i = 0; i < neededSpecs.length; i++) {
+        var spec = neededSpecs[i];
+        var equipped = equippedStarter(spec);
+        var inventoryIndex = findBestInventoryItem(spec.name);
+
+        if (equipped || inventoryIndex !== -1) continue;
+
+        var price = (G.items[spec.name] && G.items[spec.name].g) || 0;
+        if (character.gold < price) {
+            game_log("Not enough gold for starter " + spec.name + ".", "orange");
+            continue;
+        }
+
+        try {
+            await buy(spec.name, 1);
+            game_log("Bought starter " + spec.name + ".", "green");
+        } catch (error) {
+            game_log("Could not buy " + spec.name + ": " +
+                (error.reason || error.message || "purchase failed"), "orange");
+        }
+    }
+    return true;
+}
+
+function starterUpgradeCount() {
+    var count = 0;
+    starterLoadout().forEach(function (spec) {
+        var equipped = equippedStarter(spec);
+        if (!equipped) return;
+        count += Math.max(0, CONFIG.starterUpgradeLevel - itemLevel(equipped));
+    });
+    return count;
+}
+
+async function buyStarterUpgradeScrolls() {
+    var needed = Math.max(0, starterUpgradeCount() - quantity("scroll0"));
+    if (!needed) return;
+
+    await alGoToNpc("scrolls");
+    await buy("scroll0", needed);
+    game_log("Bought " + needed + " starter upgrade scroll(s).", "green");
+}
+
+/**
+ * Spare-gear upgrade helpers.  The starter-loadout and maintenance upgrades below depend
+ * on them, so they have to be loaded in Lite as well as Full (they used to live in
+ * TrioDashboard.8.js).
+ */
+function trioSpareIndices(spec) {
+    var current = character.slots[spec.slot];
+    if (!current || current.name !== spec.name) return [];
+    var baseline = craftPropertyKey(Object.assign({}, current, { level: 0 }));
+    return character.items.map(function (_, index) { return index; }).filter(function (index) {
+        var item = character.items[index];
+        return item && !item.l && !item.b && item.name === spec.name &&
+            craftPropertyKey(Object.assign({}, item, { level: 0 })) === baseline;
+    }).sort(function (a, b) { return itemLevel(character.items[b]) - itemLevel(character.items[a]); });
+}
+
+async function equipFinishedSpare(spec) {
+    if (safeCraftState.pending || safeCraftPreviewActive || courierTransferActive || character.rip) return false;
+    var current = character.slots[spec.slot];
+    var index = trioSpareIndices(spec).find(function (slot) { return itemLevel(character.items[slot]) > itemLevel(current); });
+    if (index === undefined) return false;
+    var expected = craftItemIdentity(character.items[index]);
+    var result = await equip(index, spec.slot);
+    if (result && (result.failed || result.success === false)) return false;
+    var deadline = now() + 2000;
+    while (now() < deadline) {
+        if (craftItemIdentity(character.slots[spec.slot]) === expected) return true;
+        await sleep(100);
+    }
+    game_log("Spare equip awaiting inventory confirmation: " + spec.name, "orange");
+    return false;
+}
+
+async function performSpareUpgrade(spec, targetLevel) {
+    if (safeCraftState.pending || safeCraftPreviewActive || scriptPaused || character.rip || courierTransferActive) return false;
+    if (await equipFinishedSpare(spec)) return true;
+    var equipped = character.slots[spec.slot];
+    if (!equipped || equipped.name !== spec.name || itemLevel(equipped) >= targetLevel) return false;
+    var index = trioSpareIndices(spec)[0];
+
+    if (index === undefined) return false;
+    var scrollName = scrollForUpgrade(character.items[index]);
+    if (!scrollName || !G.items[scrollName]) return false;
+    var scrollIndex = locate_item(scrollName);
+    if (scrollIndex < 0) {
+        var price = G.items[scrollName].g;
+        if (!Number.isFinite(price) || character.gold - price < CONFIG.maintenanceGoldReserve) return false;
+        await alGoToNpc("scrolls");
+        if (character.gold - price < CONFIG.maintenanceGoldReserve || safeCraftState.pending || character.rip) return false;
+        await buy(scrollName, 1);
+    }
+    await alGoToNpc("newupgrade");
+    index = trioSpareIndices(spec)[0];
+    scrollIndex = locate_item(scrollName);
+    if (index === undefined || scrollIndex < 0 || scrollForUpgrade(character.items[index]) !== scrollName) return false;
+    var intent = captureCraftIntent("upgrade", [index], scrollIndex);
+    if (!intent) return false;
+    safeCraftPreviewActive = true;
+    try {
+        var preview = await upgrade(index, scrollIndex, null, true);
+        if (!preview || !Number.isFinite(preview.chance) || preview.chance < CONFIG.maintenanceMinUpgradeChance || scriptPaused)
+            return "skipped";
+        var result = await submitSafeCraft(intent, function () { return upgrade(index, scrollIndex); });
+        if (result.deferred) return "skipped";
+        return result.success;
+    } finally {
+        safeCraftPreviewActive = false;
+        if (!safeCraftState.pending) await equipFinishedSpare(spec);
+    }
+}
+
+async function upgradeStarterLoadout() {
+    for (var spec of starterLoadout()) {
+        if (safeCraftState.pending) break;
+        for (var attempt = 0; attempt < CONFIG.starterUpgradeLevel; attempt++) {
+            if ((await performSpareUpgrade(spec, CONFIG.starterUpgradeLevel)) !== true) break;
+        }
+    }
+}
+
+async function equipStarterLoadout() {
+    if (safeCraftState.pending || safeCraftPreviewActive) return;
+    var loadout = starterLoadout();
+
+    var batch = [];
+    for (var i = 0; i < loadout.length; i++) {
+        var spec = loadout[i];
+        var itemIndex = findBestInventoryItem(spec.name);
+        if (itemIndex === -1) continue;
+
+        var candidate = character.items[itemIndex];
+        var current = character.slots[spec.slot];
+        var shouldEquip = !current ||
+            (current.name === spec.name && itemLevel(candidate) > itemLevel(current) &&
+                current.stat_type === candidate.stat_type && current.p === candidate.p);
+
+        if (!shouldEquip) continue;
+
+        batch.push({ num: itemIndex, slot: spec.slot });
+    }
+
+    if (batch.length === 0) return;
+
+    if (typeof equip_batch === "function" && batch.length > 1) {
+        try {
+            await equip_batch(batch);
+        } catch (error) {
+            game_log("Batch equip failed, falling back to sequential: " +
+                (error.reason || error.message || "batch failed"), "orange");
+            for (var j = 0; j < batch.length; j++) {
+                try { await equip(batch[j].num, batch[j].slot); } catch (e) {  }
+            }
+        }
+    } else {
+        for (var j = 0; j < batch.length; j++) {
+            try {
+                await equip(batch[j].num, batch[j].slot);
+            } catch (error) {
+                game_log("Could not equip item: " +
+                    (error.reason || error.message || "equip failed"), "orange");
+            }
+        }
+    }
+}
+
+async function setupStarterGear() {
+    if (safeCraftState.pending) {
+        game_log("Starter gear preserved while a prior craft awaits reconciliation.", "orange");
+        return;
+    }
+    try {
+        await buyStarterLoadout();
+    } catch (error) {
+        game_log("Starter shopping stopped: " +
+            (error.reason || error.message || "shopping failed"), "orange");
+    }
+
+    await equipStarterLoadout();
+
+    try {
+        await upgradeStarterLoadout();
+    } catch (error) {
+        game_log("Starter upgrades stopped: " +
+            (error.reason || error.message || "upgrade setup failed"), "orange");
+    }
+
+    game_log("Starter " + STARTER_WEAPON[role] + " and armor setup finished.", "green");
+}
+
+var vitalityElixirUseActive = false;
+
+var vitalityElixirRetryAt = 0;
+
+function configuredVitalityElixirName() {
+    var name = CONFIG.vitalityElixirName || "hotchocolate";
+    return name === "elixirvit0" ? "hotchocolate" : name;
+}
+
+/** The elixir used when there is no Hot Chocolate (the Elixir of Vitality; "" = none). */
+function configuredVitalityFallbackElixirName() {
+    var name = CONFIG.vitalityElixirFallbackName;
+    if (name === undefined) name = "elixirvit0";
+    return name && name !== configuredVitalityElixirName() ? name : "";
+}
+
+/** How many elixirs of either kind this character holds. */
+function vitalityElixirHeld() {
+    var fallback = configuredVitalityFallbackElixirName();
+    return Math.max(0, quantity(configuredVitalityElixirName())) + (fallback ? Math.max(0, quantity(fallback)) : 0);
+}
+
+/** Hot Chocolate first; the fallback (Elixir of Vitality) only when there is none. */
+function vitalityElixirInventoryName() {
+    var names = [configuredVitalityElixirName(), configuredVitalityFallbackElixirName()];
+    for (var n = 0; n < names.length; n++) {
+        if (!names[n]) continue;
+        for (var i = 0; i < character.items.length; i++) {
+            var item = character.items[i];
+            if (item && item.name === names[n] && !item.l && !item.b) return names[n];
+        }
+    }
+    return null;
+}
+
+function vitalityElixirInventorySlot() {
+    var name = vitalityElixirInventoryName();
+    if (!name) return -1;
+    for (var i = 0; i < character.items.length; i++) {
+        var item = character.items[i];
+        if (item && item.name === name && !item.l && !item.b) return i;
+    }
+    return -1;
+}
+
+function vitalityElixirBuffActive() {
+    var equipped = character.slots && character.slots.elixir;
+    if (!equipped) return false;
+    var expires = equipped.expires && new Date(equipped.expires).getTime();
+
+    return !Number.isFinite(expires) || expires > Date.now();
+}
+
+function vitalityElixirRestockNeeded() {
+    var count = vitalityElixirHeld();
+    var restockAt = Math.max(0, Math.floor(CONFIG.vitalityElixirRestockAt || 0));
+    var target = Math.max(restockAt, Math.floor(CONFIG.vitalityElixirTarget || 0));
+    return count < restockAt ? Math.max(0, target - count) : 0;
+}
+
+function useVitalityElixirIfNeeded() {
+    if (character.rip || vitalityElixirUseActive || now() < vitalityElixirRetryAt ||
+        vitalityElixirBuffActive()) return false;
+    if (courierTransferActive || courierEquipmentActive || safeCraftPreviewActive ||
+        (character.q && (character.q.upgrade || character.q.compound))) return false;
+
+    var slot = vitalityElixirInventorySlot();
+    if (slot < 0) return false;
+    var usedName = character.items[slot].name;
+
+    vitalityElixirUseActive = true;
+
+    vitalityElixirRetryAt = now() + 5000;
+    Promise.resolve().then(function () { return consume(slot); }).then(function (result) {
+        if (result && (result.failed || result.success === false)) throw result;
+        game_log("Used " + usedName + " because the elixir buff was down.", "green");
+        invalidateTrioStateCache();
+    }).catch(function (error) {
+        game_log("Vitality elixir use failed: " +
+            (error.reason || error.message || "consume failed"), "orange");
+    }).then(function () {
+        vitalityElixirUseActive = false;
+        invalidateTrioStateCache();
+        publishOwnState();
+    });
+    return true;
+}
+
+var _tickThreatCache = null;
+
+var _tickThreatCacheAt = 0;
+
+function tickThreatEntities() {
+    var t = now();
+    if (_tickThreatCache && t - _tickThreatCacheAt < 200) return _tickThreatCache;
+    _tickThreatCache = [];
+    _tickThreatCacheAt = t;
+    var entities = trioVisibleEntities();
+    var merchant = CONFIG.merchant ? trioVisiblePlayer(CONFIG.merchant) : null;
+    var merchantRescueRange = Math.max(CONFIG.courierServiceRange || 0,
+        CONFIG.merchantRescueRange || 0);
+    for (var i = 0; i < entities.length; i++) {
+        var entity = entities[i];
+        var merchantThreat = entity && entity.type === "monster" &&
+            entity.target === CONFIG.merchant && merchant && merchant.visible &&
+            merchant.map === character.map &&
+            (!merchant.in || !character.in || merchant.in === character.in) &&
+            distance(character, merchant) <= merchantRescueRange;
+        if (entity && entity.type === "monster" && !entity.dead &&
+            entity.target && (isCurrentPartyMember(entity.target) || merchantThreat)) {
+            _tickThreatCache.push(entity);
+        }
+    }
+    var signature = _tickThreatCache.map(function (entity) {
+        return entity.id + ":" + (entity.target || "") + ":" + (entity.mtype || "") + ":" + (entity.dead ? 1 : 0);
+    }).sort().join("|");
+    if (signature !== _tickThreatSignature) {
+        _tickThreatSignature = signature;
+        _tickThreatVersion++;
+        _combatTargetCache = null;
+        _combatTargetCacheKey = null;
+    }
+    return _tickThreatCache;
+}
+
+function courierCombatActive() {
+    return tickThreatEntities().length > 0;
+}
+
+function courierShouldReplaceTownTrip() {
+    var immediateNeed = potionMaintenanceNeeded();
+    if (!CONFIG.courierEnabled || !immediateNeed) {
+        courierNeedSince = 0;
+        return false;
+    }
+
+    if (potionMaintenanceNeeded() && criticallyLowOnPotions()) {
+        courierNeedSince = 0;
+        return false;
+    }
+    if (!courierNeedSince) courierNeedSince = now();
+    return true;
+}
+
+function potionMaintenanceNeeded() {
+    var target = Math.max(0, Math.floor(CONFIG.potionTarget || 0));
+    var tolerance = Math.max(500, Math.floor(CONFIG.courierTopOffTolerance || 0));
+    var hpMissing = Math.max(0, target - quantity("hpot0"));
+    var mpMissing = Math.max(0, target - quantity("mpot0"));
+    return (quantity("hpot0") <= CONFIG.potionRestockAt && hpMissing >= tolerance) ||
+        (quantity("mpot0") <= CONFIG.potionRestockAt && mpMissing >= tolerance);
+}
+
+function courierPotionNeed(itemName) {
+    if (!potionMaintenanceNeeded()) return 0;
+    var target = Math.max(0, Math.floor(CONFIG.potionTarget || 0));
+    var tolerance = Math.max(500, Math.floor(CONFIG.courierTopOffTolerance || 0));
+    var missing = Math.max(0, target - quantity(itemName));
+    return missing >= tolerance ? missing : 0;
+}
+
+function criticallyLowOnPotions() {
+    var critical = Math.max(0, CONFIG.courierCriticalPotionCount || 0);
+    return quantity("hpot0") <= critical || quantity("mpot0") <= critical;
+}
+
+function inventoryNearlyFull() {
+    var free = typeof character.esize === "number" ? character.esize :
+        character.items.filter(function (item) { return !item; }).length;
+    return free <= 10;
+}
+
+function gearSetupNeeded() {
+
+    var loadout = starterLoadout();
+    for (var i = 0; i < loadout.length; i++) {
+        var spec = loadout[i];
+        if (character.slots[spec.slot]) continue;
+        if (findBestInventoryItem(spec.name) === -1) return true;
+    }
+    return false;
+}
+
+function needsTownTrip() {
+    return gearSetupNeeded() ||
+        (potionMaintenanceNeeded() && criticallyLowOnPotions());
+}
+
+function startupTownReasonText() {
+    var reasons = [];
+    if (gearSetupNeeded()) reasons.push("an equipment slot has no starter replacement");
+    if (potionMaintenanceNeeded()) {
+        reasons.push(criticallyLowOnPotions() ? "potion reserve is critical" :
+            (CONFIG.courierEnabled ? "merchant courier unavailable" : "merchant courier disabled"));
+    }
+    return reasons.length ? reasons.join("; ") : "maintenance required";
+}
+
+function chooseMaintenanceUpgradeSpec() {
+    var candidates = starterLoadout().filter(function (spec) {
+        var equipped = equippedStarter(spec);
+        return equipped && G.items[equipped.name] && G.items[equipped.name].upgrade &&
+            itemLevel(equipped) < CONFIG.maintenanceMaxUpgradeLevel;
+    });
+    candidates.sort(function (a, b) {
+        return itemLevel(equippedStarter(a)) - itemLevel(equippedStarter(b));
+    });
+    return candidates.length ? candidates[maintenanceUpgradeCursor % candidates.length] : null;
+}
+
+function characterHasQueuedAction() {
+    var queue = character.q || {};
+    for (var i = 0; i < SERVER_SWITCH_QUEUE_FIELDS.length; i++) {
+        if (queue[SERVER_SWITCH_QUEUE_FIELDS[i]]) return true;
+    }
+    return false;
+}
+
+function characterHasChannelledAction() {
+    var conditions = character.c || {};
+    for (var conditionName in conditions) {
+        var definition = G.conditions && G.conditions[conditionName];
+        if (definition && definition.channel) return true;
+    }
+    return false;
+}
+
+function clientHasPendingMaintenanceConflict() {
+    var deferreds = parent.deferreds || {};
+    for (var actionName in MAINTENANCE_BLOCKING_DEFERREDS) {
+        if (deferreds[actionName] && deferreds[actionName].length) return true;
+    }
+    return false;
+}
+
+function maintenanceActivityIsClear() {
+    var busy = characterHasQueuedAction() || characterHasChannelledAction() ||
+        clientHasPendingMaintenanceConflict();
+    if (busy) {
+        maintenanceQuietUntil = now() + MAINTENANCE_BUSY_GRACE_MS;
+        return false;
+    }
+    return now() >= maintenanceQuietUntil;
+}
+
+function maintenanceNeeded() {
+
+    if (now() < nextMaintenanceAttemptAt) return false;
+
+    if (!potionMaintenanceNeeded()) { courierNeedSince = 0; return false; }
+    return criticallyLowOnPotions();
+}
+
+function characterIsUnderAttack() {
+    var threats = tickThreatEntities();
+    for (var i = 0; i < threats.length; i++) {
+        if (threats[i].target === character.name) return true;
+    }
+    return false;
+}
+
+function scrollForUpgrade(item) {
+    var grade = item_grade(item);
+    if (grade < 0 || grade > 2) return null;
+    return "scroll" + grade;
+}
+
+async function performOneMaintenanceUpgrade() {
+    var spec = chooseMaintenanceUpgradeSpec();
+    if (!spec) return false;
+    maintenanceUpgradeCursor++;
+    return performSpareUpgrade(spec, CONFIG.maintenanceMaxUpgradeLevel);
+}
+
+var TRIO_MAINTENANCE_LEASE_KEY = "__trioMaintenanceLease_" + character.name;
+var TRIO_MAINTENANCE_LEASE_TIMEOUT_MS = 2 * MAINTENANCE_RETRY_BACKOFF_MS;
+var trioMaintenanceRunToken = null;
+var trioMaintenanceLeaseHeartbeatId = null;
+
+if (typeof maintenanceActive === 'undefined') {
+    maintenanceActive = false;
+}
+if (typeof nextMaintenanceAt === 'undefined') {
+    nextMaintenanceAt = 0;
+}
+if (typeof nextMaintenanceAttemptAt === 'undefined') {
+    nextMaintenanceAttemptAt = 0;
+}
+if (typeof maintenanceQuietUntil === 'undefined') {
+    maintenanceQuietUntil = 0;
+}
+if (typeof maintenanceUpgradeCursor === 'undefined') {
+    maintenanceUpgradeCursor = 0;
+}
+if (typeof sessionTownTrips === 'undefined') {
+    sessionTownTrips = 0;
+}
+
+function acquireTrioMaintenanceLease() {
+    var timestamp = now();
+    var current = parent[TRIO_MAINTENANCE_LEASE_KEY];
+    var lastHeartbeat = current && (current.heartbeatAt || current.startedAt);
+    if (current && current.active && timestamp - lastHeartbeat < TRIO_MAINTENANCE_LEASE_TIMEOUT_MS) {
+        return null;
+    }
+
+    var token = String(timestamp) + "-" + Math.random().toString(36).slice(2);
+    parent[TRIO_MAINTENANCE_LEASE_KEY] = {
+        active: true,
+        startedAt: timestamp,
+        heartbeatAt: timestamp,
+        token: token
+    };
+    trioMaintenanceRunToken = token;
+    maintenanceActive = true;
+    trioMaintenanceLeaseHeartbeatId = trioInterval(function () {
+        var lease = parent[TRIO_MAINTENANCE_LEASE_KEY];
+        if (!lease || lease.token !== token) return;
+        lease.heartbeatAt = now();
+    }, Math.max(1000, Math.floor(TRIO_MAINTENANCE_LEASE_TIMEOUT_MS / 3)));
+    return token;
+}
+
+function releaseTrioMaintenanceLease(token) {
+    var current = parent[TRIO_MAINTENANCE_LEASE_KEY];
+    if (current && current.token !== token) return;
+    if (current && current.token === token) delete parent[TRIO_MAINTENANCE_LEASE_KEY];
+    if (trioMaintenanceLeaseHeartbeatId !== null) {
+        clearInterval(trioMaintenanceLeaseHeartbeatId);
+        trioMaintenanceLeaseHeartbeatId = null;
+    }
+    if (trioMaintenanceRunToken === token) trioMaintenanceRunToken = null;
+    maintenanceActive = false;
+}
+
+function trioMaintenanceLeaseOwned(token) {
+    var current = parent[TRIO_MAINTENANCE_LEASE_KEY];
+    return !!(current && current.active && current.token === token);
+}
+
+async function runRecurringMaintenance() {
+    var current = parent[TRIO_MAINTENANCE_LEASE_KEY];
+    if (maintenanceActive && (!current || !current.active ||
+        now() - (current.heartbeatAt || current.startedAt) >= TRIO_MAINTENANCE_LEASE_TIMEOUT_MS)) {
+        maintenanceActive = false;
+    }
+    if (maintenanceActive) return;
+    var leaseToken = acquireTrioMaintenanceLease();
+    if (!leaseToken) return;
+
+    nextMaintenanceAttemptAt = now() + MAINTENANCE_RETRY_BACKOFF_MS;
+    sessionTownTrips++;
+    publishOwnState();
+    set_message("Town maintenance");
+
+    try {
+        if (!scriptPaused && maintenanceActivityIsClear()) {
+            try {
+                if (await stock_up()) game_log("Restocked HP and MP potions.", "green");
+            } catch (error) {
+                game_log(error.reason || error.message || "Potion restock failed", "orange");
+            }
+        }
+
+        if (!trioMaintenanceLeaseOwned(leaseToken)) return;
+        nextMaintenanceAt = now() + CONFIG.maintenanceEveryMs;
+        nextMaintenanceAttemptAt = now() + MAINTENANCE_RETRY_BACKOFF_MS;
+    } finally {
+        releaseTrioMaintenanceLease(leaseToken);
+        publishOwnState();
+    }
+    maintainParty();
+}
+
+function compoundInventoryIndices(itemName, level) {
+    var indices = [];
+    character.items.forEach(function (item, index) {
+        if (item && item.name === itemName && !item.l && !item.b && itemLevel(item) === level) indices.push(index);
+    });
+    return indices;
+}
+
+function compoundEquippedSlots(spec, level) {
+    return spec.slots.filter(function (slotName) {
+        var item = character.slots[slotName];
+        return item && item.name === spec.name && !item.l && itemLevel(item) === level;
+    });
+}
+
+function compoundGroupToProcess(skippedGroups) {
+    if (safeCraftState.pending) return null;
+    skippedGroups = skippedGroups || {};
+    for (var level = 0; level < CONFIG.maintenanceMaxCompoundLevel; level++) {
+        for (var spec of COMPOUND_ACCESSORIES) {
+            var groups = matchingCraftGroups(compoundInventoryIndices(spec.name, level));
+            for (var indices of groups) {
+                var key = craftPropertyKey(character.items[indices[0]]);
+                if (!skippedGroups[key]) return { key: key, spec: spec, level: level, indices: indices, equippedSlots: [] };
+            }
+        }
+    }
+    return null;
+}
+
+function compoundItemDisplayName(itemName) {
+    return G.items[itemName] && G.items[itemName].name ? G.items[itemName].name : itemName;
+}
+
+async function performOneAccessoryCompound(skippedGroups) {
+    skippedGroups = skippedGroups || {};
+    if (safeCraftState.pending || safeCraftPreviewActive || scriptPaused || character.rip || courierTransferActive) return false;
+    var plan = compoundGroupToProcess(skippedGroups);
+    if (!plan) return false;
+    var grade = item_grade(character.items[plan.indices[0]]), scrollName = "cscroll" + grade;
+    if (grade < 0 || grade > 2 || !G.items[scrollName]) { skippedGroups[plan.key] = true; return "skipped"; }
+    if (locate_item(scrollName) < 0) {
+        var price = G.items[scrollName].g;
+        if (!Number.isFinite(price) || character.gold - price < CONFIG.maintenanceGoldReserve) return "skipped";
+        await alGoToNpc("scrolls");
+        if (character.gold - price < CONFIG.maintenanceGoldReserve || safeCraftState.pending || character.rip) return false;
+        await buy(scrollName, 1);
+    }
+    await alGoToNpc("newupgrade");
+    plan = compoundGroupToProcess(skippedGroups);
+    if (!plan || "cscroll" + item_grade(character.items[plan.indices[0]]) !== scrollName) return false;
+    var scrollIndex = locate_item(scrollName);
+    var intent = captureCraftIntent("compound", plan.indices, scrollIndex);
+    if (!intent) return false;
+    safeCraftPreviewActive = true;
+    try {
+        var preview = await compound(plan.indices[0], plan.indices[1], plan.indices[2], scrollIndex, null, true);
+        if (!preview || !Number.isFinite(preview.chance) || preview.chance < CONFIG.maintenanceMinUpgradeChance || scriptPaused) {
+            skippedGroups[plan.key] = true; return "skipped";
+        }
+        var result = await submitSafeCraft(intent, function () {
+            return compound(plan.indices[0], plan.indices[1], plan.indices[2], scrollIndex);
+        });
+        if (result.deferred) return "skipped";
+        if (plan.spec.name === "ringsj") { tutorialProgress.compoundAttempted = true; saveTutorialProgress(); }
+        game_log(result.success ? "Spare compound succeeded." : "Spare compound failed; worn equipment preserved.", result.success ? "green" : "orange");
+        return result.success;
+    } finally { safeCraftPreviewActive = false; }
+}
+
+async function compoundAccessories() {
+    var completed = 0;
+    var skippedGroups = {};
+
+    for (var attempts = 0; attempts < 12 && maintenanceActivityIsClear(); attempts++) {
+        var result = await performOneAccessoryCompound(skippedGroups);
+        if (result === false) break;
+        if (result === true) completed++;
+    }
+    return completed;
+}

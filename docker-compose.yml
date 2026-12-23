@@ -1,0 +1,16 @@
+services:
+  caracal:
+    image: node:22-bookworm-slim
+    init: true
+    restart: unless-stopped
+    working_dir: /app
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      HOME: /tmp
+      CARACAL_BIND_HOST: "0.0.0.0"
+    command: ["sh", "start.sh"]
+    volumes:
+      - ./:/app
+    ports:
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:9024:9024"
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:8088:8088"
