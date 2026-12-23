@@ -19,7 +19,7 @@ function joinWarriorServerNow() {
 
 function trioProcessCaracALJoinWarriorRequest() {
     if (!character || !CONFIG ||
-        [CONFIG.warrior, CONFIG.priest, CONFIG.ranger].indexOf(character.name) === -1) return;
+        !isTeammate(character.name)) return;
     var key = alStorageKey(character.name, "Trio", "joinWarriorServerRequest",
         "droid_trio_join_warrior_v1_" + character.name);
     var request = null;
@@ -85,7 +85,7 @@ function trioServerSwitchRequestClockValid(request, timestamp) {
 function recentServerSwitchRequest() {
     if (trioMerchantPontySweepState()) return null;
     var request = get(SERVER_SWITCH_KEY);
-    if (!request || request.owner !== CONFIG.warrior || !request.region || !request.id ||
+    if (!request || request.owner !== CONFIG.leader || !request.region || !request.id ||
         !request.commandId || !trioServerSwitchRequestClockValid(request, now())) return null;
     return request;
 }
@@ -125,10 +125,7 @@ function serverSwitchReadyCount(request) {
 }
 
 function serverSwitchRoleDelay() {
-    if (role === "priest") return 750;
-    if (role === "ranger") return 1500;
-    if (role === "rogue") return 2250;
-    return 0;
+    return Math.max(0, TEAM.indexOf(character.name)) * 750;
 }
 
 function serverSwitchActivityIsClear() {
@@ -192,7 +189,7 @@ function handlePendingServerSwitch() {
     }
     set_message(ready ? "Ready to switch server" : "Stopping before server switch");
 
-    if (role === "warrior" && !request.switchAt) {
+    if (trioLeads && !request.switchAt) {
         if (allServerSwitchAcksReady(request)) {
             request.switchAt = now() + 1000;
             set(SERVER_SWITCH_KEY, request);
@@ -233,7 +230,7 @@ function availableTrioServers() {
 }
 
 function requestTrioServerSwitch(region, id) {
-    if (role !== "warrior") return false;
+    if (!trioLeads) return false;
     var match = null;
     availableTrioServers().forEach(function (entry) {
         if (entry.region === region && entry.name === id) match = entry;
@@ -242,7 +239,7 @@ function requestTrioServerSwitch(region, id) {
     if (server.region === region && server.id === id) return "current";
 
     var request = {
-        owner: CONFIG.warrior,
+        owner: CONFIG.leader,
         region: region,
         id: id,
         requestedAt: now(),
@@ -275,7 +272,7 @@ function warriorHoldsHomeServer() {
 }
 
 function ensureWarriorServer() {
-    if (role === "warrior") return warriorHoldsHomeServer();
+    if (trioLeads) return warriorHoldsHomeServer();
 
     var leader = freshWarriorState();
     if (!leader) {
@@ -345,7 +342,7 @@ function applyScriptPaused(nextPaused) {
 }
 
 function toggleTrioPause() {
-    if (role !== "warrior") {
+    if (!trioLeads) {
         game_log("Use PLAY/PAUSE on the Warrior; it controls the whole trio.", "gray");
         return;
     }
@@ -359,7 +356,7 @@ function toggleTrioPause() {
 }
 
 function syncFromWarrior() {
-    if (role === "warrior") return null;
+    if (trioLeads) return null;
     var leader = freshWarriorState();
     if (!leader) {
         if (!leaderLossSince) {
@@ -413,7 +410,7 @@ function syncFromWarrior() {
 }
 
 function handleLeaderLossRecovery(leader) {
-    if (role === "warrior" || leader || !leaderLossSince) return false;
+    if (trioLeads || leader || !leaderLossSince) return false;
     var lostFor = now() - leaderLossSince;
     if (lostFor < CONFIG.leaderLossEscalationMs) return false;
 
@@ -442,17 +439,17 @@ function handleLeaderLossRecovery(leader) {
 }
 
 function on_party_invite(name) {
-    if (readyForParty() && name === CONFIG.warrior) accept_party_invite(name);
+    if (readyForParty() && name === CONFIG.leader) accept_party_invite(name);
 }
 
 function on_party_request(name) {
     var state = get(teamStateKey(name));
-    if (role === "warrior" && readyForParty() && isTeammate(name) &&
+    if (trioLeads && readyForParty() && isTeammate(name) &&
         state && state.readyForParty) accept_party_request(name);
 }
 
 function inviteConfiguredMerchant(party, activeCharacters) {
-    if (role !== "warrior" || CONFIG.inviteMerchantToParty === false || !CONFIG.merchant || trioCaveUnderway()) return;
+    if (!trioLeads || CONFIG.inviteMerchantToParty === false || !CONFIG.merchant || trioCaveUnderway()) return;
     if (party && party[CONFIG.merchant]) return;
     if (now() - lastMerchantInviteAt < Math.max(5000, CONFIG.merchantInviteRetryMs || 30000)) return;
 
@@ -467,7 +464,7 @@ function maintainParty() {
     if (!readyForParty()) return;
     var activeCharacters = trioActiveCharacters();
 
-    if (role === "warrior") {
+    if (trioLeads) {
         var party = currentPartyMembership();
         inviteConfiguredMerchant(party, activeCharacters);
         TEAM.forEach(function (name) {
@@ -483,11 +480,11 @@ function maintainParty() {
         });
     } else {
         var leader = freshWarriorState();
-        if (character.party !== CONFIG.warrior && leader && leader.readyForParty &&
-            (activeCharacters[CONFIG.warrior] || trioVisiblePlayer(CONFIG.warrior))) {
+        if (character.party !== CONFIG.leader && leader && leader.readyForParty &&
+            (activeCharacters[CONFIG.leader] || trioVisiblePlayer(CONFIG.leader))) {
             if (now() - lastPartyRequestAt >= Math.max(10000, CONFIG.partyInviteRetryMs || 30000)) {
                 lastPartyRequestAt = now();
-                send_party_request(CONFIG.warrior);
+                send_party_request(CONFIG.leader);
             }
         }
     }

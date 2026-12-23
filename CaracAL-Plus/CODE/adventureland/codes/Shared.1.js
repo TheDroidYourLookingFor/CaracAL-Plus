@@ -282,23 +282,42 @@ var AL_DURABLE_STATE_RECORDS = {
 };
 
 var AL_TEAM_KEY = "droid_team_v1";
-var AL_TEAM_ROLES = ["merchant", "warrior", "priest", "ranger"];
 var alTeamCache = null;
 
+/**
+ * Who plays together: the merchant and up to three fighters of any class, the leader first. A Warrior leads when there
+ * is one, otherwise the first of the list. A place nobody fills gets a name that no player can have.
+ */
 function alTeam() {
     if (alTeamCache) return alTeamCache;
-    var above = typeof parent !== "undefined" && parent ? parent : {}, saved = null, team = {}, complete = true;
+    var above = typeof parent !== "undefined" && parent ? parent : {}, saved = null;
     try { saved = typeof get === "function" ? get(AL_TEAM_KEY) : null; } catch (_) { }
+    saved = saved || {};
     var given = above.CARACAL_TEAM || (typeof CARACAL_TEAM !== "undefined" ? CARACAL_TEAM : null) || {};
     var roster = above.X && Array.isArray(above.X.characters) ? above.X.characters : [];
-    AL_TEAM_ROLES.forEach(function (role) {
-        var best = roster.filter(function (entry) { return entry && (entry.type || entry.ctype) === role; })
+    var self = typeof character !== "undefined" && character ? character : {}, classes = {};
+    roster.forEach(function (entry) { if (entry) classes[entry.name] = entry.type || entry.ctype; });
+    Object.assign(classes, given.classes);
+    if (self.name) classes[self.name] = self.ctype;
+    function named(name) { return typeof name === "string" && name && name.indexOf("no-") !== 0 ? name : ""; }
+    function best(ctype) {
+        var found = roster.filter(function (entry) { return entry && (entry.type || entry.ctype) === ctype; })
             .sort(function (left, right) { return (Number(right.level) || 0) - (Number(left.level) || 0); })[0];
-        var self = typeof character !== "undefined" && character && character.ctype === role ? character.name : "";
-        team[role] = given[role] || saved && saved[role] || best && best.name || self || "";
-        if (!team[role]) { team[role] = "no-" + role; complete = false; }
+        return found ? found.name : self.ctype === ctype ? self.name : "";
+    }
+    var merchant = named(given.merchant) || named(saved.merchant) || !given.members && best("merchant") || "no-merchant";
+    var members = given.members || saved.members || ["warrior", "priest", "ranger"].map(function (ctype) {
+        return given[ctype] || saved[ctype] || best(ctype);
     });
-    if (complete) alTeamCache = team;
+    if (!given.members && !saved.members && self.ctype && self.ctype !== "merchant" && members.indexOf(self.name) === -1 && !members.some(named)) members.push(self.name);
+    members = members.filter(function (name, index) { return named(name) && name !== merchant && members.indexOf(name) === index; }).slice(0, 3);
+    function first(ctype) { return members.filter(function (name) { return classes[name] === ctype; })[0]; }
+    var leader = first("warrior") || members[0] || "no-leader";
+    members = members.filter(function (name) { return name !== leader; });
+    var ranger = first("ranger");
+    if (leader !== "no-leader") members.unshift(leader);
+    var team = { merchant: merchant, members: members, leader: leader, healer: first("priest") || "no-healer", ranger: ranger || "no-ranger", classes: classes };
+    if (given.members || saved.members || roster.length) alTeamCache = team;
     return team;
 }
 
@@ -311,7 +330,7 @@ function alSetTeam(team) {
 
 /** A name without what all names of the team begin with, for short messages. */
 function alShortName(name) {
-    var names = AL_TEAM_ROLES.map(function (role) { return alTeam()[role]; }).filter(function (other) { return other.indexOf("no-") !== 0; }), length = 0;
+    var names = alTeam().members.concat(alTeam().merchant).filter(function (other) { return other.indexOf("no-") !== 0; }), length = 0;
     if (!names.length) return String(name || "");
     while (length < names[0].length && names.every(function (other) { return other[length] === names[0][length]; })) length++;
     name = String(name || "");
@@ -816,7 +835,7 @@ function ensureHomeServerWithWarrior(leader, enabled, label) {
     if (!target) return homeServerSyncBlock("Waiting for the Warrior's home server details");
     if (homeServerSyncState.targetKey !== target.key) homeServerSyncReset(target.key);
 
-    if ((typeof role !== "undefined" && role === "warrior") || character.home === target.key) {
+    if ((typeof trioLeads !== "undefined" && trioLeads) || character.home === target.key) {
         return homeServerSyncReady();
     }
     if (!target.region || !target.id) {

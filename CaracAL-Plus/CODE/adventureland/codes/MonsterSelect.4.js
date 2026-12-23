@@ -24,7 +24,7 @@ var pendingMonsterModeChange = null;
 var pendingMonsterModeLogAt = 0;
 
 function activeWarriorTargetForModeChange() {
-    if (role !== "warrior") return null;
+    if (!trioLeads) return null;
     var candidateIds = [];
     var current = null;
     try { current = get_targeted_monster(); } catch (_) { }
@@ -43,7 +43,7 @@ function activeWarriorTargetForModeChange() {
 }
 
 function processPendingMonsterModeChange() {
-    if (role !== "warrior" || !pendingMonsterModeChange) return false;
+    if (!trioLeads || !pendingMonsterModeChange) return false;
     var activeTarget = activeWarriorTargetForModeChange();
     if (activeTarget) {
         if (now() - pendingMonsterModeLogAt >= 15000) {
@@ -83,7 +83,7 @@ function deathProtectionModeAtDeath() {
 }
 
 function recordTrioDeathForProtection() {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
 
     if (bossInterruptState) {
         disableRaidBossAfterDeath(character.name);
@@ -136,7 +136,7 @@ function regroupDestinationFor(monsterType) {
 }
 
 function beginRegroupTravel(monsterType) {
-    if (role !== "warrior" || !monsterType) return;
+    if (!trioLeads || !monsterType) return;
 
     var destination = regroupDestinationFor(monsterType);
     regroupTravelPlan = {
@@ -166,7 +166,7 @@ function beginRegroupTravel(monsterType) {
 }
 
 function regroupPlanIsCurrent(plan) {
-    var activePlan = role === "warrior" ? regroupTravelPlan : sharedRegroupTravelPlan;
+    var activePlan = trioLeads ? regroupTravelPlan : sharedRegroupTravelPlan;
     return !!(activePlan && plan && activePlan.id === plan.id);
 }
 
@@ -185,7 +185,7 @@ function startRegroupTownWarp(plan) {
     var request;
     var completion;
     function townAttemptIsCurrent() {
-        var activePlan = role === "warrior" ? regroupTravelPlan : sharedRegroupTravelPlan;
+        var activePlan = trioLeads ? regroupTravelPlan : sharedRegroupTravelPlan;
         return !character.rip && !(typeof alIsStopped === "function" && alIsStopped()) &&
             regroupPlanIsCurrent(plan) && activePlan.phase === "town" && regroupTownPromise === completion;
     }
@@ -261,7 +261,7 @@ function startRegroupTownWarp(plan) {
 }
 
 function trioRegroupedInTown(plan) {
-    if (!plan || role !== "warrior") return false;
+    if (!plan || !trioLeads) return false;
     for (var i = 0; i < TEAM.length; i++) {
         var name = TEAM[i];
         if (name === character.name) {
@@ -342,18 +342,18 @@ function trioRegroupTravelNeedsEscort(plan) {
 }
 
 function handleRegroupTravel() {
-    if (role === "warrior" && pendingMonsterModeChange) processPendingMonsterModeChange();
-    var plan = role === "warrior" ? regroupTravelPlan : sharedRegroupTravelPlan;
+    if (trioLeads && pendingMonsterModeChange) processPendingMonsterModeChange();
+    var plan = trioLeads ? regroupTravelPlan : sharedRegroupTravelPlan;
     if (plan && now() - (plan.startedAt || 0) > REGROUP_TRAVEL_MAX_AGE_MS) {
         holdTrioPosition();
-        if (role === "warrior") beginRegroupTravel(plan.target);
+        if (trioLeads) beginRegroupTravel(plan.target);
         set_message("Regroup travel expired; waiting for fresh coordination");
         return true;
     }
     if (!plan || !plan.id || !plan.target || !plan.phase || selectedMonster !== plan.target) return false;
 
     if (plan.phase === "travel") {
-        if (role !== "warrior") {
+        if (!trioLeads) {
             var regroupLeader = typeof freshWarriorState === "function" ? freshWarriorState() : null;
             if (!regroupLeader || regroupLeader.rip || regroupLeader.scriptPaused) return false;
             travelToTeamOrMonsters();
@@ -405,7 +405,7 @@ function handleRegroupTravel() {
         publishOwnState();
     }
 
-    if (role === "warrior" && trioRegroupedInTown(plan)) {
+    if (trioLeads && trioRegroupedInTown(plan)) {
         regroupTravelPlan.phase = "travel";
         regroupTravelPlan.releasedAt = now();
         publishOwnState();
@@ -418,7 +418,7 @@ function handleRegroupTravel() {
 }
 
 function applyMonsterMode(nextMode, options) {
-    if (role !== "warrior") return false;
+    if (!trioLeads) return false;
     options = options || {};
     var requestedAutoGoal = autoTargetGoalFromMode(nextMode);
     var selectsAuto = nextMode === "auto" || requestedAutoGoal !== null;
@@ -479,7 +479,7 @@ function applyMonsterMode(nextMode, options) {
         selectedMonster = options.preserveSelectedMonster;
     } else {
         var states = readyTrainingStates();
-        if (states.length >= CONFIG.requiredReadyMembers) {
+        if (states.length >= trioQuorum("requiredReadyMembers")) {
             var beforeAutoSelection = selectedMonster;
             var startingMonster = chooseBestAutoStartingMonster(states);
             var startingChoice = enforceAutoTierFloor(
@@ -503,9 +503,9 @@ function applyMonsterMode(nextMode, options) {
     set(AUTO_TARGET_GOAL_KEY, autoTargetGoal);
     change_target(null);
     cancelSmartTravel();
-    if (role === "warrior" && (options.skipRegroup || autoSafetyHold)) clearRegroupTravelState();
-    if (role === "warrior") setCoordinatedHuntDestination(null);
-    if (role === "warrior" && !options.skipRegroup && !autoSafetyHold) beginRegroupTravel(selectedMonster);
+    if (trioLeads && (options.skipRegroup || autoSafetyHold)) clearRegroupTravelState();
+    if (trioLeads) setCoordinatedHuntDestination(null);
+    if (trioLeads && !options.skipRegroup && !autoSafetyHold) beginRegroupTravel(selectedMonster);
     trioActivity("targeting", nextMode === "auto" ?
         "Hunt mode set to " + autoTargetGoalLabel(autoTargetGoal) + "; recalculating the best target." :
         "Manual hunt target set to " + ((G.monsters[nextMode] && G.monsters[nextMode].name) || nextMode) + ".", "success");
@@ -515,7 +515,7 @@ function applyMonsterMode(nextMode, options) {
 }
 
 function setInterruptBossTypes(nextTypes) {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
     var cleaned = {};
     for (var type in (nextTypes || {})) {
         if (nextTypes[type] && isTrioListedBossType(type)) cleaned[type] = true;
@@ -557,7 +557,7 @@ function enableRaidBossesOnce() {
 
 var trioEventJoinAt = 0;
 function trioJoinLiveEvent(leader) {
-    var type = role === "warrior" ? bossInterruptState && bossInterruptState.event && bossInterruptState.type :
+    var type = trioLeads ? bossInterruptState && bossInterruptState.event && bossInterruptState.type :
         leader && leader.bossInterruptActive;
     var event = type && G.events && G.events[type];
     if (!event || !event.join || typeof join !== "function") return false;
@@ -599,12 +599,12 @@ function trioRaidLeaveHp(boss) {
 /** True while this member is on his way out or recovering; nothing else may move him or attack then. */
 function trioRaidRestTick(leader) {
     if (character.rip || trioCaveUnderway()) return false;
-    var type = role === "warrior" ? bossInterruptState && bossInterruptState.type : leader && leader.bossInterruptActive;
+    var type = trioLeads ? bossInterruptState && bossInterruptState.type : leader && leader.bossInterruptActive;
     if (TRIO_RAID_BOSS_TYPES.indexOf(type) === -1) type = null;
     var boss = trioRaidBossNear();
     var rest = get(TRIO_RAID_REST_KEY);
     if (rest && (!(now() - rest.at < 120000) || rest.type !== type || !trioLiveEvent(type))) {
-        if (role === "warrior") set(TRIO_RAID_REST_KEY, null);
+        if (trioLeads) set(TRIO_RAID_REST_KEY, null);
         rest = null;
     }
     var stray = boss && type !== boss.mtype && character.s && character.s.coop && character.s.coop.id === boss.id &&
@@ -632,7 +632,7 @@ function trioRaidRestTick(leader) {
     }
     if (!rest) return false;
     set_message("Recovering for the boss");
-    if (role === "warrior" && now() - rest.at > 5000 && TEAM.every(function (name) {
+    if (trioLeads && now() - rest.at > 5000 && TEAM.every(function (name) {
         var state = name === character.name ? character : teamState[name];
         return state && !state.rip && state.hp >= state.max_hp * 0.95;
     })) {
@@ -648,7 +648,7 @@ function trioRaidRestTick(leader) {
 }
 
 function maybeInterruptForBoss() {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
     if (pendingMonsterModeChange) return;
     enableRaidBossesOnce();
 
@@ -763,7 +763,7 @@ function trioEventGuarded(type) {
 function nextTrioLiveEvent() {
     var types = TRIO_EASY_EVENT_TYPES.concat(enabledInterruptBossTypes());
     watchTrioLiveEvents(types);
-    if (!CONFIG.joinLiveEvents || combatFormationStates().length < CONFIG.minimumCombatMembers) return null;
+    if (!CONFIG.joinLiveEvents || combatFormationStates().length < trioQuorum("minimumCombatMembers")) return null;
     if (ratio(character.hp, character.max_hp) < CONFIG.minimumPullHpRatio) return null;
     if (tickThreatEntities().length) return null;
     for (var i = 0; i < types.length; i++) {
@@ -843,7 +843,7 @@ function applyMerchantDashboardControl() {
             game_log("CaracAL Join Warrior request failed: " + (error && error.message || error), "orange");
         }
     }
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
     var request;
     try { request = get(MERCHANT_TRIO_DASHBOARD_CONTROL_KEY); } catch (_) { return; }
     if (!request || typeof request !== "object" || Array.isArray(request) ||
@@ -924,7 +924,7 @@ var autoLastLeftTarget = null;
 var autoLastLeftAt = 0;
 
 function maybeReassessMonster() {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
     if (monsterMode !== "auto") return;
     if (pendingMonsterModeChange || activeWarriorTargetForModeChange()) return;
     if (regroupTravelPlan && now() - (regroupTravelPlan.startedAt || 0) > REGROUP_TRAVEL_MAX_AGE_MS) {
@@ -940,7 +940,7 @@ function maybeReassessMonster() {
             autoStartupReadyCheckAt = now();
             autoStartupReadyCount = readyTrainingStates().length;
         }
-        if (autoStartupReadyCount < CONFIG.requiredReadyMembers) {
+        if (autoStartupReadyCount < trioQuorum("requiredReadyMembers")) {
             autoSafetyHold = true;
             return;
         }
@@ -1043,7 +1043,7 @@ function regroupDuringDeathProtection() {
 }
 
 function applyPendingTrioDeathProtection() {
-    if (role !== "warrior" || !deathProtectionPending || character.rip) return false;
+    if (!trioLeads || !deathProtectionPending || character.rip) return false;
 
     if (!deathProtectionHoldSince) deathProtectionHoldSince = now();
     if (now() - deathProtectionHoldSince > DEATH_PROTECTION_MAX_HOLD_MS) {
@@ -1058,7 +1058,7 @@ function applyPendingTrioDeathProtection() {
     }
 
     var states = readyTrainingStates();
-    if (states.length < CONFIG.minimumCombatMembers) {
+    if (states.length < trioQuorum("minimumCombatMembers")) {
         regroupDuringDeathProtection();
         set_message("Death recovery: regrouping in town");
         return true;
@@ -1122,7 +1122,7 @@ function applyPendingTrioDeathProtection() {
 }
 
 function maybeDowngradeMissingTarget() {
-    if (role !== "warrior" || monsterMode !== "auto" || selectedMonster === "goo") return;
+    if (!trioLeads || monsterMode !== "auto" || selectedMonster === "goo") return;
     if (regroupTravelPlan && regroupTravelPlan.target === selectedMonster &&
         (regroupTravelPlan.phase === "town" ||
             (regroupTravelPlan.phase === "travel" && now() - (regroupTravelPlan.releasedAt || 0) < REGROUP_TRAVEL_SETTLE_MS))) return;
@@ -1194,7 +1194,7 @@ function monsterIsSafeToClaim(monster, expectedType) {
     if (!trioMayFight(monster)) return false;
 
     var states = combatFormationStates();
-    var membersRequired = CONFIG.minimumCombatMembers;
+    var membersRequired = trioQuorum("minimumCombatMembers");
 
     if (states.length < membersRequired) return false;
     if (monster.target && isCurrentPartyMember(monster.target)) return true;
@@ -1245,7 +1245,7 @@ function findNearbyCombatTarget(monsterType) {
 function urgentTeamThreat(excludeId) {
     var threat = null;
     var bestScore = Infinity;
-    var warriorAnchor = trioVisiblePlayer(CONFIG.warrior) || teamState[CONFIG.warrior] || character;
+    var warriorAnchor = trioVisiblePlayer(CONFIG.leader) || teamState[CONFIG.leader] || character;
     var merchant = CONFIG.merchant ? trioVisiblePlayer(CONFIG.merchant) : null;
     var merchantRescueRange = Math.max(CONFIG.courierServiceRange || 0, CONFIG.merchantRescueRange || 0);
     var threats = tickThreatEntities();
@@ -1260,9 +1260,8 @@ function urgentTeamThreat(excludeId) {
         if (!currentCombatType(candidate.mtype) && !protectsMerchant) continue;
 
         var targetPriority = protectsMerchant ? 0 :
-            (candidate.target === CONFIG.priest ? 1 :
-                (candidate.target === CONFIG.ranger ||
-                    (typeof trioRogueName === "function" && trioRogueName() && candidate.target === trioRogueName()) ? 2 : 3));
+            (candidate.target === CONFIG.healer ? 1 :
+                (candidate.target !== CONFIG.leader && isTeammate(candidate.target) ? 2 : 3));
         var score = targetPriority * 100000 + distance(warriorAnchor, candidate);
         if (score < bestScore) {
             bestScore = score;

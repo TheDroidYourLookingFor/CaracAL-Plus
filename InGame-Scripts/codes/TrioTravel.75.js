@@ -1,12 +1,12 @@
 function combatTargetCacheKey() {
-    var leader = teamState[CONFIG.warrior];
+    var leader = teamState[CONFIG.leader];
     return [role, character.map, character.in, character.party || "", selectedMonster,
         monsterMode, leaderTargetId || "", server.region, server.id,
         leader && leader.updatedAt || 0, _tickThreatVersion].join("|");
 }
 
 function clearFollowerCombatTarget() {
-    if (role === "warrior") return;
+    if (trioLeads) return;
 
     var current = typeof get_targeted_monster === "function" ? get_targeted_monster() : null;
     if (!current && lastPrivateTargetId === null) return;
@@ -15,10 +15,10 @@ function clearFollowerCombatTarget() {
 }
 
 function currentWarriorAssistTarget() {
-    if (role === "warrior") return null;
+    if (trioLeads) return null;
 
     var leader = freshWarriorState();
-    if (!leader || leader.name !== CONFIG.warrior || !leader.readyForParty ||
+    if (!leader || leader.name !== CONFIG.leader || !leader.readyForParty ||
         leader.rip || !(leader.hp > 0) || !leader.targetId) {
         clearFollowerCombatTarget();
         return null;
@@ -32,9 +32,9 @@ function currentWarriorAssistTarget() {
 }
 
 function followerTargetMatchesWarrior(target) {
-    if (role === "warrior") return true;
+    if (trioLeads) return true;
     var leader = freshWarriorState();
-    return !!(target && leader && leader.name === CONFIG.warrior &&
+    return !!(target && leader && leader.name === CONFIG.leader &&
         leader.readyForParty && !leader.rip && leader.hp > 0 &&
         leader.targetId === target.id && monsterIsSafeToClaim(target, target.mtype));
 }
@@ -42,7 +42,7 @@ function followerTargetMatchesWarrior(target) {
 function findCombatTarget() {
     var timestamp = now();
 
-    if (role !== "warrior") {
+    if (!trioLeads) {
         var assistTarget = currentWarriorAssistTarget();
         _combatTargetCacheKey = combatTargetCacheKey();
         _combatTargetCacheAt = now();
@@ -68,7 +68,7 @@ function findCombatTargetUncached() {
     var target = null;
     var bestScore = Infinity;
 
-    if (role !== "warrior") {
+    if (!trioLeads) {
         return currentWarriorAssistTarget();
     }
 
@@ -107,7 +107,7 @@ function findCombatTargetUncached() {
 
         var score = distance(character, candidate);
         if (candidate.mtype === selectedMonster && bossWatchFallbackType()) score -= 20000;
-        if (candidate.target === CONFIG.warrior) score -= 20000;
+        if (candidate.target === CONFIG.leader) score -= 20000;
         else if (candidate.target && isCurrentPartyMember(candidate.target)) score -= 10000;
 
         if (score < bestScore) {
@@ -194,9 +194,9 @@ function trioFollowerAnchorDistance() {
 }
 
 function trioFollowerAnchor() {
-    if (role === "warrior") return null;
+    if (trioLeads) return null;
 
-    var visibleLeader = trioVisiblePlayer(CONFIG.warrior);
+    var visibleLeader = trioVisiblePlayer(CONFIG.leader);
     if (visibleLeader && visibleLeader.map === character.map &&
         (visibleLeader.in === undefined || character.in === undefined ||
             visibleLeader.in === character.in)) return visibleLeader;
@@ -209,7 +209,7 @@ function trioFollowerAnchor() {
 }
 
 function trioRegroupFollowerToWarrior() {
-    if (role === "warrior") return false;
+    if (trioLeads) return false;
 
     var anchor = trioFollowerAnchor();
     if (!anchor) return false;
@@ -243,7 +243,7 @@ function trySmartMove(x, y, retargetDistance) {
 }
 
 function setCoordinatedHuntDestination(destination) {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
 
     if (!destination || !destination.map || !Number.isFinite(destination.x) ||
         !Number.isFinite(destination.y)) {
@@ -292,7 +292,7 @@ function setCoordinatedHuntDestination(destination) {
 }
 
 function trioAtCoordinatedDestination() {
-    if (!CONFIG.synchronizedTravel || role !== "warrior" || !coordinatedHuntDestination) return true;
+    if (!CONFIG.synchronizedTravel || !trioLeads || !coordinatedHuntDestination) return true;
     var timestamp = now();
     if (timestamp - lastArrivalCheckAt < 500) return lastArrivalCheckResult;
 
@@ -331,7 +331,7 @@ var trioWarriorTravelGeneration = 0;
 var TRIO_WARRIOR_PATH_SEARCH_MAX_MS = 240000;
 
 function watchTrioWarriorTravel() {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
     var generation = ++trioWarriorTravelGeneration;
     var retryWindow = Math.max(5000, Number(CONFIG.travelRetryMs) || 0);
     var progressAt = now();
@@ -534,7 +534,7 @@ function trioFollowerMoveTargetChanged(anchor) {
 }
 
 function trioFreshWarriorTargetPosition(leader) {
-    if (!leader || leader.name !== CONFIG.warrior || !leader.targetId || !leader.targetLive) return null;
+    if (!leader || leader.name !== CONFIG.leader || !leader.targetId || !leader.targetLive) return null;
     var position = leader.targetPosition;
     var timestamp = now();
     if (!position || position.id !== leader.targetId || !position.map ||
@@ -552,7 +552,7 @@ function trioFreshWarriorTargetPosition(leader) {
 }
 
 function trioRouteFollowerToWarriorTarget(position) {
-    if (!position || role === "warrior") return "waiting";
+    if (!position || trioLeads) return "waiting";
     if (is_transporting(character) || (character.c && character.c.town)) return "waiting";
 
     if (position.map === character.map && position.instance !== undefined &&
@@ -671,8 +671,8 @@ function moveToward(entity, desiredDistance, continuous) {
  * never queue a delayed step that could interrupt a new travel owner.
  */
 function rangerEscapeStep(entity, dx, dy) {
-    var leader = trioVisiblePlayer(CONFIG.warrior);
-    var healer = trioVisiblePlayer(CONFIG.priest);
+    var leader = trioVisiblePlayer(CONFIG.leader);
+    var healer = isTeammate(CONFIG.healer) ? trioVisiblePlayer(CONFIG.healer) : leader;
     if (![leader, healer].every(function (p) {
         return p && !p.rip && p.hp > 0 && p.map === character.map && p.in === character.in;
     })) return null;
@@ -723,7 +723,7 @@ function retreatFrom(entity) {
 }
 
 function travelToTeamOrMonsters() {
-    if (role !== "warrior") {
+    if (!trioLeads) {
         var leader = freshWarriorState();
         if (!leader || leader.rip || leader.scriptPaused || !leader.map ||
             !isFinite(Number(leader.x)) || !isFinite(Number(leader.y))) {
@@ -750,7 +750,7 @@ function travelToTeamOrMonsters() {
             set_message("Waiting for fresh Warrior target coordinates");
             return;
         }
-        var visibleLeader = trioVisiblePlayer(CONFIG.warrior);
+        var visibleLeader = trioVisiblePlayer(CONFIG.leader);
         var nearbyVisibleLeader = visibleLeader && visibleLeader.map === character.map &&
             (visibleLeader.in === undefined || character.in === undefined ||
                 visibleLeader.in === character.in) ? visibleLeader : null;

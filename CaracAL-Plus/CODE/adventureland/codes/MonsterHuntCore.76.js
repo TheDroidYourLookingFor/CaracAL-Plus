@@ -61,7 +61,7 @@ function monsterHuntLoadState() {
     }
     var handled = saved && saved.handled && typeof saved.handled === "object" && saved.handled.type &&
         saved.handled.decision === "hunt" ? saved.handled : null;
-    if (handled && !Array.isArray(handled.holders)) handled.holders = [CONFIG.warrior];
+    if (handled && !Array.isArray(handled.holders)) handled.holders = [CONFIG.leader];
     var abandoned = saved && Array.isArray(saved.abandoned) ? saved.abandoned.filter(function (entry) {
         return entry && entry.name && entry.type;
     }).slice(0, 12) : [];

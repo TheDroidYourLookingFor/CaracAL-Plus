@@ -6,7 +6,9 @@ const path = require("node:path");
 const ROOT = path.resolve(__dirname, "..");
 const ENV_FILE = process.env.CARACAL_ENV_FILE || path.join(ROOT, ".env");
 const CARACAL = path.join(ROOT, "vendor", "caracAL");
-const NAME = /^[A-Za-z0-9_]{1,32}$/, HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+const SERVER_FILE = path.join(ROOT, "runtime", "setup.env");
+const { MAX_FIGHTERS, named_team } = require("./site-config");
+const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 
 function read_env() {
   try { return require("node:util").parseEnv(fs.readFileSync(ENV_FILE, "utf8")); } catch (error) { if (error.code === "ENOENT") return {}; throw error; }
@@ -48,34 +50,42 @@ function shared_domain(left, right) {
   return same.length >= 2 ? "." + same.join(".") : "";
 }
 
-/** What the setup page may show of the saved answers. Secrets are only reported as present. */
-function current() {
-  const env = { ...process.env, ...read_env() }, value = (key) => String(env[key] || "").trim();
+/**
+ * What the setup page may show of the saved answers. Secrets are only reported as present. On a server whose ports and
+ * addresses are set elsewhere ("managed"), the answers are what the running program uses.
+ */
+function current({ managed = false } = {}) {
+  const env = { ...process.env, ...(!managed && read_env()) }, value = (key) => String(env[key] || "").trim();
   return {
-    team: Object.fromEntries(["merchant", "warrior", "priest", "ranger"].map((role) => [role, value("TEAM_" + role.toUpperCase()).replace(/^none$/, "")])),
+    managed,
+    team: named_team(env),
     realm: value("TEAM_REALM"),
     autostart: value("TEAM_AUTOSTART") === "true",
     user: value("PI_AUTH_USER"),
     access: value("PI_PUBLIC_MONITOR_HOST") ? "domain" : ["0.0.0.0", "::"].includes(value("CARACAL_BIND_HOST")) ? "network" : "local",
     monitorHost: value("PI_PUBLIC_MONITOR_HOST"),
     clientHost: value("PI_PUBLIC_CLIENT_HOST"),
-    publicView: value("PI_PUBLIC_VIEW") === "true",
+    publicView: !/^(0|false|no)$/i.test(value("PI_PUBLIC_VIEW")),
     monitorPort: value("PI_MONITOR_PORT") || "9024",
     clientPort: value("CLIENT_PORT") || "8088",
     hasToken: Boolean(value("AL_CODE_API_TOKEN")),
   };
 }
 
+/** The chosen merchant and fighters as settings. Adventure Land lets one merchant and three others play at a time. */
+function team_settings(team, account, fail) {
+  const chosen = [...new Set((Array.isArray(team) ? team : []).map(String))].map((name) => account.characters.find((entry) => entry.name === name) || fail(`${name} is not a character of this account.`));
+  const merchants = chosen.filter((entry) => entry.type === "merchant"), fighters = chosen.filter((entry) => entry.type !== "merchant");
+  if (!chosen.length) fail("Add at least one character.");
+  if (merchants.length > 1) fail("Only one merchant can play at a time.");
+  if (fighters.length > MAX_FIGHTERS) fail(`Only ${MAX_FIGHTERS} fighters can play at a time.`);
+  return { TEAM_MERCHANT: merchants[0]?.name || "none", TEAM_TRIO: fighters.map((entry) => entry.name).join(",") || "none" };
+}
+
 /** Turns the answers into .env values. With "saved" values, an empty password or token keeps the old one. */
-function settings(answers, account, session, saved = null) {
+function settings(answers, account, session, saved = null, { managed = false } = {}) {
   const fail = (message) => { throw new Error(message); };
-  const team = {};
-  for (const role of ["merchant", "warrior", "priest", "ranger"]) {
-    const name = String(answers.team?.[role] || "").trim();
-    if (name && (!NAME.test(name) || !account.characters.some((entry) => entry.name === name && entry.type === role))) fail(`${name} is not a ${role} of this account.`);
-    team["TEAM_" + role.toUpperCase()] = name || "none";
-  }
-  if (Object.values(team).every((name) => name === "none")) fail("Choose at least one character.");
+  const team = team_settings(answers.team, account, fail);
   if (!account.servers.includes(answers.realm)) fail("Choose a server.");
   const user = String(answers.user || "").trim(), password = String(answers.password || "");
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(user)) fail("The user name may contain letters, digits, dot, dash and underscore.");
@@ -83,6 +93,18 @@ function settings(answers, account, session, saved = null) {
   if (!keepPassword && password.length < 10) fail("The dashboard password needs at least 10 characters.");
   const token = answers.removeToken ? "" : String(answers.codeToken || (saved && saved.AL_CODE_API_TOKEN) || "").trim();
   if (token && !/^mcp_[A-Za-z0-9_-]+$/.test(token)) fail("The CODE token starts with mcp_.");
+  const personal = {
+    AL_SESSION: session,
+    AL_CODE_API_TOKEN: token,
+    ...team,
+    TEAM_REALM: answers.realm,
+    TEAM_AUTOSTART: answers.autostart ? "true" : "false",
+    PI_AUTH_USER: user,
+    PI_AUTH_PASSWORD_HASH: keepPassword ? saved.PI_AUTH_PASSWORD_HASH : require("./pi-auth-hash")(password),
+    PI_AUTH_SECRET: keepPassword ? saved.PI_AUTH_SECRET : crypto.randomBytes(32).toString("base64url"),
+    PI_PUBLIC_VIEW: answers.publicView ? "true" : "false",
+  };
+  if (managed) return personal;
   const port = (value, normal, label) => {
     const number = Number(value || normal);
     return Number.isInteger(number) && number > 0 && number < 65536 ? number : fail(`The ${label} port must be a number up to 65535.`);
@@ -98,17 +120,9 @@ function settings(answers, account, session, saved = null) {
     if (!shared_domain(monitorHost, clientHost)) fail("Both host names must belong to the same domain, so that one login works for both.");
   }
   return {
-    AL_SESSION: session,
-    AL_CODE_API_TOKEN: token,
-    ...team,
-    TEAM_REALM: answers.realm,
-    TEAM_AUTOSTART: answers.autostart ? "true" : "false",
-    PI_AUTH_USER: user,
-    PI_AUTH_PASSWORD_HASH: keepPassword ? saved.PI_AUTH_PASSWORD_HASH : require("./pi-auth-hash")(password),
-    PI_AUTH_SECRET: keepPassword ? saved.PI_AUTH_SECRET : crypto.randomBytes(32).toString("base64url"),
+    ...personal,
     PI_AUTH_COOKIE_DOMAIN: access === "domain" ? shared_domain(monitorHost, clientHost) : "",
     PI_AUTH_SECURE_COOKIE: access === "domain" ? "true" : "false",
-    PI_PUBLIC_VIEW: answers.publicView ? "true" : "false",
     PI_PUBLIC_MONITOR_HOST: monitorHost,
     PI_PUBLIC_CLIENT_HOST: clientHost,
     CARACAL_BIND_HOST: access === "network" ? "0.0.0.0" : "127.0.0.1",
@@ -119,16 +133,18 @@ function settings(answers, account, session, saved = null) {
   };
 }
 
-/** Other lines of an existing .env stay as they are. */
-function save(values) {
+/** Other lines of an existing file stay as they are. A managed server keeps the answers in runtime/setup.env, which is read after its .env. */
+function save(values, { managed = false } = {}) {
+  const file = managed ? SERVER_FILE : ENV_FILE;
   for (const [key, value] of Object.entries(values)) if (/['\r\n]/.test(value)) throw new Error(`${key} contains a character that cannot be saved.`);
   let kept = "# Written by the CaracAL+ setup. Keep this file private: AL_SESSION gives access to your game account.\n";
   try {
-    kept = fs.readFileSync(ENV_FILE, "utf8").split(/\r?\n/).filter((line) => !Object.hasOwn(values, line.split("=")[0].trim())).join("\n").trimEnd() + "\n";
+    kept = fs.readFileSync(file, "utf8").split(/\r?\n/).filter((line) => !Object.hasOwn(values, line.split("=")[0].trim()) && !/^TEAM_(WARRIOR|PRIEST|RANGER)=/.test(line)).join("\n").trimEnd() + "\n";
   } catch (error) { if (error.code !== "ENOENT") throw error; }
-  const temporary = ENV_FILE + ".new";
+  const temporary = file + ".new";
   fs.writeFileSync(temporary, kept + Object.entries(values).map(([key, value]) => `${key}='${value}'\n`).join(""), { mode: 0o600 });
-  fs.renameSync(temporary, ENV_FILE);
+  fs.renameSync(temporary, file);
+  if (managed) return;
   const config = path.join(CARACAL, "config.js");
   if (!fs.existsSync(config)) fs.copyFileSync(path.join(ROOT, "config", "caracAL.config.example.js"), config);
 }

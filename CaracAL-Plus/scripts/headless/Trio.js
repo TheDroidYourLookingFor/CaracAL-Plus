@@ -37,7 +37,7 @@
       }
       return;
     } catch (accountCodeError) {
-      if (parent.__ADVENTURELAND_ACCOUNT_CODE_MAP_FOUND) throw accountCodeError;
+      if (parent.__ADVENTURELAND_ACCOUNT_CODE_MAP_FOUND && !/^No locally synced/.test(accountCodeError?.message)) throw accountCodeError;
       console.warn("CaracAL+ account CODE map unavailable; using bundled Trio modules", accountCodeError);
     }
     await parent.caracAL.load_scripts(modules);

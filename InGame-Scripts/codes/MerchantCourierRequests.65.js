@@ -16,7 +16,7 @@ function courierEmergencyRequest(request) {
 /** No deliveries into a raid boss fight; the merchant would not survive it. */
 function courierTrioAtRaidBoss() {
     if (typeof TRIO_RAID_BOSS_TYPES === "undefined") return false;
-    var warrior = readCourierRequest(MERCHANT_CONFIG.warrior);
+    var warrior = readCourierRequest(MERCHANT_CONFIG.leader);
     return !!warrior && TRIO_RAID_BOSS_TYPES.indexOf(warrior.bossInterruptActive) !== -1;
 }
 
@@ -251,7 +251,7 @@ async function prepareCourierCapacity(requiredSlots, forced, unload) {
 
 function courierTripNeeded() {
     if (!MERCHANT_CONFIG.courier.enabled) return false;
-    var warrior = readCourierRequest(MERCHANT_CONFIG.warrior);
+    var warrior = readCourierRequest(MERCHANT_CONFIG.leader);
 
     if (warrior && (warrior.serverRegion !== server.region || warrior.serverId !== server.id)) return false;
     var courierRegion = warrior ? warrior.serverRegion : server.region;
@@ -338,9 +338,9 @@ function requestMluckPatrol() {
 function merchantWaitingStep() {
     if (mrt.forceCourier) {
         if (!MERCHANT_CONFIG.courier.enabled) return "Courier queued — enable courier in configuration";
-        var warrior = readCourierRequest(MERCHANT_CONFIG.warrior);
+        var warrior = readCourierRequest(MERCHANT_CONFIG.leader);
         var rogueStep = typeof merchantRogueWaitingStep === "function" ? merchantRogueWaitingStep() : null;
-        if (!warrior) return rogueStep || "Courier queued — waiting for a fresh " + MERCHANT_CONFIG.warrior + " status";
+        if (!warrior) return rogueStep || "Courier queued — waiting for a fresh " + MERCHANT_CONFIG.leader + " status";
         if (warrior.serverRegion !== server.region || warrior.serverId !== server.id) {
             return rogueStep || "Courier queued — waiting to join the trio's server";
         }

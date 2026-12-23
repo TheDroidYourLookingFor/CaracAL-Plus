@@ -9,7 +9,7 @@ var CARACAL_ACTIVITY_MAX_EVENTS = 25;
 var CARACAL_EVENT_MAX_SAMPLES = 1000;
 var CARACAL_RECORD_FRESH_MS = 120000;
 var CARACAL_MERCHANT = alTeam().merchant;
-var CARACAL_MEMBER_NAMES = [alTeam().warrior, alTeam().priest, alTeam().ranger, CARACAL_MERCHANT];
+var CARACAL_MEMBER_NAMES = alTeam().members.concat(CARACAL_MERCHANT);
 var CARACAL_TRACKTRIX_SCHEMA_VERSION = 1;
 var CARACAL_TRACKTRIX_RECORD_NAMES = ["Tracktrix.v1", "Exchange.v1", "TracktrixSnapshot.v1"];
 var CARACAL_WRITE_AT = typeof CARACAL_WRITE_AT === "object" && CARACAL_WRITE_AT ? CARACAL_WRITE_AT : {};
@@ -595,10 +595,7 @@ function caracalTeamNames() {
         if (Array.isArray(TEAM)) return TEAM.slice();
     } catch (_) { }
     try {
-        if (typeof CONFIG !== "undefined") return [CONFIG.warrior, CONFIG.priest, CONFIG.ranger];
-    } catch (_) { }
-    try {
-        if (typeof MERCHANT_CONFIG !== "undefined") return [MERCHANT_CONFIG.warrior, MERCHANT_CONFIG.priest, MERCHANT_CONFIG.ranger];
+        return alTeam().members.slice();
     } catch (_) { }
     return [];
 }

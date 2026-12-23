@@ -667,7 +667,7 @@ async function runCourierTrip(operationOwner) {
     operationOwner = operationOwner || merchantOperationOwner();
     merchantOperationCheckpoint(operationOwner);
     var forced = mrt.forceCourier;
-    var warrior = readCourierRequest(MERCHANT_CONFIG.warrior);
+    var warrior = readCourierRequest(MERCHANT_CONFIG.leader);
     if (warrior && (warrior.serverRegion !== server.region || warrior.serverId !== server.id)) return;
     var courierRegion = warrior ? warrior.serverRegion : server.region;
     var courierServerId = warrior ? warrior.serverId : server.id;

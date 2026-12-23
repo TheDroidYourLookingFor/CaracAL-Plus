@@ -33,7 +33,12 @@ var FOLLOWER_HOSTILE_COMBAT_SKILLS = {
     "3shot": true,
     "5shot": true,
     piercingshot: true,
-    curse: true
+    curse: true,
+    mentalburst: true,
+    quickstab: true,
+    quickpunch: true,
+    smash: true,
+    purify: true
 };
 
 function multiTargetSkillsAllowed() {
@@ -57,9 +62,9 @@ function availableCombatMp() {
 }
 
 function followerCanAttackWarriorTarget(target) {
-    if (role === "warrior") return true;
+    if (trioLeads) return true;
     var leader = freshWarriorState();
-    return !!(target && leader && leader.name === CONFIG.warrior &&
+    return !!(target && leader && leader.name === CONFIG.leader &&
         leader.readyForParty && !leader.rip && leader.hp > 0 &&
         leader.targetId === target.id && trioWarriorHolds(target) &&
         monsterIsSafeToClaim(target, target.mtype));
@@ -154,7 +159,7 @@ function recoverCombatAttackError(target, error) {
 function performCombatAction(name, action, mpCost, target) {
 
     if (MULTI_TARGET_COMBAT_SKILLS[name] && !multiTargetSkillsAllowed()) return false;
-    if (role !== "warrior" &&
+    if (!trioLeads &&
         (name === "attack" || FOLLOWER_HOSTILE_COMBAT_SKILLS[name]) &&
         !followerMayHit(target, name)) return false;
     var key = combatCooldownKey(name);
@@ -255,7 +260,7 @@ function skillReady(name, reserveMp) {
 }
 
 function setPrivateCombatTarget(target) {
-    if (role !== "warrior" && target && !followerTargetMatchesWarrior(target)) target = null;
+    if (!trioLeads && target && !followerTargetMatchesWarrior(target)) target = null;
     var targetId = target && target.id || null;
     if (lastPrivateTargetId === targetId) return false;
     lastPrivateTargetId = targetId;

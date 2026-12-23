@@ -43,7 +43,7 @@ function monsterHuntIdealStates() {
     var states = freshTeamStates();
     var warrior = null;
     states.forEach(function (state) {
-        if (state.name === CONFIG.warrior) warrior = state;
+        if (state.name === CONFIG.leader) warrior = state;
     });
     if (!warrior || warrior.rip || !(warrior.hp > 0)) {
         return { transient: true, reason: "the Warrior's state is not available" };
@@ -54,7 +54,7 @@ function monsterHuntIdealStates() {
             state.serverId === warrior.serverId && state.map === warrior.map &&
             state.instance === warrior.instance;
     });
-    var needed = Math.max(TEAM.length, Number(CONFIG.requiredReadyMembers) || 0);
+    var needed = TEAM.length;
     if (ready.length < needed) {
         return { transient: true, reason: "waiting for the whole Trio (" + ready.length + "/" + needed + ")" };
     }
@@ -577,7 +577,7 @@ function monsterHuntWatch(tracked) {
  * uses the same spawn-search pattern Auto mode uses (TrioMovement.5 travelToTeamOrMonsters).
  */
 function monsterHuntSearchesSpawn() {
-    if (role !== "warrior") return false;
+    if (!trioLeads) return false;
     var tracked = monsterHuntState.handled;
     return !!tracked && tracked.decision === "hunt" && tracked.modeOwned === true &&
         monsterMode === tracked.type;
@@ -586,7 +586,7 @@ function monsterHuntSearchesSpawn() {
 var monsterHuntTargetCache = {};
 
 function monsterHuntTargetIsSafe(monster, liveStats) {
-    if (role !== "warrior" || !monster || !liveStats) return true;
+    if (!trioLeads || !monster || !liveStats) return true;
     var tracked = monsterHuntState.handled;
     if (!tracked || tracked.decision !== "hunt" || tracked.modeOwned !== true ||
         monster.mtype !== tracked.type || monsterMode !== tracked.type) return true;

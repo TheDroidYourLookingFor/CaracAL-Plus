@@ -1,6 +1,6 @@
 # 🗡️ In-game scripts | Merchant and Trio for Adventure Land
 
-**A Merchant and a team of Warrior, Priest and Ranger that fight, supply and equip each other.** An optional Rogue farms on its own or joins the team. The same scripts run in the browser and in CaracAL+, which already contains them.
+**A Merchant and up to three fighters of any class that fight, supply and equip each other.** A Rogue can also farm on his own. The same scripts run in the browser and in CaracAL+, which already contains them.
 
 ## Install in the game
 
@@ -10,8 +10,8 @@
 | Character | File |
 | --- | --- |
 | Merchant | `characters/MerchantMain.js` |
-| Warrior, with all windows | `characters/TrioWarriorMain.js` |
-| Priest and Ranger, no windows | `characters/TrioFollowerMain.js` |
+| Leader (the Warrior, if you have one), with all windows | `characters/TrioWarriorMain.js` |
+| Other fighters, no windows | `characters/TrioFollowerMain.js` |
 | Rogue | `characters/RogueMain.js` |
 
 3. Start CODE on each character.
@@ -23,7 +23,7 @@ To choose between the windows and the light version, change one line in the star
 No names are written into the scripts. They take the highest character of each class in your account. To choose others, run this once in the CODE of each character:
 
 ```js
-alSetTeam({ merchant: "Name", warrior: "Name", priest: "Name", ranger: "Name" })
+alSetTeam({ merchant: "Name", members: ["Name", "Name", "Name"] })
 ```
 
 In CaracAL+ the team comes from its setup.

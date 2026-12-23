@@ -219,7 +219,7 @@ function monsterModeOptionsHtml() {
 }
 
 function buildTrioOptionsHtml() {
-    var locked = role !== "warrior";
+    var locked = !trioLeads;
     var body = "<div style='margin-top:10px;border-top:1px solid #333;padding-top:8px'>" +
         "<div style='color:#51D2E1;font-size:13px;margin-bottom:6px'>Monster selection</div>" +
         "<label for='trio_monster_mode' style='display:grid;grid-template-columns:1fr 260px;" +
@@ -272,7 +272,7 @@ function buildTrioOptionsHtml() {
         "</div></div>";
 
     var note = locked ?
-        "Session settings are controlled by " + CONFIG.warrior + ". Open OPTIONS on the Warrior to edit them." :
+        "Session settings are controlled by " + CONFIG.leader + ". Open OPTIONS on the Warrior to edit them." :
         "Changes apply immediately to all three running characters. Tuning settings and the selected hunting mode are saved and survive restarts.";
 
     return [
@@ -322,7 +322,7 @@ function trioServerOptionsHtml() {
 }
 
 function buildTrioServerHtml() {
-    var locked = role !== "warrior";
+    var locked = !trioLeads;
     var note = locked ?
         "Switch servers from the Warrior dashboard; it coordinates the other two characters." :
         "All three characters stop and acknowledge they are idle before their server changes are staggered.";
@@ -357,7 +357,7 @@ function buildTrioServerHtml() {
 }
 
 function switchTrioServerFromPanel() {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
     var selection = trioDashboardNativeSelection("#trio_server_select").val() || "";
     var separator = selection.indexOf("|");
     if (separator < 1) {
@@ -400,7 +400,7 @@ function finishSessionOptionChange(message) {
 }
 
 function applyTrioOptionsFromPanel() {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
     var invalid = [];
     var nextValues = {};
 
@@ -439,7 +439,7 @@ function applyTrioOptionsFromPanel() {
 }
 
 function resetTrioSessionOptions() {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
     var defaults = {};
     eachSessionOption(function (field) {
         defaults[field.key] = SESSION_CONFIG_DEFAULTS[field.key];
@@ -453,7 +453,7 @@ function resetTrioSessionOptions() {
 }
 
 function resetAutoTierProgression() {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
 
     trainingStats = {};
     targetPerformance = {};
@@ -474,7 +474,7 @@ function resetAutoTierProgression() {
     set(AUTO_PEAK_KEY, null);
 
     var states = readyTrainingStates();
-    if (states.length >= CONFIG.requiredReadyMembers) {
+    if (states.length >= trioQuorum("requiredReadyMembers")) {
         var nextMonster = chooseBestAutoStartingMonster(states);
         if (nextMonster) {
             selectedMonster = enforceAutoTierFloor(nextMonster, states);

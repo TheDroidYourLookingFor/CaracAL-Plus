@@ -2,11 +2,13 @@
 
 # ⚔️ CaracAL+ | Headless team runner for Adventure Land
 
-**Run a Merchant, Warrior, Priest and Ranger without a browser window, and watch them from anywhere in a live dashboard.** The in-game scripts that play the characters are included.
+**Run a Merchant and up to three fighters of any class without a browser window, and watch them from anywhere in a live dashboard.** The in-game scripts that play the characters are included.
+
+![The Live view: the team in a fight, with health, bags and charts](CaracAL-Plus/docs/live.jpg)
 
 [Play Adventure Land](https://adventure.land/) · [Quick start](#quick-start) · [In-game scripts](InGame-Scripts/README.md) · [Report a problem](https://github.com/TheDroidYourLookingFor/CaracAL-Plus/issues)
 
-CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.js client for Adventure Land. It adds a dashboard, a setup page, the game client in your browser and a complete set of scripts for a team of four.
+CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.js client for Adventure Land. It adds a dashboard, a setup page, the game client in your browser and a complete set of scripts for the whole team.
 
 ## What is inside
 
@@ -19,11 +21,26 @@ CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.j
 
 **Live view.** Your characters on the real game map, with health, gear, bags, bank, combat text, and charts for gold, XP, damage and kills.
 
-**Team play.** The Warrior, Priest and Ranger hunt together, pick targets by XP and gold, take Daisy's monster hunts, fight world bosses and run the Cave of Many Dreams.
+![Combat text over a fight](CaracAL-Plus/docs/combat.gif)
+
+**Any team.** Take a Warrior, a Priest and a Ranger, three Mages, or a single character. They hunt together, pick targets by XP and gold, take Daisy's monster hunts, fight world bosses and run the Cave of Many Dreams.
+
+![Choosing the team in the setup](CaracAL-Plus/docs/team.gif)
 
 **A working Merchant.** Banks, sells, upgrades, compounds, fishes, mines, exchanges, casts Merchant's Luck, checks Ponty and delivers potions and gear to the team, all by rules that you set.
 
 **Settings in the browser.** Loot rules, upgrade lists with minimum chances and scroll limits, hunt choices and class options, without editing files.
+
+![A tour of the windows: controls, merchant, hunt, crafting, bestiary, gear tiers, market and graphs](CaracAL-Plus/docs/menus.gif)
+
+<details>
+<summary>More pictures</summary>
+
+![Graphs of gold, XP, damage, healing, kills and items](CaracAL-Plus/docs/graphs.jpg)
+
+![The Live view in the ZZZ theme](CaracAL-Plus/docs/theme-zzz.jpg)
+
+</details>
 
 **Private by default.** The pages need a login and are open to your own computer only, until you choose otherwise.
 
@@ -58,7 +75,7 @@ More: [start options, Docker, rented servers, settings and troubleshooting](Cara
 
 - [caracAL](https://github.com/numbereself/caracAL) by numbereself, MIT licence, in `CaracAL-Plus/vendor/caracAL`.
 - Parts of the Live view follow the caracAL version by MooTheCows, also MIT.
-- Adventure Land and its graphics belong to its makers. This repository contains none of them; the client is downloaded from adventure.land.
+- Adventure Land and its graphics belong to its makers. This repository contains none of them apart from the screenshots; the client is downloaded from adventure.land.
 
 ## Contributing
 

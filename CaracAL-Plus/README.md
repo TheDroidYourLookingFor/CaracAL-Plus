@@ -2,21 +2,38 @@
 
 # ⚔️ CaracAL+ | Headless team runner for Adventure Land
 
-**Run a Merchant, Warrior, Priest and Ranger without a browser window, and watch them from anywhere in a live dashboard.** The in-game scripts that play the characters are included.
+**Run a Merchant and up to three fighters of any class without a browser window, and watch them from anywhere in a live dashboard.** The in-game scripts that play the characters are included.
+
+![The Live view: the team in a fight, with health, bags and charts](docs/live.jpg)
 
 [Play Adventure Land](https://adventure.land/) · [Quick start](#quick-start) · [In-game scripts](CODE/adventureland/README.md) · [Report a problem](https://github.com/TheDroidYourLookingFor/CaracAL-Plus/issues)
 
-CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.js client for Adventure Land. It adds a dashboard, a setup page, the game client in your browser and a complete set of scripts for a team of four.
+CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.js client for Adventure Land. It adds a dashboard, a setup page, the game client in your browser and a complete set of scripts for the whole team.
 
 ## Features
 
 **Live view.** Your characters on the real game map, with health, gear, bags, bank, combat text, and charts for gold, XP, damage and kills.
 
-**Team play.** The Warrior, Priest and Ranger hunt together, pick targets by XP and gold, take Daisy's monster hunts, fight world bosses and run the Cave of Many Dreams.
+![Combat text over a fight](docs/combat.gif)
+
+**Any team.** Take a Warrior, a Priest and a Ranger, three Mages, or a single character. They hunt together, pick targets by XP and gold, take Daisy's monster hunts, fight world bosses and run the Cave of Many Dreams.
+
+![Choosing the team in the setup](docs/team.gif)
 
 **A working Merchant.** Banks, sells, upgrades, compounds, fishes, mines, exchanges, casts Merchant's Luck, checks Ponty and delivers potions and gear to the team, all by rules that you set.
 
 **Settings in the browser.** Loot rules, upgrade lists with minimum chances and scroll limits, hunt choices and class options, without editing files.
+
+![A tour of the windows: controls, merchant, hunt, crafting, bestiary, gear tiers, market and graphs](docs/menus.gif)
+
+<details>
+<summary>More pictures</summary>
+
+![Graphs of gold, XP, damage, healing, kills and items](docs/graphs.jpg)
+
+![The Live view in the ZZZ theme](docs/theme-zzz.jpg)
+
+</details>
 
 **Private by default.** The pages need a login and are open to your own computer only, until you choose otherwise.
 
@@ -54,9 +71,18 @@ The setup page asks for your Adventure Land login, your characters, a login for 
 | `sh start.sh --setup-terminal` | Answer the questions in the terminal, without a browser |
 | `sh start.sh --setup --remote` | Open the setup page from another device on your home network |
 
+## Your team
+
+One merchant and up to three fighters play at a time, the limit of the game. Any mix works: a merchant with three Mages, a Warrior and a Priest, or a single character without a merchant.
+
+- A Warrior leads and takes the hits. Without one, the first fighter of the list chooses the targets.
+- A Priest heals everybody. Teams without one hunt weaker monsters in Auto mode.
+- Without a merchant, each fighter buys potions and sells junk himself.
+- The daily cave needs three fighters.
+
 ## Change the setup later
 
-Open the dashboard's **CaracAL Settings** and choose **Change setup**. The setup page opens with your saved answers, so you only fill in what changed: a new game password, another API token, other characters, ports or a new dashboard password. CaracAL+ then restarts by itself.
+Open the dashboard's **CaracAL Settings** and choose **Open setup**. The setup opens in a window with your saved answers, so you only fill in what changed: a new game password, another API token, other characters, ports or a new dashboard password. CaracAL+ then restarts by itself.
 
 When Adventure Land no longer accepts your saved login, the setup page opens instead of the dashboard, with a new setup code in the start window.
 
@@ -82,7 +108,8 @@ The setup writes `.env`. You can change it by hand and start again.
 
 | Name | Meaning |
 | --- | --- |
-| `TEAM_MERCHANT`, `TEAM_WARRIOR`, `TEAM_PRIEST`, `TEAM_RANGER` | Your characters. `none` leaves a role empty |
+| `TEAM_MERCHANT` | Your merchant, or `none` |
+| `TEAM_TRIO` | Up to three fighters of any class, with commas between the names, or `none` |
 | `TEAM_REALM` | Server a character starts on until you choose another in the dashboard |
 | `TEAM_AUTOSTART` | `true` starts the characters together with CaracAL+ |
 | `PI_PUBLIC_VIEW` | `true` lets visitors look without logging in. They cannot change anything |
@@ -118,7 +145,7 @@ The setup writes `.env`. You can change it by hand and start again.
 
 - [caracAL](https://github.com/numbereself/caracAL) by numbereself, MIT licence, in `vendor/caracAL`.
 - Parts of the Live view follow the caracAL version by MooTheCows, also MIT.
-- Adventure Land and its graphics belong to its makers. This repository contains none of them; the client is downloaded from adventure.land.
+- Adventure Land and its graphics belong to its makers. This repository contains none of them apart from the screenshots; the client is downloaded from adventure.land.
 
 ## Contributing
 

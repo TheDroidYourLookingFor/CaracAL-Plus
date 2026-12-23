@@ -64,7 +64,7 @@ function trioVisiblePlayer(name) {
 }
 
 function rememberVisibleMonsterStats() {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
 
     var changed = false;
     trioVisibleEntities().forEach(function (entity) {
@@ -148,7 +148,7 @@ function trioMayFight(monster) {
 }
 
 function trioWarriorHolds(monster) {
-    return monster.target === CONFIG.warrior || trioCooperativeBoss(monster);
+    return monster.target === CONFIG.leader || !trioLeaderTanks() && !!monster.target && isCurrentPartyMember(monster.target) || trioCooperativeBoss(monster);
 }
 
 function enabledInterruptBossTypes() {
@@ -182,7 +182,7 @@ function currentCombatMonsterTypes() {
 function currentTargetSnapshot() {
     var targetType = selectedMonster;
     var target = null;
-    if (role === "warrior" && leaderTargetId && typeof get_entity === "function") {
+    if (trioLeads && leaderTargetId && typeof get_entity === "function") {
         try { target = get_entity(leaderTargetId); } catch (_) { }
     }
 
@@ -316,7 +316,7 @@ function ownState() {
         rpiercing: character.rpiercing || 0,
         crit: character.crit || 0,
         critdamage: character.critdamage || 0,
-        damageType: role === "priest" ? "magical" : "physical",
+        damageType: role === "priest" || role === "mage" ? "magical" : "physical",
         serverRegion: server.region,
         serverId: server.id,
         homeServer: ownHome.key,
@@ -328,15 +328,15 @@ function ownState() {
         y: character.y,
         setupComplete: setupComplete,
         readyForParty: readyForParty(),
-        partyLeader: character.party || (role === "warrior" ? CONFIG.warrior : null),
-        targetId: role === "warrior" ? leaderTargetId : null,
-        targetType: role === "warrior" ? targetSnapshot.type : null,
-        targetName: role === "warrior" ? targetSnapshot.name : null,
-        targetHp: role === "warrior" ? targetSnapshot.hp : null,
-        targetMaxHp: role === "warrior" ? targetSnapshot.max_hp : null,
-        targetLevel: role === "warrior" ? targetSnapshot.level : null,
-        targetLive: role === "warrior" ? targetSnapshot.live : false,
-        targetPosition: role === "warrior" && targetSnapshot.map ? {
+        partyLeader: character.party || (trioLeads ? CONFIG.leader : null),
+        targetId: trioLeads ? leaderTargetId : null,
+        targetType: trioLeads ? targetSnapshot.type : null,
+        targetName: trioLeads ? targetSnapshot.name : null,
+        targetHp: trioLeads ? targetSnapshot.hp : null,
+        targetMaxHp: trioLeads ? targetSnapshot.max_hp : null,
+        targetLevel: trioLeads ? targetSnapshot.level : null,
+        targetLive: trioLeads ? targetSnapshot.live : false,
+        targetPosition: trioLeads && targetSnapshot.map ? {
             id: targetSnapshot.id,
             type: targetSnapshot.type,
             map: targetSnapshot.map,
@@ -346,15 +346,15 @@ function ownState() {
             updatedAt: stateTime
         } : null,
         selectedMonster: selectedMonster,
-        monsterMode: role === "warrior" ? monsterMode : null,
-        autoTargetGoal: role === "warrior" ? autoTargetGoal : null,
-        bossFallbackMonster: role === "warrior" ? bossFallbackMonster : null,
-        interruptBossTypes: role === "warrior" ? interruptBossTypes : null,
-        bossInterruptActive: role === "warrior" ? (bossInterruptState ? bossInterruptState.type : null) : null,
-        sessionOptions: role === "warrior" ? sessionOptionSnapshot() : null,
+        monsterMode: trioLeads ? monsterMode : null,
+        autoTargetGoal: trioLeads ? autoTargetGoal : null,
+        bossFallbackMonster: trioLeads ? bossFallbackMonster : null,
+        interruptBossTypes: trioLeads ? interruptBossTypes : null,
+        bossInterruptActive: trioLeads ? (bossInterruptState ? bossInterruptState.type : null) : null,
+        sessionOptions: trioLeads ? sessionOptionSnapshot() : null,
         monsterHunt: typeof monsterHuntPublicState === "function" ? monsterHuntPublicState() : null,
         scriptPaused: scriptPaused,
-        travelPlan: role === "warrior" ? regroupTravelPlan : null,
+        travelPlan: trioLeads ? regroupTravelPlan : null,
         impactSummary: typeof trioImpactSummary === "function" ? trioImpactSummary() : null,
         travelDiagnostics: trioTravelDiagnosticsSnapshot(stateTime),
         regroupAtTownId: regroupAtTownId,
@@ -395,7 +395,7 @@ function ownState() {
         },
         equipment: cachedStateEquipment,
 
-        destination: role === "warrior" && setupComplete && !maintenanceActive &&
+        destination: trioLeads && setupComplete && !maintenanceActive &&
             !scriptPaused && !character.rip && !is_transporting(character) &&
             !(character.c && character.c.town) ? (function () {
                 var destination = coordinatedHuntDestination || (smart.moving ? {
@@ -424,7 +424,7 @@ function ownState() {
                 }
                 return snapshot;
             })() : null,
-        travelId: CONFIG.synchronizedTravel && role === "warrior" ? coordinatedTravelId : null,
+        travelId: CONFIG.synchronizedTravel && trioLeads ? coordinatedTravelId : null,
         updatedAt: stateTime
     };
 }
@@ -510,20 +510,20 @@ function freshWarriorState() {
     var timestamp = now();
     function heartbeatTime(state) {
         var updatedAt = state && state.updatedAt;
-        if (!state || state.name !== CONFIG.warrior || typeof updatedAt !== "number" ||
+        if (!state || state.name !== CONFIG.leader || typeof updatedAt !== "number" ||
             !Number.isFinite(updatedAt) || updatedAt <= 0 || updatedAt > timestamp ||
             timestamp - updatedAt > CONFIG.teammateTimeoutMs) return null;
         return updatedAt;
     }
 
-    var leader = teamState[CONFIG.warrior];
+    var leader = teamState[CONFIG.leader];
     var leaderTime = heartbeatTime(leader);
     var storedLeader = get(WARRIOR_STATE_KEY);
     var storedTime = heartbeatTime(storedLeader);
     if (storedTime !== null && (leaderTime === null || storedTime > leaderTime)) {
         leader = storedLeader;
         leaderTime = storedTime;
-        teamState[CONFIG.warrior] = leader;
+        teamState[CONFIG.leader] = leader;
         _freshTeamStatesCache = null;
         _freshTeamStatesCacheAt = 0;
         _dashboardDirty = true;
@@ -532,7 +532,7 @@ function freshWarriorState() {
 }
 
 function publishWarriorState(state) {
-    if (role === "warrior") set(WARRIOR_STATE_KEY, state);
+    if (trioLeads) set(WARRIOR_STATE_KEY, state);
 }
 
 function publishOwnState(state) {

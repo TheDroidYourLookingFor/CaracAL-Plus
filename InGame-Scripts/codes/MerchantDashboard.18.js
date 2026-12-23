@@ -63,7 +63,7 @@ function requestMerchantServerSwitch(region, id) {
     if (server.region === region && server.id === id) return "current";
 
     var request = {
-        owner: MERCHANT_CONFIG.warrior,
+        owner: MERCHANT_CONFIG.leader,
         region: region,
         id: id,
         requestedAt: now(),

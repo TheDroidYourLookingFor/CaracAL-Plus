@@ -23,23 +23,25 @@ function read_json(request) {
 
 /**
  * Answers the setup page's requests: reads the account, then checks and saves the answers. With "keep", it changes an
- * existing setup, whose game login, dashboard password and token stay when they are left empty.
+ * existing setup, whose game login, dashboard password and token stay when they are left empty. A "managed" server has its
+ * ports and addresses set elsewhere, so they are neither asked for nor changed.
  */
-function setup_session({ keep = false } = {}) {
+function setup_session({ keep = false, managed = false, extra = () => ({}) } = {}) {
   let session = null, account = null;
-  const saved = () => (keep ? core.read_env() : null);
+  const saved = () => (managed ? process.env : keep ? core.read_env() : null);
   return {
     async account(body) {
       const own = keep && !body.session && !body.email;
-      session = own ? core.read_env().AL_SESSION : await core.game_session(body);
+      session = own ? saved().AL_SESSION : await core.game_session(body);
       account = await core.read_account(session);
-      return { ...account, ...(keep && { current: core.current() }) };
+      return { ...account, ...(keep && { current: { ...core.current({ managed }), ...extra() } }) };
     },
     save(body) {
       if (!account) throw new Error("Read your characters first.");
-      const values = core.settings(body, account, session, saved());
-      core.save(values);
-      return { monitorPort: values.PI_MONITOR_PORT };
+      const values = core.settings(body, account, session, saved(), { managed });
+      core.save(values, { managed });
+      const names = [values.TEAM_MERCHANT, ...values.TEAM_TRIO.split(",")].filter((name) => name !== "none");
+      return { monitorPort: values.PI_MONITOR_PORT, team: account.characters.filter((entry) => names.includes(entry.name)), realm: values.TEAM_REALM, autostart: Boolean(body.autostart) };
     },
   };
 }
@@ -83,7 +85,7 @@ function run_setup({ port, host, keep = false, reason = "CaracAL+ is not set up 
           return json(200, { ok: true, ...await steps.account(body) });
         }
         if (request.url !== "/api/save") return json(404, { ok: false, error: "Unknown request." });
-        json(200, { ok: true, ...steps.save(body) });
+        json(200, { ok: true, monitorPort: steps.save(body).monitorPort });
         server.close();
         setTimeout(() => { server.closeAllConnections(); resolve(); }, 500);
       } catch (error) {

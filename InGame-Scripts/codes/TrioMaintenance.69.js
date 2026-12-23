@@ -21,7 +21,7 @@ async function buyStarterLoadout() {
     var loadout = starterLoadout();
     var neededSpecs = loadout.filter(function (spec) {
         var equipped = equippedStarter(spec);
-        return !equipped && findBestInventoryItem(spec.name) === -1;
+        return !equipped && !character.slots[spec.slot] && findBestInventoryItem(spec.name) === -1;
     });
     if (!neededSpecs.length) return false;
 
@@ -381,7 +381,7 @@ function courierPotionNeed(itemName) {
 }
 
 function criticallyLowOnPotions() {
-    var critical = Math.max(0, CONFIG.courierCriticalPotionCount || 0);
+    var critical = Math.max(trioHasMerchant() ? 0 : 200, CONFIG.courierCriticalPotionCount || 0);
     return quantity("hpot0") <= critical || quantity("mpot0") <= critical;
 }
 
@@ -581,6 +581,9 @@ async function runRecurringMaintenance() {
             } catch (error) {
                 game_log(error.reason || error.message || "Potion restock failed", "orange");
             }
+            if (!trioHasMerchant()) await sellJunkItems().catch(function (error) {
+                game_log(error.reason || error.message || "Junk selling failed", "orange");
+            });
         }
 
         if (!trioMaintenanceLeaseOwned(leaseToken)) return;

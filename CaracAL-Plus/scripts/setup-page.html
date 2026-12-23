@@ -28,6 +28,21 @@
   details { margin-top: 14px; } summary { cursor: pointer; color: var(--mute); font-size: 14px; }
   a { color: var(--gold); }
   [hidden] { display: none !important; }
+  .slots { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 6px; font-size: 14px; font-weight: 600; }
+  .slots b { padding: 1px 9px; border-radius: 10px; background: #2b2b2b; color: var(--mute); font-size: 12px; font-weight: 600; }
+  .slots b.full { background: #3a3015; color: var(--gold); }
+  ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .who { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--class, #777); border-radius: 6px; background: #111; }
+  .who i { width: 24px; font-style: normal; font-size: 18px; text-align: center; }
+  .who div { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .who small { display: block; color: var(--mute); font-size: 12px; text-transform: capitalize; }
+  .who em { padding: 1px 8px; border-radius: 10px; background: #3a3015; color: var(--gold); font-size: 11px; font-style: normal; }
+  .who button { flex: none; width: 34px; height: 34px; margin: 0; padding: 0; border: 1px solid #555; background: #262626; color: #eee; font-size: 20px; line-height: 1; }
+  .who button:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+  .free { padding: 12px 10px; border: 1px dashed #444; border-radius: 6px; color: var(--mute); font-size: 13px; }
+  #others { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); max-height: 292px; overflow-y: auto; }
+  #others .who { opacity: .85; }
+  .embedded main { padding-top: 16px; } .embedded h1 { display: none; }
   @media (max-width: 520px) { .two { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -58,16 +73,16 @@
   <form id="rest" hidden>
     <section>
       <h2>2. Your team</h2>
-      <p>One character for each role. A role may stay empty, but the Trio scripts are made for a Warrior, a Priest and a Ranger together.</p>
-      <div class="two">
-        <label><span>Merchant</span><select name="merchant"></select></label>
-        <label><span>Warrior</span><select name="warrior"></select></label>
-        <label><span>Priest</span><select name="priest"></select></label>
-        <label><span>Ranger</span><select name="ranger"></select></label>
-        <label><span>Game server</span><select name="realm"></select></label>
-      </div>
-      <label class="check"><input type="checkbox" name="autostart"><span>Start the characters right away
-        <small>Leave this off to look at the merchant and loot settings first. You start each character in the dashboard.</small></span></label>
+      <p>One merchant and up to three fighters can play at a time. Take any mix of classes, or fewer characters.</p>
+      <div class="slots"><span>Merchant</span><b id="merchant-count"></b></div>
+      <ul id="merchant-list"></ul>
+      <div class="slots"><span>Fighters</span><b id="fighter-count"></b></div>
+      <ul id="fighter-list"></ul>
+      <div id="others-title" class="slots"><span>Your other characters</span></div>
+      <ul id="others"></ul>
+      <div class="two"><label><span>Game server</span><select name="realm"></select></label></div>
+      <label class="check"><input type="checkbox" name="autostart"><span><span id="autostart-label">Start the characters right away</span>
+        <small id="autostart-help">Leave this off to look at the merchant and loot settings first. You start each character in the dashboard.</small></span></label>
     </section>
     <section>
       <h2>3. Login for the dashboard</h2>
@@ -79,6 +94,7 @@
     </section>
     <section>
       <h2>4. Who may open the pages</h2>
+      <div id="network">
       <label class="check"><input type="radio" name="access" value="local" checked><span>Only this computer</span></label>
       <label class="check"><input type="radio" name="access" value="network"><span>My home network
         <small>Other devices open it by this computer's address. Not encrypted, so do not use it on a rented server.</small></span></label>
@@ -88,11 +104,12 @@
         <label><span>Address of the dashboard</span><input name="monitorHost" placeholder="bots.example.com"></label>
         <label><span>Address of the game client</span><input name="clientHost" placeholder="play.example.com"></label>
       </div>
+      </div>
       <label class="check"><input type="checkbox" name="publicView"><span>Visitors may look without logging in
         <small>They see characters, items and gold, but cannot change anything.</small></span></label>
       <details>
         <summary>More options</summary>
-        <div class="two">
+        <div id="ports" class="two">
           <label><span>Port of the dashboard</span><input name="monitorPort" type="number" min="1" max="65535" value="9024"></label>
           <label><span>Port of the game client</span><input name="clientPort" type="number" min="1" max="65535" value="8088"></label>
         </div>
@@ -108,7 +125,7 @@
   <section id="done" hidden>
     <h2>Saved</h2>
     <p id="progress" role="status">CaracAL+ now downloads the game client. The first time this takes a few minutes. The dashboard opens here by itself.</p>
-    <p><a id="open" href="/">Open the dashboard</a></p>
+    <p><a id="open" href="/" target="_top">Open the dashboard</a></p>
   </section>
 </main>
 <script>
@@ -133,22 +150,87 @@
     }
   }
 
-  /** Fills the character and server lists, with the highest character of each class chosen. */
-  function fill({ characters, servers, current }) {
-    for (const role of ["merchant", "warrior", "priest", "ranger"]) {
-      const own = characters.filter((entry) => entry.type === role).sort((a, b) => b.level - a.level);
-      rest.elements[role].replaceChildren(...own.map((entry) => new Option(`${entry.name} (level ${entry.level})`, entry.name)), new Option("Nobody", ""));
+  const FIGHTERS = 3, CLASSES = {
+    merchant: ["💰", "#e8bb55"], warrior: ["⚔️", "#e07523"], priest: ["✚", "#66dd66"], ranger: ["🏹", "#58b9e8"], rogue: ["🗡️", "#d9a441"], mage: ["🔮", "#b48cff"], paladin: ["🛡️", "#e6c7a0"],
+  };
+  let characters = [], team = [], managed = false;
+  const embedded = window.top !== window;
+  document.body.classList.toggle("embedded", embedded);
+
+  /** One line of a list: a character and the button that adds or removes it. */
+  function line(entry, sign, blocked, leads) {
+    const [icon, color] = CLASSES[entry.type] || ["•", "#777"];
+    const row = document.createElement("li"), picture = document.createElement("i"), text = document.createElement("div"), about = document.createElement("small"), button = document.createElement("button");
+    row.className = "who";
+    row.style.setProperty("--class", color);
+    picture.textContent = icon;
+    about.textContent = `Level ${entry.level} ${entry.type}`;
+    text.append(entry.name, about);
+    button.type = "button";
+    button.textContent = sign === "add" ? "+" : "−";
+    button.disabled = Boolean(blocked);
+    button.title = blocked || (sign === "add" ? "Add to the team" : "Take off the team");
+    button.setAttribute("aria-label", `${button.title}: ${entry.name}`);
+    button.addEventListener("click", () => {
+      team = sign === "add" ? [...team, entry.name] : team.filter((name) => name !== entry.name);
+      draw_team();
+    });
+    row.append(picture, text);
+    if (leads) {
+      const badge = document.createElement("em");
+      badge.textContent = "Leader";
+      badge.title = "Chooses what to fight. A Warrior leads when there is one, otherwise the first fighter of the list.";
+      row.append(badge);
     }
+    row.append(button);
+    return row;
+  }
+
+  /** Shows who is on the team, how many places are taken, and who can still be added. */
+  function draw_team() {
+    const chosen = team.map((name) => characters.find((entry) => entry.name === name)).filter(Boolean);
+    const merchants = chosen.filter((entry) => entry.type === "merchant"), fighters = chosen.filter((entry) => entry.type !== "merchant");
+    const leader = fighters.find((entry) => entry.type === "warrior") || fighters[0];
+    const show = (kind, list, places, empty) => {
+      const count = document.getElementById(kind + "-count"), free = document.createElement("li");
+      count.textContent = `${list.length} of ${places}`;
+      count.className = list.length >= places ? "full" : "";
+      free.className = "free";
+      free.textContent = empty;
+      document.getElementById(kind + "-list").replaceChildren(...list.map((entry) => line(entry, "remove", "", fighters.length > 1 && entry === leader)), ...(list.length < places ? [free] : []));
+    };
+    show("merchant", merchants, 1, "No merchant. Add one below, or play without.");
+    show("fighter", fighters, FIGHTERS, fighters.length ? `Room for ${FIGHTERS - fighters.length} more` : "No fighters. Add up to three below.");
+    const others = characters.filter((entry) => !chosen.includes(entry));
+    document.getElementById("others-title").hidden = !others.length;
+    document.getElementById("others").replaceChildren(...others.map((entry) => line(entry, "add",
+      entry.type === "merchant" ? merchants.length && "Only one merchant can play. Take the other one off first." : fighters.length >= FIGHTERS && "All three places are taken. Take a fighter off first.")));
+  }
+
+  /** The team that is offered first: the highest merchant, warrior, priest and ranger, then whoever is highest. */
+  function first_team() {
+    const best = (type) => characters.find((entry) => entry.type === type)?.name;
+    const fighters = [...new Set([best("warrior"), best("priest"), best("ranger"), ...characters.filter((entry) => entry.type !== "merchant").map((entry) => entry.name)])];
+    return [best("merchant"), ...fighters.filter(Boolean).slice(0, FIGHTERS)].filter(Boolean);
+  }
+
+  /** Fills the lists with what the account has and, when changing a setup, with the saved answers. */
+  function fill({ characters: own, servers, current }) {
+    characters = own.sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+    const saved_team = current ? [current.team.merchant, ...(current.team.members || [])].filter((name) => own.some((entry) => entry.name === name)) : [];
+    team = saved_team.length ? saved_team : first_team();
+    draw_team();
     rest.elements.realm.replaceChildren(...servers.map((key) => new Option(key.replace(/^SR_/, ""), key)));
     if (!current) return;
-    for (const role of ["merchant", "warrior", "priest", "ranger"]) {
-      const list = rest.elements[role], saved = current.team[role];
-      if ([...list.options].some((option) => option.value === saved)) list.value = saved;
-    }
     const realm = servers.find((key) => key.replace(/^SR_/, "") === current.realm.replace(/^SR_/, ""));
     if (realm) rest.elements.realm.value = realm;
     for (const name of ["user", "access", "monitorHost", "clientHost", "monitorPort", "clientPort"]) rest.elements[name].value = current[name];
-    for (const name of ["autostart", "publicView"]) rest.elements[name].checked = current[name];
+    rest.elements.publicView.checked = current.publicView;
+    rest.elements.autostart.checked = true;
+    document.getElementById("autostart-label").textContent = "Start newly added characters right away";
+    document.getElementById("autostart-help").textContent = "The others go on as they are: running, paused or stopped.";
+    managed = current.managed;
+    document.getElementById("network").hidden = document.getElementById("ports").hidden = managed;
     document.getElementById("domain").hidden = current.access !== "domain";
     document.getElementById("remove-token").hidden = !current.hasToken;
     if (current.hasToken) rest.elements.codeToken.placeholder = "saved - leave empty to keep it";
@@ -187,20 +269,20 @@
 
   rest.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const { merchant, warrior, priest, ranger, newPassword, ...answers } = Object.fromEntries(new FormData(rest));
-    const saved = await send(rest, api + "save", { ...answers, code: login.elements.code.value, password: newPassword, team: { merchant, warrior, priest, ranger } });
+    const { newPassword, ...answers } = Object.fromEntries(new FormData(rest));
+    const saved = await send(rest, api + "save", { ...answers, code: login.elements.code.value, password: newPassword, team });
     if (!saved) return;
     login.hidden = rest.hidden = true;
     done.hidden = false;
-    const target = answers.access === "domain" ? `https://${answers.monitorHost}/` : `${location.protocol}//${location.hostname}:${answers.monitorPort}/`;
+    const target = managed ? location.origin + "/" : answers.access === "domain" ? `https://${answers.monitorHost}/` : `${location.protocol}//${location.hostname}:${answers.monitorPort}/`;
     document.getElementById("open").href = target;
     if (change) document.getElementById("progress").textContent = "CaracAL+ is restarting. The dashboard opens here by itself in about a minute.";
     if (answers.access === "domain" && !change) {
       document.getElementById("progress").textContent = "CaracAL+ now downloads the game client, which takes a few minutes the first time. Then open the dashboard at your address.";
       return;
     }
-    if (answers.access === "domain" && location.hostname !== answers.monitorHost) return;
-    setTimeout(() => setInterval(() => fetch(target + "pi-auth/state", { mode: "no-cors" }).then(() => { location.href = target; }, () => {}), 4000), change ? 15000 : 0);
+    if (!managed && answers.access === "domain" && location.hostname !== answers.monitorHost) return;
+    setTimeout(() => setInterval(() => fetch(target + "pi-auth/state", { mode: "no-cors" }).then(() => { window.top.location.href = target; }, () => {}), 4000), change ? 15000 : 0);
   });
 
   if (change) prepare_change();

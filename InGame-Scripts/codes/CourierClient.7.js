@@ -197,7 +197,7 @@ async function runStartupSetup() {
         }
         if (scriptPaused) { setupStarted = false; return; }
 
-        if (character.name === CONFIG.tutorialCharacter) {
+        if (character.name === CONFIG.leader) {
             await runWarriorTutorialExtras();
         }
     } else {
@@ -211,7 +211,7 @@ async function runStartupSetup() {
     if (scriptPaused) { setupStarted = false; return; }
 
     setupComplete = true;
-    var stagger = role === "ranger" ? 5 * 60 * 1000 : (role === "priest" ? 10 * 60 * 1000 : (role === "rogue" ? 150 * 1000 : 0));
+    var stagger = [0, 10, 5][TEAM.indexOf(character.name)] * 60 * 1000 || 0;
     nextMaintenanceAt = now() + CONFIG.maintenanceEveryMs + stagger;
     nextMaintenanceAttemptAt = now() + MAINTENANCE_RETRY_BACKOFF_MS;
     publishOwnState();

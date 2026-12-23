@@ -77,7 +77,7 @@ function trioDashboardCleanup() {
             }
             delete metricsUi[sourceKey];
 
-            var trioMetricsSourceNames = [alTeam().warrior, alTeam().priest, alTeam().ranger];
+            var trioMetricsSourceNames = alTeam().members.slice();
             TEAM.forEach(function (name) {
                 if (trioMetricsSourceNames.indexOf(name) === -1) trioMetricsSourceNames.push(name);
             });
@@ -130,7 +130,7 @@ sessionXpSnapshots[character.name] = {
 };
 
 if (!role) {
-    game_log("This code is configured only for the Warrior, Priest and Ranger of the team.", "red");
+    game_log("This code is configured only for the fighters of the team.", "red");
     throw new Error("Unknown character: " + character.name);
 }
 

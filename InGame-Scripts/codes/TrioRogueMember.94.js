@@ -34,9 +34,9 @@ function trioRogueOwnModeIsTrio() {
     return typeof rogueMode !== "undefined" && rogueMode === "trio" && character.ctype === "rogue";
 }
 
-/** Names that can never be "the Rogue": the three fixed Trio members and the Merchant. */
+/** Names that can never be "the Rogue": the chosen Trio members and the Merchant. */
 function trioRogueFixedNames() {
-    return [CONFIG.warrior, CONFIG.priest, CONFIG.ranger, CONFIG.merchant];
+    return TRIO_ROGUE_BASE_TEAM.concat(CONFIG.merchant);
 }
 
 /** The Rogue that is currently counted as a Trio member (null = none). */

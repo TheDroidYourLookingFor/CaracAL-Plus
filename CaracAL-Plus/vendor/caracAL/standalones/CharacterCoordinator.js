@@ -1671,7 +1671,8 @@ async function check_server_latency(servers) {
   };
 }
 
-async function restart_after_client_update(result) {
+/** Asks the game client, which runs on its own, to start again with the current files and settings. */
+async function restart_game_client() {
   const client_origin = String(process.env.PI_CLIENT_CONTROL_ORIGIN || "http://localhost:8088").replace(/\/$/, "");
   const service_secret = String(process.env.PI_AUTH_SECRET || "");
   let client_restarted = false;
@@ -1691,6 +1692,11 @@ async function restart_after_client_update(result) {
   } else {
     client_restart_error = "PI_AUTH_SECRET is not configured for the internal client restart request";
   }
+  return { client_restarted, client_restart_error };
+}
+
+async function restart_after_client_update(result) {
+  const { client_restarted, client_restart_error } = await restart_game_client();
   setTimeout(() => (process.env.CARACAL_LAUNCHER ? process.emit("SIGTERM", "SIGTERM") : process.exit(0)), 1200);
   return { ...result, restartRequested: true, clientRestarted: client_restarted, clientRestartError: client_restart_error };
 }
@@ -2429,8 +2435,9 @@ function read_trio_map_details(map_id) {
       });
     }
   });
-  if (process.env.CARACAL_LAUNCHER) {
-    const setup = require("../../../scripts/setup-server").setup_session({ keep: true });
+  {
+    const managed = !process.env.CARACAL_LAUNCHER;
+    const setup = require("../../../scripts/setup-server").setup_session({ keep: true, managed, extra: () => get_monitor_settings().team() });
     const answer = (action) => async (req, res) => {
       res.setHeader("Cache-Control", "no-store");
       if (!pi_auth.authenticated(req)) return res.status(401).json({ ok: false, error: "Log in first." });
@@ -2446,11 +2453,13 @@ function read_trio_map_details(map_id) {
       res.sendFile(path.join(PI_PROJECT_ROOT, "scripts", "setup-page.html"));
     });
     wrapper.post("/setup/account", answer((body) => setup.account(body)));
-    wrapper.post("/setup/save", answer((body) => {
+    wrapper.post("/setup/save", answer(async (body) => {
       const result = setup.save(body);
-      fs_regular.writeFileSync(path.join(PI_PROJECT_ROOT, "runtime", "setup-changed"), "");
+      get_monitor_settings().set_team(result);
+      if (managed) await restart_game_client();
+      else fs_regular.writeFileSync(path.join(PI_PROJECT_ROOT, "runtime", "setup-changed"), "");
       get_monitor_settings().restart();
-      return result;
+      return { monitorPort: result.monitorPort };
     }));
   }
   wrapper.post("/pi-settings/restart", async (req, res) => {
@@ -3287,22 +3296,49 @@ function read_trio_map_details(map_id) {
     };
   }
 
+  function team_script(is_merchant) {
+    return "adventureland/headless/" + (is_merchant ? "Merchant.js" : "Trio.js");
+  }
+
+  /** The team as it plays now: who is on it, and the server the characters start on. */
+  function current_team() {
+    const { merchant, members } = JSON.parse(process.env.CARACAL_TEAM);
+    const names = [merchant, ...members].filter((name) => character_manage[name]);
+    return { team: { merchant, members }, realm: names.map((name) => character_manage[name].realm).find(Boolean) || process.env.TEAM_REALM || "" };
+  }
+
+  /**
+   * Saves who plays after the next start. New members get the script of their kind and start by themselves when that was
+   * asked for; everybody who is not on the team stays off, so that the game's limit of characters is never passed.
+   */
+  function set_team({ team, realm, autostart }) {
+    const before = current_team(), saved = pi_monitor_settings.characters;
+    const old_names = [before.team.merchant, ...before.team.members], names = team.map((entry) => entry.name);
+    for (const { name, type } of team) {
+      const block = character_manage[name];
+      saved[name] = { typescript: null, version: 0, enabled: false, script: team_script(type === "merchant"), ...(block && Object.fromEntries(CHARACTER_SETTING_KEYS.filter((key) => key in block).map((key) => [key, block[key]]))), ...saved[name] };
+      if (!old_names.includes(name)) Object.assign(saved[name], { script: team_script(type === "merchant"), typescript: null, enabled: autostart, stopped: !autostart });
+      if (!block || !old_names.includes(name) || realm.replace(/^SR_/, "") !== before.realm.replace(/^SR_/, "")) saved[name].realm = realm;
+    }
+    for (const name of new Set([...Object.keys(character_manage), ...Object.keys(saved)])) {
+      if (!names.includes(name)) saved[name] = { ...saved[name], enabled: false, stopped: true };
+    }
+    write_pi_monitor_settings(pi_monitor_settings);
+  }
+
   async function sync_character_settings() {
     const account = await my_acc.updateInfo();
     const account_names = Array.isArray(account && account.characters)
       ? account.characters.map((character) => character && character.name).filter(Boolean)
       : [];
     const account_name_set = new Set(account_names);
-    const template = Object.values(character_manage).find((character) =>
-      character && (character.script || character.typescript),
-    ) || {};
     const added = [];
     for (const name of account_names) {
       if (character_manage[name]) continue;
       const character = {
         realm: default_realm.key,
-        script: template.script || "caracAL/examples/crabs.js",
-        typescript: template.typescript || null,
+        script: team_script(character_account_meta(name).isMerchant),
+        typescript: null,
         enabled: false,
         version: 0,
         paused: true,
@@ -3357,6 +3393,8 @@ function read_trio_map_details(map_id) {
     update_global: update_global_settings,
     sync_characters: sync_character_settings,
     restart: restart_caracAL,
+    team: current_team,
+    set_team,
   };
 
   monitor_controls = {

@@ -29,12 +29,12 @@ async function setup_in_terminal() {
     console.log("\nCaracAL+ setup. Your game password goes to adventure.land only and is not saved.\n");
     const session = await core.game_session({ email: await ask("Adventure Land e-mail"), password: await secret("Adventure Land password") });
     const account = await core.read_account(session);
-    const team = {};
-    for (const role of ["merchant", "warrior", "priest", "ranger"]) {
-      const own = account.characters.filter((entry) => entry.type === role).sort((a, b) => b.level - a.level).map((entry) => entry.name);
-      const name = own.length ? await ask(`${role} (${own.join(", ")}, or none)`, own[0]) : "";
-      team[role] = name === "none" ? "" : name;
-    }
+    const own = [...account.characters].sort((a, b) => b.level - a.level);
+    const merchants = own.filter((entry) => entry.type === "merchant").map((entry) => entry.name), fighters = own.filter((entry) => entry.type !== "merchant");
+    const merchant = merchants.length ? await ask(`Merchant (${merchants.join(", ")}, or none)`, merchants[0]) : "none";
+    if (fighters.length) console.log("Fighters: " + fighters.map((entry) => `${entry.name} (${entry.type} ${entry.level})`).join(", "));
+    const trio = fighters.length ? await ask("Up to three fighters of any class, with commas between them, or none", fighters.slice(0, 3).map((entry) => entry.name).join(",")) : "none";
+    const team = [merchant, ...trio.split(",")].map((name) => name.trim()).filter((name) => name && name !== "none");
     const answers = { team, realm: await ask(`Game server (${account.servers.join(", ")})`, account.servers[0]), autostart: await yes("Start the characters right away?") };
     answers.user = await ask("User name for the dashboard", "admin");
     answers.password = await secret("New password for the dashboard, at least 10 characters");

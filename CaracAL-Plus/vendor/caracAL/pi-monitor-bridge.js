@@ -1,5 +1,5 @@
 (() => {
-  const {merchant: MERCHANT_NAME = "no-merchant", warrior: WARRIOR_NAME = "no-warrior", priest: PRIEST_NAME = "no-priest", ranger: RANGER_NAME = "no-ranger"} = window.CARACAL_TEAM || {};
+  const {merchant: MERCHANT_NAME = "no-merchant", leader: LEADER_NAME = "no-leader"} = window.CARACAL_TEAM || {};
   const BUTTON_ID = "pi-monitor-tools-button";
   const MENU_ID = "pi-monitor-tools-menu";
   const OVERLAY_ID = "pi-character-overlay";
@@ -5145,7 +5145,7 @@
       name === MERCHANT_NAME ? MERCHANT_NAME + ".MerchantEvents.stateV3" : "",
       name === MERCHANT_NAME ? MERCHANT_NAME + ".MerchantEvents.state" : "",
       `cstore_droid_trio_state_v2_${name}`,
-      name === WARRIOR_NAME ? "cstore_droid_warrior_live_state_v1" : "",
+      name === LEADER_NAME ? "cstore_droid_warrior_live_state_v1" : "",
       name === MERCHANT_NAME ? "cstore_droid_merchant_state_v3" : "",
       name === MERCHANT_NAME ? "cstore_droid_merchant_state_v1" : "",
     ];
@@ -13755,6 +13755,7 @@
         ["Resources", "📈", false, () => openResourcePanel()],
         ["Server", "🌐", false, () => operationsOpenScriptDashboard("merchant-server", "Switch Trio Server")],
         ["Settings", "⚙", false, () => openSettingsPanel()],
+        ["Setup", "🧭", false, openSetupWindow],
         ["Storage", "▤", false, () => operationsOpenScriptDashboard("script-storage", "Script Storage")],
         ["UI Settings", "🎨", true, liveUiSettingsOpen],
         ["Update", "⬆️", false, () => openClientUpdateCheck()],
@@ -14393,7 +14394,7 @@
   }
 
   const CHARACTER_SCRIPT_SHORTCUTS = {
-    [WARRIOR_NAME]: [
+    [LEADER_NAME]: [
       { id: "trio-hunt", label: "Trio Hunt", icon: "🎯" },
       { id: "trio-inventory", label: "Trio Inventory", icon: "🎒" },
       ...INGAME_SCRIPT_DASHBOARDS.filter((dashboard) => [
@@ -15425,7 +15426,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-107";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-108";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
@@ -16439,10 +16440,10 @@
     );
 
     const setupSection = settingsSection(
-      "Setup",
-      "Change your game login, API token, team, dashboard password, ports or who may open the pages. Opens the setup page with your saved answers.",
+      "Team, account and login",
+      "Choose who plays, or enter a new game password, session, API token or dashboard login. Everything saved is filled in already.",
     );
-    setupSection.appendChild(settingsPanelButton("Change setup", () => window.open("/setup", "_blank", "noopener")));
+    setupSection.appendChild(settingsPanelButton("Open setup", openSetupWindow));
 
     const codeSyncSection = settingsSection(
       "CODE downloads",
@@ -16524,8 +16525,36 @@
     const saveButton = settingsPanelButton("Save settings", () => form.requestSubmit());
     const closeButton = settingsPanelButton("Close", closeSettingsPanel, true);
     actions.append(restartButton, closeButton, saveButton);
-    form.append(characterSection, globalSection, optionalMenusSection, ...(window.CARACAL_SITE?.canChangeSetup ? [setupSection] : []), codeSyncSection, securityNote, actions);
+    form.append(setupSection, characterSection, globalSection, optionalMenusSection, codeSyncSection, securityNote, actions);
     body.appendChild(form);
+  }
+
+  /** The setup wizard in a window of its own, over the dashboard. */
+  function openSetupWindow() {
+    if (operationsViewOnly) return void showDashboardNotice("Sign in to change the setup.", true);
+    closeSettingsPanel();
+    document.getElementById("pi-setup-window")?.remove();
+    const backdrop = style(document.createElement("div"), { position: "fixed", inset: "0", zIndex: "2147483647", display: "grid", placeItems: "center", background: "rgba(0,0,0,.65)" });
+    backdrop.id = "pi-setup-window";
+    const box = style(document.createElement("section"), {
+      display: "flex", flexDirection: "column", width: "min(720px, calc(100vw - 20px))", height: "min(900px, calc(100vh - 20px))", overflow: "hidden",
+      border: "2px solid #777", borderRadius: "8px", background: "#111", boxShadow: "0 8px 32px rgba(0,0,0,.75)",
+    });
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "CaracAL+ setup");
+    const header = style(document.createElement("div"), { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderBottom: "1px solid #3a3a3a" });
+    const title = style(document.createElement("div"), { color: "#f0c766", font: "bold 15px system-ui, sans-serif" });
+    title.textContent = "CaracAL+ setup";
+    const close = () => { backdrop.remove(); document.removeEventListener("keydown", escape, true); };
+    const escape = (event) => { if (event.key === "Escape") close(); };
+    header.append(title, settingsPanelButton("Close", close, true));
+    const frame = style(document.createElement("iframe"), { flex: "1", width: "100%", border: "0" });
+    frame.title = "CaracAL+ setup";
+    frame.src = "/setup";
+    box.append(header, frame);
+    backdrop.append(box);
+    document.addEventListener("keydown", escape, true);
+    document.body.append(backdrop);
   }
 
   async function openSettingsPanel(initialName = "") {

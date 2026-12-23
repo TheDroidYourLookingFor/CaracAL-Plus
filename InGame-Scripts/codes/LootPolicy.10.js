@@ -11,11 +11,7 @@
     throw new Error(message);
 })();
 
-var MERCHANT_TEAM = [
-    MERCHANT_CONFIG.warrior,
-    MERCHANT_CONFIG.priest,
-    MERCHANT_CONFIG.ranger
-];
+var MERCHANT_TEAM = alTeam().members.slice();
 
 var MERCHANT_TRIO_ROSTER_MAX_AGE_MS = 90000;
 
@@ -759,7 +755,7 @@ var craftLedger = get(CRAFT_FUND_KEY) || {
     }
     MERCHANT_CONFIG.statePrefix = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantEvents", "state", "droid_merchant_state_v1");
     MERCHANT_CONFIG.courier.stateKey = alStorageKey(MERCHANT_CONFIG.merchant, "Trio", "courierState", "droid_merchant_courier_v1");
-    MERCHANT_CONFIG.courier.warriorStateKey = alStorageKey(MERCHANT_CONFIG.warrior, "Trio", "warriorState", "droid_warrior_live_state_v1");
+    MERCHANT_CONFIG.courier.warriorStateKey = alStorageKey(MERCHANT_CONFIG.leader, "Trio", "warriorState", "droid_warrior_live_state_v1");
 })();
 
 (function enforcePotionReserveFloor() {

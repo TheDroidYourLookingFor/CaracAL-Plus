@@ -162,7 +162,7 @@ let itemChartOffset = 0;
 
 let lootMonthName = new Date().toLocaleString('en', { month: 'long' });
 let lootMonthLegacyKey = 'lootItems' + lootMonthName;
-let lootMonthKey = alStorageKey(CONFIG.warrior, "TrioDashboard", "lootItems_" + lootMonthName, lootMonthLegacyKey);
+let lootMonthKey = alStorageKey(CONFIG.leader, "TrioDashboard", "lootItems_" + lootMonthName, lootMonthLegacyKey);
 let savedLoot = alStorageRead(lootMonthKey, {});
 let lootDirty = false;
 

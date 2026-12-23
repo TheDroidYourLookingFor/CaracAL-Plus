@@ -431,11 +431,11 @@ function trioHuntAutoButtonHtml(goal, locked) {
 }
 
 function buildTrioHuntBodyHtml() {
-    var locked = role !== "warrior";
+    var locked = !trioLeads;
     var html = "<div id='trio_hunt_body'>";
     html += "<div style='font-size:10px;color:" + (locked ? "#CCAA22" : "#888") + ";line-height:1.4;margin-bottom:8px'>";
     html += locked ?
-        "The Warrior controls the trio's hunting target. Open HUNT on " + escapeTrioHtml(CONFIG.warrior) + " to change it." :
+        "The Warrior controls the trio's hunting target. Open HUNT on " + escapeTrioHtml(CONFIG.leader) + " to change it." :
         "Choose an automatic goal or pick a manual target. Auto - Gear prioritizes the highest NPC-value wearable drop that improves the trio and can be safely farmed; every mode keeps the existing safety and formation checks.";
     html += "</div>";
 
@@ -481,7 +481,7 @@ function trioHuntSubTitle(view) {
 }
 
 function buildTrioHuntSubBodyHtml(view) {
-    var locked = role !== "warrior";
+    var locked = !trioLeads;
     if (view === "bosses") return "<div id='trio_hunt_sub_body'>" + buildTrioBossListHtml(locked) + "</div>";
     if (view === "quick") return "<div id='trio_hunt_sub_body'>" +
         "<div style='font-size:10px;color:" + (locked ? "#CCAA22" : "#888") + ";line-height:1.4;margin-bottom:8px'>" +
@@ -514,7 +514,7 @@ function buildTrioHuntSubHtml(view) {
 
 function bindTrioHuntTargetButtons(selector) {
     trioDashboardNativeSelection(selector + " .trio_hunt_choice").off("click.trioHunt").on("click.trioHunt", function () {
-        if (role !== "warrior") return;
+        if (!trioLeads) return;
         var nextMode = trioDashboardNativeSelection(this).attr("data-monster-type") || "auto";
         var requestedAutoGoal = nextMode === "auto" ? autoTargetGoal : autoTargetGoalFromMode(nextMode);
         var nextIsAuto = nextMode === "auto" || requestedAutoGoal !== null;

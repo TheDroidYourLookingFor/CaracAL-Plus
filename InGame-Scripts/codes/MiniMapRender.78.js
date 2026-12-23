@@ -288,7 +288,7 @@ function merchantMapDrawDoors(ctx, bounds, doors) {
 function merchantMapTrioNames() {
     var configured = typeof merchantTrioActiveTeam === "function" ? merchantTrioActiveTeam() :
         (typeof MERCHANT_TEAM !== "undefined" && Array.isArray(MERCHANT_TEAM) ? MERCHANT_TEAM :
-            [alTeam().warrior, alTeam().priest, alTeam().ranger]);
+            alTeam().members.slice());
     var names = [];
     configured.forEach(function (name) {
         if (name && names.indexOf(name) === -1) names.push(name);

@@ -1,8 +1,7 @@
 var CONFIG = {
-    warrior: alTeam().warrior,
-    priest: alTeam().priest,
+    leader: alTeam().leader,
+    healer: alTeam().healer,
     ranger: alTeam().ranger,
-    tutorialCharacter: alTeam().warrior,
 
     minMonsterXp: 100,
     maxMonsterAttack: 300,
@@ -198,7 +197,7 @@ function sessionOptionSnapshot() {
     return snapshot;
 }
 
-var TRIO_SESSION_OPTIONS_KEY = alStorageKey(CONFIG.warrior, "Trio", "sessionOptions");
+var TRIO_SESSION_OPTIONS_KEY = alStorageKey(CONFIG.leader, "Trio", "sessionOptions");
 
 eachSessionOption(function (field) {
     SESSION_CONFIG_DEFAULTS[field.key] = CONFIG[field.key];
@@ -220,7 +219,7 @@ function acceptSessionOptionSnapshot(snapshot, options) {
     if (!options || options.persist !== false) trioSavePersistedSessionOptions();
 }
 
-var MONSTER_HUNT_OPTIONS_KEY = alStorageKey(CONFIG.warrior, "Trio", "monsterHuntOptions");
+var MONSTER_HUNT_OPTIONS_KEY = alStorageKey(CONFIG.leader, "Trio", "monsterHuntOptions");
 
 function trioLoadPersistedSessionOptions() {
     var saved = alStorageRead(TRIO_SESSION_OPTIONS_KEY, null);
@@ -249,33 +248,48 @@ function trioLoadPersistedSessionOptions() {
 }
 
 function trioSavePersistedSessionOptions() {
-    if (character.name !== CONFIG.warrior) return;
+    if (character.name !== CONFIG.leader) return;
     alStorageWrite(TRIO_SESSION_OPTIONS_KEY, sessionOptionSnapshot());
 }
 
 trioLoadPersistedSessionOptions();
 
-var TEAM = [CONFIG.warrior, CONFIG.priest, CONFIG.ranger];
+var TEAM = alTeam().members.slice();
+
+/** How many members a rule needs, but never more than the team has. */
+function trioQuorum(key) {
+    return Math.max(1, Math.min(Number(CONFIG[key]) || 1, TEAM.length));
+}
+
+/** Without a merchant everybody buys potions and sells junk on his own. */
+function trioHasMerchant() {
+    return !!CONFIG.merchant && CONFIG.merchant !== "no-merchant";
+}
+
+/** Only a Warrior can pull monsters off the others, so the others stay behind him. Any other leader just goes first. */
+function trioLeaderTanks() {
+    return (alTeam().classes[CONFIG.leader] || "warrior") === "warrior";
+}
 
 var TRIO_MERCHANT_NAME = CONFIG.merchant;
 
-var WARRIOR_STATE_KEY = alStorageKey(CONFIG.warrior, "Trio", "warriorState", "droid_warrior_live_state_v1");
+var WARRIOR_STATE_KEY = alStorageKey(CONFIG.leader, "Trio", "warriorState", "droid_warrior_live_state_v1");
 
 var TEAM_STATE_LEGACY_PREFIX = "droid_trio_state_v2_";
 
-var TRAINING_STATS_KEY = alStorageKey(CONFIG.warrior, "Combat", "trainingStats", "droid_training_stats_v3");
+var TRAINING_STATS_KEY = alStorageKey(CONFIG.leader, "Combat", "trainingStats", "droid_training_stats_v3");
 
-var TARGET_PERFORMANCE_KEY = alStorageKey(CONFIG.warrior, "Combat", "targetPerformance", "droid_target_performance_v1");
+var TARGET_PERFORMANCE_KEY = alStorageKey(CONFIG.leader, "Combat", "targetPerformance", "droid_target_performance_v1");
 
-var MONSTER_OBSERVATIONS_KEY = alStorageKey(CONFIG.warrior, "Combat", "monsterObservations", "droid_monster_observations_v1");
+var MONSTER_OBSERVATIONS_KEY = alStorageKey(CONFIG.leader, "Combat", "monsterObservations", "droid_monster_observations_v1");
 
-var TRAINING_GEAR_SIGNATURE_KEY = alStorageKey(CONFIG.warrior, "Combat", "trainingGearSignature", "droid_training_gear_signature_v1");
+var TRAINING_GEAR_SIGNATURE_KEY = alStorageKey(CONFIG.leader, "Combat", "trainingGearSignature", "droid_training_gear_signature_v1");
 
-var SELECTED_MONSTER_KEY = alStorageKey(CONFIG.warrior, "Combat", "selectedMonster", "droid_selected_monster_v3");
+var SELECTED_MONSTER_KEY = alStorageKey(CONFIG.leader, "Combat", "selectedMonster", "droid_selected_monster_v3");
 
-var MONSTER_MODE_KEY = alStorageKey(CONFIG.warrior, "Combat", "monsterMode", "droid_monster_mode_v1");
+var MONSTER_MODE_KEY = alStorageKey(CONFIG.leader, "Combat", "monsterMode", "droid_monster_mode_v1");
 
-var AUTO_TARGET_GOAL_KEY = alStorageKey(CONFIG.warrior, "Combat", "autoTargetGoal", "droid_auto_target_goal_v1");
+var AUTO_TARGET_GOAL_KEY = alStorageKey(CONFIG.leader, "Combat", "autoTargetGoal", "droid_auto_target_goal_v1");
 
 function normalizeAutoTargetGoal(goal) {
     return goal === "gold" || goal === "gear" || goal === "upgrade" || goal === "tracktrix" ? goal : "exp";
@@ -295,19 +309,19 @@ function autoTargetGoalFromMode(mode) {
     return null;
 }
 
-var DEATH_PROTECTION_KEY = alStorageKey(CONFIG.warrior, "Combat", "deathProtection", "droid_death_protection_v1");
+var DEATH_PROTECTION_KEY = alStorageKey(CONFIG.leader, "Combat", "deathProtection", "droid_death_protection_v1");
 
-var INTERRUPT_BOSS_TYPES_KEY = alStorageKey(CONFIG.warrior, "Combat", "interruptBossTypes", "droid_trio_interrupt_bosses_v1");
+var INTERRUPT_BOSS_TYPES_KEY = alStorageKey(CONFIG.leader, "Combat", "interruptBossTypes", "droid_trio_interrupt_bosses_v1");
 
-var SERVER_SWITCH_KEY = alStorageKey(CONFIG.warrior, "Trio", "serverSwitch", "droid_trio_server_switch_v2");
+var SERVER_SWITCH_KEY = alStorageKey(CONFIG.leader, "Trio", "serverSwitch", "droid_trio_server_switch_v2");
 
 var SERVER_SWITCH_ACK_LEGACY_PREFIX = "droid_trio_server_ack_v2_";
 
 var COURIER_STATE_KEY = alStorageKey(TRIO_MERCHANT_NAME, "Trio", "courierState", "droid_merchant_courier_v1");
 
-var AUTO_PEAK_KEY = alStorageKey(CONFIG.warrior, "Combat", "autoPeakTarget", "droid_auto_peak_target_v1");
+var AUTO_PEAK_KEY = alStorageKey(CONFIG.leader, "Combat", "autoPeakTarget", "droid_auto_peak_target_v1");
 
-var TUTORIAL_PROGRESS_KEY = alStorageKey(CONFIG.tutorialCharacter, "Combat", "tutorialProgress", "droid_tutorial_progress_v1");
+var TUTORIAL_PROGRESS_KEY = alStorageKey(CONFIG.leader, "Combat", "tutorialProgress", "droid_tutorial_progress_v1");
 
 var MERCHANT_TRIO_INVENTORY_REQUEST_TYPE = "merchant_trio_inventory_request_v1";
 
@@ -321,11 +335,9 @@ var MERCHANT_TRIO_METRICS_STATE_LEGACY_PREFIX = "droid_trio_metrics_state_v1_";
 
 var ROLE_BY_NAME = {};
 
-ROLE_BY_NAME[CONFIG.warrior] = "warrior";
+TEAM.forEach(function (name) { ROLE_BY_NAME[name] = alTeam().classes[name] || "warrior"; });
 
-ROLE_BY_NAME[CONFIG.priest] = "priest";
-
-ROLE_BY_NAME[CONFIG.ranger] = "ranger";
+var trioLeads = character.name === CONFIG.leader;
 
 function teamStateKey(name) {
     return alStorageKey(name, "Trio", "state", TEAM_STATE_LEGACY_PREFIX + name);

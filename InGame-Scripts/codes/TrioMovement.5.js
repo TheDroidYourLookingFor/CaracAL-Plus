@@ -52,7 +52,7 @@ var trioLeaderHandoffSearchLogged = false;
 var trioLeaderHandoffLastValidAt = 0;
 
 function trioLeaderMovementHandoff(leader) {
-    if (role === "warrior") return false;
+    if (trioLeads) return false;
 
     var timestamp = now();
     var leaderX = leader && Number(leader.x);
@@ -333,7 +333,7 @@ function handleTrioDeath() {
         }
         holdTrioDeathTravel();
         sessionDeaths++;
-        if (role === "warrior" && typeof recordTrioDeathForProtection === "function") {
+        if (trioLeads && typeof recordTrioDeathForProtection === "function") {
             recordTrioDeathForProtection();
         }
     }
@@ -361,7 +361,7 @@ function handleTrioDeath() {
 }
 
 function publishMovingWarriorTarget(targetChanged, target) {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
     if (!targetChanged && (!target || now() - trioWarriorTargetPublishedAt <
         TRIO_WARRIOR_TARGET_PUBLISH_MS)) return;
     trioWarriorTargetPublishedAt = now();
@@ -369,7 +369,7 @@ function publishMovingWarriorTarget(targetChanged, target) {
 }
 
 function publishWarriorTravelDestination() {
-    if (role !== "warrior" || !coordinatedHuntDestination || scriptPaused ||
+    if (!trioLeads || !coordinatedHuntDestination || scriptPaused ||
         maintenanceActive || character.rip || is_transporting(character) ||
         (character.c && character.c.town)) return;
     var timestamp = now();
@@ -455,11 +455,12 @@ function trioRaidStack(target) {
 
 function runRoleCombat(target) {
     if (trioRaidStandDown(target)) return;
-    if (role === "warrior") warriorCombat(target);
+    if (trioLeads && role === "warrior") warriorCombat(target);
+    else if (trioLeads && target) leaderCombat(target);
     else if (role === "ranger") rangerCombat(target);
-    else if (role === "rogue") {
-        if (typeof rogueTrioCombat === "function") rogueTrioCombat(target);
-    } else priestCombat(target);
+    else if (role === "rogue") rogueTrioCombat(target);
+    else if (role === "priest") priestCombat(target);
+    else followerCombat(target, plainStrike);
 }
 
 function msToNextAttack() {
@@ -476,7 +477,7 @@ function trioCombatTick() {
         target = get_entity(plan.id);
         if (!target || target.dead) {
             trioCombatPlan = null;
-            if (role === "warrior" || multiTargetSkillsAllowed()) mainLoop();
+            if (trioLeads || multiTargetSkillsAllowed()) mainLoop();
             return;
         }
         if (role !== "priest" && !is_in_range(target)) return;
@@ -514,7 +515,7 @@ function mainLoop() {
         return;
     }
 
-    if (role !== "warrior") {
+    if (!trioLeads) {
         var existingFollowerTarget = typeof get_targeted_monster === "function" ?
             get_targeted_monster() : null;
         if (existingFollowerTarget && !followerTargetMatchesWarrior(existingFollowerTarget)) {
@@ -563,7 +564,7 @@ function mainLoop() {
 
     loot();
     usePotions();
-    if (role === "warrior") updateFightObservation();
+    if (trioLeads) updateFightObservation();
     if (trioRaidRestTick(leader)) return;
 
     if (!setupComplete) {
@@ -587,7 +588,7 @@ function mainLoop() {
 
     if ((trioHolidayRoute || trioHolidayClaim) && trioHolidayStep()) return;
     var leaderUnavailable = !leader || leader.rip || !(leader.hp > 0) || !leader.readyForParty;
-    if (role !== "warrior" && role !== "priest" && leaderUnavailable) {
+    if (!trioLeads && role !== "priest" && leaderUnavailable) {
         trioLeaderMovementHandoff(null);
         set_message("Waiting for Warrior");
         return;
@@ -598,7 +599,7 @@ function mainLoop() {
         return;
     }
 
-    if (role !== "warrior" && trioLeaderMovementHandoff(leader)) return;
+    if (!trioLeads && trioLeaderMovementHandoff(leader)) return;
 
     if (handleRegroupTravel()) return;
 
@@ -627,17 +628,17 @@ function mainLoop() {
     maybeReassessMonster();
 
     var formationCount = combatFormationStates().length;
-    var trioReady = role !== "warrior" || formationCount >= CONFIG.minimumCombatMembers;
+    var trioReady = !trioLeads || formationCount >= trioQuorum("minimumCombatMembers");
 
     var target = findCombatTarget();
     var leaderTargetChanged = false;
-    if (role === "warrior") {
+    if (trioLeads) {
         var previousTargetId = leaderTargetId;
         leaderTargetId = target ? target.id : null;
         leaderTargetChanged = leaderTargetId !== previousTargetId;
         publishMovingWarriorTarget(leaderTargetChanged, target);
     }
-    if (role === "warrior" && target) {
+    if (trioLeads && target) {
         noSafeTargetSince = 0;
         observeFight(target);
     }
@@ -651,7 +652,7 @@ function mainLoop() {
         return;
     }
 
-    if (CONFIG.synchronizedTravel && role === "warrior" && coordinatedHuntDestination && !isRoamingBossPull &&
+    if (CONFIG.synchronizedTravel && trioLeads && coordinatedHuntDestination && !isRoamingBossPull &&
         !trioAtCoordinatedDestination()) {
         if (!arrivalHoldSince) arrivalHoldSince = now();
         if (!arrivalHoldLogged) {
@@ -674,7 +675,7 @@ function mainLoop() {
         trioActivity("formation", "Arrival wait timed out; allowing the pull with the available members.", "warning");
         arrivalHoldSince = 0;
         arrivalHoldLogged = false;
-    } else if (role === "warrior" && arrivalHoldSince) {
+    } else if (trioLeads && arrivalHoldSince) {
         trioActivity("formation", "All Trio members reached the shared hunt destination.", "success");
         arrivalHoldSince = 0;
         arrivalHoldLogged = false;
@@ -686,19 +687,19 @@ function mainLoop() {
         if (role === "priest") {
             trioCombatPlan = { id: null, at: now() };
             priestCombat(null);
-        } else if (role === "ranger" && multiTargetSkillsAllowed()) {
+        } else if (!trioLeads && role === "ranger" && multiTargetSkillsAllowed()) {
             trioCombatPlan = { id: null, at: now() };
             rangerCombat(null);
         }
         var waitReason;
-        if (monsterMode === "auto" && formationCount < CONFIG.requiredReadyMembers) {
-            waitReason = "Forming trio " + formationCount + "/" + CONFIG.requiredReadyMembers;
+        if (monsterMode === "auto" && formationCount < trioQuorum("requiredReadyMembers")) {
+            waitReason = "Forming trio " + formationCount + "/" + trioQuorum("requiredReadyMembers");
         } else {
             waitReason = trioReady ? manualCombatWaitReason() : "Waiting for trio";
         }
         set_message(waitReason);
-        if (role === "warrior") trioLogWait(waitReason);
-        if (role === "warrior" && monsterMode === "auto" && autoSafetyHold) {
+        if (trioLeads) trioLogWait(waitReason);
+        if (trioLeads && monsterMode === "auto" && autoSafetyHold) {
             cancelSmartTravel();
             var autoHoldReason = autoTargetGoal === "tracktrix" && typeof trioTracktrixProgress === "function" ?
                 trioTracktrixProgress().reason || "Waiting for Tracktrix progress" : "Recovering - no safe pull";
@@ -723,7 +724,7 @@ function mainLoop() {
         trioRaidStandDown(target);
         return;
     }
-    if (role !== "warrior") {
+    if (!trioLeads) {
         var sharedWarrior = freshWarriorState();
         var sharedTargetPosition = trioFreshWarriorTargetPosition(sharedWarrior);
         setPrivateCombatTarget(target);
@@ -752,7 +753,7 @@ function mainLoop() {
     }
 
     setPrivateCombatTarget(target);
-    if (role === "warrior" && leaderTargetChanged) {
+    if (trioLeads && leaderTargetChanged) {
         if (target.mtype === "cutebee") {
             trioActivity("combat", "Cute Bee spotted; switching Trio focus to entity " + target.id +
                 " at " + target.map + " (" + Math.round(target.x) + ", " + Math.round(target.y) + ").", "success");

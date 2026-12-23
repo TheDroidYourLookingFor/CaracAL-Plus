@@ -1,9 +1,5 @@
-const team = [
-  ["TEAM_MERCHANT", "Merchant.js"],
-  ["TEAM_WARRIOR", "Trio.js"],
-  ["TEAM_PRIEST", "Trio.js"],
-  ["TEAM_RANGER", "Trio.js"],
-].map(([key, script]) => [String(process.env[key] || "").trim(), script]).filter(([name]) => name && name !== "none");
+const { merchant, members = [] } = require("../../scripts/site-config").named_team();
+const team = [[merchant, "Merchant.js"], ...members.map((name) => [name, "Trio.js"])].filter(([name]) => name && name !== "no-merchant");
 
 module.exports = {
   session: (() => {

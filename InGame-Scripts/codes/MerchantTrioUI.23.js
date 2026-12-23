@@ -204,16 +204,14 @@ function merchantTrioDashboardPartyReady() {
 
 function merchantTrioDashboardHtml() {
     var currentTime = now();
-    var roleLabels = ["WAR", "CLR", "RNG"];
-    var roleClasses = ["warrior", "priest", "ranger"];
     var cards = "";
     var freshCount = 0;
     var warriorState = merchantTrioDashboardState(MERCHANT_TEAM[0]);
     var targetData = merchantTrioDashboardTarget(merchantTrioDashboardStateIsFresh(warriorState) ? warriorState : null);
     var partyFrames = "";
     var frameCount = 1;
-    var roleLabels = ["WAR", "CLR", "RNG"];
-    var roleClasses = ["warrior", "priest", "ranger"];
+    var roleClasses = MERCHANT_TEAM.map(function (name) { return alTeam().classes[name] || "warrior"; });
+    var roleLabels = roleClasses.map(function (ctype) { return ctype === "priest" ? "CLR" : ctype === "ranger" ? "RNG" : ctype.slice(0, 3).toUpperCase(); });
 
     function partyFrameNumber(value) {
         return Math.round(Number(value) || 0).toLocaleString();

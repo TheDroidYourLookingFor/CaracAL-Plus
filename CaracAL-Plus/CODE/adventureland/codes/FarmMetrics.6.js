@@ -40,14 +40,14 @@ function farmingSnapshot() {
 }
 
 function persistTargetPerformance(force) {
-    if (role !== "warrior") return;
+    if (!trioLeads) return;
     if (!force && now() - lastTargetPerformancePersistAt < 15000) return;
     set(TARGET_PERFORMANCE_KEY, targetPerformance);
     lastTargetPerformancePersistAt = now();
 }
 
 function recordTargetPerformanceSample(monsterType, elapsedMs, xp, gold) {
-    if (role !== "warrior" || !monsterType) return;
+    if (!trioLeads || !monsterType) return;
     elapsedMs = Math.max(0, Number(elapsedMs) || 0);
     xp = Number(xp);
     if (!Number.isFinite(xp)) xp = 0;
@@ -97,7 +97,7 @@ function autoGearSignature(states) {
 }
 
 function ensureAutoHistoryCurrent(states) {
-    if (role !== "warrior" || !states || states.length < CONFIG.requiredReadyMembers) return;
+    if (!trioLeads || !states || states.length < trioQuorum("requiredReadyMembers")) return;
 
     var signature = autoGearSignature(states);
     if (!signature) return;
@@ -135,7 +135,7 @@ function ensureAutoHistoryCurrent(states) {
 }
 
 function ensureAutoTrialForSelected(states) {
-    if (role !== "warrior" || monsterMode !== "auto" || autoTargetGoal === "tracktrix" || autoTrial ||
+    if (!trioLeads || monsterMode !== "auto" || autoTargetGoal === "tracktrix" || autoTrial ||
         !G.monsters[selectedMonster] || hasMeasuredAutoPerformance(selectedMonster)) return;
     if (!safeTrainingChoice(selectedMonster, states, true)) return;
 

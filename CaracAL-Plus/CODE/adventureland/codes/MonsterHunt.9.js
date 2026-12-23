@@ -33,7 +33,7 @@ function monsterHuntRequestBlockedReason(ignoreFormation) {
     if (monsterMode !== "auto") return "not in Auto mode";
     if (!autoSelectionInitialized) return "no Auto target chosen yet";
     if (!ignoreFormation &&
-        combatFormationStates().length < Math.max(TEAM.length, Number(CONFIG.requiredReadyMembers) || 0)) {
+        combatFormationStates().length < TEAM.length) {
         return "the Trio is not formed";
     }
     if (ratio(character.hp, character.max_hp) < MONSTER_HUNT_MIN_TRIP_HP_RATIO) return "recovering";
@@ -285,7 +285,7 @@ function monsterHuntStep() {
         }
         return false;
     }
-    runtime.holding = role === "warrior" ? monsterHuntWarriorStep() : monsterHuntFollowerStep();
+    runtime.holding = trioLeads ? monsterHuntWarriorStep() : monsterHuntFollowerStep();
     return runtime.holding;
 }
 
@@ -315,7 +315,7 @@ function monsterHuntPhase() {
     var runtime = monsterHuntRuntime;
     var tracked = monsterHuntState.handled;
     if (!monsterHuntEnabled() && !tracked) return "off";
-    if (role === "warrior") {
+    if (trioLeads) {
         if (tracked) return "hunting";
         var visit = runtime.visit;
         if (visit) {
@@ -365,7 +365,7 @@ function monsterHuntPublicState() {
         abandoned: stats.abandoned,
         expired: stats.expired
     };
-    if (role === "warrior") {
+    if (trioLeads) {
         var visit = runtime.visit;
         state.visit = visit ? {
             id: visit.id,

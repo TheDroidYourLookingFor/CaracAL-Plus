@@ -312,7 +312,7 @@ function nearbyCourierRescueMember() {
 }
 
 function courierWarriorRescueTarget() {
-    var name = MERCHANT_CONFIG.warrior;
+    var name = MERCHANT_CONFIG.leader;
     var target = null;
     try { target = typeof get_player === "function" ? get_player(name) : null; } catch (_) { target = null; }
     if (target && target.name !== name) target = null;

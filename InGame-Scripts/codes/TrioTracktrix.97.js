@@ -12,7 +12,7 @@ function trioTracktrixKey(name) {
 }
 
 function trioTracktrixEnabled() {
-    if (character.name === CONFIG.warrior) return monsterMode === "auto" && autoTargetGoal === "tracktrix";
+    if (character.name === CONFIG.leader) return monsterMode === "auto" && autoTargetGoal === "tracktrix";
     try {
         var leader = get(WARRIOR_STATE_KEY);
         if (leader && leader.monsterMode === "auto" && leader.autoTargetGoal === "tracktrix" &&
@@ -99,7 +99,7 @@ function trioTracktrixChoice(states) {
         if (state && TEAM.indexOf(state.name) !== -1 && names.indexOf(state.name) === -1 && !state.rip &&
             state.connected !== false && state.serverConnected !== false) names.push(state.name);
     });
-    if (names.indexOf(CONFIG.warrior) === -1 || names.length < (CONFIG.requiredReadyMembers || TEAM.length))
+    if (names.indexOf(CONFIG.leader) === -1 || names.length < trioQuorum("requiredReadyMembers"))
         return trioTracktrixHold("Waiting for the ready Trio before choosing an achievement target");
     var snapshots = [], timestamp = now();
     for (var index = 0; index < names.length; index++) {

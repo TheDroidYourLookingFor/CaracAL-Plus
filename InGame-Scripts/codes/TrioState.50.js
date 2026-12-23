@@ -10,7 +10,9 @@ var STARTER_WEAPON = {
     warrior: "blade",
     ranger: "bow",
     priest: "staff",
-    rogue: "dagger"
+    rogue: "dagger",
+    mage: "staff",
+    paladin: "mace"
 };
 
 var CHART_GEAR_PREFERENCES = {
@@ -218,7 +220,7 @@ var REGROUP_TRAVEL_SETTLE_MS = 60000;
  * publisher can overwrite it. Route promises and timers are always rebuilt.
  */
 function trioRestoreRegroupTravelSnapshot() {
-    if (role !== "warrior" || character.name !== CONFIG.warrior) return null;
+    if (!trioLeads || character.name !== CONFIG.leader) return null;
     var state;
     try { state = get(WARRIOR_STATE_KEY); } catch (_) { return null; }
     var timestamp = now();

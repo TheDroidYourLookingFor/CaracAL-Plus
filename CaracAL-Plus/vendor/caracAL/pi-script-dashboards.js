@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const {merchant: MERCHANT_NAME = "no-merchant", warrior: WARRIOR_NAME = "no-warrior", priest: PRIEST_NAME = "no-priest", ranger: RANGER_NAME = "no-ranger"} = window.CARACAL_TEAM || {};
+  const {merchant: MERCHANT_NAME = "no-merchant", leader: LEADER_NAME = "no-leader", members: MEMBER_NAMES = [], classes: MEMBER_CLASSES = {}} = window.CARACAL_TEAM || {};
 
   const WINDOW_ID = "pi-script-dashboard-window";
   const WINDOW_CLASS = WINDOW_ID;
@@ -308,12 +308,10 @@
   const MERCHANT_SETTINGS_APPLY_KEY = MERCHANT_NAME + ".CaracAL.settingsApplyRequest";
   const MAX_STATE_AGE = 60000;
   const SPRITE_ORIGIN = "https://adventure.land";
-  const TEAM = [
-    { name: WARRIOR_NAME, role: "WAR", color: "#ff6666" },
-    { name: PRIEST_NAME, role: "CLR", color: "#66dd66" },
-    { name: RANGER_NAME, role: "RNG", color: "#66aaff" },
-    { name: MERCHANT_NAME, role: "MCH", color: "#e8bb55" },
-  ];
+  const CLASS_BADGES = { warrior: ["WAR", "#ff6666"], priest: ["CLR", "#66dd66"], ranger: ["RNG", "#66aaff"], rogue: ["ROG", "#e8b65a"], mage: ["MAG", "#c58cff"], paladin: ["PAL", "#ffd27a"], merchant: ["MCH", "#e8bb55"] };
+  const teamMember = (name, ctype) => { const [role, color] = CLASS_BADGES[ctype] || ["", "#c58cff"]; return { name, role, color, ctype }; };
+  const TRIO = MEMBER_NAMES.map((name) => teamMember(name, MEMBER_CLASSES[name]));
+  const TEAM = [...TRIO, ...(MERCHANT_NAME === "no-merchant" ? [] : [teamMember(MERCHANT_NAME, "merchant")])];
 
   const TRIO_HUNT_ACTIVITY_GROUPS = [
     { title: "Cave, Events & Monster Hunts", fields: [
@@ -1692,18 +1690,18 @@
     const published = trioRosterStatus();
     let names = Array.isArray(published?.activeTeam) ? published.activeTeam : null;
     if (!names) {
-      names = TEAM.slice(0, 3).map((member) => member.name);
+      names = TRIO.map((member) => member.name);
       const presence = entry(MERCHANT_NAME + ".CrabFarm.presence")?.value;
       const presenceAt = timestamp(presence?.updatedAt);
       if (isObject(presence) && presence.mode === "trio" && presence.ctype === "rogue" &&
           typeof presence.name === "string" && /^[A-Za-z0-9]{1,32}$/.test(presence.name) &&
           Number.isFinite(presenceAt) && Date.now() - presenceAt <= 90000 &&
           presence.name !== MERCHANT_NAME && !TEAM.some((member) => member.name === presence.name)) {
-        const ranger = stateFor(TEAM[2].name);
+        const ranger = stateFor(TRIO.find((member) => member.ctype === "ranger")?.name);
         const rangerAt = timestamp(ranger.updatedAt);
         const rangerFresh = Number.isFinite(rangerAt) && Date.now() - rangerAt <= 90000 && ranger.runtimeActive !== false;
         if (rangerFresh) names.push(presence.name);
-        else names[2] = presence.name;
+        else names[Math.min(2, names.length)] = presence.name;
       }
     }
     const safeNames = names.filter((name, index) => typeof name === "string" && /^[A-Za-z0-9]{1,32}$/.test(name) &&
@@ -3483,7 +3481,7 @@
     return cardNode;
   }
   function renderTrioDashboardNative(content) {
-    const warrior = characterStateFor(WARRIOR_NAME);
+    const warrior = characterStateFor(LEADER_NAME);
     const warriorFresh = fresh(warrior);
     const targetType = warriorFresh ? first(warrior.targetType, warrior.selectedMonster, "") : "";
     const targetName = warriorFresh ? first(warrior.targetName, targetType, "NO TARGET") : "NO TARGET";
@@ -3517,9 +3515,9 @@
     const showTarget = freshCount > 0 || !rogueIsSolo;
     if (showTarget) grid.append(targetCard);
     partyFrames.forEach((frame) => grid.append(frame));
-    grid.append(renderCharacterFrame(TEAM[3]));
-    grid.style.gridTemplateColumns = `repeat(${(showTarget ? 1 : 0) + partyFrames.length + 1}, 100px)`;
-    body.append(grid, sourceNote(entry(WARRIOR_NAME + ".Trio.state")?.key, "Party frames and target from Trio heartbeat storage")); content.append(body);
+    if (MERCHANT_NAME !== "no-merchant") grid.append(renderCharacterFrame(teamMember(MERCHANT_NAME, "merchant")));
+    grid.style.gridTemplateColumns = `repeat(${grid.children.length}, 100px)`;
+    body.append(grid, sourceNote(entry(LEADER_NAME + ".Trio.state")?.key, "Party frames and target from Trio heartbeat storage")); content.append(body);
   }
   async function showGearTierItemDetails(item, color, panel) {
     const itemId = String(item?.name || "");
@@ -3712,7 +3710,7 @@
     if (header) header.style.background = "linear-gradient(135deg,#111133,#0d0d1a)";
     content.style.height = "calc(100% - 40px)";
     content.style.padding = "0";
-    const saved = entry(WARRIOR_NAME + ".TrioBase.activityLog")?.value;
+    const saved = entry(LEADER_NAME + ".TrioBase.activityLog")?.value;
     const entries = Array.isArray(saved) ? saved : Array.isArray(saved?.entries) ? saved.entries : [];
     const category = (key) => TRIO_LOG_CATEGORIES.find((item) => item.key === key) || TRIO_LOG_CATEGORIES[TRIO_LOG_CATEGORIES.length - 1];
     const getVisible = () => {
@@ -3765,7 +3763,7 @@
      if (id === "trio-inventory") void sendTrioInventoryControl(panel, "syncAll");
      return panel;
    }
-  function renderTrioDashboard(content) { const warrior = stateFor(WARRIOR_NAME); const activeTeam = TEAM.filter((member) => member.name !== MERCHANT_NAME); const freshCount = activeTeam.filter((member) => fresh(stateFor(member.name))).length; const body = make("div", { class: "pi-body" }); body.append(make("div", { class: "pi-headline", text: "Party Frames / Trio Dashboard" }), make("div", { class: "pi-sub", text: "The same heartbeats used by MerchantTrioDashboard.43.js · " + freshCount + "/3 Trio members fresh" })); const targetBox = make("div", { class: "pi-current" }, make("div", { class: "pi-current-label", text: "CURRENT HUNT TARGET" }), make("div", { class: "pi-current-value", text: trioHuntModeLabel(warrior) })); if (warrior.bossInterruptActive) targetBox.append(make("div", { class: "pi-muted", text: "Interrupting: " + warrior.bossInterruptActive })); body.append(targetBox); const cards = section("PARTY STATUS"); const grid = make("div", { class: "pi-grid" }); activeTeam.forEach((member) => grid.append(renderCharacterFrame(member))); grid.append(renderCharacterFrame(TEAM[3])); cards.append(grid); body.append(cards); const actions = make("div", { class: "pi-action-grid" }); actions.append(themedButton("⚙ TRIO OPTIONS", () => openDashboard("trio-options"), "primary"), themedButton("📈 TRIO STATS", () => openDashboard("trio-stats"), "primary"), themedButton("🖥 TRIO RUNTIME", () => openDashboard("trio-runtime"), "primary"), themedButton("🎯 TRIO HUNT", () => openDashboard("trio-hunt-menu"), "primary")); body.append(actions, sourceNote(entry(WARRIOR_NAME + ".Trio.state")?.key, "Trio heartbeat storage")); content.append(body); }
+  function renderTrioDashboard(content) { const warrior = stateFor(LEADER_NAME); const activeTeam = TEAM.filter((member) => member.name !== MERCHANT_NAME); const freshCount = activeTeam.filter((member) => fresh(stateFor(member.name))).length; const body = make("div", { class: "pi-body" }); body.append(make("div", { class: "pi-headline", text: "Party Frames / Trio Dashboard" }), make("div", { class: "pi-sub", text: "The same heartbeats used by MerchantTrioDashboard.43.js · " + freshCount + "/" + activeTeam.length + " Trio members fresh" })); const targetBox = make("div", { class: "pi-current" }, make("div", { class: "pi-current-label", text: "CURRENT HUNT TARGET" }), make("div", { class: "pi-current-value", text: trioHuntModeLabel(warrior) })); if (warrior.bossInterruptActive) targetBox.append(make("div", { class: "pi-muted", text: "Interrupting: " + warrior.bossInterruptActive })); body.append(targetBox); const cards = section("PARTY STATUS"); const grid = make("div", { class: "pi-grid" }); activeTeam.forEach((member) => grid.append(renderCharacterFrame(member))); grid.append(renderCharacterFrame(TEAM[3])); cards.append(grid); body.append(cards); const actions = make("div", { class: "pi-action-grid" }); actions.append(themedButton("⚙ TRIO OPTIONS", () => openDashboard("trio-options"), "primary"), themedButton("📈 TRIO STATS", () => openDashboard("trio-stats"), "primary"), themedButton("🖥 TRIO RUNTIME", () => openDashboard("trio-runtime"), "primary"), themedButton("🎯 TRIO HUNT", () => openDashboard("trio-hunt-menu"), "primary")); body.append(actions, sourceNote(entry(LEADER_NAME + ".Trio.state")?.key, "Trio heartbeat storage")); content.append(body); }
 
   function makeInput(field, value) { const input = make("input", { type: field.type === "boolean" ? "checkbox" : "number" }); if (field.type === "boolean") input.checked = Boolean(value); else { input.value = value === undefined || value === null ? "" : String(Math.round(number(value) / (field.factor || 1) * 1000) / 1000); input.min = field.min; input.max = field.max; input.step = field.step; } input.dataset.optionKey = field.key; input.addEventListener("input", () => { settingsDirty = true; }); return input; }
   function renderOptionGroup(group, values) {
@@ -3788,7 +3786,7 @@
   function recentTrioRequest() { const request = entry(TRIO_CONTROL_KEY)?.value; if (!isObject(request) || request.type !== "options" || !isObject(request.options)) return null; if (!Number.isFinite(Number(request.requestedAt)) || Date.now() - Number(request.requestedAt) > 10 * 60 * 1000) return null; return request; }
   function trioValues(state) { const values = Object.assign({}, TRIO_DEFAULTS, isObject(state?.sessionOptions) ? state.sessionOptions : {}); const request = recentTrioRequest(); if (request && Number(request.requestedAt) > Number(state?.updatedAt || 0)) Object.assign(values, request.options); return values; }
   function collectTrioValues(form, groups = TRIO_OPTION_GROUPS) { const values = {}; groups.forEach((group) => group.fields.forEach((field) => { const input = form.querySelector(`[data-option-key="${field.key}"]`); if (!input) return; if (field.type === "boolean") values[field.key] = input.checked; else { const displayed = Number(input.value); values[field.key] = (Number.isFinite(displayed) ? Math.max(field.min, Math.min(field.max, displayed)) : Number(field.min)) * (field.factor || 1); if (field.integer) values[field.key] = Math.round(values[field.key]); } })); return values; }
-  function trioSharedValues() { const values = trioValues(stateFor(WARRIOR_NAME)); TRIO_PER_CLASS_KEYS.concat("classOptions").forEach((key) => { delete values[key]; }); return values; }
+  function trioSharedValues() { const values = trioValues(stateFor(LEADER_NAME)); TRIO_PER_CLASS_KEYS.concat("classOptions").forEach((key) => { delete values[key]; }); return values; }
   /** One class's own values: a request that is still on its way, else the shared record, else (before the split) the common value. */
   function trioClassValues(state, ctype) {
     const saved = isObject(state?.sessionOptions) ? state.sessionOptions : {}, request = recentTrioRequest();
@@ -3828,7 +3826,7 @@
     return !mode || mode === state.monsterMode;
   }
   function trioControlAcknowledgement(request) { const acknowledgement = entry(TRIO_CONTROL_KEY)?.value; return isObject(acknowledgement) && acknowledgement.id === request.id && Number(acknowledgement.handledAt) > 0 ? acknowledgement : null; }
-  function trioRequestApplied(request) { const acknowledgement = trioControlAcknowledgement(request); if (acknowledgement) return true; const state = stateFor(WARRIOR_NAME); if (!state || !state.updatedAt || Number(state.updatedAt) < Number(request.requestedAt || 0) - 2000) return false; if (request.type === "options") return trioOptionsMatch(request.options, state.sessionOptions); if (request.type === "hunt") { const expected = request.interruptBossTypes; const actual = state.interruptBossTypes || {}; return trioHuntModeMatches(request.monsterMode, state) && (expected === undefined || (Object.keys(expected).every((key) => !!actual[key] === !!expected[key]) && Object.keys(actual).every((key) => !!expected[key] === !!actual[key]))); } if (request.type === "resetAutoTier") return state.monsterMode === "auto"; return false; }
+  function trioRequestApplied(request) { const acknowledgement = trioControlAcknowledgement(request); if (acknowledgement) return true; const state = stateFor(LEADER_NAME); if (!state || !state.updatedAt || Number(state.updatedAt) < Number(request.requestedAt || 0) - 2000) return false; if (request.type === "options") return trioOptionsMatch(request.options, state.sessionOptions); if (request.type === "hunt") { const expected = request.interruptBossTypes; const actual = state.interruptBossTypes || {}; return trioHuntModeMatches(request.monsterMode, state) && (expected === undefined || (Object.keys(expected).every((key) => !!actual[key] === !!expected[key]) && Object.keys(actual).every((key) => !!expected[key] === !!actual[key]))); } if (request.type === "resetAutoTier") return state.monsterMode === "auto"; return false; }
   function trioMonsterChoices(current) {
     const choices = [];
     const seen = new Set();
@@ -3867,7 +3865,7 @@
       return null;
     }
   }
-  async function sendTrioControl(panel, type, payload) { const request = Object.assign({}, payload, { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), type, requestedAt: Date.now(), source: "CaracAL+" }); settingsDirty = true; try { await writeEntries({ [TRIO_CONTROL_KEY]: request }); statusNode(panel, "Sent " + (type === "options" ? "session options" : type === "hunt" ? "hunt settings" : "the auto-tier reset") + " to " + WARRIOR_NAME + "; waiting for its next shared heartbeat..."); const acknowledged = ["options", "hunt", "resetAutoTier"].includes(type) ? await waitForTrioControl(request) : false; const result = trioControlAcknowledgement(request); if (result?.handlingStatus === "rejected") statusNode(panel, result.handlingMessage || WARRIOR_NAME + " rejected this Trio request.", true); else if (result?.handlingStatus === "queued") statusNode(panel, result.handlingMessage || WARRIOR_NAME + " queued this hunt change until the current target is finished."); else if (acknowledged) statusNode(panel, type === "resetAutoTier" ? WARRIOR_NAME + " reset Auto Tier and published the new target state." : WARRIOR_NAME + " acknowledged and applied the Trio request."); else statusNode(panel, "Request remains saved, but no Warrior acknowledgment arrived within 90 seconds. Check its hunt status before retrying.", true); return request; } catch (error) { statusNode(panel, error.message || "Could not send Trio hunt settings.", true); return null; } finally { settingsDirty = false; } }
+  async function sendTrioControl(panel, type, payload) { const request = Object.assign({}, payload, { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), type, requestedAt: Date.now(), source: "CaracAL+" }); settingsDirty = true; try { await writeEntries({ [TRIO_CONTROL_KEY]: request }); statusNode(panel, "Sent " + (type === "options" ? "session options" : type === "hunt" ? "hunt settings" : "the auto-tier reset") + " to " + LEADER_NAME + "; waiting for its next shared heartbeat..."); const acknowledged = ["options", "hunt", "resetAutoTier"].includes(type) ? await waitForTrioControl(request) : false; const result = trioControlAcknowledgement(request); if (result?.handlingStatus === "rejected") statusNode(panel, result.handlingMessage || LEADER_NAME + " rejected this Trio request.", true); else if (result?.handlingStatus === "queued") statusNode(panel, result.handlingMessage || LEADER_NAME + " queued this hunt change until the current target is finished."); else if (acknowledged) statusNode(panel, type === "resetAutoTier" ? LEADER_NAME + " reset Auto Tier and published the new target state." : LEADER_NAME + " acknowledged and applied the Trio request."); else statusNode(panel, "Request remains saved, but no Warrior acknowledgment arrived within 90 seconds. Check its hunt status before retrying.", true); return request; } catch (error) { statusNode(panel, error.message || "Could not send Trio hunt settings.", true); return null; } finally { settingsDirty = false; } }
   async function sendTrioRuntimeControl(panel, action, name = "") {
     const request = { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), action, name, source: "CaracAL+", requestedAt: Date.now() };
     try {
@@ -3914,14 +3912,14 @@
     } catch (error) { statusNode(panel, error.message || "Could not send the Warrior server request.", true); }
   }
   function renderTrioOptions(content, panel) {
-    const warrior = stateFor(WARRIOR_NAME); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
+    const warrior = stateFor(LEADER_NAME); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
     form.addEventListener("submit", async (event) => { event.preventDefault(); try { statusNode(panel, "Sending Trio Options to Warrior..."); await sendTrioControl(panel, "options", { options: mergeTrioOptionValues(form, TRIO_SESSION_OPTION_GROUPS) }); } catch (error) { statusNode(panel, error.message, true); } });
     form.append(make("div", { class: "pi-sub", text: "Shared by all Trio characters and applied immediately. Potions, retreat, multi-target attacks, server joining and maintenance are set in each class's own window under Trio Dashboards. Cave, live events and monster hunts are on Trio Hunt." }));
     TRIO_SESSION_OPTION_GROUPS.forEach((group) => form.append(renderOptionGroup(group, values)));
     const actions = make("section", { class: "pi-form-section" }, make("div", { class: "pi-form-title", text: "Actions" }));
     const memberSelect = make("select", { "data-join-warrior-member": "" });
-    TEAM.slice(0, 3).forEach((member) => memberSelect.append(make("option", { value: member.name, text: member.name })));
-    memberSelect.value = PRIEST_NAME;
+    TRIO.forEach((member) => memberSelect.append(make("option", { value: member.name, text: member.name })));
+    memberSelect.value = TRIO[1]?.name || LEADER_NAME;
     const joinRow = make("div", { class: "pi-join-warrior-row" }, make("span", { class: "pi-muted", text: "Character to move" }), memberSelect,
       themedButton("JOIN WARRIOR SERVER", () => sendTrioJoinWarrior(panel, memberSelect.value), "primary"));
     const actionButtons = make("div", { class: "pi-options-action-buttons" }, themedButton("RESET AUTO TIER", () => sendTrioControl(panel, "resetAutoTier", {}), "normal"), joinRow);
@@ -3932,7 +3930,7 @@
     content.append(form);
   }
   function renderTrioClassOptions(content, panel, roleLabel, ctype, groups, description) {
-    const warrior = stateFor(WARRIOR_NAME); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
+    const warrior = stateFor(LEADER_NAME); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
     const classGroups = trioClassGroups(ctype);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -3995,7 +3993,7 @@
     return maxMs;
   }
   function renderTrioHunt(content, panel) {
-    const warrior = stateFor(WARRIOR_NAME);
+    const warrior = stateFor(LEADER_NAME);
     const values = trioValues(warrior);
     const current = first(warrior.monsterMode, warrior.selectedMonster, "auto");
     const currentMode = trioHuntModeValue(warrior);
@@ -4477,7 +4475,7 @@
   }
   function renderTrioHuntSub(content, panel) {
     const view = trioHuntSubView;
-    const warrior = stateFor(WARRIOR_NAME);
+    const warrior = stateFor(LEADER_NAME);
     const current = first(warrior.monsterMode, warrior.selectedMonster, "auto");
     const body = make("div", { class: "pi-body" });
     const actions = make("div", { class: "pi-hunt-sub-actions" });
@@ -4581,7 +4579,7 @@
     return button;
   }
   function renderTrioHuntCatalog(content, panel) {
-    const warrior = stateFor(WARRIOR_NAME);
+    const warrior = stateFor(LEADER_NAME);
     const current = first(warrior.monsterMode, warrior.selectedMonster, "auto");
     const autoGoal = warrior.autoTargetGoal || "exp";
     const isAuto = current === "auto";
@@ -4672,7 +4670,7 @@
       else if (color === "success") Object.assign(button.style, { background: "#1a2f1a", color: "#8eff8e", borderColor: "#44bb44" });
       return button;
     };
-    TEAM.slice(0, 3).forEach((member) => {
+    TRIO.forEach((member) => {
       const saved = isObject(runtime[member.name]) ? runtime[member.name] : {};
       const state = stateFor(member.name);
       const isFresh = !!(state.updatedAt && Date.now() - timestamp(state.updatedAt) <= 15000);
@@ -5893,7 +5891,7 @@
     search: "",
     selectedKeys: new Set(),
     selectedItems: [],
-    targetChar: WARRIOR_NAME,
+    targetChar: LEADER_NAME,
     assignments: {},
     queue: [],
     sending: false,
@@ -7867,7 +7865,7 @@
       });
     });
     const warrior = members[0]?.data;
-    const warriorState = characterStateFor(WARRIOR_NAME);
+    const warriorState = characterStateFor(LEADER_NAME);
     const warriorElapsed = warrior ? Math.max(1000, referenceNow - timestamp(warrior.startedAt || warrior.sessionStartedAt || warrior.updatedAt)) : 0;
     const warriorXpRate = warriorElapsed ? (Number(warrior.xpGained ?? warrior.xpEarned) || 0) / warriorElapsed : 0;
     const currentXp = Number(warriorState.xp) || Number(warrior?.xp) || 0;
@@ -7922,9 +7920,9 @@
         make("section", {}, make("div", { class: "pi-stats-heading", text: "Loot" }), trioStatsTopList(summary.itemCounts, 10, itemNames)));
       body.append(lists);
     }
-    const training = entry(WARRIOR_NAME + ".Combat.trainingStats")?.value || {};
-    const performance = entry(WARRIOR_NAME + ".Combat.targetPerformance")?.value || {};
-    const warriorMode = stateFor(WARRIOR_NAME);
+    const training = entry(LEADER_NAME + ".Combat.trainingStats")?.value || {};
+    const performance = entry(LEADER_NAME + ".Combat.targetPerformance")?.value || {};
+    const warriorMode = stateFor(LEADER_NAME);
     const targetType = warriorMode.selectedMonster && warriorMode.selectedMonster !== "auto" ? warriorMode.selectedMonster : null;
     const targetName = targetType ? (trioGameData.monsters.find((monster) => monster.type === targetType)?.name || targetType) : "Auto target";
     const measured = section("MEASURED TARGETS");

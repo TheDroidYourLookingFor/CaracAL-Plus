@@ -1,7 +1,6 @@
 var MERCHANT_CONFIG = {
     merchant: alTeam().merchant,
-    warrior: alTeam().warrior,
-    priest: alTeam().priest,
+    leader: alTeam().leader,
     ranger: alTeam().ranger,
 
     hpPotionBelow: 0.96,
@@ -301,7 +300,7 @@ var MERCHANT_CONFIG = {
 
 MERCHANT_CONFIG.courier.stateKey = alStorageKey(MERCHANT_CONFIG.merchant, "Trio", "courierState", MERCHANT_CONFIG.courier.stateKey);
 
-MERCHANT_CONFIG.courier.warriorStateKey = alStorageKey(MERCHANT_CONFIG.warrior, "Trio", "warriorState", MERCHANT_CONFIG.courier.warriorStateKey);
+MERCHANT_CONFIG.courier.warriorStateKey = alStorageKey(MERCHANT_CONFIG.leader, "Trio", "warriorState", MERCHANT_CONFIG.courier.warriorStateKey);
 
 MERCHANT_CONFIG.statePrefix = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantEvents", "state", MERCHANT_CONFIG.statePrefix);
 
@@ -315,7 +314,7 @@ var MERCHANT_V3_WINDOW_POSITIONS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "M
 
 var MERCHANT_PATROL_PRESETS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantConfigUI", "patrolPresets", "droid_merchant_v3_patrol_presets_v1_" + character.name);
 
-var MERCHANT_SERVER_SWITCH_KEY = alStorageKey(MERCHANT_CONFIG.warrior, "Trio", "serverSwitch", "droid_trio_server_switch_v2");
+var MERCHANT_SERVER_SWITCH_KEY = alStorageKey(MERCHANT_CONFIG.leader, "Trio", "serverSwitch", "droid_trio_server_switch_v2");
 
 var MERCHANT_SERVER_SWITCH_ACK_LEGACY_PREFIX = "droid_trio_server_ack_v2_";
 

@@ -65,8 +65,8 @@ function buildTrioStatusHtml() {
         "</style>"
     ].join("\n");
 
-    var roleColors = { warrior: "#FF6666", priest: "#66DD66", ranger: "#66AAFF", rogue: "#E8B65A" };
-    var roleLabels = { warrior: "WAR", priest: "CLR", ranger: "RNG", rogue: "ROG" };
+    var roleColors = { warrior: "#FF6666", priest: "#66DD66", ranger: "#66AAFF", rogue: "#E8B65A", mage: "#C58CFF", paladin: "#FFD27A" };
+    var roleLabels = { warrior: "WAR", priest: "CLR", ranger: "RNG", rogue: "ROG", mage: "MAG", paladin: "PAL" };
 
     var cards = "";
     TEAM.forEach(function (name) {

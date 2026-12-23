@@ -1,6 +1,6 @@
 var ROGUE_CONFIG = {
     merchant: alTeam().merchant,
-    trioNames: [alTeam().warrior, alTeam().priest, alTeam().ranger],
+    trioNames: alTeam().members.slice(),
     trioStatePrefix: "droid_trio_state_v2_",
     rogueNames: [],
 

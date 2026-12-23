@@ -441,7 +441,7 @@ function persistAutoSuccessfulTargetMemory(memory) {
 }
 
 function rememberAutoPeak(monsterType) {
-    if (role !== "warrior" || !monsterTierNumber(monsterType)) return;
+    if (!trioLeads || !monsterTierNumber(monsterType)) return;
     var memory = autoSuccessfulTargetMemory();
     var evidence = memory.successfulTargets[monsterType] || { kills: 0 };
     evidence.kills = Math.max(evidence.kills || 0,
@@ -512,7 +512,7 @@ function safeTrainingChoice(monsterType, states, allowExplorationSlowKill) {
 
 function chooseTrainingMonster() {
     var states = readyTrainingStates();
-    if (states.length < CONFIG.requiredReadyMembers) return autoTargetGoal === "tracktrix" ? null : selectedMonster;
+    if (states.length < trioQuorum("requiredReadyMembers")) return autoTargetGoal === "tracktrix" ? null : selectedMonster;
     if (autoTargetGoal === "tracktrix") {
         autoTrial = null;
         return typeof trioTracktrixChoice === "function" ? trioTracktrixChoice(states) : null;
