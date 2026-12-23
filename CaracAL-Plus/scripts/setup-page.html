@@ -137,7 +137,7 @@
       const own = characters.filter((entry) => entry.type === role).sort((a, b) => b.level - a.level);
       rest.elements[role].replaceChildren(...own.map((entry) => new Option(`${entry.name} (level ${entry.level})`, entry.name)), new Option("Nobody", ""));
     }
-    rest.elements.realm.replaceChildren(...servers.map((key) => new Option(key, key)));
+    rest.elements.realm.replaceChildren(...servers.map((key) => new Option(key.replace(/^SR_/, ""), key)));
   }
 
   login.addEventListener("submit", async (event) => {
