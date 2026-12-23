@@ -3,6 +3,21 @@
 
   const {merchant: MERCHANT_NAME = "no-merchant", leader: LEADER_NAME = "no-leader", members: MEMBER_NAMES = [], classes: MEMBER_CLASSES = {}} = window.CARACAL_TEAM || {};
 
+  /**
+   * The server always names a leader. A page without one was opened before an update or lost its team file while loading,
+   * and its windows would show defaults in place of the saved settings: load it again, once a minute at most.
+   */
+  function reloadOutdatedPage() {
+    if (window.CARACAL_TEAM?.leader) return false;
+    try {
+      if (Date.now() - Number(window.sessionStorage.getItem("caracal-outdated-reload")) < 60000) return false;
+      window.sessionStorage.setItem("caracal-outdated-reload", String(Date.now()));
+      window.location.reload();
+      return true;
+    } catch (_) { return false; }
+  }
+  if (reloadOutdatedPage()) return;
+
   const WINDOW_ID = "pi-script-dashboard-window";
   const WINDOW_CLASS = WINDOW_ID;
   const STORAGE_ENDPOINT = "/pi-storage/state";
