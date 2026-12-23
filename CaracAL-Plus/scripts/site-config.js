@@ -1,8 +1,5 @@
 "use strict";
-const fs = require("node:fs");
-const path = require("node:path");
 
-const EXTRAS = path.join(__dirname, "local-extras.js");
 const ROLES = ["merchant", "warrior", "priest", "ranger"];
 
 /** A role nobody fills gets a name that no player can have, so that nothing is ever sent to a stranger. */
@@ -16,19 +13,14 @@ function team(roster, env = process.env) {
   }));
 }
 
-/** Menu entries and pages that only this installation has. */
-function extras() {
-  return fs.existsSync(EXTRAS) ? require(EXTRAS) : { menu: [], publicPaths: [] };
-}
-
 function site(env = process.env) {
   const host = (name) => String(env[name] || "").trim().toLowerCase();
   return {
     monitorHost: host("PI_PUBLIC_MONITOR_HOST"),
     clientHost: host("PI_PUBLIC_CLIENT_HOST"),
+    canChangeSetup: Boolean(env.CARACAL_LAUNCHER),
     monitorPort: Number(env.PI_MONITOR_PORT) || 9024,
     clientPort: Number(env.CLIENT_PORT) || 8088,
-    extras: extras().menu,
   };
 }
 
@@ -36,4 +28,4 @@ function script(values) {
   return Object.entries(values).map(([name, value]) => `window.${name} = ${JSON.stringify(value).replaceAll("<", "\\u003c")};\n`).join("");
 }
 
-module.exports = { ROLES, team, site, script, extras };
+module.exports = { ROLES, team, site, script };

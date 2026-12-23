@@ -213,7 +213,6 @@ function public_monitor_read_path(method, pathname) {
     "/pi-control/state",
     "/pi-monitor/server-latency",
     "/pi-client-update/check",
-    ...require("./site-config").extras().publicPaths,
   ]);
   return exact.has(pathname)
     || /^\/pi-game-data\/items\/[A-Za-z0-9_-]{1,80}$/.test(pathname)

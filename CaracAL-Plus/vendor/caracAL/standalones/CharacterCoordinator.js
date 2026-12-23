@@ -1691,7 +1691,7 @@ async function restart_after_client_update(result) {
   } else {
     client_restart_error = "PI_AUTH_SECRET is not configured for the internal client restart request";
   }
-  setTimeout(() => process.exit(0), 1200);
+  setTimeout(() => (process.env.CARACAL_LAUNCHER ? process.emit("SIGTERM", "SIGTERM") : process.exit(0)), 1200);
   return { ...result, restartRequested: true, clientRestarted: client_restarted, clientRestartError: client_restart_error };
 }
 
@@ -2429,6 +2429,30 @@ function read_trio_map_details(map_id) {
       });
     }
   });
+  if (process.env.CARACAL_LAUNCHER) {
+    const setup = require("../../../scripts/setup-server").setup_session({ keep: true });
+    const answer = (action) => async (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (!pi_auth.authenticated(req)) return res.status(401).json({ ok: false, error: "Log in first." });
+      try {
+        return res.json({ ok: true, ...await action(req.body || {}) });
+      } catch (error) {
+        return res.status(400).json({ ok: false, error: error.message });
+      }
+    };
+    wrapper.get("/setup", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Frame-Options", "SAMEORIGIN");
+      res.sendFile(path.join(PI_PROJECT_ROOT, "scripts", "setup-page.html"));
+    });
+    wrapper.post("/setup/account", answer((body) => setup.account(body)));
+    wrapper.post("/setup/save", answer((body) => {
+      const result = setup.save(body);
+      fs_regular.writeFileSync(path.join(PI_PROJECT_ROOT, "runtime", "setup-changed"), "");
+      get_monitor_settings().restart();
+      return result;
+    }));
+  }
   wrapper.post("/pi-settings/restart", async (req, res) => {
     const settings = get_monitor_settings && get_monitor_settings();
     if (!settings) return res.status(503).json({ ok: false, error: "Settings are not ready" });
@@ -3312,6 +3336,10 @@ function read_trio_map_details(map_id) {
       setTimeout(() => process.exit(0), 250);
       return { restarting: true, supervisor: "docker" };
     }
+    if (process.env.CARACAL_LAUNCHER) {
+      setTimeout(() => process.emit("SIGTERM", "SIGTERM"), 500);
+      return { restarting: true, supervisor: "launcher" };
+    }
     setTimeout(() => {
       const restart_process = child_process.spawn(
         "systemctl",
@@ -3372,4 +3400,5 @@ function read_trio_map_details(map_id) {
   my_acc.add_listener(update_siblings_and_acc);
 })().catch((e) => {
   console.error("failed to start caracAL", e);
+  setTimeout(() => process.exit(1), 1000);
 });

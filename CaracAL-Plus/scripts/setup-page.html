@@ -34,13 +34,13 @@
 <body>
 <main>
   <h1>CaracAL+ setup</h1>
-  <p>Four short steps. Everything is saved in the file .env on the computer that runs CaracAL+.</p>
+  <p id="intro">Four short steps. Everything is saved in the file .env on the computer that runs CaracAL+.</p>
 
   <form id="login">
     <section>
       <h2>1. Your Adventure Land account</h2>
-      <p>The setup code is printed in the window where CaracAL+ was started. Your password goes to adventure.land only and is not saved.</p>
-      <label><span>Setup code</span><input name="code" autocomplete="off" required></label>
+      <p id="login-help">The setup code is printed in the window where CaracAL+ was started. Your password goes to adventure.land only and is not saved.</p>
+      <label id="code"><span>Setup code</span><input name="code" autocomplete="off" required></label>
       <div id="by-password">
         <label><span>E-mail</span><input name="email" type="email" autocomplete="username"></label>
         <label><span>Password</span><input name="password" type="password" autocomplete="current-password"></label>
@@ -74,7 +74,7 @@
       <p>A new user name and password only for these pages. Do not use your game password.</p>
       <div class="two">
         <label><span>User name</span><input name="user" value="admin" autocomplete="off" required></label>
-        <label><span>Password, at least 10 characters</span><input name="newPassword" type="password" autocomplete="new-password" minlength="10" required></label>
+        <label><span id="password-label">Password, at least 10 characters</span><input name="newPassword" type="password" autocomplete="new-password" minlength="10" required></label>
       </div>
     </section>
     <section>
@@ -97,9 +97,10 @@
           <label><span>Port of the game client</span><input name="clientPort" type="number" min="1" max="65535" value="8088"></label>
         </div>
         <label><span>CODE API token (optional)</span><input name="codeToken" type="password" autocomplete="off" placeholder="mcp_..."></label>
+        <label id="remove-token" class="check" hidden><input type="checkbox" name="removeToken"><span>Remove the saved token</span></label>
         <p>With a token, CaracAL+ downloads the CODE saved in your game account and runs that. Without one it runs the scripts that came with it.</p>
       </details>
-      <button>Save and start</button>
+      <button id="save">Save and start</button>
       <p class="error" role="alert"></p>
     </section>
   </form>
@@ -111,6 +112,7 @@
   </section>
 </main>
 <script>
+  const change = location.pathname.startsWith("/setup"), api = change ? "/setup/" : "/api/";
   const login = document.getElementById("login"), rest = document.getElementById("rest"), done = document.getElementById("done");
 
   /** Sends a form's answers to the setup server and shows its message when something is wrong. */
@@ -132,23 +134,53 @@
   }
 
   /** Fills the character and server lists, with the highest character of each class chosen. */
-  function fill({ characters, servers }) {
+  function fill({ characters, servers, current }) {
     for (const role of ["merchant", "warrior", "priest", "ranger"]) {
       const own = characters.filter((entry) => entry.type === role).sort((a, b) => b.level - a.level);
       rest.elements[role].replaceChildren(...own.map((entry) => new Option(`${entry.name} (level ${entry.level})`, entry.name)), new Option("Nobody", ""));
     }
     rest.elements.realm.replaceChildren(...servers.map((key) => new Option(key.replace(/^SR_/, ""), key)));
+    if (!current) return;
+    for (const role of ["merchant", "warrior", "priest", "ranger"]) {
+      const list = rest.elements[role], saved = current.team[role];
+      if ([...list.options].some((option) => option.value === saved)) list.value = saved;
+    }
+    const realm = servers.find((key) => key.replace(/^SR_/, "") === current.realm.replace(/^SR_/, ""));
+    if (realm) rest.elements.realm.value = realm;
+    for (const name of ["user", "access", "monitorHost", "clientHost", "monitorPort", "clientPort"]) rest.elements[name].value = current[name];
+    for (const name of ["autostart", "publicView"]) rest.elements[name].checked = current[name];
+    document.getElementById("domain").hidden = current.access !== "domain";
+    document.getElementById("remove-token").hidden = !current.hasToken;
+    if (current.hasToken) rest.elements.codeToken.placeholder = "saved - leave empty to keep it";
+    rest.elements.newPassword.required = false;
+    document.getElementById("password-label").textContent = "New password, or empty to keep the old one";
+  }
+
+  /** Prepares the page for changing a setup that works: no setup code, and everything saved is filled in. */
+  function prepare_change() {
+    document.getElementById("intro").textContent = "Change what you need and save. CaracAL+ then restarts, and your characters are offline for about a minute.";
+    document.getElementById("login-help").textContent = "Leave this empty to keep your saved game login. Fill it in when your password or session has changed.";
+    document.getElementById("code").hidden = true;
+    login.elements.code.required = false;
+    login.querySelector("button").textContent = "Use this login";
+    document.getElementById("save").textContent = "Save and restart";
+    read_account({}).then((ok) => { if (!ok) login.scrollIntoView(); });
+  }
+
+  /** Reads the characters with the given login and shows the other steps. */
+  async function read_account(answers) {
+    const account = await send(login, api + "account", answers);
+    if (!account) return false;
+    login.elements.password.value = login.elements.session.value = "";
+    fill(account);
+    rest.hidden = false;
+    return true;
   }
 
   login.addEventListener("submit", async (event) => {
     event.preventDefault();
     const { code, email, password, session } = Object.fromEntries(new FormData(login));
-    const account = await send(login, "/api/account", { code, email, password, session });
-    if (!account) return;
-    login.elements.password.value = login.elements.session.value = "";
-    fill(account);
-    rest.hidden = false;
-    rest.scrollIntoView({ behavior: "smooth" });
+    if (await read_account({ code, email, password, session })) rest.scrollIntoView({ behavior: "smooth" });
   });
 
   rest.addEventListener("change", () => { document.getElementById("domain").hidden = rest.elements.access.value !== "domain"; });
@@ -156,18 +188,22 @@
   rest.addEventListener("submit", async (event) => {
     event.preventDefault();
     const { merchant, warrior, priest, ranger, newPassword, ...answers } = Object.fromEntries(new FormData(rest));
-    const saved = await send(rest, "/api/save", { ...answers, code: login.elements.code.value, password: newPassword, team: { merchant, warrior, priest, ranger } });
+    const saved = await send(rest, api + "save", { ...answers, code: login.elements.code.value, password: newPassword, team: { merchant, warrior, priest, ranger } });
     if (!saved) return;
     login.hidden = rest.hidden = true;
     done.hidden = false;
     const target = answers.access === "domain" ? `https://${answers.monitorHost}/` : `${location.protocol}//${location.hostname}:${answers.monitorPort}/`;
     document.getElementById("open").href = target;
-    if (answers.access === "domain") {
+    if (change) document.getElementById("progress").textContent = "CaracAL+ is restarting. The dashboard opens here by itself in about a minute.";
+    if (answers.access === "domain" && !change) {
       document.getElementById("progress").textContent = "CaracAL+ now downloads the game client, which takes a few minutes the first time. Then open the dashboard at your address.";
       return;
     }
-    setInterval(() => fetch(target + "pi-auth/state", { mode: "no-cors" }).then(() => { location.href = target; }, () => {}), 4000);
+    if (answers.access === "domain" && location.hostname !== answers.monitorHost) return;
+    setTimeout(() => setInterval(() => fetch(target + "pi-auth/state", { mode: "no-cors" }).then(() => { location.href = target; }, () => {}), 4000), change ? 15000 : 0);
   });
+
+  if (change) prepare_change();
 </script>
 </body>
 </html>

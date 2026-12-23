@@ -22,12 +22,36 @@ function read_json(request) {
 }
 
 /**
+ * Answers the setup page's requests: reads the account, then checks and saves the answers. With "keep", it changes an
+ * existing setup, whose game login, dashboard password and token stay when they are left empty.
+ */
+function setup_session({ keep = false } = {}) {
+  let session = null, account = null;
+  const saved = () => (keep ? core.read_env() : null);
+  return {
+    async account(body) {
+      const own = keep && !body.session && !body.email;
+      session = own ? core.read_env().AL_SESSION : await core.game_session(body);
+      account = await core.read_account(session);
+      return { ...account, ...(keep && { current: core.current() }) };
+    },
+    save(body) {
+      if (!account) throw new Error("Read your characters first.");
+      const values = core.settings(body, account, session, saved());
+      core.save(values);
+      return { monitorPort: values.PI_MONITOR_PORT };
+    },
+  };
+}
+
+/**
  * Serves the setup page until the answers are saved. Every request needs the code that only the console shows,
  * so nobody else who finds the open port can set up the server or use the session.
  */
-module.exports = function run_setup({ port, host, log = console.log }) {
+function run_setup({ port, host, keep = false, reason = "CaracAL+ is not set up yet.", log = console.log }) {
   const code = crypto.randomBytes(5).toString("hex").toUpperCase();
-  let wrong = 0, session = null, account = null;
+  const steps = setup_session({ keep });
+  let wrong = 0;
 
   /** Checks the setup code; too many wrong ones close the page until CaracAL+ is restarted. */
   function check_code(given) {
@@ -56,14 +80,10 @@ module.exports = function run_setup({ port, host, log = console.log }) {
         const body = await read_json(request);
         check_code(body.code);
         if (request.url === "/api/account") {
-          session = await core.game_session(body);
-          account = await core.read_account(session);
-          return json(200, { ok: true, ...account });
+          return json(200, { ok: true, ...await steps.account(body) });
         }
         if (request.url !== "/api/save") return json(404, { ok: false, error: "Unknown request." });
-        if (!account) throw new Error("Read your characters first.");
-        core.save(core.settings(body, account, session));
-        json(200, { ok: true });
+        json(200, { ok: true, ...steps.save(body) });
         server.close();
         setTimeout(() => { server.closeAllConnections(); resolve(); }, 500);
       } catch (error) {
@@ -73,7 +93,9 @@ module.exports = function run_setup({ port, host, log = console.log }) {
     server.once("error", reject);
     server.listen(port, host, () => {
       const shown = ["0.0.0.0", "::"].includes(host) ? "<address of this computer>" : "localhost";
-      log(`\n  CaracAL+ is not set up yet.\n\n  Open   http://${shown}:${port}/\n  Code   ${code}\n`);
+      log(`\n  ${reason}\n\n  Open   http://${shown}:${port}/\n  Code   ${code}\n`);
     });
   });
-};
+}
+
+module.exports = { run_setup, setup_session };

@@ -9,7 +9,9 @@ const core = require("./setup-core");
 const ROOT = core.ROOT, CARACAL = path.join(ROOT, "vendor", "caracAL");
 const flags = process.argv.slice(2);
 const running = new Set();
-let stopping = false;
+const CHANGED = path.join(ROOT, "runtime", "setup-changed");
+const OUTSIDE = { ...process.env };
+let stopping = false, changing = false;
 
 /** Asks the setup's questions in the terminal, for computers without a browser. */
 async function setup_in_terminal() {
@@ -62,18 +64,65 @@ function run(file, args = []) {
 
 /** Keeps a process running: it starts again after a crash, and after a restart asked for in the dashboard. */
 function keep(name, file, cwd, quick = 0) {
-  if (stopping) return;
+  if (stopping || changing) return;
   const started = Date.now();
   const child = spawn(process.execPath, [file], { cwd, stdio: "inherit" });
   running.add(child);
-  child.once("close", (code) => {
+  child.once("close", async (code) => {
     running.delete(child);
     if (stopping) return;
+    if (changing || fs.existsSync(CHANGED)) return apply_change();
     const failures = Date.now() - started < 30000 ? quick + 1 : 0, wait = Math.min(60, 2 ** failures);
     console.log(`${name} stopped (${code}); starting again in ${wait} s.`);
-    if (failures === 3) console.log("It keeps stopping. If the session is no longer valid, stop CaracAL+ and start it with --setup.");
+    if (failures === 2 && file.endsWith("main.js") && await login_refused()) return ask_again();
     setTimeout(() => keep(name, file, cwd, failures), wait * 1000);
   });
+}
+
+/** Tells whether the game refuses the saved login; a lost connection does not count. */
+async function login_refused() {
+  try { await core.read_account(process.env.AL_SESSION); return false; } catch (error) { return error.refused === true; }
+}
+
+/** Ends the other processes and waits until they are gone. */
+async function clear() {
+  changing = true;
+  for (let waited = 0; running.size && waited < 15000; waited += 200) {
+    if (waited === 8000) for (const child of running) child.kill("SIGTERM");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  for (const child of running) child.kill("SIGKILL");
+}
+
+/** Starts everything again with the new answers from the setup page. */
+async function apply_change() {
+  if (changing) return;
+  changing = true;
+  console.log("The setup was changed. Starting again with the new settings.");
+  for (const child of running) child.kill("SIGTERM");
+  await clear();
+  fs.rmSync(CHANGED, { force: true });
+  await start();
+}
+
+/** Opens the setup page when the saved game login no longer works, because the dashboard cannot start without one. */
+async function ask_again() {
+  if (changing) return;
+  changing = true;
+  for (const child of running) child.kill("SIGTERM");
+  await clear();
+  await require("./setup-server").run_setup({ port: Number(process.env.PI_MONITOR_PORT) || 9024, host: process.env.CARACAL_BIND_HOST || "127.0.0.1", keep: true,
+    reason: "Adventure Land no longer accepts your saved login. Enter it again; everything else is kept." });
+  await start();
+}
+
+/** Loads .env into the environment, in place of what an earlier version of the file had set. */
+function load_settings() {
+  for (const key of Object.keys(process.env)) if (!(key in OUTSIDE)) delete process.env[key];
+  Object.assign(process.env, OUTSIDE);
+  for (const [key, value] of Object.entries(core.read_env())) if (!(key in OUTSIDE)) process.env[key] = value;
+  process.env.CARACAL_LAUNCHER = "1";
+  for (const key of ["AL_SESSION", "PI_AUTH_USER", "PI_AUTH_PASSWORD_HASH", "PI_AUTH_SECRET"]) if (!process.env[key]) throw new Error(`${key} is missing in .env. Start with --setup.`);
 }
 
 /** Stops everything this launcher started. */
@@ -109,25 +158,33 @@ function install_headless_entries() {
   for (const file of ["Merchant.js", "Trio.js"]) fs.copyFileSync(path.join(ROOT, "scripts", "headless", file), path.join(code, "headless", file));
 }
 
-/** Sets CaracAL+ up when needed, then runs the bots with their dashboard and the game client. */
-async function main() {
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-  if (flags.includes("--setup-terminal")) await setup_in_terminal();
-  else if (flags.includes("--setup") || !core.configured()) {
-    await require("./setup-server")({ port: Number(process.env.PI_MONITOR_PORT) || 9024, host: flags.includes("--remote") ? "0.0.0.0" : process.env.CARACAL_BIND_HOST || "127.0.0.1" });
-  }
-  require("./load-env").requireEnv("AL_SESSION", "PI_AUTH_USER", "PI_AUTH_PASSWORD_HASH", "PI_AUTH_SECRET");
+/** Runs the bots with their dashboard, and the game client. */
+async function start() {
+  load_settings();
   for (const folder of [path.join(CARACAL, "logs"), path.join(CARACAL, "localStorage"), path.join(CARACAL, "game_files"), path.join(ROOT, "runtime"), path.join(ROOT, "client", "export")]) fs.mkdirSync(folder, { recursive: true });
+  fs.rmSync(CHANGED, { force: true });
   console.log("Checking the game client. The first download takes a few minutes.");
   if (!await run("update-client-cache.js") && !fs.existsSync(path.join(ROOT, "client", "export", "LATEST_VERSION.txt"))) throw new Error("The game client could not be downloaded. Check the internet connection and start again.");
   await choose_scripts();
   install_headless_entries();
+  if (stopping) return;
+  changing = false;
   keep("Bots and dashboard", path.join(CARACAL, "main.js"), CARACAL);
   keep("Game client", path.join(ROOT, "scripts", "pi-client-server.js"), ROOT);
   const site = require("./site-config").site();
   console.log(site.monitorHost ? `\n  Dashboard    https://${site.monitorHost}/\n  Game client  https://${site.clientHost}/\n`
     : `\n  Dashboard    http://localhost:${site.monitorPort}/\n  Game client  http://localhost:${site.clientPort}/\n`);
+}
+
+/** Sets CaracAL+ up when needed, then starts it. */
+async function main() {
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  if (flags.includes("--setup-terminal")) await setup_in_terminal();
+  else if (flags.includes("--setup") || !core.configured()) {
+    await require("./setup-server").run_setup({ port: Number(process.env.PI_MONITOR_PORT) || 9024, host: flags.includes("--remote") ? "0.0.0.0" : process.env.CARACAL_BIND_HOST || "127.0.0.1" });
+  }
+  await start();
 }
 
 main().catch((error) => { console.error("\n" + error.message); process.exit(1); });

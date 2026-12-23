@@ -30,7 +30,9 @@ async function game_session({ email, password, session }) {
 }
 
 async function read_account(session) {
-  const info = await require(path.join(CARACAL, "account_info"))(session);
+  const info = await require(path.join(CARACAL, "account_info"))(session).catch((error) => {
+    throw /not_logged_in/.test(error.message) ? Object.assign(new Error("Adventure Land does not accept this login. Enter your e-mail and password, or a new session."), { refused: true }) : error;
+  });
   const { characters, servers } = info.response;
   info.destroy();
   return {
@@ -46,7 +48,26 @@ function shared_domain(left, right) {
   return same.length >= 2 ? "." + same.join(".") : "";
 }
 
-function settings(answers, account, session) {
+/** What the setup page may show of the saved answers. Secrets are only reported as present. */
+function current() {
+  const env = { ...process.env, ...read_env() }, value = (key) => String(env[key] || "").trim();
+  return {
+    team: Object.fromEntries(["merchant", "warrior", "priest", "ranger"].map((role) => [role, value("TEAM_" + role.toUpperCase()).replace(/^none$/, "")])),
+    realm: value("TEAM_REALM"),
+    autostart: value("TEAM_AUTOSTART") === "true",
+    user: value("PI_AUTH_USER"),
+    access: value("PI_PUBLIC_MONITOR_HOST") ? "domain" : ["0.0.0.0", "::"].includes(value("CARACAL_BIND_HOST")) ? "network" : "local",
+    monitorHost: value("PI_PUBLIC_MONITOR_HOST"),
+    clientHost: value("PI_PUBLIC_CLIENT_HOST"),
+    publicView: value("PI_PUBLIC_VIEW") === "true",
+    monitorPort: value("PI_MONITOR_PORT") || "9024",
+    clientPort: value("CLIENT_PORT") || "8088",
+    hasToken: Boolean(value("AL_CODE_API_TOKEN")),
+  };
+}
+
+/** Turns the answers into .env values. With "saved" values, an empty password or token keeps the old one. */
+function settings(answers, account, session, saved = null) {
   const fail = (message) => { throw new Error(message); };
   const team = {};
   for (const role of ["merchant", "warrior", "priest", "ranger"]) {
@@ -58,8 +79,9 @@ function settings(answers, account, session) {
   if (!account.servers.includes(answers.realm)) fail("Choose a server.");
   const user = String(answers.user || "").trim(), password = String(answers.password || "");
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(user)) fail("The user name may contain letters, digits, dot, dash and underscore.");
-  if (password.length < 10) fail("The dashboard password needs at least 10 characters.");
-  const token = String(answers.codeToken || "").trim();
+  const keepPassword = saved && !password && saved.PI_AUTH_PASSWORD_HASH;
+  if (!keepPassword && password.length < 10) fail("The dashboard password needs at least 10 characters.");
+  const token = answers.removeToken ? "" : String(answers.codeToken || (saved && saved.AL_CODE_API_TOKEN) || "").trim();
   if (token && !/^mcp_[A-Za-z0-9_-]+$/.test(token)) fail("The CODE token starts with mcp_.");
   const port = (value, normal, label) => {
     const number = Number(value || normal);
@@ -82,8 +104,8 @@ function settings(answers, account, session) {
     TEAM_REALM: answers.realm,
     TEAM_AUTOSTART: answers.autostart ? "true" : "false",
     PI_AUTH_USER: user,
-    PI_AUTH_PASSWORD_HASH: require("./pi-auth-hash")(password),
-    PI_AUTH_SECRET: crypto.randomBytes(32).toString("base64url"),
+    PI_AUTH_PASSWORD_HASH: keepPassword ? saved.PI_AUTH_PASSWORD_HASH : require("./pi-auth-hash")(password),
+    PI_AUTH_SECRET: keepPassword ? saved.PI_AUTH_SECRET : crypto.randomBytes(32).toString("base64url"),
     PI_AUTH_COOKIE_DOMAIN: access === "domain" ? shared_domain(monitorHost, clientHost) : "",
     PI_AUTH_SECURE_COOKIE: access === "domain" ? "true" : "false",
     PI_PUBLIC_VIEW: answers.publicView ? "true" : "false",
@@ -111,4 +133,4 @@ function save(values) {
   if (!fs.existsSync(config)) fs.copyFileSync(path.join(ROOT, "config", "caracAL.config.example.js"), config);
 }
 
-module.exports = { ROOT, ENV_FILE, configured, game_session, read_account, settings, save, shared_domain };
+module.exports = { ROOT, ENV_FILE, read_env, current, configured, game_session, read_account, settings, save, shared_domain };

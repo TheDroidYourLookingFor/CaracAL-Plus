@@ -1419,14 +1419,6 @@ function hasVersionedClientAssetUrl(req, filePath) {
   );
 }
 
-/** Loads the additions of this installation; the public package has none. */
-function loadExtras() {
-  const file = path.join(__dirname, "local-extras.js");
-  if (!fsSync.existsSync(file)) return { handles: () => false, ownLogin: () => false };
-  return require(file).install({ ROOT, VERSION, MIME_TYPES, sendText, requestBody });
-}
-const extras = loadExtras();
-
 async function serveClientFile(req, res, requestPath) {
   const requested = requestPath === "/" ? "/index.html" : requestPath;
   const filePath = safeClientPath(requested);
@@ -1583,7 +1575,6 @@ async function handler(req, res) {
   if (parsed.pathname === "/pi-localstorage-bridge.js") {
     return serveBridge(req, res, "pi-localstorage-bridge.js");
   }
-  if (extras.handles(parsed.pathname)) return extras.handle(req, res, parsed);
   if (parsed.pathname === "/pi-storage/state" || parsed.pathname === "/pi-storage/sync" || parsed.pathname === "/pi-monitor/activity") {
     if (legacyViewerPoll(req, parsed)) {
       res.setHeader("cache-control", "no-store");
@@ -1643,14 +1634,6 @@ fs.access(path.join(CLIENT_ROOT, "index.html"))
     if (!found) throw new Error(`Missing client export: ${path.join(CLIENT_ROOT, "index.html")}`);
     const server = http.createServer((req, res) => {
       if (isInternalClientRestartRequest(req)) return handler(req, res);
-      const requestPath = new URL(req.url, `http://${req.headers.host || "localhost"}`).pathname;
-      if (extras.ownLogin(requestPath)) {
-        return handler(req, res).catch((error) => {
-          console.error(error);
-          if (!res.headersSent) sendText(res, 502, "Game client proxy error");
-          else res.destroy();
-        });
-      }
       if (isPublicHubMinimapRequest(req) && (pi_auth.public_view() || pi_auth.authenticated(req))) {
         const pubUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
         if (req.method === "POST" && pubUrl.pathname === "/api/servers_and_characters") {

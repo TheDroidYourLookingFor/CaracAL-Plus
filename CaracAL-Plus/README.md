@@ -54,6 +54,12 @@ The setup page asks for your Adventure Land login, your characters, a login for 
 | `sh start.sh --setup-terminal` | Answer the questions in the terminal, without a browser |
 | `sh start.sh --setup --remote` | Open the setup page from another device on your home network |
 
+## Change the setup later
+
+Open the dashboard's **CaracAL Settings** and choose **Change setup**. The setup page opens with your saved answers, so you only fill in what changed: a new game password, another API token, other characters, ports or a new dashboard password. CaracAL+ then restarts by itself.
+
+When Adventure Land no longer accepts your saved login, the setup page opens instead of the dashboard, with a new setup code in the start window.
+
 ## Docker
 
 ```text
@@ -103,7 +109,7 @@ The setup writes `.env`. You can change it by hand and start again.
 
 | Problem | Try |
 | --- | --- |
-| "It keeps stopping" | The session has probably expired. Run `start.sh --setup` |
+| "It keeps stopping" | Look at the message above it in the start window. If your game login changed, run `start.sh --setup` |
 | The setup code is refused | After ten wrong codes, stop CaracAL+ and start it again for a new one |
 | A character does not start | Start it in the dashboard, and check that it is not played elsewhere |
 | A port is in use | Choose other ports under "More options" in the setup |

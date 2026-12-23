@@ -23,7 +23,6 @@
   const SERVER_LATENCY_PANEL_ID = "pi-server-latency-panel";
   const RESOURCE_PANEL_ID = "pi-resource-panel";
   const RESOURCE_ENDPOINT = "/pi-monitor/resources";
-  const EXTRA_WINDOWS = window.CARACAL_SITE?.extras || [];
   const OPERATIONS_DASHBOARD_ID = "caracal-operations-dashboard";
   const OPERATIONS_STORAGE_ENDPOINT = "/pi-storage/state";
   const OPERATIONS_STORAGE_SYNC_ENDPOINT = "/pi-storage/sync";
@@ -284,7 +283,7 @@
   const controlStates = new Map();
   let settingsSnapshot = null;
   function readOptionalMenuFeatures() {
-    const defaults = { ingameScripts: true, ...Object.fromEntries(EXTRA_WINDOWS.map((extra) => [extra.id, true])) };
+    const defaults = { ingameScripts: true };
     try {
       const stored = JSON.parse(window.localStorage.getItem(OPTIONAL_MENU_FEATURES_STORAGE_KEY) || "null");
       if (!stored || typeof stored !== "object") return defaults;
@@ -311,9 +310,6 @@
         } else {
           document.querySelectorAll(".pi-script-dashboard-window").forEach((panel) => panel.remove());
         }
-      } else {
-        const extra = EXTRA_WINDOWS.find((entry) => entry.id === key);
-        if (extra) closeCharacterWindow(findCharacterWindow(extra.label, extra.id));
       }
     }
     if (document.getElementById(MENU_ID)) {
@@ -15367,10 +15363,10 @@
       const script = existing || document.createElement("script");
       const finish = () => {
         if (window.PiScriptDashboards && typeof window.PiScriptDashboards.open === "function") resolve();
-        else reject(new Error("The project dashboard host did not initialize"));
+        else reject(new Error("The script windows did not initialize"));
       };
       script.addEventListener("load", finish, { once: true });
-      script.addEventListener("error", () => reject(new Error("The project dashboard host could not be loaded")), { once: true });
+      script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
         script.src = "/pi-script-dashboards.js?v=caracal-v2-107";
         script.dataset.piScriptDashboardHost = "";
@@ -15393,7 +15389,7 @@
       .then(() => {
         if (optionalMenuFeatureEnabled("ingameScripts")) window.PiScriptDashboards.open(dashboard.id);
       })
-      .catch((error) => showDashboardNotice(error.message || "The project dashboard host is unavailable.", true));
+      .catch((error) => showDashboardNotice(error.message || "The script windows is unavailable.", true));
   }
 
   function closeIngameScriptMenu() {
@@ -15453,21 +15449,6 @@
       source,
       "Adventure Land full client",
     );
-  }
-
-  /** Opens the window of an addition that only this installation has. */
-  function openExtraWindow(extra) {
-    if (!optionalMenuFeatureEnabled(extra.id)) return;
-    closeOverlay();
-    openCharacterWindow(extra.label, null, {
-      kind: extra.id,
-      source: new URL(extra.url, window.location.origin).toString(),
-      title: extra.label,
-      frameTitle: extra.label,
-      dragTitle: "Drag to move the " + extra.label + " window",
-      resizeTitle: "Drag to resize the " + extra.label + " window",
-      closeTitle: "Close the " + extra.label + " window",
-    });
   }
 
   function makeClientUpdateRow(label, value, color = "#eee") {
@@ -16398,8 +16379,13 @@
     );
     optionalMenusSection.append(
       makeOptionalMenuToggle("Ingame Scripts", "ingameScripts"),
-      ...EXTRA_WINDOWS.map((extra) => makeOptionalMenuToggle(extra.label, extra.id)),
     );
+
+    const setupSection = settingsSection(
+      "Setup",
+      "Change your game login, API token, team, dashboard password, ports or who may open the pages. Opens the setup page with your saved answers.",
+    );
+    setupSection.appendChild(settingsPanelButton("Change setup", () => window.open("/setup", "_blank", "noopener")));
 
     const codeSyncSection = settingsSection(
       "CODE downloads",
@@ -16481,7 +16467,7 @@
     const saveButton = settingsPanelButton("Save settings", () => form.requestSubmit());
     const closeButton = settingsPanelButton("Close", closeSettingsPanel, true);
     actions.append(restartButton, closeButton, saveButton);
-    form.append(characterSection, globalSection, optionalMenusSection, codeSyncSection, securityNote, actions);
+    form.append(characterSection, globalSection, optionalMenusSection, ...(window.CARACAL_SITE?.canChangeSetup ? [setupSection] : []), codeSyncSection, securityNote, actions);
     body.appendChild(form);
   }
 
@@ -16581,9 +16567,6 @@
     const workspace = appendMenuSection(menu, "Workspace");
     workspace.appendChild(makeMenuIconButton("🧭", "Character Hub", "Hub", () => openHub()));
     workspace.appendChild(makeMenuIconButton("🎮", "Full Game Client", "Game", openFullClient));
-    EXTRA_WINDOWS.filter((extra) => optionalMenuFeatureEnabled(extra.id)).forEach((extra) => {
-      workspace.appendChild(makeMenuIconButton(extra.icon, extra.label, extra.shortLabel, () => openExtraWindow(extra)));
-    });
     const tools = appendMenuSection(menu, "Tools");
     const clientModeButton = makeMenuIconButton("🧩", "Launch clients: " + clientLaunchModeLabel(), "Client mode",
       () => setClientLaunchMode(clientModeButton));

@@ -1282,6 +1282,7 @@ async function make_game(proc_args) {
     game_context,
   );
   process.send({ type: "initialized" });
+  process.once("disconnect", () => process.exit(0));
   process.on("message", (m) => {
     switch (m.type) {
       case "siblings_and_acc":
