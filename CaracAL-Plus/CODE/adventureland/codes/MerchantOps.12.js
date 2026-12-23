@@ -17,7 +17,7 @@ function isMerchantIdleInTown() {
     var idle = MERCHANT_CONFIG.idle;
     return !!idle && !mrt.busy && !mrt.courierTripId && !mrt.escapePromise &&
         !mrt.gatheringActive && !gatheringChannel() && !hasQueue() &&
-        character.map === idle.map && !character.in;
+        character.map === idle.map && (!character.in || character.in === character.map);
 }
 
 function merritConfig() {

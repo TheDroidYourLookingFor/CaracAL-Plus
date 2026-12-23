@@ -273,7 +273,7 @@ function merchantMluckPatrolNeeded() {
     var patrol = MERCHANT_CONFIG.mluck && MERCHANT_CONFIG.mluck.patrol;
     var forced = !!mrt.forceMluckPatrol;
     if (MERCHANT_CONFIG.mluck.enabled === false || !patrol || !patrol.enabled ||
-        character.rip || character.in || (!forced && character.map !== (patrol.map || "main")) ||
+        character.rip || (character.in && character.in !== character.map) || (!forced && character.map !== (patrol.map || "main")) ||
         mrt.courierTripId || mrt.gatheringActive || gatheringChannel() || hasQueue() ||
         (!forced && now() < (mrt.nextMluckPatrolAt || 0))) return false;
     return merchantMluckPatrolWaypoints().length > 0;
