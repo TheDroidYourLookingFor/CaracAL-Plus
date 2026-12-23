@@ -315,7 +315,6 @@ function requestMluckPatrol() {
         merchantActivity("system", "Manual newbie-area patrol could not start because no patrol points are available.", "warning");
         return false;
     }
-    mrt.nextMluckPatrolAt = 0;
 
     var canStartImmediately = !mrt.busy && !mrt.escapePromise && !mrt.cancelRequested &&
         !character.rip && !hasQueue() && !gatheringChannel();

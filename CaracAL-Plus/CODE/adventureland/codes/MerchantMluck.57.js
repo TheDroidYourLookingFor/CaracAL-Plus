@@ -6,6 +6,8 @@ var MERCHANT_ENTITY_CACHE_MS = 250;
 
 var merchantMluckAttempts = Object.create(null);
 
+var MERCHANT_MLUCK_LAST_PATROL_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantMluck", "lastPatrol");
+
 function merchantMluckGuardMs() {
     return Math.max(5000, Number(MERCHANT_CONFIG.mluck.recastGuardMs) || 90000);
 }
@@ -269,13 +271,26 @@ function merchantMluckPatrolWaypoints() {
     return ordered;
 }
 
+/** Milliseconds between luck patrols, from the minutes in the settings (1 minute to 1 day, normally 45). */
+function merchantMluckPatrolEveryMs(patrol) {
+    var minutes = Number(patrol && patrol.everyMinutes);
+    return (minutes > 0 ? Math.max(1, Math.min(1440, minutes)) : 45) * 60000;
+}
+
+/** True when enough time passed since the last luck patrol. The time is stored, so a server change does not restart the wait. */
+function merchantMluckPatrolDue(patrol) {
+    var last = alStorageRead(MERCHANT_MLUCK_LAST_PATROL_KEY, null);
+    var at = Number(last && last.at) || 0;
+    return at > now() || now() - at >= merchantMluckPatrolEveryMs(patrol);
+}
+
 function merchantMluckPatrolNeeded() {
     var patrol = MERCHANT_CONFIG.mluck && MERCHANT_CONFIG.mluck.patrol;
     var forced = !!mrt.forceMluckPatrol;
     if (MERCHANT_CONFIG.mluck.enabled === false || !patrol || !patrol.enabled ||
         character.rip || (character.in && character.in !== character.map) || (!forced && character.map !== (patrol.map || "main")) ||
         mrt.courierTripId || mrt.gatheringActive || gatheringChannel() || hasQueue() ||
-        (!forced && now() < (mrt.nextMluckPatrolAt || 0))) return false;
+        (!forced && !merchantMluckPatrolDue(patrol))) return false;
     return merchantMluckPatrolWaypoints().length > 0;
 }
 
@@ -333,7 +348,7 @@ async function runMluckPatrol() {
         }
     } finally {
         mrt.mluckPatrolActive = false;
-        mrt.nextMluckPatrolAt = now() + Math.max(0, Number(patrol.cycleEveryMs) || 10 * 60 * 1000);
+        alStorageWrite(MERCHANT_MLUCK_LAST_PATROL_KEY, { at: now() });
     }
 }
 

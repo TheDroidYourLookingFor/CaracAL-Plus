@@ -182,7 +182,6 @@ var mrt = {
     courierCurrentMember: null,
     courierPhase: "idle",
     mluckPatrolActive: false,
-    nextMluckPatrolAt: 0,
     courierReceipt: null,
     courierPendingPickups: {},
     nextCourierAt: 0,

@@ -273,7 +273,7 @@ var MERCHANT_CONFIG = {
             enabled: true,
             map: "main",
             dwellMs: 7000,
-            cycleEveryMs: 10 * 60 * 1000,
+            everyMinutes: 45,
             returnToTown: true,
 
             waypoints: [

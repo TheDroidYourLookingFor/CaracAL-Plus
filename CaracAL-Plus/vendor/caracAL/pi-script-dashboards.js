@@ -4734,6 +4734,7 @@
       { path: "idle.townAfterCourier", label: "Town after courier delivery", type: "boolean", defaultValue: true },
       { path: "mluck.enabled", label: "Enable mluck", type: "boolean", defaultValue: true },
       { path: "mluck.patrol.enabled", label: "Patrol main map route", type: "boolean", defaultValue: true },
+      { path: "mluck.patrol.everyMinutes", label: "Minutes between patrols", type: "number", min: 1, max: 1440, step: 1, defaultValue: 45 },
       { path: "trioWatchdog.enabled", label: "Restart stale Trio scripts", type: "boolean", defaultValue: true },
       { path: "market.enabled", label: "Enable market stand", type: "boolean", defaultValue: false },
       { path: "ponty.enabled", label: "Enable Ponty flipping", type: "boolean", defaultValue: false },
@@ -7300,6 +7301,8 @@
     const townLabel = make("label", { class: "m3-check" });
     const townCheck = make("input", { type: "checkbox" }); townCheck.checked = returnToTown;
     townLabel.append(townCheck, make("span", { text: "Cast Town automatically after the final route action" }));
+    const everyInput = make("input", { type: "number", min: "1", max: "1440", step: "1", value: patrol.everyMinutes || 45, "aria-label": "Minutes between patrols" });
+    const everyLabel = make("label", { class: "m3-field" }, make("span", { text: "Minutes between patrols" }), everyInput);
     const select = make("select", { class: "m3-area", size: "8", "aria-label": "Route actions" });
     const detail = make("div", { class: "m3-section" });
     let selected = route.length ? 0 : -1;
@@ -7686,9 +7689,12 @@
     const save = control("APPLY AND SAVE", async () => {
       try {
         captureDetail(); const parsed = route;
+        const everyMinutes = Number(everyInput.value);
+        if (!(everyMinutes >= 1 && everyMinutes <= 1440)) throw new Error("Minutes between patrols must be from 1 to 1440.");
         if (!Array.isArray(parsed) || parsed.some((point) => !isObject(point) || (String(point.action || point.type || point.to || "").toLowerCase() !== "town" && point.town !== true && (!String(point.map || "").trim() || !Number.isFinite(Number(point.x)) || !Number.isFinite(Number(point.y)))))) throw new Error("Every waypoint needs a map and numeric X/Y coordinates.");
         settings.mluck.patrol.waypoints = parsed.map((point) => String(point.action || point.type || point.to || "").toLowerCase() === "town" || point.town === true ? { action: "town", label: String(point.label || "Town") } : { map: String(point.map), x: Number(point.x), y: Number(point.y), label: String(point.label || "Waypoint") });
         settings.mluck.patrol.returnToTown = townCheck.checked;
+        settings.mluck.patrol.everyMinutes = everyMinutes;
         const next = Object.assign({}, wrapper, { version: wrapper.version || 1, updatedAt: Date.now(), settings });
         statusNode(panel, "Saving patrol route...");
         await writeEntries({ [MERCHANT_SETTINGS_KEY]: next });
@@ -7702,7 +7708,7 @@
       catch (error) { status.textContent = error.message || "Unable to save map preset."; }
     });
     const loadPreset = control("LOAD PRESET", () => { const preset = presets[presetSelect.value]; route = Array.isArray(preset?.waypoints) ? clone(preset.waypoints) : []; selected = route.length ? 0 : -1; townCheck.checked = preset ? preset.returnToTown !== false : true; renderList(); renderDetail(); status.textContent = preset ? "Loaded preset. Apply and Save to keep it." : "No saved preset for this map; loaded a blank route."; });
-    section.append(help, townLabel, make("div", { class: "m3-title", text: "ROUTE ACTIONS" }), select, actions, detail,
+    section.append(help, everyLabel, townLabel, make("div", { class: "m3-title", text: "ROUTE ACTIONS" }), select, actions, detail,
       make("div", { class: "m3-actions" }, presetSelect, loadPreset, savePreset), status,
       make("div", { class: "m3-actions" }, save, control("CLOSE", () => { closePreviewModal(); panel.remove(); stopRefresh(panel); })));
     renderList(); renderDetail(); content.append(section);

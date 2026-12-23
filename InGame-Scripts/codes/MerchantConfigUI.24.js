@@ -218,6 +218,7 @@ function merchantV3ConfigHtml() {
         merchantV3Check("m3_town_courier", "Town after courier delivery", c.idle.townAfterCourier),
         merchantV3Check("m3_mluck_enabled", "Enable mluck", c.mluck.enabled),
         merchantV3Check("m3_mluck_patrol_enabled", "Patrol main map route", c.mluck.patrol && c.mluck.patrol.enabled),
+        merchantV3Field("m3_mluck_patrol_minutes", "Minutes between patrols", c.mluck.patrol && c.mluck.patrol.everyMinutes || 45, 1, 1440, 1),
         merchantV3Check("m3_trio_watchdog_enabled", "Restart stale Trio scripts", c.trioWatchdog && c.trioWatchdog.enabled),
         merchantV3Check("m3_market_enabled", "Enable market stand", c.market.enabled),
         merchantV3Check("m3_ponty_enabled", "Enable Ponty buying / flipping", c.ponty.enabled),
@@ -285,6 +286,7 @@ function applyMerchantV3Config() {
     c.mluck.enabled = merchantV3Checked("m3_mluck_enabled", c.mluck.enabled);
     if (!c.mluck.patrol) c.mluck.patrol = cloneMerchantV3(MERCHANT_V3_DEFAULTS.mluck.patrol);
     c.mluck.patrol.enabled = merchantV3Checked("m3_mluck_patrol_enabled", c.mluck.patrol.enabled);
+    c.mluck.patrol.everyMinutes = Math.max(1, Math.min(1440, merchantV3Number("m3_mluck_patrol_minutes", c.mluck.patrol.everyMinutes)));
     if (!c.trioWatchdog) c.trioWatchdog = cloneMerchantV3(MERCHANT_V3_DEFAULTS.trioWatchdog);
     c.trioWatchdog.enabled = merchantV3Checked("m3_trio_watchdog_enabled", c.trioWatchdog.enabled);
     c.market.enabled = merchantV3Checked("m3_market_enabled", c.market.enabled);
