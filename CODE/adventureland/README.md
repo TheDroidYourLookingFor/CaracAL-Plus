@@ -49,6 +49,7 @@ These are not part of the team and run alone:
 | `FireUpgrade.26.js` | Upgrades fire weapons in the bag |
 | `Halloween-Combine.28.js` | Upgrades and compounds Halloween items |
 | `Snippet-Dismantle.100.js` | Dismantles fire weapons |
+| `Snippet-NewbieArmor.99.js` | Buys a set of basic armor and upgrades it to +7 |
 
 ## Credits and contributing
 
