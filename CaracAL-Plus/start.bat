@@ -6,8 +6,9 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist vendor\caracAL\node_modules\jsdom (
-  echo Installing the packages. This happens once.
+node -e "const dir='./vendor/caracAL/';const deps=require(dir+'package.json').dependencies;for(const name of ['alpathfinder','typed-adventureland'])if(require(dir+'node_modules/'+name+'/package.json').version!==deps[name])process.exit(1);require.resolve(dir+'node_modules/jsdom')" 2>nul
+if errorlevel 1 (
+  echo Installing or updating the packages.
   pushd vendor\caracAL
   call npm ci --omit=dev --no-audit --no-fund
   if errorlevel 1 (

@@ -173,3 +173,7 @@ Open the class options in CaracAL+ to choose skills and mana limits. Mage, Pries
 In Warrior Options, select farming and boss hands, then enable Automatic weapon swaps and apply. Carry both sets and leave a bag slot free. The highest-level matching copies are used. Selecting the same weapon twice requires two copies. Original hand refers to what was equipped at activation. Disabling swaps restores those hands. A two-handed main weapon clears the off hand.
 
 Cleave requires an axe or scythe and two safe targets. Stomp requires a Basher and a nearby party member below the configured HP threshold. Enable multi-target attacks and the corresponding skills. Optional Sugar Rush swaps use a Candy Cane Sword or Lolipop Mace in the off hand and leave shields alone. The courier keeps swap weapons on the Warrior while swapping is enabled.
+
+### Pathfinding
+
+CaracAL+ uses ALPathfinder 0.8.0 for headless movement and falls back to the game’s search when a route cannot be followed. Run the start script after updating to refresh the installed packages.

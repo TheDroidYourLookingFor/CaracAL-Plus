@@ -18,6 +18,7 @@ const DEFAULT_IGNORE_MAPS = [
 let pathfinderModule = null;
 let loadAttempted = false;
 let preparedG = null;
+const zones = new Map();
 let lastPrepareError = null;
 
 function loadPathfinder() {
@@ -37,6 +38,8 @@ function ensurePrepared(G) {
   if (!pf || !G || !G.maps || !G.geometry) return null;
   if (preparedG === G) return pf;
   try {
+    preparedG = null;
+    zones.clear();
     pf.prepare(G, DEFAULT_IGNORE_MAPS);
     preparedG = G;
     lastPrepareError = null;
@@ -98,6 +101,25 @@ function computeSmartPlot(from, to, options, G) {
     opts.avoidMaps = options.avoidMaps;
   }
   try {
+    if (Array.isArray(options?.keys)) opts.keys = options.keys.filter(key => typeof key === "string");
+    if (typeof from.in === "string" && from.in) opts.fromInstance = from.in;
+    if (typeof to.in === "string" && to.in) opts.toInstance = to.in;
+    if (mapFrom.startsWith("zone_") || mapTo.startsWith("zone_")) {
+      for (const name of zones.keys()) {
+        if (!G.maps[name] || !G.geometry[name]) {
+          pf.removeMap(name);
+          zones.delete(name);
+        }
+      }
+      for (const name of new Set([mapFrom, mapTo])) {
+        if (!name.startsWith("zone_")) continue;
+        const old = zones.get(name);
+        if (old && old.geometry === G.geometry[name] && old.map === G.maps[name]) continue;
+        if (!pf.prepareMap(G, name)) return null;
+        zones.set(name, { geometry: G.geometry[name], map: G.maps[name] });
+      }
+    }
+    lastPrepareError = null;
     const raw = pf.getPath(mapFrom, xFrom, yFrom, mapTo, xTo, yTo, opts);
     return convertNodesToSmartPlot(raw);
   } catch (err) {
@@ -108,7 +130,7 @@ function computeSmartPlot(from, to, options, G) {
 
 function getPathfinderStatus() {
   return {
-    loaded: Boolean(pathfinderModule),
+    loaded: Boolean(loadPathfinder()),
     prepared: Boolean(preparedG),
     lastError: lastPrepareError ? String(lastPrepareError.message || lastPrepareError) : null,
   };

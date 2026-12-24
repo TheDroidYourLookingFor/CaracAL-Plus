@@ -25,9 +25,9 @@ function optimizeRunnerPathfinding(source) {
       const alpfHook = `${indent}if (typeof __caracalALPathfind === "function") {
 ${indent}\ttry {
 ${indent}\t\tvar _alpfPlot = __caracalALPathfind(
-${indent}\t\t\t{ map: character.map, x: character.real_x, y: character.real_y },
-${indent}\t\t\t{ map: smart.map, x: smart.x, y: smart.y },
-${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, getWithin: smart.edge }
+${indent}\t\t\t{ map: character.map, in: character.in, x: character.real_x, y: character.real_y },
+${indent}\t\t\t{ map: smart.map, in: smart.in, x: smart.x, y: smart.y },
+${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, getWithin: smart.edge, keys: (character.items || []).filter(Boolean).map(function (item) { return item.name; }) }
 ${indent}\t\t);
 ${indent}\t\tif (_alpfPlot && _alpfPlot.length) {
 ${indent}\t\t\tsmart.plot = _alpfPlot;

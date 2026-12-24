@@ -99,8 +99,15 @@ async function ev_files(locations, context, is_current = null) {
     let text = await fs.readFile(resolvedLocation, "utf8");
     if (is_current && !is_current()) return;
     if (context.parent && path.basename(location) === "runner_functions.js") {
-      context.__caracalALPathfind = (from, to, opts) =>
-        computeSmartPlot(from, to, opts, context.G || (context.parent && context.parent.G));
+      let reportedRoute = false;
+      context.__caracalALPathfind = (from, to, opts) => {
+        const plot = computeSmartPlot(from, to, opts, context.G || (context.parent && context.parent.G));
+        if (plot && !reportedRoute) {
+          console.info("ALPathfinder returned its first route");
+          reportedRoute = true;
+        }
+        return plot;
+      };
       const optimized = optimizeRunnerPathfinding(text);
       const pfStatus = getPathfinderStatus();
       console.info(optimized !== text
