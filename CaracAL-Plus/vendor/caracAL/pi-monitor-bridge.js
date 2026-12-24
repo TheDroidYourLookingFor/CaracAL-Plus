@@ -13781,7 +13781,7 @@
         tbl.appendChild(thead);
         (snapshots || []).forEach((s) => {
           const tr = operationsMake("tr");
-          const carried = Number(s.gold);
+          const carried = Number(s.goldNumber);
           const { loot: lootGold = 0, net: logged = 0 } = ledger?.characters?.[s.name] || {};
           [
             [s.name, "left", ""],

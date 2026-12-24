@@ -33,7 +33,7 @@ function goldEvent(kind, data, game) {
   }
   const response = String(data.response || "");
   if (response === "buy_success") return entry(false, buyCategory(data.name, G), data.cost, data);
-  if (response === "gold_received" && data.cevent === "sell") return entry(true, "Vendor Sales", data.gold, data.item);
+  if (response === "gold_received" && (data.item || data.place === "sell")) return entry(true, "Vendor Sales", data.gold, data.item);
   if (response === "gold_received") return entry(true, data.name ? "From Players" : "Other Income", data.gold, null, { partner: data.name });
   if (response === "gold_sent") return entry(false, "Sent to Players", data.gold, null, { partner: data.name });
   if (response === "mail_item_taken") return entry(true, "Mail", data.gold);
