@@ -6131,7 +6131,10 @@
     if (panel) Object.assign(panel.style, { resize: "both", overflow: "hidden", minWidth: "520px", minHeight: "380px", display: "flex", flexDirection: "column" });
     Object.assign(content.style, { display: "flex", flexDirection: "column", flex: "1 1 auto", height: "auto", minHeight: "0", overflow: "hidden", boxSizing: "border-box", padding: "0" });
     const state = leoCraftState, picked = state.picked, stock = leoCraftStock(), recipes = leoCraftRecipes();
-    const possible = (recipe) => Math.min(...recipe.parts.map((part) => Math.floor((stock.get(part.name + "+" + part.level) || 0) / part.q)));
+    const vendorPrice = (part) => (!part.level && Number(trioGameData.vendorPrices?.[part.name])) || 0;
+    const held = (part) => stock.get(part.name + "+" + part.level) || 0;
+    const possible = (recipe) => Math.min(...recipe.parts.map((part) => (vendorPrice(part) ? 9999 : Math.floor(held(part) / part.q))));
+    const costOf = (recipe, count) => recipe.parts.reduce((sum, part) => sum + vendorPrice(part) * Math.max(0, part.q * count - held(part)), recipe.cost * count);
     const field = { padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" };
 
     const status = entry(LEO_CRAFT_STATUS_KEY)?.value, request = entry(LEO_CRAFT_REQUEST_KEY)?.value;
@@ -6161,7 +6164,7 @@
     }, "primary");
     const update = () => {
       let gold = 0;
-      picked.forEach((count, id) => { const recipe = recipes.find((r) => r.id === id); if (recipe) gold += recipe.cost * (count === "max" ? possible(recipe) : Number(count) || 0); });
+      picked.forEach((count, id) => { const recipe = recipes.find((r) => r.id === id); if (recipe) gold += costOf(recipe, count === "max" ? possible(recipe) : Number(count) || 0); });
       go.textContent = "🔨 CRAFT" + (picked.size ? " (" + picked.size + ")" : "");
       go.disabled = !picked.size;
       total.textContent = picked.size ? "Costs up to " + formatNumber(state.maxGold ? Math.min(gold, Number(state.maxGold)) : gold) + " gold" : "Pick one or more items";
@@ -6171,8 +6174,8 @@
       const node = make("div", { style: { display: "grid", gridTemplateColumns: "18px 26px minmax(0,1fr) auto", alignItems: "center", gap: "8px", padding: "6px 8px", borderBottom: "1px solid #1d2033", cursor: "pointer", background: selected ? "rgba(23, 61, 70, 0.55)" : "" } });
       const materials = make("div", { style: { fontSize: "10px", lineHeight: "1.5" } });
       recipe.parts.forEach((part, index) => {
-        const have = stock.get(part.name + "+" + part.level) || 0;
-        materials.append(make("span", { text: (index ? " · " : "") + merchantLootItemLabel(part.name) + (part.level ? " +" + part.level : "") + " " + formatNumber(have) + "/" + formatNumber(part.q), style: { color: have >= part.q ? "#8eff8e" : "#ff8b8b" } }));
+        const have = held(part), buys = have < part.q && vendorPrice(part);
+        materials.append(make("span", { text: (index ? " · " : "") + merchantLootItemLabel(part.name) + (part.level ? " +" + part.level : "") + " " + formatNumber(have) + "/" + formatNumber(part.q) + (buys ? " (buys it for " + formatNumber(buys * (part.q - have)) + ")" : ""), style: { color: have >= part.q ? "#8eff8e" : buys ? "#ffd98a" : "#ff8b8b" } }));
       });
       const controls = make("div", { style: { display: "flex", alignItems: "center", gap: "6px" } });
       if (selected) {

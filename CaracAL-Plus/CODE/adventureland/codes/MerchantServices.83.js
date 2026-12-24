@@ -977,6 +977,20 @@ function leoCraftUsable(item) { return !!item && !item.l && !item.b && !item.giv
 
 function leoCraftStackable(name) { return !!(G.items[name] && G.items[name].s); }
 
+var LEO_CRAFT_SHOP_MAX_PRICE = 100000;
+
+/** The town vendor who sells this unupgraded material for a small price: { id, price }, or null. */
+function leoCraftVendor(key) {
+    if (!/\+0$/.test(key)) return null;
+    var name = key.slice(0, -2), price = Number(G.items[name] && G.items[name].g) || 0;
+    if (!(price > 0 && price <= LEO_CRAFT_SHOP_MAX_PRICE)) return null;
+    var seller = (G.maps && G.maps.main && G.maps.main.npcs || []).find(function (place) {
+        var npc = G.npcs && G.npcs[place.id];
+        return npc && npc.role === "merchant" && Array.isArray(npc.items) && npc.items.indexOf(name) !== -1;
+    });
+    return seller ? { id: seller.id, price: price } : null;
+}
+
 /** The job to work on, or null. A new request replaces a finished or running one; "stop" ends it. */
 function leoCraftJob() {
     var request = get(LEO_CRAFT_REQUEST_KEY);
@@ -1051,9 +1065,10 @@ function leoCraftBankItems() {
 
 /**
  * What this round makes from the bag plus `bank` (pass [] to use the bag alone), in the order of the list and within free slots and gold.
+ * With `shop`, cheap materials that are missing are bought from the town vendors, and their price counts as cost.
  * Returns { crafts: [{ entry, count }], need: { key: quantity wanted in the bag }, gold }.
  */
-function leoCraftPlan(job, bank, gold) {
+function leoCraftPlan(job, bank, gold, shop) {
     var bag = leoCraftStacks(character.items), stock = leoCraftStacks(bank);
     Object.keys(bag).forEach(function (key) { stock[key] = (stock[key] || 0) + bag[key]; });
     var room = Math.max(0, freeSlots() - 1), need = {}, crafts = [], cost = 0;
@@ -1076,25 +1091,38 @@ function leoCraftPlan(job, bank, gold) {
             parts[leoCraftKey(part[1], part[2])] = (parts[leoCraftKey(part[1], part[2])] || 0) + (part[0] || 1);
             single = single || !leoCraftStackable(part[1]);
         });
-        var count = left, short = "";
+        var count = left, short = "", vendors = {}, limited = false;
         Object.keys(parts).forEach(function (key) {
+            vendors[key] = shop ? leoCraftVendor(key) : null;
+            if (vendors[key]) return;
+            limited = true;
             var possible = Math.floor(((stock[key] || 0) - (need[key] || 0)) / parts[key]);
             count = Math.min(count, possible);
             if (possible < 1) short += (short ? ", " : "") + key.replace(/\+0$/, "") + " " + Math.max(0, (stock[key] || 0) - (need[key] || 0)) + "/" + parts[key];
         });
         if (count < 1) { entry.note = "Missing " + short; return; }
         var price = Number(recipe.cost) || 0;
-        if (price) count = Math.min(count, Math.floor((gold - cost) / price));
-        if (count < 1) { entry.note = job.maxGold && job.maxGold - job.spent - cost < price ? "Gold limit reached" : "Not enough gold"; return; }
+        if (!limited && !entry.count) count = entry.done ? 0 : 1;
+        if (!count && !short) return;
+        /** Leo's fee for n pieces plus what the vendors get for the missing materials. */
+        function costFor(n) {
+            return Object.keys(parts).reduce(function (sum, key) {
+                if (!vendors[key]) return sum;
+                var held = Math.max(0, (stock[key] || 0) - (need[key] || 0));
+                return sum + vendors[key].price * Math.max(0, parts[key] * n - held);
+            }, price * n);
+        }
+        while (count > 0 && costFor(count) > gold - cost) count--;
+        if (count < 1) { entry.note = job.maxGold && job.maxGold - job.spent - cost < costFor(1) ? "Gold limit reached" : "Not enough gold"; return; }
         /** A piece that uses up a non-stacking item leaves that slot to its result. */
         function extraFor(n) { var extra = {}; Object.keys(parts).forEach(function (key) { extra[key] = parts[key] * n; }); return extra; }
         function resultsFor(n) { return single ? 0 : leoCraftStackable((recipe.output && recipe.output.name) || entry.name) ? 1 : n; }
         while (count > 0 && slotsFor(extraFor(count), resultSlots + resultsFor(count)) > room) count--;
         if (!count) { entry.note = "Not enough free bag slots"; return; }
         var extra = extraFor(count);
+        cost += costFor(count);
         Object.keys(extra).forEach(function (key) { need[key] = (need[key] || 0) + extra[key]; });
         resultSlots += resultsFor(count);
-        cost += price * count;
         crafts.push({ entry: entry, count: count });
     });
     return { crafts: crafts, need: need, gold: cost };
@@ -1137,6 +1165,30 @@ async function leoCraftFetch(job, plan, owner) {
     }
     merchantBankCountsRefresh();
     if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+}
+
+/** Buys what the plan needs and neither the bag nor the bank had. */
+async function leoCraftShop(job, plan, owner) {
+    var missing = function (key) { return (plan.need[key] || 0) - (leoCraftStacks(character.items)[key] || 0); };
+    for (var key of Object.keys(plan.need)) {
+        var vendor = missing(key) > 0 ? leoCraftVendor(key) : null, name = key.replace(/\+0$/, "");
+        if (!vendor) continue;
+        leoCraftSave(job, "Buying " + name + " in town");
+        await merchantGoNpc(find_npc(vendor.id), vendor.id);
+        for (var guard = 0; guard < 60 && missing(key) > 0; guard++) {
+            merchantOperationCheckpoint(owner);
+            if (leoCraftStopped(job)) return;
+            var before = missing(key), quantity = leoCraftStackable(name) ? before : 1;
+            if (character.gold < vendor.price * quantity) return;
+            var result = await merchantAwait("Buy material", buy(name, quantity), owner);
+            if (result && (result.failed || result.success === false)) throw result;
+            for (var until = now() + 2500; missing(key) >= before && now() < until;) await merchantOperationAwait(sleep(100), owner);
+            if (missing(key) >= before) throw new Error("The vendor did not hand over " + name);
+            job.spent += vendor.price * (before - missing(key));
+            leoCraftSave(job);
+            invalidateInventoryCaches();
+        }
+    }
 }
 
 /** Bag slots for one craft: enough in one stack, plain pieces before shiny ones. Null when something is missing. */
@@ -1219,9 +1271,10 @@ async function runLeoCraft() {
             if (!complete && MERCHANT_CONFIG.bank.enabled) {
                 leoCraftSave(job, "Going to the bank for materials");
                 await merchantRefreshBank("production", owner);
-                plan = leoCraftPlan(job, leoCraftBankItems(), character.gold + (Number(character.bank.gold) || 0));
+                plan = leoCraftPlan(job, leoCraftBankItems(), character.gold + (Number(character.bank.gold) || 0), true);
                 if (plan.crafts.length) await leoCraftFetch(job, plan, owner);
-            }
+            } else if (!complete) plan = leoCraftPlan(job, [], character.gold, true);
+            if (plan.crafts.length) await leoCraftShop(job, plan, owner);
             if (!plan.crafts.length || !(await leoCraftRound(job, plan, owner))) break;
             job.tries = 0;
         }

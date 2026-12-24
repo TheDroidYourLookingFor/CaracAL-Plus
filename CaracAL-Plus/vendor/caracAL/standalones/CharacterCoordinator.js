@@ -755,8 +755,23 @@ async function read_trio_game_data() {
     classes,
     bossTiers: TRIO_BOSS_TIERS,
     craft: copy_value(game_data.craft) || {},
+    vendorPrices: town_vendor_prices(game_data),
   };
   return trio_game_data_cache;
+}
+
+/** What the town vendors sell for up to 100,000 gold, with the price. The Merchant buys the same for Leo's recipes. */
+function town_vendor_prices(game_data) {
+  const prices = {};
+  for (const { id } of game_data.maps?.main?.npcs || []) {
+    const npc = game_data.npcs?.[id];
+    if (npc?.role !== "merchant") continue;
+    for (const name of npc.items || []) {
+      const price = Number(game_data.items?.[name]?.g);
+      if (price > 0 && price <= 100000) prices[name] = price;
+    }
+  }
+  return prices;
 }
 
 function read_trio_item_details(item_id, class_name) {
