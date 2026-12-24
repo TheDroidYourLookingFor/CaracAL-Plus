@@ -308,6 +308,7 @@ function trioAtCoordinatedDestination() {
     for (var i = 0; i < TEAM.length; i++) {
         var name = TEAM[i];
         var state = name === character.name ? null : teamState[name];
+        if (state && state.resting) continue;
         var entity = trioVisiblePlayer(name);
         var position = entity || state;
         if (!position || position.rip || (state && state.updatedAt &&

@@ -284,7 +284,7 @@ function isKeepItem(item) {
     if (courierEquipmentQueue.some(function (entry) {
         return now() - entry.receivedAt < 120000 && character.items[entry.index] === item && entry.name === item.name;
     })) return true;
-    if (item.l || item.b) return true;
+    if (item.l || item.b || trioKeepsSpare(item)) return true;
 
     if (isFallbackVitalityElixir(item)) return !isLegacyVitalityElixir(item);
     return /^(hpot|mpot)/.test(item.name || "") ||

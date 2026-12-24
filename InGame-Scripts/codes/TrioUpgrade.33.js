@@ -184,6 +184,7 @@ async function trioGearUpgradeStep() {
         level: character.level, equipment: equippedGearSnapshot() });
     if (!target) return false;
     var worn = character.slots && character.slots[target.slot];
+    if (target.slot === "mainhand" && worn && trioKeepsSpare(worn)) return false;
     trioGearUpgradeBusy = true;
     try {
         var index = trioUpgradeInventoryIndex(target);

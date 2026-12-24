@@ -1082,7 +1082,7 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
               let returnedPrev = false;
               if (prev && req.merchant && typeof send_item === "function" && !(prev.name === it.name && prev.level === wantLevel)) {
                 const prevIdx = (character.items || []).findIndex((x) => x && x.name === prev.name && Number(x.level || 0) === prev.level);
-                if (prevIdx !== -1) {
+                if (prevIdx !== -1 && !(typeof trioKeepsSpare === "function" && trioKeepsSpare(character.items[prevIdx]))) {
                   try {
                     await send_item(req.merchant, prevIdx, 1);
                     returnedPrev = true;

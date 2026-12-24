@@ -504,6 +504,29 @@ function scheduleTrioCombat(ms) {
     if (trioCombatWakeTimer === null) trioCombatWakeTimer = trioTimeout(trioCombatLoop, ms);
 }
 
+var trioResting = false;
+
+/**
+ * A member whom a dozen hits of the hunted monster would kill stays in town. The game shares the experience of a party
+ * equally between the characters of one account, wherever they are, so he levels all the same and joins in once he is strong enough.
+ */
+function trioRestStep() {
+    if (trioLeads || character.cave) { trioResting = false; return false; }
+    var monster = G.monsters[selectedMonster];
+    var leader = teamState[CONFIG.leader];
+    if (!monster || !leader || !(leader.level - character.level >= 15)) { trioResting = false; return false; }
+    var needed = (Number(monster.attack) || 0) * 12;
+    trioResting = character.max_hp < needed * (trioResting ? 1.15 : 1);
+    if (!trioResting) return false;
+    clearFollowerCombatTarget();
+    var spawn = ((G.maps.main || {}).spawns || [])[0] || [0, 0];
+    var town = { map: "main", x: spawn[0], y: spawn[1] };
+    if (character.map !== town.map || distance(character, town) > 200) startSmartTravel(town);
+    else if (is_moving(character)) holdTrioPosition();
+    set_message("Leveling in town " + character.max_hp + "/" + Math.ceil(needed * 1.15) + " HP");
+    return true;
+}
+
 function mainLoop() {
     trioCombatPlan = null;
     if (typeof trioCaveTick === "function" && trioCaveTick()) return;
@@ -585,6 +608,8 @@ function mainLoop() {
         set_message("Town maintenance");
         return;
     }
+
+    if (trioRestStep()) return;
 
     if ((trioHolidayRoute || trioHolidayClaim) && trioHolidayStep()) return;
     var leaderUnavailable = !leader || leader.rip || !(leader.hp > 0) || !leader.readyForParty;
@@ -748,7 +773,7 @@ function mainLoop() {
         } else if (is_moving(character) || smart.moving || travelPromise) holdTrioPosition();
     } else if (bossTargetActive) {
         if (is_in_range(target)) holdTrioPosition();
-    } else if (is_in_range(target)) {
+    } else if (is_in_range(target) && !mageKite(target)) {
         holdTrioPosition();
     }
 

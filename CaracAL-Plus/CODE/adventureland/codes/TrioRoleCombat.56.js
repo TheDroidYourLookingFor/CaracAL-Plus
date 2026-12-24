@@ -624,6 +624,11 @@ function followerCombat(target, strike) {
 
     var personalThreat = nearestConfiguredThreatTargeting(character.name);
 
+    if (role === "mage" && is_in_range(target) && mageKite(target)) {
+        if (trioWarriorHolds(target)) strike(target);
+        return;
+    }
+
     if (personalThreat && warrior && trioLeaderTanks()) {
         moveToward(warrior, typeof trioFollowerAnchorDistance === "function" ?
             trioFollowerAnchorDistance() : Math.max(20, warrior.range), true);
@@ -648,6 +653,136 @@ function followerCombat(target, strike) {
     }
 
     strike(target);
+}
+
+var MAGE_STAFF_HOLD_MS = 3000;
+var MAGE_OFFHAND_KEY = alStorageKey(character.name, "Trio", "mageOffhand");
+var mageStaffBusy = false;
+var mageStaffNextAt = 0;
+
+/** The best weapon the Mage has for one target and the best one whose hits splash, worn or in the bag. */
+function mageStaffs() {
+    var cls = (G.classes || {})[character.ctype] || {};
+    var best = { single: null, blast: null };
+    [character.slots && character.slots.mainhand].concat(character.items || []).forEach(function (item, i) {
+        var def = item && G.items[item.name];
+        if (!def || def.type !== "weapon" || (def.level && character.level < def.level)) return;
+        var twoHanded = !!(cls.doublehand && cls.doublehand[def.wtype]);
+        if (!twoHanded && !(cls.mainhand && cls.mainhand[def.wtype])) return;
+        var level = itemLevel(item), up = def.upgrade || {};
+        var blast = (def.blast || 0) + (up.blast || 0) * level;
+        var score = ((def.attack || 0) + (up.attack || 0) * level) * (def.ability === "burn" ? 1.15 : 1);
+        var kind = blast ? "blast" : "single";
+        if (!best[kind] || score > best[kind].score) best[kind] = { item: item, index: i - 1, twoHanded: twoHanded, blast: blast, score: score };
+    });
+    return best;
+}
+
+/** The staff the Mage does not wear now, and the offhand he put away for a two-handed one. Nobody may take or sell them. */
+function trioKeepsSpare(item) {
+    if (role !== "mage" || !item) return false;
+    var staffs = mageStaffs();
+    if (staffs.single && staffs.blast && (staffs.single.item === item || staffs.blast.item === item)) return true;
+    var offhand = get(MAGE_OFFHAND_KEY);
+    return !!offhand && offhand.name === item.name && offhand.level === itemLevel(item);
+}
+
+/** Splash staff while multi-target is on for the Mage, he has mana for it and nobody idle stands in the splash; else the other one. */
+function mageWantsBlast(blast) {
+    if (!multiTargetSkillsAllowed()) return false;
+    if (ratio(character.mp, character.max_mp) < (blast.index < 0 ? 0.2 : 0.5)) return false;
+    var target = typeof get_targeted_monster === "function" ? get_targeted_monster() : null;
+    if (!target || character.cave) return true;
+    return !trioVisibleEntities().some(function (entity) {
+        return entity.type === "monster" && !entity.dead && entity.id !== target.id && distance(entity, target) < blast.blast / 3.6 + 4 &&
+            !approvedExtraTarget(entity) && !looseAndDying(entity, 0.5);
+    });
+}
+
+async function mageStaffTick() {
+    if (mageStaffBusy || now() < mageStaffNextAt || character.rip || scriptPaused || !setupComplete || maintenanceActive || alIsStopped() ||
+        courierTransferActive || courierEquipmentActive || safeCraftPreviewActive || (safeCraftState.pending && !safeCraftState.pending.unresolved) ||
+        (character.q && (character.q.upgrade || character.q.compound))) return;
+    var staffs = mageStaffs();
+    if (!staffs.single || !staffs.blast) return;
+    var want = mageWantsBlast(staffs.blast) ? staffs.blast : staffs.single;
+    var stored = get(MAGE_OFFHAND_KEY);
+    if (want.index < 0 && !(stored && !want.twoHanded)) return;
+    mageStaffBusy = true;
+    mageStaffNextAt = now() + MAGE_STAFF_HOLD_MS;
+    try {
+        if (want.index >= 0) {
+            var offhand = character.slots.offhand;
+            if (want.twoHanded && offhand) {
+                if (!(character.esize > 0)) throw { reason: "no free bag slot for the offhand" };
+                set(MAGE_OFFHAND_KEY, { name: offhand.name, level: itemLevel(offhand) });
+                await unequip("offhand");
+            }
+            var index = character.items.indexOf(want.item);
+            if (index < 0) index = character.items.findIndex(function (item) {
+                return item && item.name === want.item.name && itemLevel(item) === itemLevel(want.item);
+            });
+            if (index < 0) return;
+            var result = await equip(index, "mainhand");
+            if (result && result.failed) throw result;
+            trioActivity("gear", "Mage switched to " + ((G.items[want.item.name] || {}).name || want.item.name) + " +" + itemLevel(want.item) + ".", "info");
+        }
+        stored = get(MAGE_OFFHAND_KEY);
+        if (stored && !want.twoHanded) {
+            var bag = character.items.findIndex(function (item) { return item && item.name === stored.name && itemLevel(item) === stored.level; });
+            if (bag >= 0 && !character.slots.offhand) await equip(bag, "offhand");
+            set(MAGE_OFFHAND_KEY, null);
+        }
+    } catch (error) {
+        mageStaffNextAt = now() + 15000;
+        trioActivity("gear", "Mage kept his staff: " + (error && (error.reason || error.message) || "equip failed"), "warning");
+    } finally {
+        mageStaffBusy = false;
+    }
+}
+
+if (role === "mage") trioInterval(mageStaffTick, 500);
+
+var mageStepAt = 0;
+var mageStepAngle = null;
+
+/**
+ * Kiting: steps away from monsters that chase the Mage or stand close, and round the target when he runs out of reach,
+ * because he can shoot while walking. A leading Mage stands still for his team until he is hurt. Returns true while he has to keep walking.
+ */
+function mageKite(target) {
+    if (role !== "mage" || !target || character.cave || smart.moving || travelPromise || is_transporting(character) ||
+        (character.c && character.c.town) || TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1) return false;
+    if (trioLeads && TEAM.length > 1 && ratio(character.hp, character.max_hp) > 0.5) return false;
+    var close = trioVisibleEntities().filter(function (entity) {
+        return entity.type === "monster" && !entity.dead && entity.visible !== false && (entity.attack || (G.monsters[entity.mtype] || {}).attack) > 0 &&
+            distance(character, entity) < 400;
+    }).map(function (entity) {
+        return { x: entity.x, y: entity.y, need: (entity.range || (G.monsters[entity.mtype] || {}).range || 20) + (entity.target === character.name ? 70 : 30) };
+    });
+    var reach = (character.range || 0) * 0.92;
+    function room(x, y) {
+        return close.reduce(function (least, entity) { return Math.min(least, Math.hypot(x - entity.x, y - entity.y) - entity.need); }, 80);
+    }
+    var here = room(character.x, character.y);
+    if (here >= 0) { mageStepAngle = null; return false; }
+    if (now() - mageStepAt < 300) return true;
+    var best = null;
+    for (var i = 0; i < 16; i++) {
+        var angle = i * Math.PI / 8;
+        for (var step of [90, 45]) {
+            var x = character.x + Math.cos(angle) * step, y = character.y + Math.sin(angle) * step;
+            if (Math.hypot(x - target.x, y - target.y) > reach || !can_move_to(x, y)) continue;
+            var score = room(x, y) + (mageStepAngle === null ? 0 : Math.cos(angle - mageStepAngle) * 15);
+            if (!best || score > best.score) best = { x: x, y: y, score: score, angle: angle };
+        }
+    }
+    if (!best) return false;
+    mageStepAt = now();
+    mageStepAngle = best.angle;
+    var moved = move(best.x, best.y);
+    if (moved && moved.catch) moved.catch(function () {});
+    return true;
 }
 
 /** Haste from Energize costs nothing on oneself. A mate who runs dry gets the mana that the Mage can spare. */
@@ -708,7 +843,10 @@ function leaderCombat(target) {
     }
     if (!is_in_range(target)) moveToward(target, Math.max(10, character.range * (character.range > 60 ? 0.85 : 0.65)), true);
     else if (role === "ranger") rangerStrike(target);
-    else plainStrike(target);
+    else {
+        mageKite(target);
+        plainStrike(target);
+    }
 }
 
 function rangerStrike(target) {

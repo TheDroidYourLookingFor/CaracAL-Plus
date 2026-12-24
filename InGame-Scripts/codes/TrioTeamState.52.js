@@ -328,6 +328,7 @@ function ownState() {
         y: character.y,
         setupComplete: setupComplete,
         readyForParty: readyForParty(),
+        resting: typeof trioResting !== "undefined" && trioResting,
         partyLeader: character.party || (trioLeads ? CONFIG.leader : null),
         targetId: trioLeads ? leaderTargetId : null,
         targetType: trioLeads ? targetSnapshot.type : null,

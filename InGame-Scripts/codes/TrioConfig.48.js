@@ -258,7 +258,16 @@ var TEAM = alTeam().members.slice();
 
 /** How many members a rule needs, but never more than the team has. */
 function trioQuorum(key) {
-    return Math.max(1, Math.min(Number(CONFIG[key]) || 1, TEAM.length));
+    return Math.max(1, Math.min(Number(CONFIG[key]) || 1, TEAM.length - trioRestingMembers().length));
+}
+
+/** Members who wait in town because they are still too weak for the hunt. */
+function trioRestingMembers() {
+    if (typeof teamState === "undefined" || !teamState) return [];
+    return TEAM.filter(function (name) {
+        var state = teamState[name];
+        return !!state && state.resting === true && name !== CONFIG.leader;
+    });
 }
 
 /** Without a merchant everybody buys potions and sells junk on his own. */

@@ -67,6 +67,7 @@ function caveNotNow() {
     if (caveClashesWithRaid()) return "nightly bosses are due";
     var courier = freshCourierState();
     if (courier && ["rendezvous", "delivering", "servicing"].indexOf(courier.phase) !== -1) return "delivery running";
+    if (trioRestingMembers().length) return trioRestingMembers().join(", ") + " is still too weak";
     var states = freshTeamStates().filter(function (state) {
         return state.readyForParty && !state.rip && state.serverRegion === server.region && state.serverId === server.id &&
             state.hpPotionCount >= 100 && state.mpPotionCount >= 100;
