@@ -11923,6 +11923,7 @@
     coins: [16, 13, "iVBORw0KGgoAAAANSUhEUgAAABAAAAANCAYAAACgu+4kAAAA+klEQVR42p2ToW7DMBCGP0cDAYvUqg0xnMwDy4P2GEHVXmCFBSOTshewgvIk4YXlUWFIUylSAso2EOWUpG7Ajpztu//uP/u3Ymbb1esvC1Y3nRrv1Rx4LT8fUZujLMN1MCmkBrAAy5yquDu769gHk8DmSLgOqJtOKRdYx76zgMRM0rMxP3jOLk/MFfOGzgDsLlLdaSaReJVZAF6EXmbRcd4n7C794e3rcYzMTph4UnmUwOmN6lv3d5LZiZdx9h8jBmUuBxR2SQaS92QEXxK0wennI4gOzocAHfvyVEseIEpb6qZT3qCqKG0J36+L9KviTpS2Ap5I+b9/4Q8rS3dX3woIugAAAABJRU5ErkJggg=="],
   };
 
+  const CAVE_GUIDE_SHOWN_KEY = "caracal-cave-guide-shown";
   /** The daily cave: what the Warrior publishes about the run (caveStatus in TrioCave.55.js) */
   function caveRunNow() {
     const run = operationsStoredObject(operationsStorageSnapshot?.entries, "cstore_droid_trio_cave_v1");
@@ -11964,6 +11965,14 @@
     status.team.forEach((mate) => add("circle", { cx: mate.x, cy: mate.y, r: 4 * unit,
       fill: mate.rip ? "#777" : /War/i.test(mate.name) ? "#f87171" : /CLR/i.test(mate.name) ? "#ff7ac6" : "#4ade80" }));
     return svg;
+  }
+
+  /** Opens the guide by itself once per run; closed by hand it stays closed until the next one. */
+  function caveGuideAutoOpen(run) {
+    if (!run?.status || !run.run || opsReadStorage(CAVE_GUIDE_SHOWN_KEY, "") === run.run) return false;
+    opsWriteStorage(CAVE_GUIDE_SHOWN_KEY, run.run);
+    if (!document.getElementById("caracal-cave-guide")) caveGuideOpen();
+    return true;
   }
 
   function caveGuideOpen() {
@@ -12843,14 +12852,13 @@
     });
     bottomBar.appendChild(ctrlBtn);
     const caveNow = caveRunNow();
-    if (caveNow || document.getElementById("caracal-cave-guide")) {
-      const caveBtn = operationsMake("button", `clive-view-btn${document.getElementById("caracal-cave-guide") ? " is-active" : ""}`,
-        `Cave${caveNow?.status ? ` ${caveClock(caveNow.status.ends - Date.now())}` : ""}`);
-      caveBtn.type = "button";
-      caveBtn.title = "How the Cave of Many Dreams run is going";
-      caveBtn.addEventListener("click", () => { caveGuideOpen(); operationsRequestLiveRender(); });
-      bottomBar.appendChild(caveBtn);
-    }
+    caveGuideAutoOpen(caveNow);
+    const caveBtn = operationsMake("button", `clive-view-btn${document.getElementById("caracal-cave-guide") ? " is-active" : ""}`,
+      `Cave guide${caveNow?.status ? ` ${caveClock(caveNow.status.ends - Date.now())}` : ""}`);
+    caveBtn.type = "button";
+    caveBtn.title = "How the Cave of Many Dreams run is going, and the earlier runs";
+    caveBtn.addEventListener("click", () => { caveGuideOpen(); operationsRequestLiveRender(); });
+    bottomBar.appendChild(caveBtn);
     const authBtn = operationsMake("button", "clive-view-btn", operationsViewOnly ? "Login" : "Logout");
     authBtn.type = "button";
     authBtn.title = operationsViewOnly ? "Sign in to CaracAL+ controls" : "Sign out of CaracAL+";
