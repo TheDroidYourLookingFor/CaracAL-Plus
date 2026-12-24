@@ -4228,7 +4228,8 @@
         "Run the daily cave (Cave of Many Dreams)",
         "🕳️",
       );
-      const caveBody = make("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, caveChip);
+      const caveBody = make("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, caveChip,
+        themedButton("CAVE GUIDE", () => window.caracalCaveGuide?.(dashboardWindowZIndex)));
       const caveEntry = makeCollapsibleDungeonEntry(
         tierLabel + "::Cave of Many Dreams",
         "CAVE OF MANY DREAMS",

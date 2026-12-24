@@ -3101,7 +3101,7 @@
           margin-right: .15em; vertical-align: -.15em; image-rendering: pixelated;
         }
       }
-      body:not(.caracal-live-layout) .clive-ui-settings { display: none; }
+      body:not(.caracal-live-layout) .clive-ui-settings:not(.clive-cave-guide) { display: none; }
 
       #caracal-live-clients { position: fixed; inset: 0; z-index: 19; visibility: hidden; pointer-events: none; }
       #caracal-live-clients iframe {
@@ -11967,6 +11967,13 @@
     return svg;
   }
 
+  /** For the button in the Trio Hunt window, which is a script of its own. */
+  window.caracalCaveGuide = (above) => {
+    document.getElementById("caracal-cave-guide")?.remove();
+    caveGuideOpen();
+    document.getElementById("caracal-cave-guide").style.zIndex = String((Number(above) || 70) + 1);
+  };
+
   /** Opens the guide by itself once per run; closed by hand it stays closed until the next one. */
   function caveGuideAutoOpen(run) {
     if (!run?.status || !run.run || opsReadStorage(CAVE_GUIDE_SHOWN_KEY, "") === run.run) return false;
@@ -12851,14 +12858,7 @@
       operationsRequestLiveRender();
     });
     bottomBar.appendChild(ctrlBtn);
-    const caveNow = caveRunNow();
-    caveGuideAutoOpen(caveNow);
-    const caveBtn = operationsMake("button", `clive-view-btn${document.getElementById("caracal-cave-guide") ? " is-active" : ""}`,
-      `Cave guide${caveNow?.status ? ` ${caveClock(caveNow.status.ends - Date.now())}` : ""}`);
-    caveBtn.type = "button";
-    caveBtn.title = "How the Cave of Many Dreams run is going, and the earlier runs";
-    caveBtn.addEventListener("click", () => { caveGuideOpen(); operationsRequestLiveRender(); });
-    bottomBar.appendChild(caveBtn);
+    caveGuideAutoOpen(caveRunNow());
     const authBtn = operationsMake("button", "clive-view-btn", operationsViewOnly ? "Login" : "Logout");
     authBtn.type = "button";
     authBtn.title = operationsViewOnly ? "Sign in to CaracAL+ controls" : "Sign out of CaracAL+";
@@ -15434,7 +15434,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-112";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-113";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
