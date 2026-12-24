@@ -372,15 +372,210 @@ function trioBasicStrike(target) {
     return false;
 }
 
+var warriorGearKey = alStorageKey(character.name, "Trio", "warriorHands");
+var warriorGearState = null;
+var warriorGearBusy = false;
+var warriorGearNext = 0;
+var warriorSugarNext = 0;
+var warriorHands = ["mainhand", "offhand"];
+
+function warriorItem(item) {
+    return item ? { name: item.name, level: itemLevel(item), stat: item.stat_type || "", title: item.p || "", rid: item.rid || "" } : null;
+}
+
+function warriorMatches(item, spec) {
+    return !spec ? !item : !!item && item.name === spec.name && itemLevel(item) === spec.level &&
+        (!spec.rid || item.rid === spec.rid) && (item.stat_type || "") === spec.stat && (item.p || "") === spec.title;
+}
+
+function warriorCurrent() {
+    return warriorHands.map(function (slot) { return warriorItem(character.slots[slot]); });
+}
+
+function warriorWearing(pair) {
+    return warriorHands.every(function (slot, i) { return warriorMatches(character.slots[slot], pair[i]); });
+}
+
+function warriorGearSave(state) {
+    if (set(warriorGearKey, state) === false) throw Error("could not save recovery gear");
+    warriorGearState = state;
+}
+
+function warriorGearSafe() {
+    return !character.rip && !scriptPaused && setupComplete && !maintenanceActive && !alIsStopped() &&
+        !courierTransferActive && !courierEquipmentActive && !safeCraftPreviewActive && !safeCraftState.pending &&
+        !character.q?.upgrade && !character.q?.compound && !character.c?.town && !character.stunned;
+}
+
+function warriorWeaponType(item) {
+    var def = item && G.items[item.name];
+    return def && (def.wtype || def.type);
+}
+
+function warriorTwoHanded(item) {
+    return !!item && Object.prototype.hasOwnProperty.call(G.classes.warrior.doublehand || {}, warriorWeaponType(item));
+}
+
+function warriorWeapons() {
+    return [character.slots.mainhand, character.slots.offhand].concat(character.items).filter(function (item) {
+        var def = item && G.items[item.name];
+        return def && !item.buying && !item.b && !item.q && (!def.level || character.level >= def.level) &&
+            (!def.class || def.class.includes("warrior"));
+    }).sort(function (a, b) { return itemLevel(b) - itemLevel(a); });
+}
+
+/** Validate both hands before moving either. Reserve the original hand first when the other is flexible. */
+function warriorLoadout(boss, original) {
+    var names = boss ? [CONFIG.bossMain, CONFIG.bossOff] : [CONFIG.farmMain, CONFIG.farmOff];
+    var pool = warriorWeapons(), pair = [null, null];
+    if (names[0] === "original" && names[1] === "original") return original;
+    var two = warriorTwoHanded(names[0] === "original" ? original[0] : { name: names[0] });
+    if (two) names[1] = "empty";
+    for (var i of (names[1] === "original" ? [1, 0] : [0, 1])) {
+        if (i && names[i] === "empty") continue;
+        if (i && names[i] === "original" && !original[i]) continue;
+        var index = pool.findIndex(function (item) {
+            return names[i] === "original" ? warriorMatches(item, original[i]) : item.name === names[i];
+        });
+        if (index < 0) return null;
+        var item = pool.splice(index, 1)[0];
+        if (!(two && !i) && !Object.prototype.hasOwnProperty.call(G.classes.warrior[warriorHands[i]] || {}, warriorWeaponType(item))) return null;
+        pair[i] = warriorItem(item);
+    }
+    return pair;
+}
+
+function warriorGearWait(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+}
+
+/** Re-read the bag after every server acknowledgement, including swaps between hands. */
+async function warriorWear(pair) {
+    async function change(slot, spec) {
+        if (!warriorGearSafe()) throw Error("equipment busy");
+        if (character.slots[slot]?.b) throw Error("bound equipment");
+        var index = spec ? character.items.findIndex(function (item) { return warriorMatches(item, spec); }) : -1;
+        if (spec && (index < 0 || character.items[index].b)) throw Error("missing " + spec.name);
+        if (!spec && character.esize < 1) throw Error("one free slot needed");
+        var reply = await Promise.race([spec ? equip(index, slot) : unequip(slot), warriorGearWait(2500).then(function () { throw Error("equipment timeout"); })]);
+        if (reply?.failed || !warriorMatches(character.slots[slot], spec)) throw Error("equipment unconfirmed");
+    }
+    var off = character.slots.offhand;
+    if (off && (!pair[1] || (!warriorMatches(character.slots.mainhand, pair[0]) && warriorMatches(off, pair[0]) && !character.items.some(function (item) { return warriorMatches(item, pair[0]); })))) await change("offhand", null);
+    for (var i = 0; i < 2; i++) {
+        if (!warriorMatches(character.slots[warriorHands[i]], pair[i])) await change(warriorHands[i], pair[i]);
+    }
+}
+
+function warriorEmergency() {
+    return [character].concat(visibleTeammates()).some(function (mate) {
+        return !mate.rip && mate.hp > 0 && ratio(mate.hp, mate.max_hp) < CONFIG.swapStompHp;
+    });
+}
+
+function warriorCanSwapSkill(name) {
+    var skill = G.skills[name];
+    return !!skill && multiTargetSkillsAllowed() && character.level >= (skill.level || 0) && !is_on_cooldown(name) &&
+        !Object.prototype.hasOwnProperty.call(pendingCombatActions, combatCooldownKey(name)) &&
+        availableCombatMp() >= skillMpCost(name) + (character.mp_cost || 0) &&
+        (name === "stomp" ? CONFIG.useStomp && CONFIG.swapStomp && warriorEmergency() :
+            CONFIG.useCleave && CONFIG.swapCleave && ratio(character.mp, character.max_mp) > CONFIG.cleaveMp) &&
+        safeAreaSkillTargets(name).length >= (name === "stomp" ? 1 : 2);
+}
+
+/** Only use the time between swings. A defensive stun takes priority when the party is hurt. */
+function warriorTemporary(pair) {
+    if (!CONFIG.swapCleave && !CONFIG.swapStomp && !CONFIG.swapSugar) return null;
+    var spare = msToNextAttack() - (character.ping || 0) * 2;
+    for (var name of ["stomp", "cleave"]) {
+        if (name === "cleave" && spare < (pair[1] ? 480 : 240)) continue;
+        if (!warriorCanSwapSkill(name) || skillReady(name)) continue;
+        var types = [].concat(G.skills[name].wtype);
+        var weapon = warriorWeapons().find(function (item) { return types.includes(warriorWeaponType(item)); });
+        if (weapon && (!pair[1] || character.esize > 0)) return { pair: [warriorItem(weapon), null], skill: name };
+    }
+    if (!CONFIG.swapSugar || now() < warriorSugarNext || spare < 250 || character.s?.sugarrush ||
+        !pair[1] || warriorWeaponType(pair[1]) === "shield" || pair.some(function (item) { return item && G.items[item.name]?.ability === "sugarrush"; })) return null;
+    var candy = warriorWeapons().find(function (item) { return ["candycanesword", "ololipop"].includes(item.name); });
+    if (candy) return { pair: [pair[0], warriorItem(candy)], skill: "sugar" };
+}
+
+/** Save the recovery pair before the first change so reconnects can finish an interrupted swap. */
+async function warriorGearTick() {
+    if (!warriorGearState && !CONFIG.warriorSwap) return;
+    if (warriorGearBusy || now() < warriorGearNext || !warriorGearSafe() || character.cc >= 100) return;
+    if (warriorHands.some(function (slot) { return character.slots[slot]?.b; })) return;
+    var plan = trioCombatPlan;
+    var target = plan && plan.id && now() - plan.at <= TRIO_COMBAT_PLAN_MAX_AGE_MS && get_entity(plan.id);
+    var state = warriorGearState;
+    if (!state?.restore && CONFIG.warriorSwap && (!target || target.dead || character.cave || character.s?.penalty_cd || !trioMayFight(target))) return;
+    if (!state && !character.slots.mainhand) return;
+    warriorGearBusy = true;
+    try {
+        if (!state) {
+            state = { original: warriorCurrent() };
+            warriorGearSave(state);
+        }
+        if (state.restore || !CONFIG.warriorSwap) {
+            await warriorWear(CONFIG.warriorSwap ? state.restore : state.original);
+            state.restore = null;
+            warriorGearSave(CONFIG.warriorSwap ? state : null);
+            return;
+        }
+        var boss = isTrioListedBossType(target.mtype) || TRIO_RAID_BOSS_TYPES.includes(target.mtype) ||
+            (typeof bossInterruptState !== "undefined" && bossInterruptState?.type === target.mtype);
+        var pair = warriorLoadout(boss, state.original);
+        if (!pair) {
+            if (!warriorWearing(state.original)) await warriorWear(state.original);
+            throw Error((boss ? "boss" : "farm") + " loadout unavailable");
+        }
+        var same = warriorWearing(pair);
+        var temp = same && is_in_range(target) && warriorTemporary(pair);
+        if (same && !temp) return;
+        state.restore = warriorCurrent();
+        warriorGearSave(state);
+        await warriorWear(temp ? temp.pair : pair);
+        if (temp) {
+            if (temp.skill === "sugar") {
+                warriorSugarNext = now() + 3500;
+                await warriorGearWait(Math.min(1200, msToNextAttack() + (character.ping || 0) + 150));
+            } else if (CONFIG.warriorSwap && warriorGearSafe() && warriorCanSwapSkill(temp.skill)) {
+                castRoleCombatSkill(temp.skill, null, character.mp_cost || 0);
+            }
+            await warriorWear(state.restore);
+        }
+        state.restore = null;
+        warriorGearSave(state);
+        warriorGearNext = now() + (temp ? 500 : 750);
+    } catch (error) {
+        if (state?.restore && warriorGearSafe()) {
+            try {
+                await warriorWear(state.restore);
+                state.restore = null;
+                warriorGearSave(state);
+            } catch (_) {}
+        }
+        warriorGearNext = now() + (state?.restore ? 3000 : 15000);
+        trioActivity("gear", "Warrior swap paused · " + (error?.reason || error?.message || "equipment change failed"), "warning");
+    } finally {
+        warriorGearBusy = false;
+    }
+}
+
+if (role === "warrior") {
+    warriorGearState = get(warriorGearKey) || null;
+    trioInterval(warriorGearTick, 125);
+}
+
 function warriorDamage(target) {
     var reserve = character.mp_cost || 0;
     if (CONFIG.enableWarcry && !(character.s && character.s.warcry) && skillReady("warcry", reserve) && partyWithinRange(600)) {
         castRoleCombatSkill("warcry", null, reserve);
     }
-    if (!multiTargetSkillsAllowed()) return;
+    if (!multiTargetSkillsAllowed() || warriorGearBusy || warriorGearState?.restore) return;
     if (ratio(character.mp, character.max_mp) > CONFIG.cleaveMp && skillReady("cleave", reserve) &&
         safeAreaSkillTargets("cleave").length >= 2) castRoleCombatSkill("cleave", null, reserve);
-    if (skillReady("stomp", reserve) && safeAreaSkillTargets("stomp").length >= 2) {
+    if (skillReady("stomp", reserve) && (CONFIG.warriorSwap ? warriorEmergency() && safeAreaSkillTargets("stomp").length > 0 : safeAreaSkillTargets("stomp").length >= 2)) {
         castRoleCombatSkill("stomp", null, reserve);
     }
 }
@@ -740,6 +935,13 @@ function mageStaffs() {
 
 /** The staff the Mage does not wear now, and the offhand he put away for a two-handed one. Nobody may take or sell them. */
 function trioKeepsSpare(item) {
+    if (role === "warrior" && item && (CONFIG.warriorSwap || warriorGearState)) {
+        if ([CONFIG.farmMain, CONFIG.farmOff, CONFIG.bossMain, CONFIG.bossOff].includes(item.name)) return true;
+        if (warriorGearState && warriorGearState.original.concat(warriorGearState.restore || []).some(function (spec) { return warriorMatches(item, spec); })) return true;
+        var type = warriorWeaponType(item);
+        if ((CONFIG.swapCleave && ["axe", "scythe"].includes(type)) || (CONFIG.swapStomp && type === "basher") ||
+            (CONFIG.swapSugar && ["candycanesword", "ololipop"].includes(item.name))) return true;
+    }
     if (role !== "mage" || !item) return false;
     var staffs = mageStaffs();
     if (staffs.single && staffs.blast && (staffs.single.item === item || staffs.blast.item === item)) return true;

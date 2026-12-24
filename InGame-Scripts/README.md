@@ -67,3 +67,9 @@ Load slots 81 and 84 with the merchant loader. Configure `bossHunt` and `donatio
 ## Combat settings
 
 Open the class options in CaracAL+ to choose skills and mana limits. Mage, Priest and Ranger can enable kiting independently. It starts off for all three. Orbit distance is a percentage of attack range (20–90%, default 40%). Raid bosses and cave runs keep their own positioning. The Priest prioritizes healing.
+
+### Warrior weapons
+
+In Warrior Options, select farming and boss hands, then enable Automatic weapon swaps and apply. Carry both sets and leave a bag slot free. The highest-level matching copies are used. Selecting the same weapon twice requires two copies. Original hand refers to what was equipped at activation. Disabling swaps restores those hands. A two-handed main weapon clears the off hand.
+
+Cleave requires an axe or scythe and two safe targets. Stomp requires a Basher and a nearby party member below the configured HP threshold. Enable multi-target attacks and the corresponding skills. Optional Sugar Rush swaps use a Candy Cane Sword or Lolipop Mace in the off hand and leave shields alone. The courier keeps swap weapons on the Warrior while swapping is enabled.

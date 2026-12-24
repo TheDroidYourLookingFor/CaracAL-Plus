@@ -1,4 +1,13 @@
 var CONFIG = {
+    warriorSwap: false,
+    farmMain: "original",
+    farmOff: "original",
+    bossMain: "original",
+    bossOff: "original",
+    swapCleave: true,
+    swapStomp: true,
+    swapStompHp: 0.4,
+    swapSugar: false,
     kiteEnabled: false,
     kiteRadius: 0.4,
     useCleave: true,
@@ -159,6 +168,15 @@ var SESSION_OPTION_GROUPS = [
 ];
 
 var TRIO_CLASS_OPTION_FIELDS = [
+    { key: "warriorSwap", type: "boolean" },
+    { key: "farmMain", type: "weapon" },
+    { key: "farmOff", type: "weapon" },
+    { key: "bossMain", type: "weapon" },
+    { key: "bossOff", type: "weapon" },
+    { key: "swapCleave", type: "boolean" },
+    { key: "swapStomp", type: "boolean" },
+    { key: "swapStompHp", min: 1, max: 100, factor: 0.01 },
+    { key: "swapSugar", type: "boolean" },
     { key: "kiteEnabled", type: "boolean" },
     { key: "kiteRadius", min: 20, max: 90, factor: 0.01 },
     { key: "useCleave", type: "boolean" },
@@ -203,6 +221,7 @@ function trioClassOption(ctype, key) {
 
 /** The value a field may have, or undefined when it is not usable. */
 function sessionOptionValue(field, value) {
+    if (field.type === "weapon") return typeof value === "string" && /^[a-z0-9_]{1,48}$/.test(value) ? value : undefined;
     if (field.type === "boolean") return typeof value === "boolean" ? value : undefined;
     if (typeof value !== "number" || !isFinite(value)) return undefined;
     var factor = field.factor || 1;

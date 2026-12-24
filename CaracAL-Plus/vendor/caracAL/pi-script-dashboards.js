@@ -353,6 +353,17 @@
   ];
   const TRIO_RANGER_OPTION_GROUPS = [];
   const TRIO_PER_CLASS_OPTION_GROUPS = [
+    { title: "Weapon swaps · highest level carried", fields: [
+      { key: "warriorSwap", label: "Automatic weapon swaps", classes: ["warrior"], type: "boolean" },
+      { key: "farmMain", label: "Farm · main hand", classes: ["warrior"], type: "weapon" },
+      { key: "farmOff", label: "Farm · off hand", classes: ["warrior"], type: "weapon" },
+      { key: "bossMain", label: "Boss · main hand", classes: ["warrior"], type: "weapon" },
+      { key: "bossOff", label: "Boss · off hand", classes: ["warrior"], type: "weapon" },
+      { key: "swapCleave", label: "Swap to axe or scythe for Cleave", classes: ["warrior"], type: "boolean" },
+      { key: "swapStomp", label: "Swap to Basher for Stomp", classes: ["warrior"], type: "boolean" },
+      { key: "swapStompHp", label: "Stomp below party HP (%)", classes: ["warrior"], min: 1, max: 100, factor: 0.01 },
+      { key: "swapSugar", label: "Swap for Sugar Rush", classes: ["warrior"], type: "boolean" },
+    ]},
     { title: "Combat", fields: [
       { key: "kiteEnabled", label: "Enable kiting", classes: ["mage","priest","ranger"], type: "boolean" },
       { key: "kiteRadius", label: "Orbit distance (% of range)", classes: ["mage","priest","ranger"], min: 20, max: 90, step: 1, factor: 0.01 },
@@ -414,6 +425,15 @@
     ...TRIO_HUNT_ACTIVITY_GROUPS,
   ];
   const TRIO_DEFAULTS = {
+    warriorSwap: false,
+    farmMain: "original",
+    farmOff: "original",
+    bossMain: "original",
+    bossOff: "original",
+    swapCleave: true,
+    swapStomp: true,
+    swapStompHp: 0.4,
+    swapSugar: false,
     kiteEnabled: false,
     kiteRadius: 0.4,
     useCleave: true,
@@ -3822,7 +3842,25 @@
    }
   function renderTrioDashboard(content) { const warrior = stateFor(LEADER_NAME); const activeTeam = TEAM.filter((member) => member.name !== MERCHANT_NAME); const freshCount = activeTeam.filter((member) => fresh(stateFor(member.name))).length; const body = make("div", { class: "pi-body" }); body.append(make("div", { class: "pi-headline", text: "Party Frames / Trio Dashboard" }), make("div", { class: "pi-sub", text: "The same heartbeats used by MerchantTrioDashboard.43.js · " + freshCount + "/" + activeTeam.length + " Trio members fresh" })); const targetBox = make("div", { class: "pi-current" }, make("div", { class: "pi-current-label", text: "CURRENT HUNT TARGET" }), make("div", { class: "pi-current-value", text: trioHuntModeLabel(warrior) })); if (warrior.bossInterruptActive) targetBox.append(make("div", { class: "pi-muted", text: "Interrupting: " + warrior.bossInterruptActive })); body.append(targetBox); const cards = section("PARTY STATUS"); const grid = make("div", { class: "pi-grid" }); activeTeam.forEach((member) => grid.append(renderCharacterFrame(member))); grid.append(renderCharacterFrame(TEAM[3])); cards.append(grid); body.append(cards); const actions = make("div", { class: "pi-action-grid" }); actions.append(themedButton("⚙ TRIO OPTIONS", () => openDashboard("trio-options"), "primary"), themedButton("📈 TRIO STATS", () => openDashboard("trio-stats"), "primary"), themedButton("🖥 TRIO RUNTIME", () => openDashboard("trio-runtime"), "primary"), themedButton("🎯 TRIO HUNT", () => openDashboard("trio-hunt-menu"), "primary")); body.append(actions, sourceNote(entry(LEADER_NAME + ".Trio.state")?.key, "Trio heartbeat storage")); content.append(body); }
 
-  function makeInput(field, value) { const input = make("input", { type: field.type === "boolean" ? "checkbox" : "number" }); if (field.type === "boolean") input.checked = Boolean(value); else { input.value = value === undefined || value === null ? "" : String(Math.round(number(value) / (field.factor || 1) * 1000) / 1000); input.min = field.min; input.max = field.max; input.step = field.step; } input.dataset.optionKey = field.key; input.addEventListener("input", () => { settingsDirty = true; }); return input; }
+  function makeInput(field, value) {
+    if (field.type === "weapon") {
+      const input = make("select");
+      const off = field.key.endsWith("Off");
+      const types = off ? ["short_sword","sword","fist","mace","shield","misc_offhand"] : ["short_sword","sword","fist","mace","spear","rapier","bow","axe","scythe","basher","great_sword"];
+      const choices = new Map([["original", "Original hand"], ["fireblade","Fiery Blade"], ["ololipop","Lolipop Mace"], ["candycanesword","Candy Cane Sword"]]);
+      if (off) choices.set("empty","Empty");
+      for (const item of trioGameData.items || []) {
+        const def = item.definition || {};
+        if (types.includes(def.wtype || item.type) && (!def.class || def.class.includes("warrior"))) choices.set(item.id, item.name);
+      }
+      if (value && !choices.has(value)) choices.set(value, value);
+      for (const [id, label] of choices) input.append(make("option", { value: id, text: label }));
+      input.value = value || "original";
+      input.dataset.optionKey = field.key;
+      input.addEventListener("change", () => { settingsDirty = true; });
+      return input;
+    }
+    const input = make("input", { type: field.type === "boolean" ? "checkbox" : "number" }); if (field.type === "boolean") input.checked = Boolean(value); else { input.value = value === undefined || value === null ? "" : String(Math.round(number(value) / (field.factor || 1) * 1000) / 1000); input.min = field.min; input.max = field.max; input.step = field.step; } input.dataset.optionKey = field.key; input.addEventListener("input", () => { settingsDirty = true; }); return input; }
   function renderOptionGroup(group, values) {
     const wrapper = make("section", { class: "pi-form-section" }, make("div", { class: "pi-form-title", text: group.title }));
     const grid = make("div", { class: "pi-form-grid" });
@@ -3842,7 +3880,7 @@
   }
   function recentTrioRequest() { const request = entry(TRIO_CONTROL_KEY)?.value; if (!isObject(request) || request.type !== "options" || !isObject(request.options)) return null; if (!Number.isFinite(Number(request.requestedAt)) || Date.now() - Number(request.requestedAt) > 10 * 60 * 1000) return null; return request; }
   function trioValues(state) { const values = Object.assign({}, TRIO_DEFAULTS, isObject(state?.sessionOptions) ? state.sessionOptions : {}); const request = recentTrioRequest(); if (request && Number(request.requestedAt) > Number(state?.updatedAt || 0)) Object.assign(values, request.options); return values; }
-  function collectTrioValues(form, groups = TRIO_OPTION_GROUPS) { const values = {}; groups.forEach((group) => group.fields.forEach((field) => { const input = form.querySelector(`[data-option-key="${field.key}"]`); if (!input) return; if (field.type === "boolean") values[field.key] = input.checked; else { const displayed = Number(input.value); values[field.key] = (Number.isFinite(displayed) ? Math.max(field.min, Math.min(field.max, displayed)) : Number(field.min)) * (field.factor || 1); if (field.integer) values[field.key] = Math.round(values[field.key]); } })); return values; }
+  function collectTrioValues(form, groups = TRIO_OPTION_GROUPS) { const values = {}; groups.forEach((group) => group.fields.forEach((field) => { const input = form.querySelector(`[data-option-key="${field.key}"]`); if (!input) return; if (field.type === "weapon") values[field.key] = input.value; else if (field.type === "boolean") values[field.key] = input.checked; else { const displayed = Number(input.value); values[field.key] = (Number.isFinite(displayed) ? Math.max(field.min, Math.min(field.max, displayed)) : Number(field.min)) * (field.factor || 1); if (field.integer) values[field.key] = Math.round(values[field.key]); } })); return values; }
   function trioSharedValues() { const values = trioValues(stateFor(LEADER_NAME)); TRIO_PER_CLASS_KEYS.concat("classOptions").forEach((key) => { delete values[key]; }); return values; }
   /** One class's own values: a request that is still on its way, else the shared record, else (before the split) the common value. */
   function trioClassValues(state, ctype) {
@@ -3854,7 +3892,7 @@
     return values;
   }
   function trioClassGroups(ctype) {
-    return TRIO_PER_CLASS_OPTION_GROUPS.map((group) => ({ ...group, fields: group.fields.filter((field) => (!field.classes || field.classes.includes(ctype)) && (ctype !== "warrior" || field.key !== "autoJoinWarriorServer")) }));
+    return TRIO_PER_CLASS_OPTION_GROUPS.map((group) => ({ ...group, fields: group.fields.filter((field) => (!field.classes || field.classes.includes(ctype)) && (ctype !== "warrior" || field.key !== "autoJoinWarriorServer")) })).filter(group => group.fields.length);
   }
   function mergeTrioOptionValues(form, groups) { return Object.assign(trioSharedValues(), collectTrioValues(form, groups)); }
   function trioSubsetDefaults(groups) { const values = trioSharedValues(); groups.forEach((group) => group.fields.forEach((field) => { if (Object.prototype.hasOwnProperty.call(TRIO_DEFAULTS, field.key)) values[field.key] = TRIO_DEFAULTS[field.key]; })); return values; }
@@ -8707,7 +8745,7 @@
      else if (dashboardId === "gear-tiers") renderGearTiers(content, panel);
      else if (dashboardId === "trio-dashboard") renderTrioDashboardNative(content);
      else if (dashboardId === "trio-options") renderTrioOptions(content, panel);
-     else if (dashboardId === "trio-warrior-options") renderTrioClassOptions(content, panel, "Warrior", "warrior", TRIO_WARRIOR_OPTION_GROUPS, "Only for the Warrior. The other classes have their own window.");
+     else if (dashboardId === "trio-warrior-options") renderTrioClassOptions(content, panel, "Warrior", "warrior", TRIO_WARRIOR_OPTION_GROUPS, "Carry both sets in the Warrior’s bag. Original hand uses the gear worn when swapping starts. Two-handed weapons clear the off hand. Cleave and Stomp also require multi-target attacks.");
      else if (dashboardId === "trio-priest-options") renderTrioClassOptions(content, panel, "Priest", "priest", TRIO_PRIEST_OPTION_GROUPS, "Only for the Priest. The other classes have their own window.");
      else if (dashboardId === "trio-ranger-options") renderTrioClassOptions(content, panel, "Ranger", "ranger", TRIO_RANGER_OPTION_GROUPS, "Only for the Ranger. The other classes have their own window.");
      else if (dashboardId === "trio-rogue-options") renderTrioClassOptions(content, panel, "Rogue", "rogue", [], "Quick skills and Mental Burst also apply to solo crab farming.");
@@ -8733,7 +8771,7 @@
      const notice = panel.__piDashboardNotice || null;
      statusNode(panel, notice?.message || "", notice?.error || false, false);
    }
-   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "catalog", "skills"].includes(dashboardId) && !trioGameData.monsters.length; const needsItemData = ["trio-stats", "catalog", "bank", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers"].includes(dashboardId) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); } catch (error) { statusNode(panel, error.message, true); } }
+   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "catalog", "skills"].includes(dashboardId) && !trioGameData.monsters.length; const needsItemData = ["trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers"].includes(dashboardId) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); } catch (error) { statusNode(panel, error.message, true); } }
   function open(dashboardId, monsterId) {
     if (!dashboardTitle(dashboardId)) return;
     const panel = openDashboard(dashboardId);
