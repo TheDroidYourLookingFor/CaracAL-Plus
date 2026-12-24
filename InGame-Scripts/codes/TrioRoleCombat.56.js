@@ -743,47 +743,106 @@ async function mageStaffTick() {
 
 if (role === "mage") trioInterval(mageStaffTick, 500);
 
+var MAGE_ORBIT_RATE = 0.4;
 var mageStepAt = 0;
 var mageStepAngle = null;
+var mageOrbitTurn = 1;
+var mageOrbitLast = null;
+var mageOrbitStuck = 0;
 
 /**
- * Kiting: steps away from monsters that chase the Mage or stand close, and round the target when he runs out of reach,
- * because he can shoot while walking. A leading Mage stands still for his team until he is hurt. Returns true while he has to keep walking.
+ * How far the Mage stays from a monster: far from one that chases him, clear of one that nobody fights while it looks his way
+ * (it notices who is within about 64 px and 45 degrees), and just off the others.
+ */
+function mageGap(entity) {
+    var def = G.monsters[entity.mtype] || {};
+    if (entity.target === character.name) return (entity.range || def.range || 20) + 70;
+    if (entity.target || !(def.aggro > 0)) return 20;
+    if (typeof entity.angle !== "number") return 45;
+    var toMe = Math.atan2(character.y - entity.y, character.x - entity.x) * 180 / Math.PI;
+    var off = Math.abs(((entity.angle - toMe) % 360 + 540) % 360 - 180);
+    return off <= 60 ? 66 : 25;
+}
+
+/** Points on the circle ahead of the Mage, the nearest first, on wider and closer circles too, then the other way round. */
+function mageOrbitStep(target, room, reach) {
+    var speed = character.speed || 50;
+    var last = mageOrbitLast;
+    if (last && last.map === character.map && now() - last.at < 700) {
+        var walked = Math.hypot(character.x - last.x, character.y - last.y);
+        mageOrbitStuck = walked < Math.min(last.length, speed * (now() - last.at) / 1000) * 0.2 ? mageOrbitStuck + 1 : 0;
+        if (mageOrbitStuck >= 3) { mageOrbitTurn = -mageOrbitTurn; mageOrbitStuck = 0; }
+    }
+    var radius = Math.min(reach * 0.9, Math.max((character.range || 0) * MAGE_ORBIT_RATE, (target.range || (G.monsters[target.mtype] || {}).range || 20) + 45));
+    var angle = Math.atan2(character.y - target.y, character.x - target.x);
+    var circles = [1, 1.3, 1.6, 0.75];
+    for (var turn of [mageOrbitTurn, -mageOrbitTurn]) {
+        for (var i = 0; i < 12; i++) {
+            var circle = Math.min(reach, radius * circles[i % 4]);
+            var at = angle + turn * (Math.min(0.8, speed * 0.6 / circle) + Math.floor(i / 4) * Math.PI / 9);
+            var x = target.x + Math.cos(at) * circle, y = target.y + Math.sin(at) * circle;
+            var gap = Math.hypot(x - character.x, y - character.y);
+            var share = Math.min(1, speed * 0.6 / (gap || 1));
+            var stepX = character.x + (x - character.x) * share, stepY = character.y + (y - character.y) * share;
+            if (gap < 3 || room(stepX, stepY) < 0 || !can_move_to(stepX, stepY)) continue;
+            mageOrbitTurn = turn;
+            return { x: stepX, y: stepY };
+        }
+    }
+    return null;
+}
+
+/**
+ * Kiting: the Mage circles his target without stopping, because he can shoot while walking. From monsters that chase him or
+ * stand close he steps away first. A leading Mage stands still for his team until he is hurt. Returns true while he walks.
  */
 function mageKite(target) {
     if (role !== "mage" || !target || character.cave || smart.moving || travelPromise || is_transporting(character) ||
         (character.c && character.c.town) || TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1) return false;
     if (trioLeads && TEAM.length > 1 && ratio(character.hp, character.max_hp) > 0.5) return false;
+    if (now() - mageStepAt < 140) return true;
     var close = trioVisibleEntities().filter(function (entity) {
         return entity.type === "monster" && !entity.dead && entity.visible !== false && (entity.attack || (G.monsters[entity.mtype] || {}).attack) > 0 &&
             distance(character, entity) < 400;
     }).map(function (entity) {
-        return { x: entity.x, y: entity.y, need: (entity.range || (G.monsters[entity.mtype] || {}).range || 20) + (entity.target === character.name ? 70 : 30) };
+        return { x: entity.x, y: entity.y, need: mageGap(entity) };
     });
     var reach = (character.range || 0) * 0.92;
     function room(x, y) {
         return close.reduce(function (least, entity) { return Math.min(least, Math.hypot(x - entity.x, y - entity.y) - entity.need); }, 80);
     }
-    var here = room(character.x, character.y);
-    if (here >= 0) { mageStepAngle = null; return false; }
-    if (now() - mageStepAt < 300) return true;
     var best = null;
-    for (var i = 0; i < 16; i++) {
-        var angle = i * Math.PI / 8;
-        for (var step of [90, 45]) {
-            var x = character.x + Math.cos(angle) * step, y = character.y + Math.sin(angle) * step;
-            if (Math.hypot(x - target.x, y - target.y) > reach || !can_move_to(x, y)) continue;
-            var score = room(x, y) + (mageStepAngle === null ? 0 : Math.cos(angle - mageStepAngle) * 15);
-            if (!best || score > best.score) best = { x: x, y: y, score: score, angle: angle };
+    if (room(character.x, character.y) >= 0) {
+        mageStepAngle = null;
+        best = mageOrbitStep(target, room, reach);
+    } else {
+        if (mageStepAngle !== null && now() - mageStepAt < 300) return true;
+        for (var i = 0; i < 16; i++) {
+            var angle = i * Math.PI / 8;
+            for (var step of [90, 45]) {
+                var x = character.x + Math.cos(angle) * step, y = character.y + Math.sin(angle) * step;
+                if (Math.hypot(x - target.x, y - target.y) > reach || !can_move_to(x, y)) continue;
+                var score = room(x, y) + (mageStepAngle === null ? 0 : Math.cos(angle - mageStepAngle) * 15);
+                if (!best || score > best.score) best = { x: x, y: y, score: score, angle: angle };
+            }
         }
+        if (best) mageStepAngle = best.angle;
     }
-    if (!best) return false;
+    if (!best) { mageOrbitLast = null; return false; }
     mageStepAt = now();
-    mageStepAngle = best.angle;
+    mageOrbitLast = { map: character.map, x: character.x, y: character.y, length: Math.hypot(best.x - character.x, best.y - character.y), at: now() };
+    if (is_moving(character) && Math.hypot((character.going_x || 0) - best.x, (character.going_y || 0) - best.y) < 4) return true;
     var moved = move(best.x, best.y);
     if (moved && moved.catch) moved.catch(function () {});
     return true;
 }
+
+if (role === "mage") trioInterval(function () {
+    var plan = typeof trioCombatPlan !== "undefined" ? trioCombatPlan : null;
+    if (!plan || !plan.id || now() - plan.at > TRIO_COMBAT_PLAN_MAX_AGE_MS || character.rip || scriptPaused || alIsStopped()) return;
+    var target = get_entity(plan.id);
+    if (target && !target.dead && is_in_range(target)) mageKite(target);
+}, 150);
 
 /** Haste from Energize costs nothing on oneself. A mate who runs dry gets the mana that the Mage can spare. */
 function mageEnergize() {
