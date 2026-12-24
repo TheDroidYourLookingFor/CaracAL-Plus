@@ -712,9 +712,9 @@ function mainLoop() {
         if (role === "priest") {
             trioCombatPlan = { id: null, at: now() };
             priestCombat(null);
-        } else if (!trioLeads && role === "ranger" && multiTargetSkillsAllowed()) {
+        } else if (!trioLeads && (role === "ranger" || role === "mage") && multiTargetSkillsAllowed()) {
             trioCombatPlan = { id: null, at: now() };
-            rangerCombat(null);
+            runRoleCombat(null);
         }
         var waitReason;
         if (monsterMode === "auto" && formationCount < trioQuorum("requiredReadyMembers")) {

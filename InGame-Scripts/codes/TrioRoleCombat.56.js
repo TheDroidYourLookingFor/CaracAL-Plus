@@ -398,8 +398,8 @@ function looseAndDying(entity, multiplier) {
 }
 
 /**
- * Followers have nothing to do while the Warrior one-shots weak monsters, so with multi-target on
- * they clear the ones around them that die at once.
+ * Followers have nothing to do while the Warrior has no target for them, so with multi-target on they shoot
+ * what the party already holds and clear the ones around them that die at once.
  */
 function sweepWeakMonsters() {
     if (!multiTargetSkillsAllowed() || parent.is_pvp ||
@@ -416,8 +416,8 @@ function sweepWeakMonsters() {
         }
     }
     var weak = trioVisibleEntities().filter(function (entity) {
-        return looseAndDying(entity, 1) && can_attack(entity);
-    }).sort(function (a, b) { return distance(character, a) - distance(character, b); })[0];
+        return (approvedExtraTarget(entity) || looseAndDying(entity, 1)) && can_attack(entity);
+    }).sort(function (a, b) { return !!b.target - !!a.target || distance(character, a) - distance(character, b); })[0];
     return !!weak && performCombatAction("attack", function () { return attack(weak); }, 0, weak);
 }
 
