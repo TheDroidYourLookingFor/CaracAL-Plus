@@ -778,6 +778,12 @@ function travelToTeamOrMonsters() {
             return;
         }
 
+        if (/^zone_/.test(leader.map) && leader.map !== character.map) {
+            holdTrioPosition();
+            set_message("The others are in the cave");
+            return;
+        }
+
         var regroupDestination = sharedRegroupTravelPlan &&
             sharedRegroupTravelPlan.phase === "travel" &&
             sharedRegroupTravelPlan.destination && sharedRegroupTravelPlan.destination.map &&

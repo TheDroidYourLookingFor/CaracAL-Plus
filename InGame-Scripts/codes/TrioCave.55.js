@@ -183,7 +183,16 @@ function resumeCave() {
     return true;
 }
 
+var caveArrivingAt = 0;
+/** The map changes a moment before the cave itself is known. Whoever goes on walking to Dorr then leaves through the entrance for good. */
+function caveArriving() {
+    if (!/^zone_/.test(character.map)) { caveArrivingAt = 0; return false; }
+    if (!caveArrivingAt) { caveArrivingAt = now(); cancelSmartTravel(); }
+    return now() - caveArrivingAt < 20000;
+}
+
 function trioCaveOutside() {
+    if (caveArriving()) return true;
     var run = get(TRIO_CAVE_KEY);
     var fresh = !!(run && run.phase && run.until > now());
     if (caveWasInside) {
@@ -619,6 +628,14 @@ function caveEscort(objective) {
     return null;
 }
 
+/** Where the escort was last seen, until the Warrior has looked there: a fight can draw them apart far from the room. */
+function caveLostEscort(objective) {
+    var trail = caveRun.escort;
+    if (!trail || trail.id !== objective.id || trail.looked) return null;
+    if (Math.hypot(character.x - trail.x, character.y - trail.y) < 80) { trail.looked = true; return null; }
+    return Object.assign({}, objective, { x: trail.x, y: trail.y });
+}
+
 function caveNearest(list) {
     return list.sort(function (a, b) { return distance(character, a) - distance(character, b); })[0];
 }
@@ -659,6 +676,20 @@ function caveTimeNeeded(jobs, last) {
     return jobs.length * 40000 + way * 1.5 / Math.max(30, character.speed) * 1000;
 }
 
+/**
+ * Every room that opens the stairs was given up for now. First the Amber camps that are left, then a walk to the stairs, on
+ * which somebody lost on the way may turn up, and only then the given up rooms again.
+ */
+function caveNothingLeft(extras, stairs) {
+    var camp = caveChooseRoom(extras);
+    if (camp) return { type: "room", spot: camp, id: camp.id };
+    if (!caveRun.searched && distance(character, stairs) > 120) return { type: "search", spot: stairs };
+    caveRun.searched = !caveRun.searched;
+    caveRun.skipped = {};
+    caveRun.cleanSince = now();
+    return null;
+}
+
 function nextCaveGoal() {
     var cave = character.cave, timeLeft = caveTimeLeft();
     var todo = (cave.objectives || []).filter(function (objective) {
@@ -673,7 +704,7 @@ function nextCaveGoal() {
     todo = todo.map(function (objective) {
         var escort = objective.required && caveRun.arrivedAt[objective.id] && caveEscort(objective);
         var stairs = escort && (down || doors[0]);
-        return stairs ? { id: objective.id, required: true, escort: escort, x: stairs.x, y: stairs.y } : objective;
+        return stairs ? { id: objective.id, required: true, escort: escort, x: stairs.x, y: stairs.y } : caveLostEscort(objective) || objective;
     }).filter(function (objective) { return !/:shop$/.test(objective.id) && objective.kind !== "citizen"; });
     var required = todo.filter(function (objective) { return objective.required; });
     var extras = todo.filter(function (objective) { return !objective.required; });
@@ -685,7 +716,7 @@ function nextCaveGoal() {
     var goal = caveChooseRoom(cave.floor === 2 && required.length || !timeForExtras ? required : required.concat(extras));
     if (goal && goal.escort) return { type: "escort", spot: goal, escort: goal.escort };
     if (goal) return { type: "room", spot: goal, id: goal.id };
-    if (down && down.locked) { caveRun.skipped = {}; return null; }
+    if (down && down.locked) return caveNothingLeft(extras, down);
     var chest = nearestCaveChest();
     if (down) return chest && timeLeft > CAVE_FLOOR_ENDS_AT_MS[cave.floor] - 150000 ? { type: "chest", spot: chest } : { type: "door", spot: down };
     if (chest && timeLeft > 15000 && !(caveRun.leaveSince && now() - caveRun.leaveSince > 20000)) return { type: "chest", spot: chest };
@@ -706,6 +737,30 @@ function leaveCave() {
     if (now() - caveRun.leaveSince < (trioLeads ? 4000 : 1000) || now() - caveRun.exitAt < 5000) return;
     caveRun.exitAt = now();
     cave_exit().catch(function (error) { caveLog("Could not leave: " + caveWhy(error) + ".", "warning"); });
+}
+
+/**
+ * Whoever is escorted follows the nearest player over any distance, but only one who is more than 65 px away; with somebody
+ * closer he walks back to where he came from. So the Warrior goes ahead, waits when the gap grows, and never comes right up to
+ * him. Without any headway for 90 seconds the room is left for later.
+ */
+function caveLeadEscort(goal) {
+    var ally = goal.escort, trail = caveRun.escort;
+    if (!trail || trail.id !== goal.spot.id) trail = caveRun.escort = { id: goal.spot.id, cells: {}, newAt: now(), x: ally.x, y: ally.y, movedAt: now() };
+    var cell = Math.round(ally.x / 80) + "," + Math.round(ally.y / 80);
+    if (!trail.cells[cell]) { trail.cells[cell] = true; trail.newAt = now(); }
+    if (Math.hypot(ally.x - trail.x, ally.y - trail.y) > 15) { trail.x = ally.x; trail.y = ally.y; trail.movedAt = now(); }
+    trail.looked = false;
+    if (now() - trail.newAt > 90000) {
+        caveRun.skipped[goal.spot.id] = now() + 180000;
+        caveRun.escort = null;
+        caveLog("The escort makes no headway; going on.", "warning");
+        return;
+    }
+    var gap = distance(character, ally);
+    if (gap > 100 && now() - trail.movedAt > 8000) { caveWalk(ally, 90); return; }
+    if (gap > 250) { caveStop(); return; }
+    caveWalk(goal.spot, 5);
 }
 
 function caveLead(engaged) {
@@ -740,11 +795,7 @@ function caveLead(engaged) {
     if (goal.type === "door") { caveSay("next floor"); if (!apart || behind > 0) takeCaveDoor(goal.spot); return; }
     if (goal.type === "escort") {
         caveSay("escort");
-        var gap = distance(character, goal.escort);
-        if (gap > 220 || caveRun.fetching && gap > 30) { caveRun.fetching = true; caveWalk(goal.escort, 25); return; }
-        caveRun.fetching = false;
-        if (!caveWalk(goal.spot, 5)) caveRun.stairsSince = now();
-        else if (now() - (caveRun.stairsSince || 0) > 10000) { caveRun.stairsSince = now(); caveRun.fetching = true; }
+        caveLeadEscort(goal);
         return;
     }
     if (goal.type === "shop") {
@@ -752,6 +803,7 @@ function caveLead(engaged) {
         if (caveWalk(goal.spot, 90) && buyInCaveShop(goal.spot)) caveRun.shops[goal.id].done = true;
         return;
     }
+    if (goal.type === "search") { caveSay("looking around"); caveWalk(goal.spot, 100); return; }
     if (goal.type === "chest") { caveSay("chests"); caveWalk(goal.spot, 150); return; }
 
     caveSay(goal.spot.name || goal.id);
