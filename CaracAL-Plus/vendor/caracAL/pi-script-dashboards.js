@@ -6048,6 +6048,19 @@
     merchantDeliverState.queue.push(batch);
     return batch;
   }
+  /** Forgets the saved delivery and its result. The items stay where they are. */
+  async function merchantDeliverClearSaved(panel, saved) {
+    try {
+      const last = merchantDeliverReadLastResult();
+      const entries = { [MERCHANT_DELIVER_KEY]: { ...saved, queue: [] } };
+      if (last && last.id === saved.id) entries[MERCHANT_NAME + ".MerchantDeliver.lastResult"] = { id: saved.id, completedAt: Date.now(), ok: true, cleared: true, summary: [] };
+      await writeEntries(entries);
+      renderActive(panel);
+      statusNode(panel, "Saved delivery cleared.");
+    } catch (error) {
+      statusNode(panel, error.message || "Could not clear the saved delivery.", true);
+    }
+  }
   async function merchantDeliverSendQueue(panel, queueToSend, clearLocalQueue = true) {
     if (merchantDeliverState.sending || !Array.isArray(queueToSend) || !queueToSend.length) return;
     merchantDeliverState.sending = true;
@@ -6356,7 +6369,7 @@
         body.append(make("div", { class: "m3-production-empty", text: "Nothing queued yet. Use the Deliver tab to set up items for a character." }));
       }
       const last = merchantDeliverReadLastResult();
-      if (last) {
+      if (last && !last.cleared) {
         const dt = last.completedAt ? new Date(Number(last.completedAt)).toLocaleString() : "";
         body.append(make("div", {
           style: {
@@ -6396,6 +6409,7 @@
         body.append(actionRow);
       } else if (saved && saved.queue?.length) {
         actionRow.append(
+          themedButton("CLEAR SAVED", () => void merchantDeliverClearSaved(panel, saved), "normal"),
           themedButton(`🚀 RUN SAVED QUEUE (${saved.queue.length})`, () => {
             void merchantDeliverSendQueue(panel, saved.queue, false);
           }, "primary"),
