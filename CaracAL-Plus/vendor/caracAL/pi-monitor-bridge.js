@@ -103,13 +103,20 @@
   let operationsLiveLogModalOpen = false;
   let operationsLiveTrackerModalOpen = false;
   let operationsLiveTrackerBounds = null;
+  let operationsLiveLedgerModalOpen = false;
+  let operationsLiveLedgerBounds = null;
+  let operationsLiveLedgerTab = "overview";
+  let operationsLiveLedgerRange = opsReadStorage("caracal-live-ledger-range", "24h");
+  let operationsLiveLedgerTxFilter = "all";
+  let operationsLiveLedgerSearch = "";
   let operationsLiveControlsModalOpen = false;
   document.addEventListener("keydown", (evt) => {
     if (evt.key === "Escape" && operationsLiveGraphPanel?.classList.contains("is-expanded")) opsLiveExpandGraphs(false);
     if (evt.key === "Escape") document.getElementById("caracal-ui-settings")?.remove();
-    if (evt.key === "Escape" && (operationsLiveLogModalOpen || operationsLiveTrackerModalOpen || operationsLiveControlsModalOpen)) {
+    if (evt.key === "Escape" && (operationsLiveLogModalOpen || operationsLiveTrackerModalOpen || operationsLiveLedgerModalOpen || operationsLiveControlsModalOpen)) {
       operationsLiveLogModalOpen = false;
       operationsLiveTrackerModalOpen = false;
+      operationsLiveLedgerModalOpen = false;
       operationsLiveControlsModalOpen = false;
       operationsRequestLiveRender();
     }
@@ -13510,6 +13517,426 @@
       showModal("tracker", backdrop);
     }
 
+    if (operationsLiveLedgerModalOpen) {
+      const backdrop = operationsMake("div", "clive-modal-backdrop");
+      const closeLedger = () => {
+        operationsLiveLedgerModalOpen = false;
+        operationsRequestLiveRender();
+      };
+      backdrop.addEventListener("click", (evt) => {
+        if (evt.target === backdrop) closeLedger();
+      });
+      const modal = operationsMake("div", "clive-modal");
+      modal.style.width = "min(980px, calc(100vw - 32px))";
+      modal.style.height = "min(760px, calc(100vh - 48px))";
+      modal.style.resize = "both";
+      modal.style.overflow = "hidden";
+      modal.style.display = "flex";
+      modal.style.flexDirection = "column";
+      if (operationsLiveLedgerBounds) {
+        modal.style.left = `${operationsLiveLedgerBounds.left}px`;
+        modal.style.top = `${operationsLiveLedgerBounds.top}px`;
+        modal.style.transform = "none";
+        if (operationsLiveLedgerBounds.width) modal.style.width = `${operationsLiveLedgerBounds.width}px`;
+        if (operationsLiveLedgerBounds.height) modal.style.height = `${operationsLiveLedgerBounds.height}px`;
+      }
+      const mHead = operationsMake("div", "clive-panel-head");
+      const closeBtn = operationsMake("button", "clive-icon-btn", "×");
+      closeBtn.type = "button";
+      closeBtn.addEventListener("pointerdown", (evt) => evt.stopPropagation());
+      closeBtn.addEventListener("click", closeLedger);
+      mHead.append(operationsMake("span", "clive-panel-title", "Ledger — Income & Spending"), closeBtn);
+      mHead.addEventListener("pointerdown", (evt) => {
+        if (evt.button !== 0 || evt.target.closest("button")) return;
+        evt.preventDefault();
+        const rect = modal.getBoundingClientRect();
+        modal.style.left = `${rect.left}px`;
+        modal.style.top = `${rect.top}px`;
+        modal.style.width = `${rect.width}px`;
+        modal.style.height = `${rect.height}px`;
+        modal.style.transform = "none";
+        const startX = evt.clientX;
+        const startY = evt.clientY;
+        const originLeft = rect.left;
+        const originTop = rect.top;
+        const onMove = (moveEvt) => {
+          const maxLeft = Math.max(0, window.innerWidth - 80);
+          const maxTop = Math.max(0, window.innerHeight - 40);
+          const nextLeft = Math.max(0, Math.min(maxLeft, originLeft + moveEvt.clientX - startX));
+          const nextTop = Math.max(0, Math.min(maxTop, originTop + moveEvt.clientY - startY));
+          modal.style.left = `${nextLeft}px`;
+          modal.style.top = `${nextTop}px`;
+          operationsLiveLedgerBounds = {
+            left: nextLeft,
+            top: nextTop,
+            width: Math.round(modal.getBoundingClientRect().width),
+            height: Math.round(modal.getBoundingClientRect().height),
+          };
+        };
+        const onUp = () => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      });
+      modal.addEventListener("pointerup", () => {
+        const rect = modal.getBoundingClientRect();
+        operationsLiveLedgerBounds = {
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        };
+      });
+
+      const mBody = operationsMake("div", "clive-modal-body");
+      mBody.style.cssText = "flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:12px;";
+
+      const parseGold = (raw) => {
+        if (typeof raw !== "string") return NaN;
+        const cleaned = raw.replace(/,/g, "").trim();
+        const match = cleaned.match(/^([0-9]+(?:\.[0-9]+)?)\s*([kmb])?$/i);
+        if (!match) return NaN;
+        const num = Number(match[1]);
+        if (!Number.isFinite(num)) return NaN;
+        const suffix = (match[2] || "").toLowerCase();
+        const mult = suffix === "b" ? 1e9 : suffix === "m" ? 1e6 : suffix === "k" ? 1e3 : 1;
+        return Math.round(num * mult);
+      };
+      const classifyTx = (charName, evt) => {
+        const msg = String(evt?.message || evt?.text || "").trim();
+        if (!msg) return null;
+        const lower = msg.toLowerCase();
+        if (/\b(deposit(?:ed)?|withdr(?:e|a)w(?:n)?|sent\s+to\s+|to\s+bank|from\s+bank|transferred|courier)\b/i.test(lower) && !/\b(sold|bought|purchased|spent|paid)\b/i.test(lower)) {
+          return null;
+        }
+        const goldMatch = msg.match(/(?:for|spent|paid|received|earned|collected|gained|cost)\s+([0-9][0-9,]*(?:\.[0-9]+)?\s*[kmb]?)\s*(?:gold|g\b)/i)
+          || msg.match(/([0-9][0-9,]*(?:\.[0-9]+)?\s*[kmb]?)\s*gold\b/i);
+        if (!goldMatch) return null;
+        const amount = parseGold(goldMatch[1]);
+        if (!Number.isFinite(amount) || amount <= 0) return null;
+        const ts = Number(evt?.at ?? evt?.timestamp ?? evt?.time) || 0;
+        let direction = null;
+        let category = "Other";
+        if (/\bsold\b/i.test(lower)) {
+          direction = "in";
+          if (/\bvendor|npc|shop\b/i.test(lower)) category = "Vendor Sales";
+          else if (/\bmarket|stand|player|buyer\b/i.test(lower)) category = "Market Sales";
+          else category = "Item Sales";
+        } else if (/\b(earned|looted|collected|received|gained|reward|exchange)\b/i.test(lower) && !/\b(bought|purchased|spent|paid)\b/i.test(lower)) {
+          direction = "in";
+          if (/\bloot\b/i.test(lower)) category = "Loot Gold";
+          else if (/\bexchange\b/i.test(lower)) category = "Exchange Rewards";
+          else category = "Other Income";
+        } else if (/\b(bought|purchased|spent|paid)\b/i.test(lower)) {
+          direction = "out";
+          if (/\bponty|secondhands\b/i.test(lower)) category = "Ponty Purchases";
+          else if (/\bscroll|cscroll|upgrade|compound|offering\b/i.test(lower)) category = "Scrolls & Upgrades";
+          else if (/\bhpot|mpot|potion|elixir\b/i.test(lower)) category = "Potions & Supplies";
+          else if (/\bmarket|stand|player\b/i.test(lower)) category = "Market Buys";
+          else if (/\bcraft|fee|commission\b/i.test(lower)) category = "Crafting & Fees";
+          else category = "Other Spending";
+        }
+        if (!direction) return null;
+        return { ts, charName: charName || evt?.character || "Team", direction, category, amount, message: msg };
+      };
+
+      const hour = 3600000;
+      const ranges = { "1h": hour, "6h": 6 * hour, "24h": 24 * hour, "7d": 168 * hour, "30d": 720 * hour, "1y": 8760 * hour, All: Infinity };
+      const range = ranges[operationsLiveLedgerRange] ? operationsLiveLedgerRange : "24h";
+      const since = range === "All" ? 0 : Date.now() - ranges[range];
+
+      const topBar = operationsMake("div");
+      topBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;";
+      const rangeRow = operationsMake("div");
+      rangeRow.style.cssText = "display:flex;gap:4px;flex-wrap:wrap;";
+      Object.keys(ranges).forEach((id) => {
+        const b = operationsMake("button", `clive-range-btn${id === range ? " is-active" : ""}`, id);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          operationsLiveLedgerRange = id;
+          opsWriteStorage("caracal-live-ledger-range", id);
+          operationsRequestLiveRender();
+        });
+        rangeRow.appendChild(b);
+      });
+
+      const seenTx = new Set();
+      const allTx = [];
+      const addEvt = (name, evt) => {
+        const tx = classifyTx(name, evt);
+        if (!tx) return;
+        if (since && tx.ts && tx.ts < since) return;
+        const dedup = `${tx.ts}|${tx.charName}|${tx.message}`;
+        if (seenTx.has(dedup)) return;
+        seenTx.add(dedup);
+        allTx.push(tx);
+      };
+      (snapshots || []).forEach((s) => {
+        operationsCharacterActivityEvents(s.name, s).forEach((evt) => addEvt(s.name, evt));
+      });
+      const sharedState = operationsStorageSnapshot?.entries || {};
+      const mLogKey = Object.keys(sharedState).find((k) => k.endsWith(".MerchantActivityLog.entries"));
+      const mLog = mLogKey ? sharedState[mLogKey]?.value : null;
+      const mLogOwner = mLogKey ? mLogKey.slice(0, -".MerchantActivityLog.entries".length) : "Merchant";
+      if (Array.isArray(mLog)) mLog.forEach((evt) => addEvt(evt?.character || mLogOwner, evt));
+      allTx.sort((a, b) => b.ts - a.ts);
+
+      const incomeByCat = new Map();
+      const spendByCat = new Map();
+      const charLoggedNet = new Map();
+      let loggedIncome = 0;
+      let loggedSpend = 0;
+      allTx.forEach((tx) => {
+        if (tx.direction === "in") {
+          loggedIncome += tx.amount;
+          incomeByCat.set(tx.category, (incomeByCat.get(tx.category) || 0) + tx.amount);
+          charLoggedNet.set(tx.charName, (charLoggedNet.get(tx.charName) || 0) + tx.amount);
+        } else {
+          loggedSpend += tx.amount;
+          spendByCat.set(tx.category, (spendByCat.get(tx.category) || 0) + tx.amount);
+          charLoggedNet.set(tx.charName, (charLoggedNet.get(tx.charName) || 0) - tx.amount);
+        }
+      });
+
+      const trio = operationsTrioRecord(snapshots);
+      const sessionLootTotal = Number(operationsSessionGoldValue(trio)) || 0;
+      if (sessionLootTotal > 0 && !incomeByCat.has("Loot Gold (Session)")) {
+        incomeByCat.set("Loot Gold (Session)", sessionLootTotal);
+      }
+      const totalIncomeDisplay = loggedIncome + (sessionLootTotal > 0 ? sessionLootTotal : 0);
+
+      const acct = operationsAccountGold(snapshots);
+      const histPts = operationsGoldBalanceHistory(snapshots, since, "accountGold") || [];
+      const netDelta = histPts.length >= 2 ? (histPts[histPts.length - 1].value - histPts[0].value) : null;
+
+      const tabRow = operationsMake("div");
+      tabRow.style.cssText = "display:flex;gap:6px;";
+      [["overview", "Overview"], ["transactions", `Transactions (${allTx.length})`]].forEach(([id, label]) => {
+        const b = operationsMake("button", `clive-tab${operationsLiveLedgerTab === id ? " is-active" : ""}`, label);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          operationsLiveLedgerTab = id;
+          operationsRequestLiveRender();
+        });
+        tabRow.appendChild(b);
+      });
+      topBar.append(tabRow, rangeRow);
+      mBody.appendChild(topBar);
+
+      const kpiGrid = operationsMake("div");
+      kpiGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;";
+      const addKpi = (title, value, sub, color) => {
+        const card = operationsMake("div");
+        card.style.cssText = "padding:9px 11px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.85);";
+        const t = operationsMake("div", "", title);
+        t.style.cssText = "font-size:10px;opacity:0.7;text-transform:uppercase;letter-spacing:0.04em;";
+        const v = operationsMake("div", "", value);
+        v.style.cssText = `font-size:17px;font-weight:700;margin-top:2px;color:${color || "var(--clive-text)"};`;
+        card.append(t, v);
+        if (sub) {
+          const s = operationsMake("div", "", sub);
+          s.style.cssText = "font-size:10px;opacity:0.65;margin-top:2px;";
+          card.appendChild(s);
+        }
+        kpiGrid.appendChild(card);
+      };
+      addKpi(
+        "Account Gold",
+        acct.total !== null ? operationsFormatCompact(acct.total) : "—",
+        `Bank ${acct.bankGold !== null ? operationsFormatCompact(acct.bankGold) : "—"} · Bags ${acct.carried !== null ? operationsFormatCompact(acct.carried) : "—"}`,
+        "#facc15",
+      );
+      addKpi(
+        `Net Change (${range})`,
+        netDelta !== null ? `${netDelta >= 0 ? "+" : ""}${operationsFormatCompact(netDelta)}` : "—",
+        histPts.length >= 2 ? "From balance history" : "Need more samples",
+        netDelta === null ? "#94a3b8" : netDelta >= 0 ? "#4ade80" : "#f87171",
+      );
+      addKpi(
+        "Income Tracked",
+        `+${operationsFormatCompact(totalIncomeDisplay)}`,
+        `Session loot ${operationsFormatCompact(sessionLootTotal)} · Logged ${operationsFormatCompact(loggedIncome)}`,
+        "#4ade80",
+      );
+      addKpi(
+        "Spending Tracked",
+        `-${operationsFormatCompact(loggedSpend)}`,
+        `${allTx.filter((t) => t.direction === "out").length} logged expense(s)`,
+        "#f87171",
+      );
+      mBody.appendChild(kpiGrid);
+
+      if (operationsLiveLedgerTab === "overview") {
+        const splitGrid = operationsMake("div");
+        splitGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;";
+        const buildBreakdownCard = (heading, mapObj, barColor, sign) => {
+          const card = operationsMake("div");
+          card.style.cssText = "padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.7);display:flex;flex-direction:column;gap:7px;";
+          const lbl = operationsMake("div", "clive-section-label", heading);
+          lbl.style.margin = "0 0 2px";
+          card.appendChild(lbl);
+          const entries = Array.from(mapObj.entries()).sort((a, b) => b[1] - a[1]);
+          if (!entries.length) {
+            const empty = operationsMake("div", "clive-pcard-ping", "No entries recorded in this range yet.");
+            empty.style.fontSize = "11px";
+            card.appendChild(empty);
+            return card;
+          }
+          const maxVal = Math.max(1, entries[0][1]);
+          const sumVal = entries.reduce((acc, [, v]) => acc + v, 0);
+          entries.forEach(([cat, val]) => {
+            const bar = operationsMake("div", "clive-bar");
+            const fill = operationsMake("i");
+            fill.style.width = `${(val / maxVal) * 100}%`;
+            fill.style.background = barColor;
+            const pct = Math.round((val / Math.max(1, sumVal)) * 100);
+            bar.append(
+              fill,
+              operationsMake("span", "clive-bar-name", cat),
+              operationsMake("span", "", `${sign}${operationsFormatCompact(val)} (${pct}%)`),
+            );
+            card.appendChild(bar);
+          });
+          return card;
+        };
+        splitGrid.append(
+          buildBreakdownCard("Where Gold Comes From", incomeByCat, "#22c55e", "+"),
+          buildBreakdownCard("Where Gold Goes", spendByCat, "#ef4444", "-"),
+        );
+        mBody.appendChild(splitGrid);
+
+        const charCard = operationsMake("div");
+        charCard.style.cssText = "padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.7);";
+        const charLbl = operationsMake("div", "clive-section-label", "By Character");
+        charLbl.style.margin = "0 0 2px";
+        const charNote = operationsMake("div", "clive-pcard-ping", "Carried gold shifts during courier sweeps, banking over 1M, upgrades, and Ponty buys. Loot Gold tracks gross drops.");
+        charNote.style.cssText = "font-size:10px;opacity:0.65;margin-bottom:6px;";
+        charCard.append(charLbl, charNote);
+        const tbl = operationsMake("table");
+        tbl.style.cssText = "width:100%;border-collapse:collapse;font-size:11px;";
+        const thead = operationsMake("tr");
+        ["Character", "Carried Gold", "Loot Gold", "Logged Net"].forEach((h, i) => {
+          const th = operationsMake("th", "", h);
+          th.style.cssText = `padding:4px 6px;border-bottom:1px solid rgba(255,255,255,0.14);opacity:0.7;text-align:${i === 0 ? "left" : "right"};`;
+          thead.appendChild(th);
+        });
+        tbl.appendChild(thead);
+        (snapshots || []).forEach((s) => {
+          const tr = operationsMake("tr");
+          const carried = Number(s.gold);
+          const cm = sharedState[s.name + ".CaracAL.Metrics.v2"]?.value || sharedState[s.name + ".Trio.metricsData"]?.value || null;
+          const lootGold = cm ? Number(cm.lootGold ?? cm.goldEarned ?? cm.totals?.goldEarned ?? cm.totals?.gold) : NaN;
+          const logged = charLoggedNet.get(s.name) || 0;
+          [
+            [s.name, "left", ""],
+            [Number.isFinite(carried) ? operationsFormatCompact(carried) : "—", "right", "#facc15"],
+            [Number.isFinite(lootGold) && lootGold > 0 ? `+${operationsFormatCompact(lootGold)}` : "—", "right", Number.isFinite(lootGold) && lootGold > 0 ? "#4ade80" : ""],
+            [logged === 0 ? "—" : `${logged > 0 ? "+" : ""}${operationsFormatCompact(logged)}`, "right", logged > 0 ? "#4ade80" : logged < 0 ? "#f87171" : ""],
+          ].forEach(([text, align, color]) => {
+            const td = operationsMake("td", "", String(text));
+            td.style.cssText = `padding:4px 6px;border-bottom:1px solid rgba(255,255,255,0.06);text-align:${align};${color ? `color:${color};` : ""}`;
+            tr.appendChild(td);
+          });
+          tbl.appendChild(tr);
+        });
+        charCard.appendChild(tbl);
+        mBody.appendChild(charCard);
+
+        const monthlyKey = Object.keys(sharedState).find((k) => k.endsWith(".LootLedger.v1") || k === "CaracAL.LootLedger.v1");
+        const monthly = monthlyKey ? sharedState[monthlyKey]?.value : null;
+        if (monthly && monthly.months && typeof monthly.months === "object") {
+          const monthRows = Object.entries(monthly.months).sort((a, b) => b[0].localeCompare(a[0]));
+          if (monthRows.length) {
+            const mCard = operationsMake("div");
+            mCard.style.cssText = "padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.7);";
+            const mLbl = operationsMake("div", "clive-section-label", "Monthly Observed Loot Gold");
+            mLbl.style.margin = "0 0 6px";
+            mCard.appendChild(mLbl);
+            monthRows.forEach(([ym, data]) => {
+              const row = operationsMake("div");
+              row.style.cssText = "display:flex;justify-content:space-between;padding:3px 2px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:11px;";
+              row.append(
+                operationsMake("span", "", ym),
+                operationsMake("span", "", `+${operationsFormatInteger(Math.round(Number(data?.gold) || 0))} gold`),
+              );
+              row.lastChild.style.color = "#4ade80";
+              mCard.appendChild(row);
+            });
+            mBody.appendChild(mCard);
+          }
+        }
+      } else {
+        const filterBar = operationsMake("div");
+        filterBar.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;";
+        [["all", "All"], ["in", "Income"], ["out", "Spending"]].forEach(([id, label]) => {
+          const b = operationsMake("button", `clive-range-btn${operationsLiveLedgerTxFilter === id ? " is-active" : ""}`, label);
+          b.type = "button";
+          b.addEventListener("click", () => {
+            operationsLiveLedgerTxFilter = id;
+            operationsRequestLiveRender();
+          });
+          filterBar.appendChild(b);
+        });
+        const search = operationsMake("input");
+        search.type = "search";
+        search.placeholder = "Filter transactions...";
+        search.value = operationsLiveLedgerSearch;
+        search.style.cssText = "flex:1;min-width:160px;padding:4px 8px;border-radius:4px;border:1px solid rgba(255,255,255,0.2);background:rgba(8,10,16,0.9);color:#f8fafc;font-size:11px;";
+        filterBar.appendChild(search);
+        mBody.appendChild(filterBar);
+        const list = operationsMake("div");
+        list.style.cssText = "flex:1;min-height:140px;overflow:auto;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(10,12,20,0.85);padding:4px 6px;";
+        const renderTxRows = () => {
+          list.replaceChildren();
+          const q = operationsLiveLedgerSearch.trim().toLowerCase();
+          const filtered = allTx.filter((tx) => {
+            if (operationsLiveLedgerTxFilter !== "all" && tx.direction !== operationsLiveLedgerTxFilter) return false;
+            if (!q) return true;
+            return tx.charName.toLowerCase().includes(q) || tx.category.toLowerCase().includes(q) || tx.message.toLowerCase().includes(q);
+          });
+          if (!filtered.length) {
+            const empty = operationsMake("div", "clive-pcard-ping", "No gold transactions match this filter in the selected range.");
+            empty.style.padding = "10px";
+            list.appendChild(empty);
+            return;
+          }
+          filtered.slice(0, 250).forEach((tx) => {
+            const row = operationsMake("div");
+            row.style.cssText = "display:grid;grid-template-columns:64px 96px 124px minmax(0,1fr) 92px;gap:6px;align-items:center;padding:4px 4px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:11px;";
+            const timeText = tx.ts ? new Date(tx.ts).toLocaleTimeString([], { hour12: false }) : "—";
+            const amtText = `${tx.direction === "in" ? "+" : "-"}${operationsFormatInteger(tx.amount)}`;
+            const amtEl = operationsMake("span", "", amtText);
+            amtEl.style.cssText = `text-align:right;font-weight:700;color:${tx.direction === "in" ? "#4ade80" : "#f87171"};`;
+            const catEl = operationsMake("span", "", tx.category);
+            catEl.style.cssText = `font-size:9px;padding:1px 5px;border-radius:999px;text-align:center;border:1px solid ${tx.direction === "in" ? "rgba(74,222,128,0.45)" : "rgba(248,113,113,0.45)"};color:${tx.direction === "in" ? "#86efac" : "#fca5a5"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
+            const msgEl = operationsMake("span", "", tx.message);
+            msgEl.style.cssText = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0.9;";
+            msgEl.title = tx.message;
+            row.append(
+              operationsMake("span", "clive-pcard-ping", timeText),
+              operationsMake("strong", "", tx.charName),
+              catEl,
+              msgEl,
+              amtEl,
+            );
+            list.appendChild(row);
+          });
+        };
+        search.addEventListener("input", () => {
+          operationsLiveLedgerSearch = search.value;
+          renderTxRows();
+        });
+        renderTxRows();
+        mBody.appendChild(list);
+      }
+
+      modal.append(mHead, mBody);
+      backdrop.appendChild(modal);
+      showModal("ledger", backdrop);
+    }
+
     if (operationsLiveControlsModalOpen) {
       const backdrop = operationsMake("div", "clive-modal-backdrop");
       const closeCtrl = () => {
@@ -13747,6 +14174,7 @@
         ["Bestiary", "▤", true, () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
         ["Catalog", "▦", true, () => operationsOpenScriptDashboard("catalog", "Catalog")],
         ["Gear Tiers", "⚔", true, () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
+        ["Ledger", "📒", true, () => { operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
         ["Mail", "✉", false, () => operationsOpenScriptDashboard("mail", "Mail")],
         ["Market trends", "📈", true, () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
         ["Skills", "✦", true, () => operationsOpenScriptDashboard("skills", "Skills")],

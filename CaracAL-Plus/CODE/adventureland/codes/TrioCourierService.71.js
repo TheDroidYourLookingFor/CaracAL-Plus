@@ -52,6 +52,39 @@ function courierEquipmentSlotsForItem(item) {
     return [];
 }
 
+/** The slot where the same item is worn at a lower level, the lowest first, or null. */
+function courierSameItemSlot(item, equipment, slots) {
+    var best = null, lowest = Infinity;
+    slots.forEach(function (slot) {
+        var worn = character.slots[slot];
+        if (!worn || worn.name !== item.name || itemLevel(worn) >= itemLevel(item) || itemLevel(worn) >= lowest ||
+            (worn.stat_type && worn.stat_type !== item.stat_type) || (worn.p && worn.p !== item.p) ||
+            !courierItemFitsSlot(item, equipment, slot)) return;
+        best = slot;
+        lowest = itemLevel(worn);
+    });
+    return best;
+}
+
+var courierBagCheckedAt = 0;
+
+/**
+ * Finds a better copy of something worn that lies in the bag, because its delivery was missed (a restart, or the item moved).
+ * Weapons and offhands are left to the loadouts.
+ */
+function courierQueueForgottenUpgrade() {
+    if (courierEquipmentQueue.length || now() - courierBagCheckedAt < 5000) return;
+    courierBagCheckedAt = now();
+    var equipment = { ctype: character.ctype, level: character.level, equipment: character.slots };
+    var found = -1;
+    character.items.forEach(function (item, index) {
+        if (!item || item.l || item.b || (found >= 0 && itemLevel(item) <= itemLevel(character.items[found]))) return;
+        var slots = courierEquipmentSlotsForItem(item).filter(function (slot) { return slot !== "mainhand" && slot !== "offhand"; });
+        if (slots.length && courierSameItemSlot(item, equipment, slots)) found = index;
+    });
+    if (found >= 0) courierEquipmentQueue.push({ index: found, name: character.items[found].name, receivedAt: now() - 250 });
+}
+
 function courierEquipmentScore(item) {
     if (!item) return -Infinity;
     var value = computedItemValue(item);
@@ -68,18 +101,9 @@ function courierUpgradeSlot(item) {
         (definition.level && character.level < definition.level)) return null;
     var equipment = { ctype: character.ctype, level: character.level, equipment: character.slots };
     var slots = courierEquipmentSlotsForItem(item);
-    var best = null;
+    var best = courierSameItemSlot(item, equipment, slots);
     var bestCurrentScore = Infinity;
     var candidateScore = courierEquipmentScore(item);
-    var lowest = Infinity;
-    slots.forEach(function (slot) {
-        var worn = character.slots[slot];
-        if (!worn || worn.name !== item.name || itemLevel(worn) >= itemLevel(item) || itemLevel(worn) >= lowest ||
-            (worn.stat_type && worn.stat_type !== item.stat_type) || (worn.p && worn.p !== item.p) ||
-            !courierItemFitsSlot(item, equipment, slot)) return;
-        best = slot;
-        lowest = itemLevel(worn);
-    });
     if (best) return best;
     var preferredGear = chartGearPreferences();
     for (var i = 0; i < slots.length; i++) {
@@ -102,16 +126,17 @@ function courierUpgradeSlot(item) {
     return best;
 }
 
+/** Puts on what the Merchant brought. It does not wait for a quiet moment, because at a busy spawn there is none. */
 function handleCourierEquipment() {
 
     if (safeCraftPreviewActive) return false;
     if (safeCraftState.pending && !safeCraftState.pending.unresolved) return false;
     if (courierEquipmentActive) return true;
     if (!CONFIG.autoEquipCourierUpgrades) { courierEquipmentQueue = []; return false; }
+    if (!character.rip && setupComplete) courierQueueForgottenUpgrade();
     if (!courierEquipmentQueue.length) return false;
     if (character.rip || !setupComplete || maintenanceActive || courierTransferActive ||
-        characterHasQueuedAction() || characterHasChannelledAction() || is_transporting(character) ||
-        courierCombatActive() || pendingCombatActionCount) return false;
+        characterHasQueuedAction() || characterHasChannelledAction() || is_transporting(character)) return false;
     while (courierEquipmentQueue.length) {
         var entry = courierEquipmentQueue[0];
         if (now() - entry.receivedAt < 250) return false;
