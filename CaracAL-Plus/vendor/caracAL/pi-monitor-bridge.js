@@ -12639,6 +12639,14 @@
       const nameEl = colorName(operationsMake("span", `clive-pcard-name${roleClass ? ` role-${roleClass}` : ""}`, snap.name), snap.name);
       head.append(nameEl);
       if (isSel && livePinned && liveUi.rotate) head.append(operationsMake("span", "clive-pcard-pin", "📌"));
+      if (!manual && !liveClientsStarting.has(snap.name)) {
+        pingWrap.title = "Open character and server latency";
+        pingWrap.style.cursor = "pointer";
+        pingWrap.addEventListener("click", event => {
+          event.stopPropagation();
+          openServerLatencyPanel();
+        });
+      }
       head.append(pingWrap);
       card.title = !liveUi.rotate ? "" : isSel && livePinned ? "The view stays here. Click to let it move between characters" : `Keep the view on ${snap.name}`;
       const compactHp = String(snap.health || "").replace(/[\s,]+/g, "");
@@ -15988,6 +15996,78 @@
     body.appendChild(table);
   }
 
+  function characterLatencyPanel() {
+    const box = style(document.createElement("section"), {
+      margin: "0 0 14px", color: "#eee", font: "13px system-ui, sans-serif", fontVariantNumeric: "tabular-nums",
+    });
+    const note = style(document.createElement("div"), { color: "#bbb", margin: "7px 0", fontSize: "12px", lineHeight: "1.45" });
+    note.textContent = "Current is the latest game reply. Average and jitter use up to 40 replies. Jitter is the mean change between consecutive pings. Loop shows average and peak timer delay on the VPS over 10 seconds.";
+    const table = style(document.createElement("div"), { display: "grid", gap: "5px" });
+    const heading = style(document.createElement("div"), { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" });
+    const label = style(document.createElement("strong"), { color: "#f0c766" });
+    label.textContent = "Character latency";
+    const updated = style(document.createElement("span"), { fontSize: "12px", color: "#aaa" });
+    updated.textContent = "Reading…";
+    heading.append(label, updated);
+    box.append(heading, table, note);
+
+    function render(rows) {
+      const fragment = document.createDocumentFragment();
+      const compact = box.clientWidth < 680;
+      for (const row of rows) {
+        const card = style(document.createElement("div"), {
+          display: "grid", gridTemplateColumns: compact ? "repeat(3,minmax(0,1fr))" : "minmax(130px,1.6fr) repeat(5,minmax(0,1fr))",
+          gap: "8px", background: "#1c2028", border: "1px solid #383e49", borderRadius: "5px", padding: "8px 10px",
+        });
+        const who = style(document.createElement("div"), { gridColumn: compact ? "1 / -1" : "auto", overflowWrap: "anywhere" });
+        const name = document.createElement("strong");
+        name.textContent = row.name;
+        const age = style(document.createElement("div"), { fontSize: "11px", color: row.stale ? "#ffadad" : "#aab4c4" });
+        age.textContent = row.stale ? "Stale · waiting for data" : !row.count ? "Waiting for ping" :
+          row.count + (row.count === 1 ? " reply" : " replies") + " · " + Math.floor(row.ageMs / 1000) + "s ago";
+        who.append(name, age);
+        card.append(who);
+        for (const [title, key, warn, high] of [
+          ["Current", "pingMs", 100, 250], ["Average", "averageMs", 100, 250], ["Jitter", "jitterMs", 20, 60],
+          ["Loop avg", "loopMs", 10, 50], ["Loop peak", "peakMs", 50, 150],
+        ]) {
+          const cell = document.createElement("div");
+          const caption = style(document.createElement("div"), { fontSize: "11px", color: "#b8c2d2", marginBottom: "2px" });
+          caption.textContent = title;
+          const value = row.stale ? null : row[key];
+          const result = style(document.createElement("strong"), {
+            color: value == null ? "#aaa" : value >= high ? "#ffadad" : value >= warn ? "#f0c766" : "#86dfb2",
+          });
+          result.textContent = value == null ? "—" : serverLatencyValue(value);
+          cell.append(caption, result);
+          card.append(cell);
+        }
+        fragment.append(card);
+      }
+      table.replaceChildren(fragment);
+      if (!rows.length) table.textContent = "No active characters reporting.";
+      updated.textContent = "Updated " + new Date().toLocaleTimeString();
+    }
+
+    let pending = false;
+    async function update() {
+      if (pending || !box.isConnected || box.hidden || document.hidden) return;
+      pending = true;
+      try {
+        const response = await fetch("/pi-monitor/spectator/snapshot?latency=1", {
+          cache: "no-store", signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (box.isConnected) render(data.characters);
+      } catch (_) {
+        table.textContent = "Character latency unavailable. Retrying…";
+        updated.textContent = "Offline";
+      } finally { pending = false; }
+    }
+    return { box, update };
+  }
+
   async function openServerLatencyPanel() {
     document.getElementById(SERVER_LATENCY_PANEL_ID)?.remove();
     let latestPayload = null;
@@ -16022,7 +16102,7 @@
       color: "#f0c766",
       font: "bold 15px system-ui, sans-serif",
     });
-    title.textContent = "Adventure Land server ping";
+    title.textContent = "Adventure Land latency";
     const close = settingsPanelButton("Close", () => panel.remove(), true);
     header.append(title, close);
     const status = style(document.createElement("div"), {
@@ -16038,23 +16118,35 @@
       gap: "8px",
       marginTop: "12px",
     });
-    const refresh = settingsPanelButton("Refresh", runCheck, false);
+    const refresh = settingsPanelButton("Refresh", () => { diagnostics.update(); runCheck(); }, false);
     const closePanel = () => {
+      window.clearInterval(characterTimer);
       if (pollTimer) window.clearInterval(pollTimer);
       panel.remove();
     };
     const closeButton = header.querySelector("button");
     if (closeButton) closeButton.onclick = closePanel;
     actions.appendChild(refresh);
-    panel.append(header, status, body, actions);
+    const diagnostics = characterLatencyPanel();
+    const serverHeading = style(document.createElement("strong"), { color: "#f0c766", font: "bold 13px system-ui, sans-serif" });
+    serverHeading.textContent = "Server TCP latency";
+    panel.append(header, diagnostics.box, serverHeading, status, body, actions);
     document.body.appendChild(panel);
+    diagnostics.update();
+    const characterTimer = window.setInterval(() => {
+      if (!panel.isConnected) window.clearInterval(characterTimer);
+      else diagnostics.update();
+    }, 2000);
 
     const showOverview = () => {
       selectedServerKey = null;
-      title.textContent = "Adventure Land server ping";
+      diagnostics.box.hidden = serverHeading.hidden = false;
+      diagnostics.update();
+      title.textContent = "Adventure Land latency";
       if (latestPayload) renderServerLatency(body, latestPayload, showHistory);
     };
     const showHistory = (server) => {
+      diagnostics.box.hidden = serverHeading.hidden = true;
       selectedServerKey = server.key;
       title.textContent = `Ping history — ${server.name || server.key || "server"}`;
       renderServerLatencyHistory(body, latestPayload || {}, server, showOverview);
@@ -16691,7 +16783,7 @@
     clientModeButton.setAttribute("aria-pressed", String(clientLaunchMode === "official"));
     tools.appendChild(clientModeButton);
     tools.appendChild(makeMenuIconButton("⬆️", "Check Client Update", "Update", openClientUpdateCheck));
-    tools.appendChild(makeMenuIconButton("📶", "Server Ping Times", "Ping", openServerLatencyPanel));
+    tools.appendChild(makeMenuIconButton("📶", "Character and server latency", "Ping", openServerLatencyPanel));
     tools.appendChild(makeMenuIconButton("📈", "Resources", "Resources", openResourcePanel));
     tools.appendChild(makeMenuIconButton("⚙️", "CaracAL Settings", "Settings", () => openSettingsPanel()));
     tools.appendChild(makeMenuIconButton("↻", "Refresh Monitor", "Refresh", () => window.location.reload()));

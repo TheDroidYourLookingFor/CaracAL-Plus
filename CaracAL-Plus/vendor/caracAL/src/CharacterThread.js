@@ -1360,6 +1360,8 @@ async function make_game(proc_args) {
   console.log("game instance constructed");
   try {
     const { readBossTimers } = require("./boss-timers");
+    const frameInterval = 125;
+    const latency = require("./character-latency").characterLatency(frameInterval);
     let nextTimersAt = 0;
     const spectatorEvents = [];
     const rollingDps = createRollingDps();
@@ -1384,6 +1386,11 @@ async function make_game(proc_args) {
     const bindSpectatorSocket = () => {
       if (spectatorSocketBound || !game_context.socket || typeof game_context.socket.on !== "function") return;
       spectatorSocketBound = true;
+      game_context.socket.on("disconnect", latency.reset);
+      game_context.socket.on("ping_ack", () => {
+        const samples = game_context.pings;
+        if (samples?.length && game_context.character) latency.reply(samples[samples.length - 1]);
+      });
       game_context.socket.on("hit", (d) => {
         try {
           if (!d || typeof d !== "object") return;
@@ -1487,10 +1494,11 @@ async function make_game(proc_args) {
         const events = spectatorEvents.splice(0, spectatorEvents.length);
         process.send({
           type: "pi_spectator_frame",
+          latency: latency.tick(),
           frame: { at: Date.now(), self, entities: ents, events },
         }, () => {});
       } catch (_) {}
-    }, 125).unref();
+    }, frameInterval).unref();
   } catch (_) {}
   return game_context;
 }

@@ -177,3 +177,7 @@ Cleave requires an axe or scythe and two safe targets. Stomp requires a Basher a
 ### Pathfinding
 
 CaracAL+ uses ALPathfinder 0.8.0 for headless movement and falls back to the game’s search when a route cannot be followed. Run the start script after updating to refresh the installed packages.
+
+### Character latency
+
+Open Ping in the control panel or click the server and ping on a Live party card. Each running character shows the latest game round trip, average over the last 40 replies, and jitter (mean absolute change between successive replies). Loop avg and Loop peak measure how late the character process ran its 125 ms spectator timer over the last ten seconds. High loop delay can indicate local processing stalls. The separate server list measures TCP latency. The panel refreshes character readings every two seconds while visible.

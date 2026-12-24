@@ -117,6 +117,8 @@ let pi_monitor_stats_write = Promise.resolve();
 let pi_monitor_stats_collector = null;
 const { timerSnapshot } = require("../src/boss-timers");
 const bossReports = new Map();
+const latencyReports = new Map();
+const { latencyRows } = require("../src/character-latency");
 const spectatorFeed = require("./spectator-feed")();
 let pi_monitor_server_latency_store = null;
 let pi_monitor_server_latency_write = Promise.resolve();
@@ -1820,6 +1822,10 @@ function install_monitor_wrapper(
     }, (error) => { if (error && !res.headersSent) res.status(404).send("Not found"); });
   });
   wrapper.get("/pi-monitor/spectator/snapshot", (req, res) => {
+    if (req.query.latency === "1") {
+      res.setHeader("Cache-Control", "no-store");
+      return res.json({ characters: latencyRows(latencyReports) });
+    }
     if (req.query.timers === "1") {
       res.setHeader("Cache-Control", "no-store");
       return res.json({ realms: timerSnapshot(bossReports) });
@@ -2792,6 +2798,7 @@ function read_trio_map_details(map_id) {
       }
       if (is_current_process) {
         bossReports.delete(char_name);
+        latencyReports.delete(char_name);
         spectatorFeed.publish(char_name, { stopped: true });
         char_block.connected = false;
         char_block.instance = null;
@@ -2846,7 +2853,10 @@ function read_trio_map_details(map_id) {
           break;
         case "pi_spectator_frame":
           if (m.frame && typeof m.frame === "object" && m.frame.self && m.frame.self.name) {
-            if (char_block.instance === result) spectatorFeed.publish(char_name, m.frame);
+            if (char_block.instance === result) {
+              if (m.latency) latencyReports.set(char_name, { at: Date.now(), sample: m.latency });
+              spectatorFeed.publish(char_name, m.frame);
+            }
           }
           break;
         case "connected":
