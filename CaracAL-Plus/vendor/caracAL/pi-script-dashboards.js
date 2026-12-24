@@ -5612,7 +5612,7 @@
       const label = (text, control) => make("label", { style: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "#f0f1fa" } }, make("span", { text }), control);
       const high = estimate.used.findIndex((step) => step.name === "High"), rule = (settings.production?.upgradeRules || []).find((entry) => entry?.name === choice.id);
       const lines = ["On average " + formatNumber(Math.ceil(estimate.pieces * state.count)) + " bought and " + formatNumber(Math.round(total)) + " gold" + (state.count > 1 ? " for all " + state.count : "") + ". Luck decides, so it can be much more or much less.",
-        high < 0 ? "Uses Normal Upgrade Scrolls all the way." : "Uses High Upgrade Scrolls from +" + high + " on. Rare scrolls are never used here."];
+        high < 0 ? "Uses Normal Upgrade Scrolls all the way, from your bank first." : "Uses High Upgrade Scrolls from +" + high + " on, from your bank first. Rare scrolls are never used here."];
       if (rule && Number(rule.maxLevel) > state.level) lines.push("Careful: your Rules list takes " + choice.label + " up to +" + rule.maxLevel + ", so the Merchant would upgrade the finished one further.");
       form.replaceChildren(
         make("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 16px", marginBottom: "8px" } },

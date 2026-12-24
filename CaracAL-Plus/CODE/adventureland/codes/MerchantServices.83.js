@@ -1433,14 +1433,31 @@ async function upgradeGoalBuy(job, name, quantity, vendorId, owner) {
     }
 }
 
+/** Scrolls from the bank go first: enough for the rest of the goal at once, so that he does not walk there every round. */
+async function upgradeGoalFetchScrolls(job, path, pieces, owner) {
+    var fresh = Math.min(100, Math.ceil((job.count - job.done) * path.reduce(function (product, step) { return product / step.chance; }, 1)));
+    var soon = upgradeGoalScrolls(pieces, path), all = upgradeGoalScrolls(pieces.concat(Array(fresh).fill(0)), path), wanted = {};
+    Object.keys(soon).forEach(function (scroll) {
+        if (soon[scroll] > upgradeGoalOwned(scroll) && craftMaterialStock(scroll) > upgradeGoalOwned(scroll)) wanted[scroll] = all[scroll];
+    });
+    if (!Object.keys(wanted).length) return;
+    upgradeGoalSave(job, "Taking scrolls out of the bank");
+    var taken = await merchantFetchBankItems(wanted, "production", owner);
+    job.fetched = job.fetched || {};
+    Object.keys(taken || {}).forEach(function (scroll) { job.fetched[scroll] = true; });
+    invalidateInventoryCaches();
+}
+
 /** Buys the next pieces and scrolls. Returns the reason when nothing more can be done, else null. */
 async function upgradeGoalShop(job, path, owner) {
     var vendor = upgradeGoalVendor(job.name), pieces = upgradeGoalPieces(job).slice(), reserve = Number(MERCHANT_CONFIG.production.reserveGold) || 0;
     var wanted = pieces.length ? 0 : Math.min(UPGRADE_GOAL_BATCH, Math.max(1, freeSlots() - 3), Math.max(1, Math.ceil((job.count - job.done) * path[path.length - 1].cost / path[0].cost)));
+    var banked = MERCHANT_CONFIG.bank.enabled;
+    function inStock(scroll) { return banked ? Math.max(upgradeGoalOwned(scroll), craftMaterialStock(scroll)) : upgradeGoalOwned(scroll); }
     function bill(count) {
         var need = upgradeGoalScrolls(pieces.concat(Array(count).fill(0)), path), gold = vendor.price * count;
         Object.keys(need).forEach(function (scroll) {
-            need[scroll] = Math.max(0, need[scroll] - upgradeGoalOwned(scroll));
+            need[scroll] = Math.max(0, need[scroll] - inStock(scroll));
             gold += need[scroll] * G.items[scroll].g;
         });
         return { need: need, gold: gold };
@@ -1449,6 +1466,12 @@ async function upgradeGoalShop(job, path, owner) {
     while (wanted > 1 && bill(wanted).gold > allowed) wanted--;
     if (bill(wanted).gold > allowed) return "Gold limit reached";
     if (wanted && freeSlots() < 3) return "Not enough free bag slots";
+    if (banked) {
+        await upgradeGoalFetchScrolls(job, path, pieces.concat(Array(wanted).fill(0)), owner);
+        banked = false;
+        while (wanted > 1 && bill(wanted).gold > allowed) wanted--;
+        if (bill(wanted).gold > allowed) return "Gold limit reached";
+    }
     if (character.gold - reserve < bill(wanted).gold && MERCHANT_CONFIG.bank.enabled) {
         upgradeGoalSave(job, "Fetching gold for the upgrades");
         await merchantRefreshBank("production", owner);
@@ -1520,12 +1543,24 @@ async function upgradeGoalStore(job, level, count, owner) {
     return stored;
 }
 
-/** What is left over at the end: upgraded pieces are banked, untouched ones go back to the vendor. */
+/** What is left over at the end: upgraded pieces and scrolls from the bank go to the bank, untouched pieces back to the vendor. */
 async function upgradeGoalCleanUp(job, owner) {
     var pieces = upgradeGoalPieces(job).slice(), vendor = upgradeGoalVendor(job.name);
     for (var level of Array.from(new Set(pieces)).filter(Boolean)) {
         await upgradeGoalStore(job, level, pieces.filter(function (other) { return other === level; }).length, owner);
     }
+    for (var scroll of Object.keys(job.fetched || {})) {
+        var spare = findItem(scroll, undefined, true);
+        if (spare < 0) continue;
+        upgradeGoalSave(job, "Putting spare scrolls back in the bank");
+        if (!character.bank) await merchantRefreshBank("production", owner);
+        await merchantAwait("Bank store", bank_store(spare), owner);
+        await merchantOperationAwait(sleep(400), owner);
+        invalidateInventoryCaches();
+        merchantBankCountsRefresh();
+        if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+    }
+    job.fetched = {};
     var fresh = pieces.filter(function (level) { return !level; }).length;
     if (fresh) {
         upgradeGoalSave(job, "Selling " + fresh + " unused " + job.name);
