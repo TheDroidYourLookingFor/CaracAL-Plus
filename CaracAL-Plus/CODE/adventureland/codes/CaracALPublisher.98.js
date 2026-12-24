@@ -39,31 +39,36 @@ function caracalText(value) {
 }
 
 function caracalSafe(value, depth, seen) {
-    if (value === null || value === undefined) return null;
-    if (typeof value === "function" || typeof value === "symbol") return null;
-    if (typeof value === "number") return isFinite(value) ? value : null;
-    if (typeof value === "string" || typeof value === "boolean") return value;
-    if (depth > 7) return null;
-    if (typeof value === "object" && typeof value.nodeType === "number") return null;
-    if (value instanceof Date) return isFinite(value.getTime()) ? value.getTime() : null;
-    seen = seen || [];
-    if (seen.indexOf(value) !== -1) return null;
-    seen.push(value);
-    var result;
-    if (Array.isArray(value)) {
-        result = [];
-        for (var i = Math.max(0, value.length - 300); i < value.length; i++) result.push(caracalSafe(value[i], depth + 1, seen));
-    } else {
-        result = {};
-        var keys = Object.keys(value);
-        for (var k = 0; k < keys.length && k < 300; k++) {
-            var key = keys[k];
-            var child = caracalSafe(value[key], depth + 1, seen);
-            if (child !== null || value[key] === null) result[key] = child;
+    var finite = isFinite, array = Array.isArray, ownKeys = Object.keys, DateType = Date, max = Math.max;
+    return copy(value, depth, seen);
+
+    function copy(value, depth, seen) {
+        if (value === null || value === undefined) return null;
+        if (typeof value === "function" || typeof value === "symbol") return null;
+        if (typeof value === "number") return finite(value) ? value : null;
+        if (typeof value === "string" || typeof value === "boolean") return value;
+        if (depth > 7) return null;
+        if (typeof value === "object" && typeof value.nodeType === "number") return null;
+        if (value instanceof DateType) return finite(value.getTime()) ? value.getTime() : null;
+        seen = seen || [];
+        if (seen.indexOf(value) !== -1) return null;
+        seen.push(value);
+        var result;
+        if (array(value)) {
+            result = [];
+            for (var i = max(0, value.length - 300); i < value.length; i++) result.push(copy(value[i], depth + 1, seen));
+        } else {
+            result = {};
+            var keys = ownKeys(value);
+            for (var k = 0; k < keys.length && k < 300; k++) {
+                var key = keys[k];
+                var child = copy(value[key], depth + 1, seen);
+                if (child !== null || value[key] === null) result[key] = child;
+            }
         }
+        seen.pop();
+        return result;
     }
-    seen.pop();
-    return result;
 }
 
 function caracalToken(value) {
@@ -92,12 +97,12 @@ function caracalRead(key, fallback) {
 }
 
 function caracalWrite(key, value) {
+    var at = caracalTimestamp();
+    if (CARACAL_WRITE_AT[key] && at - CARACAL_WRITE_AT[key] < CARACAL_PUBLISH_INTERVAL_MS) return false;
     var payload = caracalSafe(value, 0, []);
     var signature;
     try { signature = JSON.stringify(payload); } catch (_) { return false; }
-    var at = caracalTimestamp();
     if (CARACAL_WRITE_SIGNATURE[key] === signature) return false;
-    if (CARACAL_WRITE_AT[key] && at - CARACAL_WRITE_AT[key] < CARACAL_PUBLISH_INTERVAL_MS) return false;
     try {
         if (typeof alStorageWrite !== "function") return false;
         if (!alStorageWrite(key, payload)) return false;
@@ -761,7 +766,7 @@ function caracalV2Key(characterName, recordName) {
 function caracalWriteSharedRecord(recordName, record) {
     var sharedKey = caracalKey(null, recordName);
     var wrote = caracalWrite(sharedKey, record);
-    var shared = caracalRead(sharedKey, null);
+    var shared = wrote ? null : caracalRead(sharedKey, null);
     if ((wrote || shared !== null) && typeof alStorageRemove === "function") {
         try { alStorageRemove(caracalKey(CARACAL_MERCHANT, recordName)); } catch (_) { }
     }
@@ -2242,8 +2247,10 @@ function caracalPublishV2() {
     if (bank.available) {
         caracalPublishIfValid(caracalKey(null, "Bank.v2"), bank);
     }
+}
 
-    if (name !== CARACAL_MERCHANT) return;
+function caracalPublishTeamV2() {
+    var name = CARACAL_MERCHANT;
     var trio = caracalV2TrioRecord();
 
     caracalPublishIfValid(caracalV2Key(null, "TrioMetrics.v2"), trio || {
@@ -2257,14 +2264,40 @@ function caracalPublishV2() {
     });
 
     caracalPublishIfValid(caracalKey(null, "Loot.v2"), caracalRetainAvailableSharedRecord("Loot.v2", caracalV2LootRecord(trio)));
+}
 
+function caracalPublishMarket() {
     caracalPublishIfValid(caracalKey(null, "Mail.v1"), caracalV2MailRecord());
 
     caracalPublishIfValid(caracalKey(null, "Market.v1"), caracalV2MarketRecord());
 
     caracalPublishIfValid(caracalKey(null, "Stand.v1"), caracalV2StandRecord());
+}
 
-    caracalPublishTracktrixRecords();
+function caracalPublishTeamV1() {
+    var trio = caracalTrioRecord();
+    if (!trio) return;
+    caracalPublishIfValid(caracalKey(null, "TrioMetrics.v1"), trio);
+    caracalPublishIfValid(caracalKey(null, "Loot.v1"), caracalLootRecord(trio));
+}
+
+/** Yield between account reports so game callbacks can run. Expire pending work on reload or a new cycle. */
+function caracalPublishStages(stages) {
+    var runtime = CARACAL_PUBLISHER_RUNTIME;
+    runtime.pending = stages;
+    function next() {
+        if (runtime !== CARACAL_PUBLISHER_RUNTIME || runtime.pending !== stages) return;
+        var stage = stages.shift();
+        try { stage(); } catch (_) { }
+        if (stages.length) schedule();
+        else runtime.pending = null;
+    }
+    function schedule() {
+        if (typeof alTrackTimeout === "function") alTrackTimeout(next, 75);
+        else if (typeof setTimeout === "function") setTimeout(next, 75);
+        else next();
+    }
+    schedule();
 }
 
 function caracalPublishAll() {
@@ -2279,14 +2312,9 @@ function caracalPublishAll() {
         caracalPublishIfValid(caracalKey(name, "Dashboard.v1"), dashboard);
         caracalPublishIfValid(caracalKey(name, "Metrics.v1"), metrics);
 
-        var trio = caracalTrioRecord();
-        if (trio) {
-            caracalPublishIfValid(caracalKey(null, "TrioMetrics.v1"), trio);
-
-            caracalPublishIfValid(caracalKey(null, "Loot.v1"), caracalLootRecord(trio));
-        }
-
-        caracalPublishV2();
+        if (name !== CARACAL_MERCHANT) return caracalPublishV2();
+        caracalPublishStages([caracalPublishV2, caracalPublishTeamV1, caracalPublishTeamV2,
+            caracalPublishMarket, caracalPublishTracktrixRecords]);
     } catch (_) { }
 }
 
