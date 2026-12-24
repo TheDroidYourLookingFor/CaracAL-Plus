@@ -722,6 +722,17 @@ function retreatFrom(entity) {
     trySmartMove(x, y, 40);
 }
 
+/** Turns round on the way when the Grinch jumped somewhere else, in place of finishing a trip to where he was. */
+function trioFollowHoppingEvent() {
+    if (!trioChasesHoppingEvent() || is_transporting(character) || (character.c && character.c.town)) return false;
+    var spot = trioLiveEvent(bossInterruptState.type), going = coordinatedHuntDestination;
+    if (!spot || !going || (going.map === spot.map && Math.hypot(going.x - spot.x, going.y - spot.y) < 200)) return false;
+    cancelSmartTravel();
+    setCoordinatedHuntDestination(spot);
+    if (spot.map !== character.map || distance(character, spot) >= 300) startSmartTravel(spot, true);
+    return true;
+}
+
 function travelToTeamOrMonsters() {
     if (!trioLeads) {
         var leader = freshWarriorState();
@@ -829,6 +840,7 @@ function travelToTeamOrMonsters() {
         return;
     }
 
+    if (trioFollowHoppingEvent()) return;
     if (movementIsBusy()) return;
 
     if (travelPromise) return;

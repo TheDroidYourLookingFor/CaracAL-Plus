@@ -681,23 +681,23 @@ function trioNearbyMonster(monsterType) {
 
 var TRIO_EASY_EVENT_TYPES = ["snowman", "wabbit", "pinkgoo", "rudolph"];
 
-/** Where a live event boss is on this server, or null. */
+/**
+ * Where a live event boss is on this server, or null. The Grinch jumps to another random player about every 20 seconds, so while
+ * he is where nobody can fight him, the place to wait is the town: most players are on that map, and every way starts there.
+ */
 function trioLiveEvent(monsterType) {
     var status = typeof parent !== "undefined" && parent.S && parent.S[monsterType];
     if (!status || !status.live || !status.map || !Number.isFinite(status.x) || !Number.isFinite(status.y)) return null;
-    var map = G.maps && G.maps[status.map];
-    if (!map || map.instance || map.pvp || map.event) return null;
+    var map = G.maps && G.maps[status.map], hopping = TRIO_HOPPING_EVENT_TYPES.indexOf(monsterType) !== -1;
+    if (!map || map.instance || map.pvp || map.event || (hopping && map.safe)) {
+        return hopping ? { map: "main", x: G.maps.main.spawns[0][0], y: G.maps.main.spawns[0][1] } : null;
+    }
     return { map: status.map, x: status.x, y: status.y };
 }
 
-var TRIO_HOPPING_EVENT_TYPES = ["grinch"];
-var TRIO_HOPPING_EVENT_RANGE = 1200;
-
-function trioEventWithinReach(monsterType) {
-    if (TRIO_HOPPING_EVENT_TYPES.indexOf(monsterType) === -1) return true;
-    var status = parent.S && parent.S[monsterType];
-    if (!status || status.map !== character.map || (G.maps[status.map] && G.maps[status.map].safe)) return false;
-    return status.target !== null && Math.hypot(status.x - character.x, status.y - character.y) <= TRIO_HOPPING_EVENT_RANGE;
+/** True while the Trio is after the Grinch, who is hunted all over the world until he is dead. */
+function trioChasesHoppingEvent() {
+    return !!(bossInterruptState && bossInterruptState.event && TRIO_HOPPING_EVENT_TYPES.indexOf(bossInterruptState.type) !== -1);
 }
 
 /** A raid boss is joined once others hold it and have it going. */

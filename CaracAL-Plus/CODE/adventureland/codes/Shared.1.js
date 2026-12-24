@@ -626,6 +626,7 @@ function computedItemValue(item) {
 }
 
 var TRIO_RAID_BOSS_TYPES = ["franky", "icegolem", "crabxx"];
+var TRIO_HOPPING_EVENT_TYPES = ["grinch"];
 
 var TRIO_CAVE_KEY = "droid_trio_cave_v1";
 function trioCaveUnderway() {

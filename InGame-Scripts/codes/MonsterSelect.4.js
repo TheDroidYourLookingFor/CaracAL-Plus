@@ -668,8 +668,8 @@ function maybeInterruptForBoss() {
                 return;
             }
             var maximum = Math.max(CONFIG.liveEventMaxMs, G.events && G.events[eventType] ? G.events[eventType].duration * 1000 || 0 : 0);
-            var overtime = now() - bossInterruptState.startedAt > maximum;
-            var active = trioLiveEvent(eventType) && trioEventWithinReach(eventType);
+            var overtime = !trioChasesHoppingEvent() && now() - bossInterruptState.startedAt > maximum;
+            var active = trioLiveEvent(eventType);
             if (active) bossInterruptState.appearsAt = 0;
             else if (bossInterruptState.appearsAt && now() < bossInterruptState.appearsAt + 45000 && CONFIG.joinLiveEvents) return;
             var seasonal = eventType === "rudolph" || eventType === "snowman";
@@ -769,7 +769,7 @@ function nextTrioLiveEvent() {
     for (var i = 0; i < types.length; i++) {
         if (now() >= (trioEventRestUntil[types[i]] || 0) && trioEventAboutToAppear(types[i])) return types[i];
         if (now() >= (trioEventRestUntil[types[i]] || 0) && trioLiveEvent(types[i]) &&
-            trioEventWithinReach(types[i]) && !trioEventGuarded(types[i]) && trioRaidUnderway(types[i])) return types[i];
+            !trioEventGuarded(types[i]) && trioRaidUnderway(types[i])) return types[i];
     }
     return null;
 }

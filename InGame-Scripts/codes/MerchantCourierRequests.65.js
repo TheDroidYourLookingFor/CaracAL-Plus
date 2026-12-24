@@ -17,7 +17,7 @@ function courierEmergencyRequest(request) {
 function courierTrioAtRaidBoss() {
     if (typeof TRIO_RAID_BOSS_TYPES === "undefined") return false;
     var warrior = readCourierRequest(MERCHANT_CONFIG.leader);
-    return !!warrior && TRIO_RAID_BOSS_TYPES.indexOf(warrior.bossInterruptActive) !== -1;
+    return !!warrior && TRIO_RAID_BOSS_TYPES.concat(TRIO_HOPPING_EVENT_TYPES).indexOf(warrior.bossInterruptActive) !== -1;
 }
 
 function courierServiceableRequest(request) {

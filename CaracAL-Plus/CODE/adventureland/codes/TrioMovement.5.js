@@ -652,7 +652,7 @@ function mainLoop() {
         return;
     }
 
-    if (CONFIG.synchronizedTravel && trioLeads && coordinatedHuntDestination && !isRoamingBossPull &&
+    if (CONFIG.synchronizedTravel && trioLeads && coordinatedHuntDestination && !isRoamingBossPull && !trioChasesHoppingEvent() &&
         !trioAtCoordinatedDestination()) {
         if (!arrivalHoldSince) arrivalHoldSince = now();
         if (!arrivalHoldLogged) {
