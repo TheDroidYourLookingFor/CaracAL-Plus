@@ -400,6 +400,15 @@ function trioHuntTravelWaypoint(destination) {
     return null;
 }
 
+var TRIO_TOWN_TRIP_PX = 600;
+var trioTownTripBlockedUntil = 0;
+
+/** True when a trip may start with a Town cast: a long one, outside the cave, with nobody hitting him, because a hit ends the cast. */
+function trioTripMayUseTown(destination) {
+    return now() >= trioTownTripBlockedUntil && !trioCaveUnderway() && !characterIsUnderAttack() &&
+        (destination.map !== character.map || distance(character, destination) > TRIO_TOWN_TRIP_PX);
+}
+
 function startSmartTravel(destination, force, huntTransition) {
     if ((typeof alIsStopped === "function" && alIsStopped()) || !destination || travelPromise || movementIsBusy()) return false;
 
@@ -433,6 +442,7 @@ function startSmartTravel(destination, force, huntTransition) {
     trioActivity("movement", "Starting path to " + (destination.map || character.map) +
         " (" + Math.round(destination.x || 0) + ", " + Math.round(destination.y || 0) + ").", "info");
     var attempt;
+    var withTown = trioTripMayUseTown(destination);
     var directRoute = destination.map === character.map &&
         Number.isFinite(Number(destination.x)) && Number.isFinite(Number(destination.y)) &&
         typeof can_move_to === "function" && typeof move === "function" &&
@@ -441,6 +451,7 @@ function startSmartTravel(destination, force, huntTransition) {
         var waypoint = !directRoute && huntTransition && typeof move === "function" ?
             trioHuntTravelWaypoint(destination) : null;
         var walkingTo = directRoute ? destination : waypoint;
+        smart.use_town = withTown;
         attempt = walkingTo ? move(Number(walkingTo.x), Number(walkingTo.y)) : smart_move(destination);
     } catch (error) {
         recordTrioTravelFailure(error);
@@ -469,6 +480,12 @@ function startSmartTravel(destination, force, huntTransition) {
     function failAttempt(error) {
         if (travelPromise !== attempt && !(travelPromise === true && !attempt)) return;
         travelPromise = null;
+        if (withTown && !walkingTo) {
+            trioTownTripBlockedUntil = now() + 15000;
+            lastTravelAt = 0;
+            lastTravelDestination = null;
+            return;
+        }
         recordTrioTravelFailure(error);
     }
 

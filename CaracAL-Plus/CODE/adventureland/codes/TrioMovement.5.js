@@ -619,7 +619,7 @@ function mainLoop() {
 
     if (!courierRouteActive && (!currentTarget || currentTarget.dead) && trioHolidayStep()) return;
 
-    if (is_transporting(character) || (character.c && character.c.town)) {
+    if (is_transporting(character) || (character.c && character.c.town) || (smart.moving && smart.town)) {
         set_message("Traveling");
         return;
     }
