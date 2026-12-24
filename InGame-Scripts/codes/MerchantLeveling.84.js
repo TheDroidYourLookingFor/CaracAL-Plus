@@ -1,4 +1,5 @@
 var MERCHANT_DONATION_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantDonationLog", "entries");
+var MERCHANT_DONATION_RATES_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantDonationLog", "rates");
 var merchantDonationRetryAt = 0;
 var merchantDonationBusy = false;
 
@@ -6,6 +7,18 @@ var merchantDonationBusy = false;
 function merchantDonationRate(treasury) {
     if (!Number.isFinite(treasury) || treasury < 0) return 0;
     return treasury < 500000000 ? 4.8 : treasury <= 1000000000 ? 4 : 3.2;
+}
+
+/** Remembers what a server pays, for the settings window. */
+function merchantDonationNoteRate(treasury) {
+    var rate = merchantDonationRate(treasury);
+    if (!rate) return rate;
+    var saved = alStorageRead(MERCHANT_DONATION_RATES_KEY, null) || {};
+    var home = typeof merchantPontyServerCycleHomeServer === "function" ? merchantPontyServerCycleHomeServer() : server;
+    var servers = saved.servers || {};
+    servers[server.region + " " + server.id] = { rate: rate, treasury: treasury, at: now() };
+    alStorageWrite(MERCHANT_DONATION_RATES_KEY, { home: home ? home.region + " " + home.id : saved.home || null, servers: servers });
+    return rate;
 }
 
 /** Read the current server's treasury without donating or opening a listing. */
@@ -18,13 +31,20 @@ function merchantDonationQuote() {
             resolve(value);
         }
         function receive(data) {
-            if (data && data.response === "lostandfound_info") finish(merchantDonationRate(data.gold));
+            if (data && data.response === "lostandfound_info") finish(merchantDonationNoteRate(data.gold));
         }
         if (!socket || !socket.on || !socket.removeListener) return resolve(0);
         var timer = setTimeout(function () { finish(0); }, 5000);
         socket.on("game_response", receive);
         try { socket.emit("lostandfound", "info"); } catch (_) { finish(0); }
     });
+}
+
+/** Looks at this server's rate again when the noted one is older than five minutes. Every server on a Ponty sweep gets one look. */
+async function merchantDonationRefreshRate() {
+    var saved = alStorageRead(MERCHANT_DONATION_RATES_KEY, null);
+    var known = saved && saved.servers && saved.servers[server.region + " " + server.id];
+    if (!known || now() - known.at > 300000) await merchantDonationQuote();
 }
 
 /** Missing storage or a damaged ledger must never be mistaken for fresh spending authority. */

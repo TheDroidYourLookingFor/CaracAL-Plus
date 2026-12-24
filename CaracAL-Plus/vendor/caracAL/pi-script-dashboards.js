@@ -4778,6 +4778,23 @@
       { path: "donation.bankReserve", label: "Gold to keep in bank", type: "number", min: 0, max: 100000000000, step: 1, defaultValue: 500000000 },
     ]},
   ];
+  /** Why the Merchant donates or waits, from the saved settings and what he noted down. */
+  function donationStatusText(donation, level, log, rates, carried) {
+    const gold = (value) => Number(value).toLocaleString();
+    if (level >= donation.targetLevel) return "level " + level + " reached the target of " + donation.targetLevel + ", so he does not donate. Raise the target to go on.";
+    if (!donation.enabled) return "off.";
+    if (!donation.goldBudget) return "waiting, because the total gold budget is 0.";
+    if (Number(log?.spent) >= donation.goldBudget) return "stopped, because the total budget of " + gold(donation.goldBudget) + " gold is used up.";
+    if (donation.dailyLimit && log?.day === new Date().toISOString().slice(0, 10) && Number(log.today) >= donation.dailyLimit) return "done for today, because the daily cap of " + gold(donation.dailyLimit) + " gold is reached.";
+    if (!donation.useBank && carried <= donation.keepGold) return "waiting, because he carries only " + gold(carried) + " gold and must keep " + gold(donation.keepGold) + ". Allow bank withdrawals or keep less on hand.";
+    const home = rates?.servers?.[rates.home];
+    if (!home) return "waiting for the first look at the rate.";
+    if (home.rate >= donation.minRate) return rates.home + " pays " + home.rate.toFixed(1) + " XP per gold, good enough. He donates when his current job is done.";
+    const sweep = !donation.duringSweep ? "Choose a lower minimum rate, or let him check the other servers during Ponty sweeps."
+      : Object.values(rates.servers).some((row) => row.rate === 4.8) ? "Another server paid 4.8 at the last look; he donates there on his next Ponty sweep."
+        : "He looks for 4.8 on the other servers during every Ponty sweep. Choose a lower minimum rate to donate at once.";
+    return "waiting for a better rate. " + rates.home + " pays " + home.rate.toFixed(1) + " XP per gold, and your minimum is " + Number(donation.minRate).toFixed(1) + ". " + sweep;
+  }
   function merchantSettingsValue(value) {
     const raw = isObject(value?.value) ? value.value : value;
     if (!isObject(raw)) return {};
@@ -7285,6 +7302,13 @@
       }
       if (group.ledger === "donation") {
         const log = entry(MERCHANT_NAME + ".MerchantDonationLog.entries")?.value;
+        const rates = entry(MERCHANT_NAME + ".MerchantDonationLog.rates")?.value;
+        const donation = Object.fromEntries(group.fields.map((field) => [field.path.split(".")[1], merchantSettingValue(settings, field)]));
+        block.append(make("div", { style: { color: donation.enabled ? "#ffd98a" : "#d7d9e8", margin: "6px 0" },
+          text: "Now: " + donationStatusText(donation, Number(characterStateFor(MERCHANT_NAME)?.level), log, rates, Number(settings.bank?.carryGold ?? 1000000)) }));
+        const paid = Object.entries(rates?.servers || {}).sort(([, a], [, b]) => b.rate - a.rate || b.at - a.at);
+        if (paid.length) block.append(make("div", { class: "m3-help", text: "XP per gold · " + paid.map(([name, row]) => name + ": " + Number(row.rate).toFixed(1)).join(" · ") +
+          " · last checked " + new Date(Math.max(...paid.map(([, row]) => row.at))).toLocaleString() }));
         const total = Number(log?.spent || 0);
         const today = log?.day === new Date().toISOString().slice(0, 10) ? Number(log.today) : 0;
         block.append(make("div", { class: "m3-help", text: "Gold reserved · " + total.toLocaleString() + " total · " + today.toLocaleString() + " today" }));

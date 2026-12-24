@@ -297,6 +297,7 @@ async function doPonty(options) {
         mrt.lastPontyCheck = now();
     }
 
+    if (typeof merchantDonationRefreshRate === "function") await merchantDonationRefreshRate();
     var run = {
         at: Date.now(), server: merchantPontyServerLabel(), source: options.source || "auto", outcome: "ok", reason: "",
         listings: 0, wanted: [], bought: [], failed: [], unaffordable: [], skipped: [], inventoryFull: false, bank: null, goldBefore: character.gold
