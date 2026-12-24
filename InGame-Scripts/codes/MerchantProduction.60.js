@@ -127,15 +127,16 @@ function allPendingCompounds(ignoreFunding) {
     var invIndex = rebuildInventoryIndex();
     for (var r = 0; r < rules.length; r++) {
         var rule = rules[r];
-        if (!merchantProductionPolicyActive(rule.name, "compound")) continue;
-
-        if (allEquipmentGoalsMet(rule.name, rule.maxLevel)) continue;
-
         if (!invIndex[rule.name] || invIndex[rule.name].length < 3) continue;
+        if (!merchantProductionPolicyActive(rule.name, "compound")) continue;
+        var goalsChecked = false;
         for (var lvl = 0; lvl < rule.maxLevel; lvl++) {
             var items = findItems(rule.name, lvl);
-                if (items.length >= 3 && merchantProductionJobAllowed("compound",
-                    [character.items[items[0]], character.items[items[1]], character.items[items[2]]], rule, ignoreFunding)) {
+            if (items.length < 3) continue;
+            if (!goalsChecked && allEquipmentGoalsMet(rule.name, rule.maxLevel)) break;
+            goalsChecked = true;
+            if (merchantProductionJobAllowed("compound",
+                [character.items[items[0]], character.items[items[1]], character.items[items[2]]], rule, ignoreFunding)) {
                 var first = character.items[items[0]];
                 var scrollName = productionScrollFor("compound", [first, character.items[items[1]], character.items[items[2]]], rule);
 

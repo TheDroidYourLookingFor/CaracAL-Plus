@@ -51,6 +51,7 @@ function courierStripProtectedPickups(state) {
     return state;
 }
 
+/** Both storage readers already parse fresh JSON. Only the pickup filter needs a writable courier record. */
 function readCourierRequest(name) {
     if (typeof name !== "string" || MERCHANT_TEAM.indexOf(name) === -1) return null;
     var state = get(courierRequestKey(name));
@@ -61,11 +62,7 @@ function readCourierRequest(name) {
         observedAt - state.updatedAt > MERCHANT_CONFIG.courier.requestFreshMs) {
         return null;
     }
-    try {
-        state = JSON.parse(JSON.stringify(state));
-    } catch (_) {
-        return null;
-    }
+    state = Object.assign({}, state, { courier: Object.assign({}, state.courier) });
     courierStripProtectedPickups(state);
     if (!state.courier.enabled && !courierEmergencyRequest(state)) return null;
     return state;

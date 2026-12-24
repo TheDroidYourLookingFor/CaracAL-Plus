@@ -421,7 +421,7 @@ function handleLeaderLossRecovery(leader) {
             var mainSpawn = [41, -71];
             var mainMap = G.maps && G.maps.main;
             if (mainMap && mainMap.spawns && mainMap.spawns[0]) mainSpawn = mainMap.spawns[0];
-            var request = smart_move({
+            var request = trioServiceTravel({
                 map: "main", x: mainSpawn[0], y: mainSpawn[1]
             });
             Promise.resolve(request).catch(function (error) {

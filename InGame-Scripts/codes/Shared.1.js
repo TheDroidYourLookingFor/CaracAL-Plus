@@ -266,7 +266,8 @@ async function alNpcReady(target, npcId) {
 /** Same as smart_move(find_npc(npcId)) (Trio and Rogue scripts), but does not walk when the NPC is already in range. */
 async function alGoToNpc(npcId) {
     if (await alNpcReady(npcId)) return { success: true, inRange: true };
-    return smart_move(find_npc(npcId));
+    var destination = find_npc(npcId);
+    return typeof trioServiceTravel === "function" ? trioServiceTravel(destination) : smart_move(destination);
 }
 
 var AL_STORAGE_MANAGED_KEYS = {};

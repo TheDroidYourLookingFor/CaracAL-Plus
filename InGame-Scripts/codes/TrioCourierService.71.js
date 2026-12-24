@@ -463,7 +463,7 @@ async function sellJunkItems() {
     });
     if (!junkSlots.length) return 0;
 
-    await smart_move("town");
+    await trioServiceTravel("town");
     var sold = 0;
 
     for (var i = junkSlots.length - 1; i >= 0; i--) {

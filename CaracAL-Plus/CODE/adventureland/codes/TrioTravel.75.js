@@ -406,10 +406,28 @@ var TRIO_TOWN_TRIP_PX = 600;
 var trioTownTripBlockedUntil = 0;
 var trioHurriedTrip = null;
 
+/** Let the planner compare Town with walking when the spawn saves more than a cast and a small margin. */
+function trioTownShortcut(destination) {
+    if (!destination || destination.map !== "main" || character.map !== "main") return false;
+    var spawn = G.maps.main && G.maps.main.spawns && G.maps.main.spawns[0];
+    if (!spawn) return false;
+    var remaining = Math.hypot(destination.x - spawn[0], destination.y - spawn[1]);
+    return distance(character, destination) - remaining > Math.max(300, (character.speed || 70) * 4.5);
+}
+
+/** NPC and recovery trips do not go through startSmartTravel. Set their Town policy every time. */
+function trioServiceTravel(destination) {
+    var spawn = G.maps.main && G.maps.main.spawns && G.maps.main.spawns[0];
+    var goal = destination === "town" && spawn ? { map: "main", x: spawn[0], y: spawn[1] } : destination;
+    smart.use_town = !!(goal && goal.map && trioTripMayUseTown(goal));
+    return smart_move(destination);
+}
+
 /** True when a trip may start with a Town cast: a long one, outside the cave, with nobody hitting him, because a hit ends the cast. */
 function trioTripMayUseTown(destination) {
     return now() >= trioTownTripBlockedUntil && !trioCaveUnderway() && !characterIsUnderAttack() &&
-        (destination.map !== character.map || distance(character, destination) > TRIO_TOWN_TRIP_PX);
+        !is_on_cooldown("use_town") &&
+        (destination.map !== character.map || distance(character, destination) > TRIO_TOWN_TRIP_PX || trioTownShortcut(destination));
 }
 
 /** A trip that began under attack was planned without Town. Once the attackers are left behind, it is planned again with it. */
@@ -460,12 +478,13 @@ function startSmartTravel(destination, force, huntTransition) {
         " (" + Math.round(destination.x || 0) + ", " + Math.round(destination.y || 0) + ").", "info");
     var attempt;
     var withTown = trioTripMayUseTown(destination);
-    var directRoute = destination.map === character.map &&
+    var compareTown = trioTownShortcut(destination) && (withTown || characterIsUnderAttack());
+    var directRoute = !compareTown && destination.map === character.map &&
         Number.isFinite(Number(destination.x)) && Number.isFinite(Number(destination.y)) &&
         typeof can_move_to === "function" && typeof move === "function" &&
         can_move_to(Number(destination.x), Number(destination.y));
     try {
-        var waypoint = !directRoute && huntTransition && typeof move === "function" ?
+        var waypoint = !compareTown && !directRoute && huntTransition && typeof move === "function" ?
             trioHuntTravelWaypoint(destination) : null;
         var walkingTo = directRoute ? destination : waypoint;
         smart.use_town = withTown;
