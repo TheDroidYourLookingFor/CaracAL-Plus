@@ -483,6 +483,26 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
     if (upper.caracAL.stat_beat === stat_beat) delete upper.caracAL.stat_beat;
   });
 
+  let saved_delivery_checked = 0;
+
+  /**
+   * Starts the saved gear delivery when it never ran (the Merchant was busy, switched off or restarted) or could not reach somebody.
+   * The Merchant's main loop calls it between two jobs. Returns true when the delivery was started.
+   */
+  runner_context.caracalRunSavedDelivery = () => {
+    if (Date.now() - saved_delivery_checked < 2000) return false;
+    saved_delivery_checked = Date.now();
+    const read = (key) => {
+      try { return JSON.parse(runner_context.localStorage.getItem(runner_context.character.name + ".MerchantDeliver." + key) || "null"); } catch (_) { return null; }
+    };
+    const saved = read("queueRequest"), last = read("lastResult");
+    if (!saved || !saved.id || !Array.isArray(saved.queue) || !saved.queue.length || !(Date.now() - Number(saved.requestedAt) < 86400000)) return false;
+    if (last && last.id === saved.id &&
+      !((last.summary || []).some((entry) => entry.error) && Date.now() - last.completedAt > 180000)) return false;
+    const result = run_runner_action("deliver", saved);
+    return Boolean(result && result.applied);
+  };
+
   function run_runner_action(action, payload) {
     if (action === "bank" && ["sort", "sortStatus"].includes(payload?.operation)) {
       const bankSort = require("./BankSort");
@@ -781,7 +801,17 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
             const until = Date.now() + 2500;
             while (character.stand && Date.now() < until) await sleepMs(150);
           };
-          const summary = [];
+          const summary = [], refused = [];
+          const cannotWear = (target, it) => {
+            const def = typeof G !== "undefined" && G.items && G.items[it.name];
+            const cls = def && G.classes && G.classes[(readCharState(target) || {}).ctype];
+            if (!cls || !it.targetSlot) return null;
+            const type = def.wtype || def.type, hand = String(it.targetSlot);
+            const fits = hand === "mainhand" ? (cls.mainhand || {})[type] || (cls.doublehand || {})[type] :
+              hand === "offhand" ? (cls.offhand || {})[type] || (cls.mainhand || {})[type] : true;
+            if (fits && !(Array.isArray(def.class) && !def.class.includes(readCharState(target).ctype))) return null;
+            return target + " (" + readCharState(target).ctype + ") cannot wear " + (def.name || it.name) + ", so it stays with the Merchant";
+          };
           const sameItem = (x, it) => x && x.name === it.name && Number(x.level || 0) === Number(it.level || 0);
           const delivered = new Set();
           const saveRest = () => {
@@ -791,6 +821,11 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
             } catch (_) {}
           };
           try {
+            const wearable = queue.map((batch) => Object.assign({}, batch, { items: (batch.items || []).filter((it) => {
+              const reason = it && it.name ? cannotWear(String(batch.targetChar || ""), it) : null;
+              if (reason) { refused.push(reason); logStep(reason); }
+              return !reason;
+            }) })).filter((batch) => batch.items.length);
             const inBag = new Set();
             const claim = (it) => {
               const slot = (character.items || []).findIndex((x, i) => !inBag.has(i) && sameItem(x, it));
@@ -798,7 +833,7 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
               return slot !== -1;
             };
             const toFetch = new Set();
-            queue.forEach((b) => (b.items || []).forEach((it) => { if (it && it.source === "bank" && it.name && !claim(it)) toFetch.add(it); }));
+            wearable.forEach((b) => (b.items || []).forEach((it) => { if (it && it.source === "bank" && it.name && !claim(it)) toFetch.add(it); }));
             const needsBank = toFetch.size > 0;
             if (needsBank) {
               const bankData = () => {
@@ -839,7 +874,7 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
                 await smart_move("bank");
                 await waitForBank(null);
               }
-              for (const batch of queue) {
+              for (const batch of wearable) {
                 for (const it of (batch.items || [])) {
                   if (!toFetch.has(it)) continue;
                   const targetFloor = it.tab ? bankFloorOf(it.tab) : "bank";
@@ -878,7 +913,7 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
                 }
               }
             }
-            for (const batch of queue) {
+            for (const batch of wearable) {
               const target = String(batch.targetChar || "");
               if (!target || !Array.isArray(batch.items) || !batch.items.length) continue;
               const availableItems = batch.items.filter((it) => it && it.name && (character.items || []).some((x) => x && x.name === it.name && Number(x.level || 0) === Number(it.level || 0)));
@@ -964,7 +999,8 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
               window.localStorage.setItem(window.character.name + ".MerchantDeliver.lastResult", JSON.stringify({
                 id: payload.id || null,
                 completedAt: Date.now(),
-                ok: true,
+                ok: !refused.length,
+                error: refused.length ? refused.join(". ") : undefined,
                 summary,
               }));
             } catch (_) {}

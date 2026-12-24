@@ -355,6 +355,8 @@ function mainLoop() {
         return;
     }
 
+    if (typeof caracalRunSavedDelivery === "function" && !trioCaveUnderway() && caracalRunSavedDelivery()) return;
+
     if (!mrt.forceCourier && courierTripNeeded() && freeSlots() <= MERCHANT_CONFIG.overflow.triggerAtFreeSlots) {
         if (needsInventoryCompounds()) {
             startAction("Inventory compounds", function () { return runFiniteTask(runInventoryCompounds); });

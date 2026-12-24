@@ -6073,10 +6073,12 @@
       }
       merchantDeliverState.tab = "queue";
       renderActive(panel);
-      if (resp && resp.ok && body.ok !== false) {
+      if (resp && resp.ok && body.ok !== false && body.queued) {
+        statusNode(panel, "The Merchant is busy. He brings it as soon as his current job is done.");
+      } else if (resp && resp.ok && body.ok !== false) {
         statusNode(panel, `Delivery started (${queueToSend.length} character batch(es))!`);
       } else {
-        statusNode(panel, body.error || "Delivery queue saved, but the Merchant did not accept the deliver command.", true);
+        statusNode(panel, body.error || "The Merchant is not running. The delivery is saved and he brings it when he is back.", true);
       }
     } catch (error) {
       statusNode(panel, error.message || "Could not send delivery queue.", true);
