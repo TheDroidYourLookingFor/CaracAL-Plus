@@ -1292,3 +1292,282 @@ async function runLeoCraft() {
         throw error;
     }
 }
+
+var UPGRADE_GOAL_REQUEST_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "UpgradeGoal", "request", "droid_upgrade_goal_request_v1");
+var UPGRADE_GOAL_STATUS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "UpgradeGoal", "status", "droid_upgrade_goal_status_v1");
+var UPGRADE_GOAL_MAX_LEVEL = 9;
+var UPGRADE_GOAL_BATCH = 8;
+var UPGRADE_GOAL_PAUSE_MS = 15000;
+var UPGRADE_GOAL_CHANCES = [1, 0.98, 0.95, 0.7, 0.6, 0.4, 0.25, 0.15, 0.07];
+var upgradeGoalCheckedAt = 0;
+
+/** What the town vendor asks for an item that can be a goal, or null. */
+function upgradeGoalVendor(name) {
+    var def = G.items[name], vendor = leoCraftVendor(name + "+0");
+    return vendor && def && def.upgrade && !def.s && item_grade({ name: name, level: 0 }) === 0 ? vendor : null;
+}
+
+/**
+ * The cheapest way up, step by step: [{ scroll, cost }], where cost is the expected gold for a piece of the next level, lost
+ * pieces included. Only normal and High scrolls are ever considered.
+ */
+function upgradeGoalPath(name, goal) {
+    var cost = upgradeGoalVendor(name).price, path = [];
+    for (var level = 0; level < goal; level++) {
+        var grade = Math.max(0, item_grade({ name: name, level: level })), best = null;
+        for (var used = grade; used <= 1; used++) {
+            var scroll = "scroll" + used, chance = UPGRADE_GOAL_CHANCES[level];
+            if (used > grade) chance = Math.min(1, chance * 1.2 + 0.01);
+            var expected = (cost + G.items[scroll].g) / chance;
+            if (!best || expected < best.cost) best = { scroll: scroll, cost: expected, chance: chance };
+        }
+        if (!best) return null;
+        path.push(best);
+        cost = best.cost;
+    }
+    return path;
+}
+
+/** The goal to work on, or null. A new request replaces the old one; "stop" ends it. */
+function upgradeGoalJob() {
+    var request = get(UPGRADE_GOAL_REQUEST_KEY);
+    if (!request || request.source !== "CaracAL+" || typeof request.id !== "string") return null;
+    var job = get(UPGRADE_GOAL_STATUS_KEY), open = job && !job.finishedAt;
+    if (job && job.id === request.id) return open ? job : null;
+    if (request.op === "stop") {
+        if (open && !job.stopping) { job.stopping = true; job.retryAt = 0; upgradeGoalSave(job, "Stopping"); }
+        return open ? job : null;
+    }
+    if (open) {
+        if (!job.stopping) { job.stopping = true; job.retryAt = 0; upgradeGoalSave(job, "Stopping"); }
+        return job;
+    }
+    if (now() - Number(request.requestedAt) > 10 * 60 * 1000) return null;
+    var level = Math.floor(Number(request.level)), count = Math.max(1, Math.min(20, Math.floor(Number(request.count)) || 1));
+    job = { id: request.id, name: String(request.name || ""), level: level, count: count, maxGold: Math.max(0, Number(request.maxGold) || 0),
+        startedAt: now(), finishedAt: 0, step: "Waiting for the Merchant to be free", spent: 0, bought: 0, lost: 0, done: 0, best: 0, pieces: [], bank: 0, tries: 0, retryAt: 0 };
+    if (!(level >= 1 && level <= UPGRADE_GOAL_MAX_LEVEL) || !upgradeGoalVendor(job.name)) { upgradeGoalFinish(job, "The town vendors do not sell this item."); return null; }
+    set(UPGRADE_GOAL_STATUS_KEY, job);
+    return job;
+}
+
+function upgradeGoalSave(job, step) {
+    if (step) { job.step = step; setMerchantStep(step); }
+    job.updatedAt = now();
+    set(UPGRADE_GOAL_STATUS_KEY, job);
+}
+
+function upgradeGoalFinish(job, message) {
+    job.finishedAt = now();
+    job.message = message;
+    upgradeGoalSave(job, "");
+    merchantActivity("production", "Upgrade goal: " + message, "info");
+}
+
+/** Works between the other jobs: the courier goes first, and after every round there is a pause for the rest. */
+function upgradeGoalNeeded() {
+    if (now() - upgradeGoalCheckedAt < 1500) return false;
+    upgradeGoalCheckedAt = now();
+    var job = upgradeGoalJob();
+    return !!job && now() >= (job.retryAt || 0) && !mrt.forceCourier && !courierTripNeeded() &&
+        !safeCraftState.pending && !craftLedger.pending;
+}
+
+function upgradeGoalStopped(job) {
+    var request = get(UPGRADE_GOAL_REQUEST_KEY);
+    return job.stopping || !request || request.id !== job.id;
+}
+
+/** The bag slot of a piece of this level, a plain one first, or -1. */
+function upgradeGoalSlot(name, level) {
+    var found = -1;
+    character.items.forEach(function (item, index) {
+        if (!leoCraftUsable(item) || item.name !== name || itemLevel(item) !== level) return;
+        if (found < 0 || character.items[found].p && !item.p) found = index;
+    });
+    return found;
+}
+
+/** Only pieces bought for this goal count, by level, so others of the same kind stay as they are. */
+function upgradeGoalPieces(job) {
+    var stock = leoCraftStacks(character.items), kept = [];
+    job.pieces.sort(function (a, b) { return b - a; }).forEach(function (level) {
+        var key = leoCraftKey(job.name, level);
+        if (stock[key] > 0) { stock[key]--; kept.push(level); }
+    });
+    job.pieces = kept;
+    return kept;
+}
+
+/** Normal and High scrolls that these pieces will use on average, rounded up. */
+function upgradeGoalScrolls(pieces, path) {
+    var need = {};
+    pieces.forEach(function (from) {
+        for (var level = from, alive = 1; level < path.length; alive *= path[level].chance, level++) need[path[level].scroll] = (need[path[level].scroll] || 0) + alive;
+    });
+    Object.keys(need).forEach(function (scroll) { need[scroll] = Math.max(1, Math.ceil(need[scroll] - 1e-6)); });
+    return need;
+}
+
+function upgradeGoalOwned(name) {
+    return character.items.reduce(function (sum, item) { return sum + (leoCraftUsable(item) && item.name === name ? item.q || 1 : 0); }, 0);
+}
+
+async function upgradeGoalBuy(job, name, quantity, vendorId, owner) {
+    var price = G.items[name].g, stack = leoCraftStackable(name);
+    if (!(quantity > 0)) return;
+    await merchantGoNpc(find_npc(vendorId), vendorId);
+    for (var left = quantity; left > 0;) {
+        merchantOperationCheckpoint(owner);
+        var part = stack ? left : 1, before = upgradeGoalOwned(name);
+        var result = await merchantAwait("Buy for the upgrade goal", buy(name, part), owner);
+        if (result && (result.failed || result.success === false)) throw result;
+        for (var until = now() + 2500; upgradeGoalOwned(name) <= before && now() < until;) await merchantOperationAwait(sleep(100), owner);
+        var got = upgradeGoalOwned(name) - before;
+        if (got <= 0) throw new Error("The vendor did not hand over " + name);
+        job.spent += price * got;
+        left -= got;
+        if (!stack) { job.pieces.push(0); job.bought++; }
+        upgradeGoalSave(job);
+        invalidateInventoryCaches();
+    }
+}
+
+/** Buys the next pieces and scrolls. Returns the reason when nothing more can be done, else null. */
+async function upgradeGoalShop(job, path, owner) {
+    var vendor = upgradeGoalVendor(job.name), pieces = upgradeGoalPieces(job).slice(), reserve = Number(MERCHANT_CONFIG.production.reserveGold) || 0;
+    var wanted = pieces.length ? 0 : Math.min(UPGRADE_GOAL_BATCH, Math.max(1, freeSlots() - 3), Math.max(1, Math.ceil((job.count - job.done) * path[path.length - 1].cost / path[0].cost)));
+    function bill(count) {
+        var need = upgradeGoalScrolls(pieces.concat(Array(count).fill(0)), path), gold = vendor.price * count;
+        Object.keys(need).forEach(function (scroll) {
+            need[scroll] = Math.max(0, need[scroll] - upgradeGoalOwned(scroll));
+            gold += need[scroll] * G.items[scroll].g;
+        });
+        return { need: need, gold: gold };
+    }
+    var allowed = job.maxGold ? job.maxGold - job.spent : Infinity;
+    while (wanted > 1 && bill(wanted).gold > allowed) wanted--;
+    if (bill(wanted).gold > allowed) return "Gold limit reached";
+    if (wanted && freeSlots() < 3) return "Not enough free bag slots";
+    if (character.gold - reserve < bill(wanted).gold && MERCHANT_CONFIG.bank.enabled) {
+        upgradeGoalSave(job, "Fetching gold for the upgrades");
+        await merchantRefreshBank("production", owner);
+        var short = Math.min(Number(character.bank.gold) || 0, Math.ceil(bill(wanted).gold + reserve - character.gold));
+        if (short > 0) {
+            await merchantAwait("Bank withdrawal", bank_withdraw(short), owner);
+            await merchantOperationAwait(sleep(500), owner);
+        }
+    }
+    while (wanted > 1 && bill(wanted).gold > character.gold - reserve) wanted--;
+    var plan = bill(wanted);
+    if (plan.gold > character.gold - reserve) return "Not enough gold";
+    if (wanted) {
+        upgradeGoalSave(job, "Buying " + wanted + " " + job.name);
+        await upgradeGoalBuy(job, job.name, wanted, vendor.id, owner);
+    }
+    for (var scroll of Object.keys(plan.need)) {
+        if (!plan.need[scroll]) continue;
+        upgradeGoalSave(job, "Buying " + plan.need[scroll] + " " + scroll);
+        await upgradeGoalBuy(job, scroll, plan.need[scroll], "scrolls", owner);
+    }
+    return null;
+}
+
+/** Takes the best piece as far as it goes, then the next, until the scrolls run out or enough are done. */
+async function upgradeGoalWork(job, path, owner) {
+    await goToCraftNpc();
+    while (job.done < job.count && upgradeGoalPieces(job).length) {
+        merchantOperationCheckpoint(owner);
+        if (upgradeGoalStopped(job)) return;
+        var level = job.pieces[0], step = path[level], index = upgradeGoalSlot(job.name, level), scrollIndex = findItem(step.scroll, undefined, true);
+        if (scrollIndex < 0) return;
+        upgradeGoalSave(job, "Upgrading " + job.name + " +" + level + " to +" + (level + 1));
+        await useProduction();
+        merchantOperationCheckpoint(owner);
+        var intent = captureCraftIntent("upgrade", [index], scrollIndex);
+        if (!intent) throw new Error("The upgrade could not be prepared");
+        var result = await submitSafeCraft(intent, function () { return upgrade(index, scrollIndex); });
+        if (!result || result.deferred) throw new Error("The upgrade did not start");
+        await waitQueue("upgrade", 30000);
+        invalidateInventoryCaches();
+        job.pieces.shift();
+        if (!result.success) job.lost++;
+        else {
+            job.best = Math.max(job.best, level + 1);
+            if (level + 1 >= job.level) { job.done++; job.bank++; }
+            else job.pieces.unshift(level + 1);
+        }
+        upgradeGoalSave(job);
+        try { merchantRecordUpgraderAttempt(job.name, level, "upgrade", step.scroll, result.success, G.items[step.scroll].g, null); } catch (_) { }
+    }
+}
+
+/** Finished pieces go to the bank at once, so that no other job sells or changes them. */
+async function upgradeGoalStore(job, level, count, owner) {
+    if (!count || !MERCHANT_CONFIG.bank.enabled) return 0;
+    upgradeGoalSave(job, "Bringing " + job.name + " +" + level + " to the bank");
+    if (!character.bank) await merchantRefreshBank("production", owner);
+    var stored = 0;
+    for (; stored < count; stored++) {
+        var index = upgradeGoalSlot(job.name, level);
+        if (index < 0) break;
+        await merchantAwait("Bank store", bank_store(index), owner);
+        for (var until = now() + 2500; character.items[index] && character.items[index].name === job.name && now() < until;) await merchantOperationAwait(sleep(100), owner);
+    }
+    invalidateInventoryCaches();
+    merchantBankCountsRefresh();
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+    return stored;
+}
+
+/** What is left over at the end: upgraded pieces are banked, untouched ones go back to the vendor. */
+async function upgradeGoalCleanUp(job, owner) {
+    var pieces = upgradeGoalPieces(job).slice(), vendor = upgradeGoalVendor(job.name);
+    for (var level of Array.from(new Set(pieces)).filter(Boolean)) {
+        await upgradeGoalStore(job, level, pieces.filter(function (other) { return other === level; }).length, owner);
+    }
+    var fresh = pieces.filter(function (level) { return !level; }).length;
+    if (fresh) {
+        upgradeGoalSave(job, "Selling " + fresh + " unused " + job.name);
+        await merchantGoNpc(find_npc(vendor.id), vendor.id);
+        for (; fresh > 0; fresh--) {
+            var index = upgradeGoalSlot(job.name, 0);
+            if (index < 0) break;
+            await merchantAwait("Sell unused piece", sell(index, 1), owner);
+            for (var until = now() + 2500; character.items[index] && character.items[index].name === job.name && now() < until;) await merchantOperationAwait(sleep(100), owner);
+        }
+        invalidateInventoryCaches();
+    }
+    job.pieces = [];
+}
+
+async function runUpgradeGoal() {
+    var job = upgradeGoalJob(), owner = merchantOperationOwner();
+    if (!job) return;
+    try {
+        var path = upgradeGoalPath(job.name, job.level), reason = null;
+        for (var turn = 0; turn < 12 && job.done < job.count && !reason && !upgradeGoalStopped(job); turn++) {
+            if (turn && !upgradeGoalPieces(job).length) break;
+            reason = await upgradeGoalShop(job, path, owner);
+            if (!reason) await upgradeGoalWork(job, path, owner);
+        }
+        if (job.bank) {
+            await upgradeGoalStore(job, job.level, job.bank, owner);
+            job.bank = 0;
+        }
+        job.tries = 0;
+        if (job.done >= job.count || reason || upgradeGoalStopped(job)) {
+            await upgradeGoalCleanUp(job, owner);
+            upgradeGoalFinish(job, (job.done >= job.count ? "" : (reason || "Stopped") + ". ") + "Made " + job.done + " " + job.name + " +" + job.level +
+                " for " + job.spent.toLocaleString() + " gold (" + job.bought + " bought, " + job.lost + " lost).");
+            return;
+        }
+        job.retryAt = now() + UPGRADE_GOAL_PAUSE_MS;
+        upgradeGoalSave(job, "Next round in a moment");
+    } catch (error) {
+        job.retryAt = now() + 60000;
+        if (!(error && error.merchantInterrupted) && ++job.tries >= 3) { upgradeGoalFinish(job, "Gave up after an error: " + errMsg(error)); throw error; }
+        upgradeGoalSave(job, "Interrupted; continues shortly");
+        throw error;
+    }
+}

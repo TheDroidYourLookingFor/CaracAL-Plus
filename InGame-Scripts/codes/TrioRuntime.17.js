@@ -355,6 +355,11 @@ function mainLoop() {
         return;
     }
 
+    if (upgradeGoalNeeded()) {
+        startAction("Upgrade goal", function () { return runFiniteTask(runUpgradeGoal); });
+        return;
+    }
+
     if (typeof caracalRunSavedDelivery === "function" && !trioCaveUnderway() && caracalRunSavedDelivery()) return;
 
     if (!mrt.forceCourier && courierTripNeeded() && freeSlots() <= MERCHANT_CONFIG.overflow.triggerAtFreeSlots) {

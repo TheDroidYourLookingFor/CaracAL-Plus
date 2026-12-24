@@ -2975,7 +2975,7 @@
   function persistLayout(panel) { const dashboardId = panel?.dataset?.piDashboardId; const layoutKey = LAYOUT_KEY + ":" + dashboardId + (dashboardId === "merchant-market-trends" ? ":v2" : ""); if (panel?.isConnected && !["trio-options", "trio-hunt", "trio-hunt-menu", "trio-dashboard"].includes(dashboardId)) window.localStorage.setItem(layoutKey, JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight })); }
    function stopRefresh(panel) { if (!panel) return; const timer = refreshTimers.get(panel); if (timer) window.clearInterval(timer); refreshTimers.delete(panel); }
     function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (settingsDirty) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
-   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "merchant-stand") await readMerchantStandState(); if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-upgrade" && refreshUpgradeCounts(panel)) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
+   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "merchant-stand") await readMerchantStandState(); if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
   function section(title, className = "pi-section") { return make("section", { class: className }, make("div", { class: "pi-section-title", text: title })); }
   function metric(title, value, detail = "") { return make("div", { class: "pi-metric" }, make("div", { class: "pi-label", text: title }), make("div", { class: "pi-value", text: safeText(value) }), detail ? make("div", { class: "pi-muted", text: detail }) : null); }
   function bar(labelText, value, maximum, color, display) { const percent = Math.max(0, Math.min(100, maximum ? number(value) / number(maximum, 1) * 100 : 0)); return make("div", { class: "pi-bar" }, make("div", { class: "pi-bar-fill", style: { width: percent + "%", background: color } }), make("div", { class: "pi-bar-text", text: labelText + ": " + (display ?? (formatNumber(value) + "/" + formatNumber(maximum))) })); }
@@ -5525,6 +5525,110 @@
       active: isObject(v.active) ? v.active : null,
     };
   }
+  const UPGRADE_GOAL_REQUEST_KEY = MERCHANT_NAME + ".UpgradeGoal.request";
+  const UPGRADE_GOAL_STATUS_KEY = MERCHANT_NAME + ".UpgradeGoal.status";
+  const upgradeGoalState = { search: "", name: "", level: 7, count: 1, maxGold: null };
+  function upgradeGoalSignature() { return JSON.stringify([entry(UPGRADE_GOAL_STATUS_KEY)?.value, entry(UPGRADE_GOAL_REQUEST_KEY)?.value]); }
+  function upgradeGoalItem(id) {
+    const found = (Array.isArray(trioGameData.items) ? trioGameData.items : []).find((item) => String(item?.id) === id);
+    return isObject(found?.definition) ? found.definition : found;
+  }
+  /** What the town vendors sell and an upgrade scroll can improve from +0 with normal scrolls. */
+  function upgradeGoalChoices() {
+    return Object.entries(isObject(trioGameData.vendorPrices) ? trioGameData.vendorPrices : {}).filter(([id]) => {
+      const meta = merchantItemMeta(id);
+      return meta && meta.kind === "upgrade" && meta.gradeAtZero === 0;
+    }).map(([id, price]) => ({ id, price, label: merchantLootItemLabel(id) })).sort((a, b) => a.label.localeCompare(b.label));
+  }
+  /** Average number of pieces and gold for one finished piece, with the cheapest scroll at every step, as the Merchant does it. */
+  function upgradeGoalEstimate(price, goal, grades) {
+    const scrolls = [["Normal", Number(upgradeGoalItem("scroll0")?.g) || 1000], ["High", Number(upgradeGoalItem("scroll1")?.g) || 40000]];
+    let gold = price, pieces = 1;
+    const used = [];
+    for (let level = 0; level < goal; level++) {
+      const grade = level >= grades[1] ? 2 : level >= grades[0] ? 1 : 0;
+      const best = scrolls.map(([name, cost], index) => {
+        const chance = Math.min(1, MERCHANT_CRAFT_CHANCES.upgrade[0][level] / 100 * (index > grade ? 1.2 : 1) + (index > grade ? 0.01 : 0));
+        return { name, chance, gold: (gold + cost) / chance, fits: index >= grade };
+      }).filter((option) => option.fits).sort((a, b) => a.gold - b.gold)[0];
+      if (!best) return null;
+      gold = best.gold; pieces /= best.chance; used.push(best);
+    }
+    return { gold, pieces, used };
+  }
+  async function upgradeGoalSend(panel, request) {
+    try {
+      await writeEntries({ [UPGRADE_GOAL_REQUEST_KEY]: { id: "goal:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), source: "CaracAL+", requestedAt: Date.now(), ...request } });
+      activeSnapshot = await readSnapshot();
+      renderActive(panel);
+      statusNode(panel, request.op === "stop" ? "Told the Merchant to stop." : "Sent to the Merchant. He starts when his current job is done.");
+    } catch (error) { statusNode(panel, error.message || "Could not reach the Merchant.", true); }
+  }
+  function upgradeGoalRender(body, panel, settings) {
+    const state = upgradeGoalState, choices = upgradeGoalChoices();
+    const field = { padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" };
+    const status = entry(UPGRADE_GOAL_STATUS_KEY)?.value, request = entry(UPGRADE_GOAL_REQUEST_KEY)?.value;
+    const running = isObject(status) && !status.finishedAt;
+    const waiting = isObject(request) && request.op === "start" && request.id !== status?.id && Date.now() - Number(request.requestedAt) < 600000;
+    if (running || waiting || isObject(status)) {
+      const box = make("div", { style: { flexShrink: "0", marginBottom: "10px", padding: "8px 10px", borderRadius: "6px", border: "1px solid " + (running || waiting ? "#51d2e1" : "#343752"), background: "#111326", fontSize: "11px" } });
+      box.append(make("div", { text: waiting && !running ? "Waiting for the Merchant to pick this up..." : running ? status.step || "Working..." : (status.message || "Finished.") + " (" + new Date(Number(status.finishedAt)).toLocaleTimeString() + ")", style: { color: "#8ef1ff", fontWeight: "700" } }));
+      if (running) box.append(make("div", { style: { marginTop: "4px", color: "#e2e8f0" },
+        text: merchantLootItemLabel(status.name) + " +" + status.level + " · done " + status.done + "/" + status.count + " · best so far +" + status.best + " · " + status.bought + " bought, " + status.lost + " lost · " + formatNumber(status.spent) + (status.maxGold ? " of " + formatNumber(status.maxGold) : "") + " gold" }));
+      body.append(box);
+    }
+    if (!choices.length) {
+      body.append(make("div", { class: "m3-production-empty", text: "The vendor list is not available yet. Reload this page in a moment." }));
+      return;
+    }
+    if (!choices.some((choice) => choice.id === state.name)) state.name = "";
+
+    const search = make("input", { type: "text", value: state.search, placeholder: "Search vendor items...", style: { ...field, width: "100%", boxSizing: "border-box", marginBottom: "8px", flexShrink: "0" } });
+    const grid = make("div", { class: "m3-goal-items", style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: "6px", marginBottom: "10px" } });
+    const form = make("div", { class: "m3-goal-form" });
+    const fill = () => {
+      const query = state.search.trim().toLowerCase();
+      grid.replaceChildren(...choices.filter((choice) => !query || (choice.id + " " + choice.label).toLowerCase().includes(query)).map((choice) => {
+        const on = choice.id === state.name;
+        const card = make("button", { type: "button", style: { display: "flex", alignItems: "center", gap: "8px", padding: "6px 8px", borderRadius: "5px", cursor: "pointer", textAlign: "left", color: "#e2e8f0", background: on ? "#173d46" : "#111326", border: "1px solid " + (on ? "#51d2e1" : "#343752") } },
+          merchantUpgradeSmallIcon(merchantItemMeta(choice.id)?.skin || choice.id, 26),
+          make("span", {}, make("div", { text: choice.label, style: { fontSize: "11px", fontWeight: "600" } }), make("div", { text: formatNumber(choice.price) + " gold", style: { fontSize: "10px", color: "#ffd98a" } })));
+        card.addEventListener("click", () => { state.name = choice.id; state.maxGold = null; fill(); show(); });
+        return card;
+      }));
+    };
+    const show = () => {
+      const choice = choices.find((entry) => entry.id === state.name);
+      if (!choice) { form.replaceChildren(make("div", { class: "pi-sub", text: "Pick an item. The Merchant buys it, upgrades until one reaches your goal, and puts that one in the bank." })); return; }
+      const estimate = upgradeGoalEstimate(choice.price, state.level, upgradeGoalItem(choice.id)?.grades || [7, 9]);
+      const total = estimate.gold * state.count, cap = state.maxGold === null ? Math.ceil(total * 3 / 10000) * 10000 : state.maxGold;
+      const level = make("select", { style: field }, ...Array.from({ length: 9 }, (_, i) => make("option", { value: String(i + 1), text: "+" + (i + 1), selected: state.level === i + 1 })));
+      level.value = String(state.level);
+      level.addEventListener("change", () => { state.level = Number(level.value); state.maxGold = null; show(); });
+      const count = make("input", { type: "number", min: "1", max: "20", value: state.count, style: { ...field, width: "56px" } });
+      count.addEventListener("change", () => { state.count = Math.max(1, Math.min(20, Math.floor(Number(count.value)) || 1)); state.maxGold = null; show(); });
+      const limit = make("input", { type: "number", min: "0", step: "10000", value: cap || "", placeholder: "no limit", style: { ...field, width: "120px" } });
+      limit.addEventListener("change", () => { state.maxGold = Math.max(0, Math.floor(Number(limit.value)) || 0); });
+      const label = (text, control) => make("label", { style: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "#f0f1fa" } }, make("span", { text }), control);
+      const high = estimate.used.findIndex((step) => step.name === "High"), rule = (settings.production?.upgradeRules || []).find((entry) => entry?.name === choice.id);
+      const lines = ["On average " + formatNumber(Math.ceil(estimate.pieces * state.count)) + " bought and " + formatNumber(Math.round(total)) + " gold" + (state.count > 1 ? " for all " + state.count : "") + ". Luck decides, so it can be much more or much less.",
+        high < 0 ? "Uses Normal Upgrade Scrolls all the way." : "Uses High Upgrade Scrolls from +" + high + " on. Rare scrolls are never used here."];
+      if (rule && Number(rule.maxLevel) > state.level) lines.push("Careful: your Rules list takes " + choice.label + " up to +" + rule.maxLevel + ", so the Merchant would upgrade the finished one further.");
+      form.replaceChildren(
+        make("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 16px", marginBottom: "8px" } },
+          make("strong", { text: choice.label, style: { color: "#ffd98a" } }), label("Goal", level), label("How many", count), label("Stop after spending", limit)),
+        ...lines.map((text, index) => make("div", { text, style: { fontSize: "11px", color: index === 2 ? "#fbbf24" : "#9aa3b2", marginBottom: "3px" } })),
+        make("div", { style: { display: "flex", gap: "8px", marginTop: "8px" } },
+          ...(running ? [themedButton("STOP", () => void upgradeGoalSend(panel, { op: "stop" }), "danger")] : []),
+          ...(running ? [] : [themedButton("🔨 START", () => void upgradeGoalSend(panel, { op: "start", name: choice.id, level: state.level, count: state.count, maxGold: Math.max(0, Math.floor(Number(limit.value)) || 0) }), "primary")])));
+    };
+    if (running && !state.name) state.name = status.name;
+    search.addEventListener("input", () => { state.search = search.value; fill(); });
+    fill();
+    show();
+    form.style.flexShrink = "0";
+    body.append(search, grid, form);
+  }
   function renderMerchantUpgrade(content, panel) {
     const context = merchantLootContext();
     const draft = merchantUpgradeDraftRules(context);
@@ -5557,14 +5661,17 @@
     });
 
     const tabBar = make("div", { style: { display: "flex", gap: "6px", marginBottom: "10px", borderBottom: "1px solid #343752", paddingBottom: "8px", flexWrap: "wrap" } });
-    [["rules", "Rules (" + (draft.upgrade.length + draft.compound.length) + ")"], ["policy", "Safety & Scrolls"], ["stats", "Queue & Stats"]].forEach(([id, label]) => {
+    [["rules", "Rules (" + (draft.upgrade.length + draft.compound.length) + ")"], ["goal", "Goal"], ["policy", "Safety & Scrolls"], ["stats", "Queue & Stats"]].forEach(([id, label]) => {
       const btn = themedButton(label, () => { merchantUpgradeTab = id; renderActive(panel); }, merchantUpgradeTab === id ? "primary" : "normal");
       btn.style.padding = "4px 10px";
       tabBar.append(btn);
     });
     body.append(tabBar);
 
-    if (merchantUpgradeTab === "rules") {
+    if (merchantUpgradeTab === "goal") {
+      panel._upgradeGoalSeen = upgradeGoalSignature();
+      upgradeGoalRender(body, panel, context.settings);
+    } else if (merchantUpgradeTab === "rules") {
       const presetBar = make("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", marginBottom: "10px" } });
       presetBar.append(make("span", { text: "Quick Add:", style: { color: "#898ca3", fontSize: "10px" } }));
       const addPreset = (label, itemsMap) => {
@@ -5936,7 +6043,7 @@
     }
 
     const actions = make("div", { class: "pi-actions", style: { flexShrink: "0", padding: "8px 12px", borderTop: "1px solid #343752", background: "#0d0d1a", marginTop: "0" } });
-    actions.append(themedButton("APPLY AND SAVE", async () => {
+    if (merchantUpgradeTab !== "goal") actions.append(themedButton("APPLY AND SAVE", async () => {
       try {
         const fresh = merchantLootContext();
         await merchantUpgradePersist(fresh, draft);
@@ -5946,7 +6053,8 @@
         renderActive(panel);
         if (ack?.ok) statusNode(panel, "Merchant upgrade & compound rules saved and applied to the Merchant runtime.");
       } catch (error) { statusNode(panel, error.message || "Unable to save Merchant upgrade rules.", true); }
-    }, "primary"), themedButton("CLOSE", () => panel.remove()));
+    }, "primary"));
+    actions.append(themedButton("CLOSE", () => panel.remove()));
     content.append(body, actions);
     if (merchantUpgradeTab === "rules" && panel.upgradeScroll) {
       body.querySelector(".m3-upgrade-rules").scrollTop = panel.upgradeScroll[0];
