@@ -2637,7 +2637,7 @@
            #${WINDOW_ID} .m4-button.gold{background:#3d3218;color:#ffe093;border-color:#d6a844}
            #${WINDOW_ID} .m4-button.red{background:#3b1e27;color:#ff9eac;border-color:#c55a6b}
            @media(max-width:620px){#${WINDOW_ID} .m4-grid,#${WINDOW_ID} .m4-ann-status{grid-template-columns:1fr}}
-           #${WINDOW_ID} .m3-plog{padding:10px 12px;color:#d7d9e8;font:11px 'Courier New',monospace}
+           #${WINDOW_ID} .m3-plog{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:10px 12px;color:#d7d9e8;font:11px 'Courier New',monospace}
           #${WINDOW_ID} .m3-plog-bar{display:flex;gap:6px;align-items:center;margin-bottom:6px}
           #${WINDOW_ID} .m3-plog-bar select{flex:1;min-width:0;background:#17182a;color:#f0f1fa;border:1px solid #444861;border-radius:4px;padding:5px;font:10px 'Courier New',monospace}
           #${WINDOW_ID} .m3-plog-btn{background:#17182a;color:#d7d9e8;border:1px solid #555b73;border-radius:4px;padding:5px 9px;cursor:pointer;font:600 10px 'Courier New',monospace;white-space:nowrap}
