@@ -26,8 +26,9 @@ var ROGUE_CONFIG = {
         mpEmergencyAttacks: 2,
         retreatBelow: 0.25,
         resumeAbove: 0.80,
-        useQuickSkill: false,
-        quickSkillMinMpRatio: 0.85,
+        useMentalBurst: true,
+        useQuickSkill: true,
+        quickSkillMinMpRatio: 0.65,
         lootEveryMs: 400,
         minFreeSlotsToFarm: 1,
         taskMaxMs: 4 * 60 * 1000

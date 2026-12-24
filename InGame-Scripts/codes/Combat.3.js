@@ -19,6 +19,7 @@
 var COMBAT_REPLY_TIMEOUT_MS = 3000;
 
 var MULTI_TARGET_COMBAT_SKILLS = {
+    fanofknives: true,
     stomp: true,
     cleave: true,
     "3shot": true,
@@ -26,6 +27,9 @@ var MULTI_TARGET_COMBAT_SKILLS = {
 };
 
 var FOLLOWER_HOSTILE_COMBAT_SKILLS = {
+    fanofknives: true,
+    cburst: true,
+    arcane_needle: true,
     huntersmark: true,
     supershot: true,
     stomp: true,
@@ -240,7 +244,15 @@ function castCombatSkill(name, target) {
         skillMpCost(name), target);
 }
 
+var trioSkillSwitch = {
+    agitate: "useAgitate", stomp: "useStomp", cleave: "useCleave", curse: "useCurse", darkblessing: "useDarkBlessing",
+    huntersmark: "useHuntersMark", supershot: "useSupershot", piercingshot: "usePiercingShot",
+    "3shot": "useThreeShot", "5shot": "useFiveShot", energize: "useEnergize", arcane_needle: "useNeedle",
+    mentalburst: "useMentalBurst", quickstab: "useQuickSkill", quickpunch: "useQuickSkill", fanofknives: "useFan"
+};
+
 function skillReady(name, reserveMp) {
+    if (CONFIG[trioSkillSwitch[name]] === false) return false;
     var skill = G.skills[name];
     if (MULTI_TARGET_COMBAT_SKILLS[name] && !multiTargetSkillsAllowed()) return false;
     if (!skill || character.rip || character.stunned || is_on_cooldown(name)) return false;
@@ -250,6 +262,12 @@ function skillReady(name, reserveMp) {
     if (skill.level && character.level < skill.level) return false;
     if (availableCombatMp() < skillMpCost(name) + (reserveMp || 0)) return false;
     if (skill.class && !skill.class.includes(character.ctype)) return false;
+    if (skill.requirements && Object.keys(skill.requirements).some(function (stat) {
+        return !(character[stat] >= skill.requirements[stat]);
+    })) return false;
+    if (skill.slot && !skill.slot.some(function (pair) {
+        return character.slots[pair[0]]?.name === pair[1];
+    })) return false;
     if (skill.wtype) {
         var weapon = character.slots.mainhand;
         var weaponType = weapon && G.items[weapon.name] && G.items[weapon.name].wtype;

@@ -163,3 +163,7 @@ In **Merchant Configuration**, open **Golden Dart Gun** or **Merchant Leveling**
 - Set a level target, a minimum XP rate and a **cumulative** donation budget. The script requests only the gold still needed at the quoted rate, up to the available funds and limits. A daily cap of zero allows the whole budget in one day. There is no one-minute pause between successful donations. The game sets the final rate when it accepts the donation. A server can cross a treasury threshold after the quote.
 - Keep the carried reserve below the gold the Merchant normally carries. Optional withdrawals also require banking enabled and respect the bank reserve. Optional Ponty checks use existing sweep stops at the best rate. They never initiate a server change.
 - Budgets are recorded in the Merchant's script storage. Review reserved amounts and recent donation results before raising limits. An unconfirmed donation stays reserved. Disable spending before resetting or restoring storage, which can reset these records.
+
+## Combat settings
+
+Open the class options in CaracAL+ to choose skills and mana limits. Mage, Priest and Ranger can enable kiting independently. It starts off for all three. Orbit distance is a percentage of attack range (20–90%, default 40%). Raid bosses and cave runs keep their own positioning. The Priest prioritizes healing.

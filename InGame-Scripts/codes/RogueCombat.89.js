@@ -192,14 +192,29 @@ function rogueApproach(target, resync) {
     rogueMoveWithSmartMove({ map: target.map || character.map, x: x, y: y });
 }
 
-function rogueQuickSkill() {
+var rogueSkillOptionsAt = 0;
+var rogueSkillOptions = {};
+
+/** Solo farming uses the same saved Rogue preferences as the party when available. */
+function rogueDamageOptions() {
+    if (now() >= rogueSkillOptionsAt) {
+        rogueSkillOptionsAt = now() + 3000;
+        var leader = alTeam().leader;
+        var snapshot = leader && alStorageRead(alStorageKey(leader, "Trio", "sessionOptions"), null);
+        rogueSkillOptions = snapshot?.classOptions?.rogue || {};
+    }
+    return rogueSkillOptions;
+}
+
+function rogueQuickSkill(options) {
     var weapon = character.slots && character.slots.mainhand;
     var definition = weapon && G.items[weapon.name];
     var type = definition && definition.wtype;
     var name = type === "dagger" ? "quickstab" : (type === "fist" ? "quickpunch" : null);
     var skill = name && G.skills[name];
     if (!skill || character.level < (skill.level || 0) || is_on_cooldown(name)) return null;
-    if (!character.max_mp || character.mp / character.max_mp < ROGUE_CONFIG.combat.quickSkillMinMpRatio) return null;
+    if (!character.max_mp || character.mp / character.max_mp < (options.quickMp ?? ROGUE_CONFIG.combat.quickSkillMinMpRatio) ||
+        character.mp < rogueAttackMpCost() + (skill.mp || 0)) return null;
     return name;
 }
 
@@ -215,12 +230,17 @@ function rogueAttack(target) {
         rogueSetPhase("waiting for mana");
         return;
     }
-    if (ROGUE_CONFIG.combat.useQuickSkill) {
-        var quick = rogueQuickSkill();
-        if (quick) {
-            request = use_skill(quick, target);
-            if (request && request.catch) request.catch(rogueNoop);
-        }
+    var options = rogueDamageOptions();
+    var burst = G.skills.mentalburst;
+    var useBurst = (options.useMentalBurst ?? ROGUE_CONFIG.combat.useMentalBurst) && burst &&
+        !target.immune && character.int >= (burst.requirements?.int || 64) &&
+        character.mp >= cost + burst.mp && !is_on_cooldown("mentalburst") &&
+        (target.hp <= character.attack * 0.6 || character.mp > character.max_mp * 0.6);
+    var quick = !useBurst && (options.useQuickSkill ?? ROGUE_CONFIG.combat.useQuickSkill) &&
+        target.hp > character.attack && rogueQuickSkill(options);
+    if (useBurst || quick) {
+        request = use_skill(useBurst ? "mentalburst" : quick, target);
+        if (request && request.catch) request.catch(rogueNoop);
     }
     if (can_attack(target)) {
         var sentDistance = distance(character, target);

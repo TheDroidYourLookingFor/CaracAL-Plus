@@ -318,6 +318,84 @@ function trioRaidStandDown(target) {
     return true;
 }
 
+/** A piercing shot replaces a normal shot. Compare both against the same effective defense. */
+function trioPiercingWins(target, name) {
+    if (!skillReady(name) || target.immune) return false;
+    var skill = G.skills[name], magic = name === "arcane_needle";
+    var stats = liveMonsterCombatStats(target);
+    var defense = (magic ? stats.resistance : stats.armor) || 0;
+    defense -= (magic ? character.rpiercing : character.apiercing) || 0;
+    var pierce = magic ? skill.rpiercing : skill.apiercing;
+    return !!(magic && stats.reflection && skill.no_reflection) ||
+        defense > 0 && skill.damage_multiplier * defenseMultiplier(defense - pierce) > defenseMultiplier(defense);
+}
+
+/** Spend only surplus MP on the approved target. Leave mana for the next attack. */
+function mageDamage(target) {
+    if (!followerCanAttackWarriorTarget(target)) return false;
+    mageEnergize();
+    var floor = Math.max(character.mp_cost || 0, Math.ceil(character.max_mp * CONFIG.burstFloor));
+    if (CONFIG.burstMana > 0 && !target.immune && target.hp > character.attack &&
+        skillReady("cburst", floor) && roleCombatTargetReady(target, "cburst")) {
+        var base = G.skills.cburst.mp || 80;
+        var amount = Math.floor(Math.min(CONFIG.burstMana, availableCombatMp() - floor - base));
+        if (amount > 0) performCombatAction("cburst", function () {
+            return use_skill("cburst", [[target.id, amount]]);
+        }, base + amount, target);
+    }
+    return trioPiercingWins(target, "arcane_needle") && castRoleCombatSkill("arcane_needle", target);
+}
+
+/** Use independent Rogue cooldowns between swings. Fan replaces a swing only on a safe pack. */
+function rogueDamage(target) {
+    if (!followerCanAttackWarriorTarget(target)) return false;
+    var reserve = character.mp_cost || 0;
+    if (!target.immune && (target.hp <= character.attack * 0.6 || ratio(character.mp, character.max_mp) > 0.60)) {
+        castRoleCombatSkill("mentalburst", target, reserve);
+    }
+    if (multiTargetSkillsAllowed() && skillReady("fanofknives", reserve)) {
+        var pack = nearbyMonsterTargets(5, "fanofknives", target).filter(approvedExtraTarget);
+        if (pack.length >= 2 && pack.includes(target) && castRoleCombatSkill("fanofknives", pack, reserve)) return true;
+    }
+    if (!target.immune && target.hp > character.attack && ratio(availableCombatMp(), character.max_mp) >= CONFIG.quickMp) {
+        if (!castRoleCombatSkill("quickstab", target, reserve)) castRoleCombatSkill("quickpunch", target, reserve);
+    }
+    return false;
+}
+
+/** The normal swing has its own cooldown. Never delay it just for a buff or debuff. */
+function trioBasicStrike(target) {
+    var cost = character.mp_cost || 0;
+    if (availableCombatMp() >= cost && followerCanAttackWarriorTarget(target) && can_attack(target)) {
+        return performCombatAction("attack", function () { return attack(target); }, cost, target);
+    }
+    return false;
+}
+
+function warriorDamage(target) {
+    var reserve = character.mp_cost || 0;
+    if (CONFIG.enableWarcry && !(character.s && character.s.warcry) && skillReady("warcry", reserve) && partyWithinRange(600)) {
+        castRoleCombatSkill("warcry", null, reserve);
+    }
+    if (!multiTargetSkillsAllowed()) return;
+    if (ratio(character.mp, character.max_mp) > CONFIG.cleaveMp && skillReady("cleave", reserve) &&
+        safeAreaSkillTargets("cleave").length >= 2) castRoleCombatSkill("cleave", null, reserve);
+    if (skillReady("stomp", reserve) && safeAreaSkillTargets("stomp").length >= 2) {
+        castRoleCombatSkill("stomp", null, reserve);
+    }
+}
+
+function priestDamage(target) {
+    var reserve = CONFIG.priestHealingReserveMp + (character.mp_cost || 0);
+    if (ratio(character.mp, character.max_mp) > 0.80 && ratio(character.hp, character.max_hp) > 0.80 &&
+        !character.s?.darkblessing) castRoleCombatSkill("darkblessing", null, reserve);
+    if (!target.immune && !target.s?.cursed && ratio(character.mp, character.max_mp) > 0.50 &&
+        ((target.attack || 0) > 80 || (target.max_hp || 0) > 3000)) {
+        castRoleCombatSkill("curse", target, reserve);
+    }
+    if (!(character.mp_cost > 0) || availableCombatMp() >= reserve) trioBasicStrike(target);
+}
+
 function warriorCombat(target) {
     if (target && !trioMayFight(target)) {
         setPrivateCombatTarget(null);
@@ -335,15 +413,11 @@ function warriorCombat(target) {
         return;
     }
 
-    if (CONFIG.enableWarcry && target && skillReady("warcry") &&
-        !(character.s && character.s.warcry) && partyWithinRange(600)) {
-        if (castRoleCombatSkill("warcry")) return;
-    }
-
+    if (!target) return;
     if (!is_in_range(target) && distance(character, target) > character.range + 50 &&
         skillReady("charge")) {
 
-        if (castRoleCombatSkill("charge", target)) return;
+        if (castRoleCombatSkill("charge")) return;
     }
 
     if (target.target && target.target !== character.name && isCurrentPartyMember(target.target) &&
@@ -356,26 +430,12 @@ function warriorCombat(target) {
         if (castRoleCombatSkill("hardshell")) return;
     }
 
-    if (gatherWarriorPack(target)) return;
-
-    if (multiTargetSkillsAllowed() && skillReady("stomp") &&
-        safeAreaSkillTargets("stomp").length >= 2) {
-        if (castRoleCombatSkill("stomp")) return;
-    }
-
-    if (multiTargetSkillsAllowed() && skillReady("cleave") &&
-        ratio(character.mp, character.max_mp) > 0.40) {
-        var nearbyTargets = safeAreaSkillTargets("cleave");
-        if (nearbyTargets.length >= 2) {
-            if (castRoleCombatSkill("cleave")) return;
-        }
-    }
+    gatherWarriorPack(target);
+    warriorDamage(target);
 
     if (!is_in_range(target)) {
         moveToward(target, Math.max(10, character.range * 0.65), true);
-    } else if (can_attack(target)) {
-        performCombatAction("attack", function () { return attack(target); });
-    }
+    } else trioBasicStrike(target);
 }
 
 function approvedExtraTarget(entity) {
@@ -624,7 +684,7 @@ function followerCombat(target, strike) {
 
     var personalThreat = nearestConfiguredThreatTargeting(character.name);
 
-    if (role === "mage" && is_in_range(target) && mageKite(target)) {
+    if (is_in_range(target) && mageKite(target)) {
         if (trioWarriorHolds(target)) strike(target);
         return;
     }
@@ -743,7 +803,6 @@ async function mageStaffTick() {
 
 if (role === "mage") trioInterval(mageStaffTick, 500);
 
-var MAGE_ORBIT_RATE = 0.4;
 var mageStepAt = 0;
 var mageStepAngle = null;
 var mageOrbitTurn = 1;
@@ -751,7 +810,7 @@ var mageOrbitLast = null;
 var mageOrbitStuck = 0;
 
 /**
- * How far the Mage stays from a monster: far from one that chases him. He ignores the others, except that he goes round
+ * How far a ranged fighter stays from a monster: far from one that chases him. He ignores the others, except that he goes round
  * one that nobody fights and that could kill him, while it looks his way (it notices who is within about 64 px and 45 degrees).
  */
 function mageGap(entity) {
@@ -764,7 +823,7 @@ function mageGap(entity) {
     return off <= 60 ? 66 : 0;
 }
 
-/** Points on the circle ahead of the Mage, the nearest first, on wider and closer circles too, then the other way round. */
+/** Points on the circle ahead of the ranged fighter, the nearest first, on wider and closer circles too, then the other way round. */
 function mageOrbitStep(target, room, reach) {
     var speed = character.speed || 50;
     var last = mageOrbitLast;
@@ -773,7 +832,7 @@ function mageOrbitStep(target, room, reach) {
         mageOrbitStuck = walked < Math.min(last.length, speed * (now() - last.at) / 1000) * 0.2 ? mageOrbitStuck + 1 : 0;
         if (mageOrbitStuck >= 3) { mageOrbitTurn = -mageOrbitTurn; mageOrbitStuck = 0; }
     }
-    var radius = Math.min(reach * 0.9, Math.max((character.range || 0) * MAGE_ORBIT_RATE, (target.range || (G.monsters[target.mtype] || {}).range || 20) + 45));
+    var radius = Math.min(reach * 0.9, Math.max((character.range || 0) * CONFIG.kiteRadius, (target.range || (G.monsters[target.mtype] || {}).range || 20) + 45));
     var angle = Math.atan2(character.y - target.y, character.x - target.x);
     var circles = [1, 1.3, 1.6, 0.75];
     var fallback = null;
@@ -798,12 +857,15 @@ function mageOrbitStep(target, room, reach) {
 }
 
 /**
- * Kiting: the Mage circles his target without stopping, because he can shoot while walking. From monsters that chase him
- * he steps away first. A leading Mage stands still for his team until he is hurt. Returns true while he walks.
+ * An opted-in ranged fighter circles while shooting. From monsters that chase him
+ * he steps away first. A leader stands still for his team until he is hurt. Returns true while he walks.
  */
 function mageKite(target) {
-    if (role !== "mage" || !target || character.cave || smart.moving || travelPromise || is_transporting(character) ||
+    if (!CONFIG.kiteEnabled || !["mage", "ranger", "priest"].includes(role) || !target || character.cave || smart.moving || travelPromise || is_transporting(character) ||
         (character.c && character.c.town) || TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1) return false;
+    if (role === "priest" && visibleTeammates().some(function (mate) {
+        return mate.rip || ratio(mate.hp, mate.max_hp) < CONFIG.healBelow;
+    })) return false;
     if (trioLeads && TEAM.length > 1 && ratio(character.hp, character.max_hp) > 0.5) return false;
     if (now() - mageStepAt < 140) return true;
     var close = trioVisibleEntities().filter(function (entity) {
@@ -845,7 +907,8 @@ function mageKite(target) {
     return true;
 }
 
-if (role === "mage") trioInterval(function () {
+if (["mage", "ranger", "priest"].includes(role)) trioInterval(function () {
+    if (!CONFIG.kiteEnabled) return;
     var plan = typeof trioCombatPlan !== "undefined" ? trioCombatPlan : null;
     if (!plan || !plan.id || now() - plan.at > TRIO_COMBAT_PLAN_MAX_AGE_MS || character.rip || scriptPaused || alIsStopped()) return;
     var target = get_entity(plan.id);
@@ -855,11 +918,11 @@ if (role === "mage") trioInterval(function () {
 /** Haste from Energize costs nothing on oneself. A mate who runs dry gets the mana that the Mage can spare. */
 function mageEnergize() {
     if (!skillReady("energize")) return false;
-    var spare = Math.floor(character.mp - character.max_mp * 0.6);
+    var spare = Math.floor(availableCombatMp() - Math.max(character.mp_cost || 0, character.max_mp * 0.6));
     var dry = spare < 200 ? null : visibleTeammates().filter(function (mate) {
         return mate.name !== character.name && !mate.rip && mate.max_mp - mate.mp > 300 && ratio(mate.mp, mate.max_mp) < 0.5 && is_in_range(mate, "energize");
     }).sort(function (a, b) { return ratio(a.mp, a.max_mp) - ratio(b.mp, b.max_mp); })[0];
-    return performCombatAction("energize", function () { return use_skill("energize", dry || character, dry ? spare : 1); }, dry ? spare : 1);
+    return performCombatAction("energize", function () { return use_skill("energize", dry || character, dry ? Math.min(spare, dry.max_mp - dry.mp) : 1); }, dry ? Math.min(spare, dry.max_mp - dry.mp) : 1);
 }
 
 /** Keeps a Paladin alive, and as leader he takes monsters off the others. */
@@ -876,18 +939,18 @@ function paladinGuard() {
 
 /** The attack of every class without a routine of its own, with the skills that are worth their mana. */
 function plainStrike(target) {
-    if (role === "mage") mageEnergize();
+    if (role === "mage" && mageDamage(target)) return;
+    if (role === "rogue" && rogueDamage(target)) return;
+    if (role === "warrior") warriorDamage(target);
     if (role === "paladin") paladinGuard();
     var mp = ratio(character.mp, character.max_mp);
     var tough = target.hp > character.attack * 1.5;
-    if (tough && mp > 0.6 && followerCanAttackWarriorTarget(target)) {
-        ["purify", "mentalburst", "smash", "quickstab", "quickpunch"].some(function (name) {
+    if (role === "paladin" && tough && mp > 0.6 && followerCanAttackWarriorTarget(target)) {
+        ["purify", "smash"].some(function (name) {
             return (name !== "purify" || target.hp > 4000) && skillReady(name) && is_in_range(target, name) && castRoleCombatSkill(name, target);
         });
     }
-    if (followerCanAttackWarriorTarget(target) && can_attack(target)) {
-        performCombatAction("attack", function () { return attack(target); }, 0, target);
-    }
+    trioBasicStrike(target);
 }
 
 function rangerCombat(target) {
@@ -909,10 +972,11 @@ function leaderCombat(target) {
         }
     }
     if (!is_in_range(target)) moveToward(target, Math.max(10, character.range * (character.range > 60 ? 0.85 : 0.65)), true);
-    else if (role === "ranger") rangerStrike(target);
     else {
         mageKite(target);
-        plainStrike(target);
+        if (role === "ranger") rangerStrike(target);
+        else if (role === "priest") priestDamage(target);
+        else plainStrike(target);
     }
 }
 
@@ -920,13 +984,13 @@ function rangerStrike(target) {
     if (target.hp > character.attack * 3 && !(target.s && target.s.marked) &&
         skillReady("huntersmark") && is_in_range(target, "huntersmark") &&
         ratio(character.mp, character.max_mp) > 0.50) {
-        if (followerCanAttackWarriorTarget(target) && castRoleCombatSkill("huntersmark", target)) return;
+        if (followerCanAttackWarriorTarget(target)) castRoleCombatSkill("huntersmark", target, character.mp_cost || 0);
     }
 
     if (character.max_mp >= 700 && ratio(character.mp, character.max_mp) > 0.75 &&
         target.hp > character.attack * 1.5 && skillReady("supershot") &&
         is_in_range(target, "supershot")) {
-        if (followerCanAttackWarriorTarget(target) && castRoleCombatSkill("supershot", target)) return;
+        if (followerCanAttackWarriorTarget(target)) castRoleCombatSkill("supershot", target, character.mp_cost || 0);
     }
 
     if (multiTargetSkillsAllowed() && ratio(character.mp, character.max_mp) > 0.50 &&
@@ -946,15 +1010,12 @@ function rangerStrike(target) {
         }
     }
 
-    if (character.level >= 72 && (target.armor || 0) > 100 &&
-        skillReady("piercingshot") && is_in_range(target, "piercingshot") &&
+    if (trioPiercingWins(target, "piercingshot") && is_in_range(target, "piercingshot") &&
         ratio(character.mp, character.max_mp) > 0.35) {
         if (followerCanAttackWarriorTarget(target) && castRoleCombatSkill("piercingshot", target)) return;
     }
 
-    if (followerCanAttackWarriorTarget(target) && can_attack(target)) {
-        performCombatAction("attack", function () { return attack(target); }, 0, target);
-    }
+    trioBasicStrike(target);
 }
 
 function countInjuredTeammates(threshold, teammates) {
@@ -1063,12 +1124,6 @@ function priestCombat(target) {
         return;
     }
 
-    if (target && character.level >= 70 && skillReady("darkblessing", CONFIG.priestHealingReserveMp) &&
-        ratio(character.mp, character.max_mp) > 0.80 &&
-        ratio(character.hp, character.max_hp) > 0.80) {
-        if (castRoleCombatSkill("darkblessing", null, CONFIG.priestHealingReserveMp)) return;
-    }
-
     if (!target) {
         sweepWeakMonsters();
         return;
@@ -1092,15 +1147,8 @@ function priestCombat(target) {
         return;
     }
 
-    if (!(target.s && target.s.cursed) && skillReady("curse", CONFIG.priestHealingReserveMp) &&
-        is_in_range(target, "curse") && ratio(character.mp, character.max_mp) > 0.50 &&
-        ((target.attack || 0) > 80 || (target.max_hp || 0) > 3000)) {
-        if (castRoleCombatSkill("curse", target, CONFIG.priestHealingReserveMp)) return;
-    }
-
-    if (followerCanAttackWarriorTarget(target) && can_attack(target)) {
-        performCombatAction("attack", function () { return attack(target); }, 0, target);
-    }
+    mageKite(target);
+    priestDamage(target);
 }
 
 function healWithoutInspecting(patient, combatTarget) {
@@ -1131,10 +1179,8 @@ function rogueTrioCombat(target) {
 
     var d = distance(character, target);
     var inReach = d <= rogueAttackReach() && is_in_range(target);
-    if (inReach && followerCanAttackWarriorTarget(target) && can_attack(target)) {
-        if (ratio(character.mp, character.max_mp) > 0.6 && target.hp > character.attack * 1.5) {
-            if (skillReady("mentalburst") && is_in_range(target, "mentalburst")) castRoleCombatSkill("mentalburst", target);
-        }
+    if (inReach && rogueDamage(target)) return;
+    if (inReach && followerCanAttackWarriorTarget(target) && can_attack(target) && availableCombatMp() >= (character.mp_cost || 0)) {
         performCombatAction("attack", function () {
             var request = attack(target);
             rogueWatchAttack(request, d);

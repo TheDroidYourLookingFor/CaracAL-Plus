@@ -354,6 +354,27 @@
   const TRIO_RANGER_OPTION_GROUPS = [];
   const TRIO_PER_CLASS_OPTION_GROUPS = [
     { title: "Combat", fields: [
+      { key: "kiteEnabled", label: "Enable kiting", classes: ["mage","priest","ranger"], type: "boolean" },
+      { key: "kiteRadius", label: "Orbit distance (% of range)", classes: ["mage","priest","ranger"], min: 20, max: 90, step: 1, factor: 0.01 },
+      { key: "useCleave", label: "Use Cleave", classes: ["warrior"], type: "boolean" },
+      { key: "useStomp", label: "Use Stomp", classes: ["warrior"], type: "boolean" },
+      { key: "cleaveMp", label: "Cleave above MP (%)", classes: ["warrior"], min: 0, max: 100, step: 1, factor: 0.01 },
+      { key: "useAgitate", label: "Use Agitate to gather packs", classes: ["warrior"], type: "boolean" },
+      { key: "useDarkBlessing", label: "Use Dark Blessing", classes: ["priest"], type: "boolean" },
+      { key: "useCurse", label: "Use Curse", classes: ["priest"], type: "boolean" },
+      { key: "useHuntersMark", label: "Use Hunter’s Mark", classes: ["ranger"], type: "boolean" },
+      { key: "useSupershot", label: "Use Supershot", classes: ["ranger"], type: "boolean" },
+      { key: "usePiercingShot", label: "Piercing Shot when stronger", classes: ["ranger"], type: "boolean" },
+      { key: "useThreeShot", label: "Use 3-Shot", classes: ["ranger"], type: "boolean" },
+      { key: "useFiveShot", label: "Use 5-Shot", classes: ["ranger"], type: "boolean" },
+      { key: "useEnergize", label: "Use Energize", classes: ["mage"], type: "boolean" },
+      { key: "useNeedle", label: "Arcane Needle when stronger", classes: ["mage"], type: "boolean" },
+      { key: "burstMana", label: "Controlled Burst MP (0 off)", classes: ["mage"], min: 0, max: 5000, step: 1, integer: true },
+      { key: "burstFloor", label: "Burst MP reserve (%)", classes: ["mage"], min: 10, max: 100, step: 1, factor: 0.01 },
+      { key: "useMentalBurst", label: "Use Mental Burst", classes: ["rogue"], type: "boolean" },
+      { key: "useQuickSkill", label: "Use Quick Stab or Quick Punch", classes: ["rogue"], type: "boolean" },
+      { key: "quickMp", label: "Quick skills above MP (%)", classes: ["rogue"], min: 0, max: 100, step: 1, factor: 0.01 },
+      { key: "useFan", label: "Use Fan of Knives", classes: ["rogue"], type: "boolean" },
       { key: "allowMultiTargetSkills", label: "Allow multi-target attacks", type: "boolean" },
     ]},
     { title: "Potions and retreat", fields: [
@@ -393,6 +414,27 @@
     ...TRIO_HUNT_ACTIVITY_GROUPS,
   ];
   const TRIO_DEFAULTS = {
+    kiteEnabled: false,
+    kiteRadius: 0.4,
+    useCleave: true,
+    useStomp: true,
+    cleaveMp: 0.4,
+    useAgitate: true,
+    useDarkBlessing: true,
+    useCurse: true,
+    useHuntersMark: true,
+    useSupershot: true,
+    usePiercingShot: true,
+    useThreeShot: true,
+    useFiveShot: true,
+    useEnergize: true,
+    useNeedle: true,
+    burstMana: 300,
+    burstFloor: 0.7,
+    useMentalBurst: true,
+    useQuickSkill: true,
+    quickMp: 0.65,
+    useFan: true,
     preferredKillSeconds: 2.5, maxQuickKillSeconds: 45,
     minimumKillsBeforePromotion: 5, maximumProgressionHpMultiplier: 8, requiredReadyMembers: 3,
     minimumCombatMembers: 2, allowMultiTargetSkills: false, pullPressureVeto: false,
@@ -3812,7 +3854,7 @@
     return values;
   }
   function trioClassGroups(ctype) {
-    return TRIO_PER_CLASS_OPTION_GROUPS.map((group) => ({ ...group, fields: group.fields.filter((field) => ctype !== "warrior" || field.key !== "autoJoinWarriorServer") }));
+    return TRIO_PER_CLASS_OPTION_GROUPS.map((group) => ({ ...group, fields: group.fields.filter((field) => (!field.classes || field.classes.includes(ctype)) && (ctype !== "warrior" || field.key !== "autoJoinWarriorServer")) }));
   }
   function mergeTrioOptionValues(form, groups) { return Object.assign(trioSharedValues(), collectTrioValues(form, groups)); }
   function trioSubsetDefaults(groups) { const values = trioSharedValues(); groups.forEach((group) => group.fields.forEach((field) => { if (Object.prototype.hasOwnProperty.call(TRIO_DEFAULTS, field.key)) values[field.key] = TRIO_DEFAULTS[field.key]; })); return values; }
@@ -8668,8 +8710,8 @@
      else if (dashboardId === "trio-warrior-options") renderTrioClassOptions(content, panel, "Warrior", "warrior", TRIO_WARRIOR_OPTION_GROUPS, "Only for the Warrior. The other classes have their own window.");
      else if (dashboardId === "trio-priest-options") renderTrioClassOptions(content, panel, "Priest", "priest", TRIO_PRIEST_OPTION_GROUPS, "Only for the Priest. The other classes have their own window.");
      else if (dashboardId === "trio-ranger-options") renderTrioClassOptions(content, panel, "Ranger", "ranger", TRIO_RANGER_OPTION_GROUPS, "Only for the Ranger. The other classes have their own window.");
-     else if (dashboardId === "trio-rogue-options") renderTrioClassOptions(content, panel, "Rogue", "rogue", [], "Used while the Rogue is part of the Trio.");
-     else if (dashboardId === "trio-mage-options") renderTrioClassOptions(content, panel, "Mage", "mage", [], "Used while a Mage is part of the Trio.");
+     else if (dashboardId === "trio-rogue-options") renderTrioClassOptions(content, panel, "Rogue", "rogue", [], "Quick skills and Mental Burst also apply to solo crab farming.");
+     else if (dashboardId === "trio-mage-options") renderTrioClassOptions(content, panel, "Mage", "mage", [], "Kiting is off by default. The burst reserve limits how much MP Mana Burst can spend.");
      else if (dashboardId === "trio-hunt") renderTrioHunt(content, panel);
      else if (dashboardId === "trio-hunt-menu") renderTrioHuntCatalog(content, panel);
      else if (dashboardId === "trio-hunt-sub") renderTrioHuntSub(content, panel);
