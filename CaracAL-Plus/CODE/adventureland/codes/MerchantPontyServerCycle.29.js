@@ -279,6 +279,14 @@ async function runMerchantPontyServerCycle(options) {
         merchantActivity("market", "Ponty check failed on " + current.region + " " + current.id + "; continuing the sweep.", "warning");
     }
 
+    if (MERCHANT_CONFIG.donation?.duringSweep && typeof merchantDonationDue === "function" && merchantDonationDue()) {
+        try {
+            await runMerchantDonation(true);
+        } catch (error) {
+            logError("Donation during Ponty sweep", error, "donation");
+        }
+    }
+
     state.index += 1;
     state.commandedAt = 0;
     if (state.index >= state.servers.length) {

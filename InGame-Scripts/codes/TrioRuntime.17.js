@@ -384,6 +384,16 @@ function mainLoop() {
         return;
     }
 
+    if (typeof merchantBossDue === "function" && merchantBossDue()) {
+        startAction("Golden Dart Gun", function () { return runFiniteTask(runMerchantBoss); });
+        return;
+    }
+
+    if (typeof merchantDonationDue === "function" && merchantDonationDue()) {
+        startAction("Donating", function () { return runFiniteTask(runMerchantDonation); });
+        return;
+    }
+
     var tree = typeof alHolidayTree === "function" && now() >= alHolidayRetryAt && alHolidayTree();
     if (tree && !threatNearby()) {
         startAction("Holiday Spirit", function () {
@@ -538,13 +548,6 @@ function mainLoop() {
                 runMerchantPontyQuickCheck() : runFiniteTask(doPonty);
         }, { quiet: quietPontyCheck });
         return;
-    }
-
-    if (MERCHANT_CONFIG.donation.enabled && now() - mrt.lastDonation > 60000) {
-        if (character.gold >= MERCHANT_CONFIG.donation.goldThreshold) {
-            startAction("Donating", function () { return runFiniteTask(doDonation); });
-            return;
-        }
     }
 
     if (merritStandNeeded()) {

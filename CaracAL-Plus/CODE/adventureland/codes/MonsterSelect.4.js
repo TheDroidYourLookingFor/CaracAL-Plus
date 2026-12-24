@@ -533,6 +533,7 @@ function setInterruptBossTypes(nextTypes) {
 /** One death is enough: the boss is unticked in the auto-interrupt list, and stays so until the player ticks it again. */
 function disableRaidBossAfterDeath(name) {
     var type = bossInterruptState && bossInterruptState.type;
+    if (trioRaidBossAlmostDead(parent.S && parent.S[type])) return false;
     if (TRIO_RAID_BOSS_TYPES.indexOf(type) === -1 || !interruptBossTypes[type]) return false;
     var remaining = Object.assign({}, interruptBossTypes);
     delete remaining[type];
@@ -596,6 +597,22 @@ function trioRaidLeaveHp(boss) {
     return Math.max(0.3, Math.min(0.7, (2 * hit + 2.5 * ball) / character.max_hp)) * character.max_hp;
 }
 
+/** The last 5% is over sooner than a trip to town and back: nobody leaves then, and a death there does not switch the boss off. */
+function trioRaidBossAlmostDead(boss) {
+    return !!(boss && boss.hp > 0 && boss.max_hp > 0 && boss.hp < boss.max_hp * 0.05);
+}
+
+/**
+ * True while the member who called the retreat still has a reason for it. A boss that looks at him only for a moment is none, and a
+ * hit ends the Town cast, so without this the Trio could stand there for two minutes without a single attack.
+ */
+function trioRaidMustLeave(boss, leaving) {
+    if (trioRaidBossAlmostDead(boss)) return false;
+    var limit = trioRaidLeaveHp(boss), onMe = boss.target === character.name && !(character.slots && character.slots.orb &&
+        character.slots.orb.name === "jacko" && skillReady("scare"));
+    return character.hp < (onMe ? Math.max(limit, 0.75 * character.max_hp) : limit) + (leaving ? 0.1 * character.max_hp : 0);
+}
+
 /** True while this member is on his way out or recovering; nothing else may move him or attack then. */
 function trioRaidRestTick(leader) {
     if (character.rip || trioCaveUnderway()) return false;
@@ -610,13 +627,17 @@ function trioRaidRestTick(leader) {
     var stray = boss && type !== boss.mtype && character.s && character.s.coop && character.s.coop.id === boss.id &&
         monsterMode !== boss.mtype && !(leader && leader.monsterMode === boss.mtype);
     if (!rest && boss && boss.mtype === type) {
-        var onMe = boss.target === character.name && !(character.slots && character.slots.orb && character.slots.orb.name === "jacko" &&
-            skillReady("scare"));
-        if (onMe || character.hp < trioRaidLeaveHp(boss)) {
+        if (trioRaidMustLeave(boss, false)) {
             rest = { type: type, at: now(), by: character.name };
             set(TRIO_RAID_REST_KEY, rest);
             trioActivity("combat", "Leaving " + (G.monsters[type].name || type) + " to recover (" + Math.round(character.hp / character.max_hp * 100) + "% HP).", "warning");
         }
+    }
+    if (rest && boss && boss.mtype === type && (trioRaidBossAlmostDead(boss) ||
+        rest.by === character.name && !(character.c && character.c.town) && !trioRaidMustLeave(boss, true))) {
+        set(TRIO_RAID_REST_KEY, null);
+        rest = null;
+        trioActivity("combat", "Staying at " + (G.monsters[type].name || type) + ": no need to leave any more.", "info");
     }
     if (!rest && !stray) return false;
     if (boss) {

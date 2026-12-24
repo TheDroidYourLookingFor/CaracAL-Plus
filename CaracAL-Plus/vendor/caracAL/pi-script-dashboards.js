@@ -4753,8 +4753,28 @@
       { path: "trioWatchdog.enabled", label: "Restart stale Trio scripts", type: "boolean", defaultValue: true },
       { path: "market.enabled", label: "Enable market stand", type: "boolean", defaultValue: false },
       { path: "ponty.enabled", label: "Enable Ponty flipping", type: "boolean", defaultValue: false },
-      { path: "donation.enabled", label: "Enable donation XP", type: "boolean", defaultValue: false },
       { path: "gathering.preferredSkill", label: "Preferred gathering", type: "select", options: [["auto", "Auto"], ["fishing", "Fishing"], ["mining", "Mining"]], defaultValue: "auto" },
+    ]},
+    { title: "GOLDEN DART GUN", ledger: "boss", help: "Uses a gun you already carry. Choose bosses below. Each encounter uses its own gold limit or the default when set to 0. With both limits at 0 the merchant stays home. Shots spend gold and can earn loot, not combat XP.", fields: [
+      { path: "bossHunt.enabled", label: "Join selected bosses", type: "boolean", defaultValue: false },
+      { path: "bossHunt.goldPerBoss", label: "Default gold per encounter", type: "number", min: 0, max: 1000000000, step: 1, defaultValue: 0 },
+      { path: "bossHunt.reserveGold", label: "Gold to keep on hand", type: "number", min: 0, max: 100000000000, step: 1, defaultValue: 500000 },
+      { path: "bossHunt.minHpPercent", label: "Minimum HP (%)", type: "number", min: 1, max: 100, step: 1, defaultValue: 80 },
+      ...Object.entries({ franky: "Franky", icegolem: "Ice Golem", dragold: "Dragold", mrpumpkin: "Mr. Pumpkin", mrgreen: "Mr. Green", snowman: "Snowman", crabxx: "Crabxx" }).flatMap(([id, name]) => [
+        { path: "bossHunt.bosses." + id, label: name, type: "boolean", defaultValue: false },
+        { path: "bossHunt.limits." + id, label: name + " gold limit", type: "number", min: 0, max: 1000000000, step: 1, defaultValue: 0 },
+      ]),
+    ]},
+    { title: "MERCHANT LEVELING", ledger: "donation", help: "Donations spend in-game gold. Set a cumulative budget and target level. The merchant checks the current server’s rate and can donate the whole remaining amount at once. Increase the total budget to authorize more. Daily limits reset at midnight UTC.", fields: [
+      { path: "donation.enabled", label: "Donate for XP", type: "boolean", defaultValue: false },
+      { path: "donation.targetLevel", label: "Stop at level", type: "number", min: 1, max: 100, step: 1, defaultValue: 60 },
+      { path: "donation.goldBudget", label: "Total gold budget (0 disables)", type: "number", min: 0, max: 100000000000, step: 1, defaultValue: 0 },
+      { path: "donation.dailyLimit", label: "Daily gold cap (0 unlimited)", type: "number", min: 0, max: 100000000000, step: 1, defaultValue: 0 },
+      { path: "donation.minRate", label: "Minimum XP per gold", type: "select", numeric: true, options: [[4.8, "4.8 · Best only"], [4, "4.0 or better"], [3.2, "3.2 · Any rate"]], defaultValue: 4.8 },
+      { path: "donation.keepGold", label: "Gold to keep on hand", type: "number", min: 0, max: 100000000000, step: 1, defaultValue: 500000 },
+      { path: "donation.duringSweep", label: "Check Ponty stops for 4.8 XP/gold", type: "boolean", defaultValue: false },
+      { path: "donation.useBank", label: "Allow bank withdrawals", type: "boolean", defaultValue: false },
+      { path: "donation.bankReserve", label: "Gold to keep in bank", type: "number", min: 0, max: 100000000000, step: 1, defaultValue: 500000000 },
     ]},
   ];
   function merchantSettingsValue(value) {
@@ -7225,6 +7245,9 @@
       try {
         form.querySelectorAll("[data-merchant-path]").forEach((input) => {
           const type = input.dataset.merchantType;
+          if (/^(bossHunt|donation)\./.test(input.dataset.merchantPath) && type === "number" && (!input.value || !input.checkValidity())) {
+            throw new Error("Enter a valid value for " + input.dataset.merchantPath);
+          }
           const value = type === "boolean" ? input.checked : (type === "number" ? (input.value === "" ? undefined : Number(input.value)) : input.value);
           if (value !== undefined) setPath(nextSettings, input.dataset.merchantPath, value);
         });
@@ -7241,7 +7264,7 @@
         const current = merchantSettingValue(settings, field);
         let input;
         if (field.type === "select") {
-          input = make("select", { "data-merchant-path": field.path, "data-merchant-type": field.type });
+          input = make("select", { "data-merchant-path": field.path, "data-merchant-type": field.numeric ? "number" : field.type });
           field.options.forEach(([value, label]) => input.append(make("option", { value, text: label })));
           input.value = String(current);
         } else {
@@ -7253,7 +7276,21 @@
         if (field.type === "boolean") grid.append(make("label", { class: "m3-check" }, input, make("span", { text: field.label })));
         else grid.append(make("label", { class: "m3-field" }, make("span", { text: field.label }), input));
       });
+      if (group.help) block.append(make("div", { class: "m3-help", text: group.help }));
       block.append(grid);
+      if (group.ledger === "boss") {
+        const last = entry(MERCHANT_NAME + ".MerchantBoss.v1")?.value?.last;
+        if (last) block.append(make("div", { class: "m3-help", text: "Last fight · " + last.boss + " · " + last.shots + " shots attempted · " + Number(last.spent).toLocaleString() + " gold reserved" }));
+      }
+      if (group.ledger === "donation") {
+        const log = entry(MERCHANT_NAME + ".MerchantDonationLog.entries")?.value;
+        const total = Number(log?.spent || 0);
+        const today = log?.day === new Date().toISOString().slice(0, 10) ? Number(log.today) : 0;
+        block.append(make("div", { class: "m3-help", text: "Gold reserved · " + total.toLocaleString() + " total · " + today.toLocaleString() + " today" }));
+        if (Array.isArray(log?.entries)) for (const row of log.entries.slice(-5).reverse()) {
+          block.append(make("div", { class: "m3-help", text: new Date(row.at).toLocaleString() + " · " + row.server + " · " + row.status + " · " + Number(row.gold).toLocaleString() + " gold · " + Number(row.xp).toLocaleString() + " XP" }));
+        }
+      }
       form.append(block);
     });
     const market = make("section", { class: "m3-section" }, make("div", { class: "m3-title", text: "MARKET DATA" }));

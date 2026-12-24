@@ -11,39 +11,6 @@
     throw new Error(message);
 })();
 
-async function doDonation() {
-    setMerchantStep("Visiting Lost and Found to donate gold");
-    if (!MERCHANT_CONFIG.donation.enabled) return;
-    if (character.gold < MERCHANT_CONFIG.donation.goldThreshold) return;
-    if (now() - mrt.lastDonation < 60000) return;
-
-    var dest = find_npc("lostandfound");
-    if (!dest) return;
-    merchantCheckpoint();
-    await merchantGoNpc(dest, "lostandfound");
-
-    try {
-        var goldBefore = character.gold;
-        var amount = Math.min(MERCHANT_CONFIG.donation.donateAmount, character.gold);
-        var result;
-        if (typeof donate_gold === "function") result = await Promise.resolve(donate_gold(amount));
-        else if (typeof donate === "function") result = await Promise.resolve(donate(amount));
-        else result = await merchantDeferredSocket("donate", { gold: amount }, "donate");
-        if (result && (result.failed || result.success === false)) throw result;
-        await sleep(500);
-        mrt.lastDonation = now();
-        if (character.gold >= goldBefore || goldBefore - character.gold < amount) {
-            game_log("Donation may have failed — gold did not decrease.", "orange");
-            return;
-        }
-        game_log("Donated " + amount + " gold for XP.", "#FFD700");
-        merchantActivity("donation", "Donated " + amount.toLocaleString() +
-            " gold for XP.", "success");
-    } catch (e) {
-        logError("Donation", e);
-    }
-}
-
 function statusSnapshot() {
     return {
         craftSafety: safeCraftState,

@@ -57,7 +57,7 @@ var MERCHANT_CONFIG = {
             stand0: true, stand1: true,
             computer: true, supercomputer: true,
             tracker: true,
-            rod: true, pickaxe: true,
+            rod: true, pickaxe: true, dartgun: true,
         }
     },
 
@@ -252,9 +252,23 @@ var MERCHANT_CONFIG = {
 
     donation: {
         enabled: false,
+        targetLevel: 60,
+        keepGold: 500000,
+        goldBudget: 0,
+        duringSweep: false,
+        minRate: 4.8,
+        dailyLimit: 0,
+        useBank: false,
+        bankReserve: 500000000
+    },
 
-        goldThreshold: 10_000_000,
-        donateAmount: 1_000_000
+    bossHunt: {
+        enabled: false,
+        goldPerBoss: 0,
+        reserveGold: 500000,
+        minHpPercent: 80,
+        bosses: { franky: false, icegolem: false, dragold: false, mrpumpkin: false, mrgreen: false, snowman: false, crabxx: false },
+        limits: { franky: 0, icegolem: 0, dragold: 0, mrpumpkin: 0, mrgreen: 0, snowman: 0, crabxx: 0 }
     },
 
     lootNearbyChests: true,

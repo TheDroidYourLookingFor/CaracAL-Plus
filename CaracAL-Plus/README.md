@@ -154,3 +154,12 @@ Fork and submit pull requests for additions. [Create issues](https://github.com/
 ## License
 
 GNU General Public License v3.0, see [LICENSE](LICENSE). The files taken from caracAL stay under the MIT licence in `vendor/caracAL/LICENSE`.
+
+### Merchant boss fights and leveling
+
+In **Merchant Configuration**, open **Golden Dart Gun** or **Merchant Leveling** and choose **Apply and Save**. Both features start off with zero spending authority.
+
+- Carry a Golden Dart Gun and select bosses on the current server. Set a default encounter budget or fill in individual limits. A zero individual limit uses the default. Uncheck a boss to skip it. Each shot reserves twice the current attack stat before firing. The game calculates the final charge, so a stat change in flight can change the cost. Failed or unconfirmed shots still count toward the limit. The Merchant yields to deliveries and stops firing at low HP or when targeted. Boss participation can earn loot but gives no combat XP.
+- Set a level target, a minimum XP rate and a **cumulative** donation budget. The script requests only the gold still needed at the quoted rate, up to the available funds and limits. A daily cap of zero allows the whole budget in one day. There is no one-minute pause between successful donations. The game sets the final rate when it accepts the donation. A server can cross a treasury threshold after the quote.
+- Keep the carried reserve below the gold the Merchant normally carries. Optional withdrawals also require banking enabled and respect the bank reserve. Optional Ponty checks use existing sweep stops at the best rate. They never initiate a server change.
+- Budgets are recorded in the Merchant's script storage. Review reserved amounts and recent donation results before raising limits. An unconfirmed donation stays reserved. Disable spending before resetting or restoring storage, which can reset these records.

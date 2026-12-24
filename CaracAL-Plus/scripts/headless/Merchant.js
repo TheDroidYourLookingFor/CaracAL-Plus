@@ -19,6 +19,8 @@
     "adventureland/codes/MerchantServices.83.js",
     "adventureland/codes/MerchantPontyServerCycle.29.js",
     "adventureland/codes/MerchantEvents.16.js",
+    "adventureland/codes/MerchantBoss.81.js",
+    "adventureland/codes/MerchantLeveling.84.js",
     "adventureland/codes/MerchantTrioRuntime.67.js",
     "adventureland/codes/RogueConfig.85.js",
     "adventureland/codes/MerchantRogueCourier.91.js",
