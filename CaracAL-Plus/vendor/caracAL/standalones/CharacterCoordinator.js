@@ -2230,6 +2230,7 @@ function install_monitor_wrapper(
       ok: true,
       characters: controls.list(),
       slots: typeof controls.slots === "function" ? controls.slots() : undefined,
+      team: JSON.parse(process.env.CARACAL_TEAM || "{}").members,
     });
   });
   wrapper.get("/pi-client-update/check", async (req, res) => {
@@ -3172,6 +3173,38 @@ function read_trio_map_details(map_id) {
     });
   }
 
+  /**
+   * A fighter who is switched on joins the team: on a free place, else on the place of a member who is switched off. The
+   * others start again to know him. One who runs a script of his own stays by himself.
+   */
+  function take_team_place(char_name) {
+    const { merchant, members } = JSON.parse(process.env.CARACAL_TEAM), meta = character_account_meta(char_name), block = character_manage[char_name];
+    if (!meta.ctype || meta.isMerchant || members.includes(char_name) || block.typescript ||
+      (block.script && !/Trio[^/]*\.js$|^caracAL\/examples\//.test(block.script))) return;
+    const active = (name) => character_manage[name] && character_manage[name].enabled !== false && !character_manage[name].paused && !character_manage[name].stopped;
+    const place = members.length < MAX_COMBAT_SLOTS ? members.length : members.findLastIndex((name) => !active(name));
+    if (place < 0) return;
+    const mates = [merchant, ...members.filter((name, index) => index !== place)].filter(active);
+    members[place] = char_name;
+    process.env.TEAM_MERCHANT = merchant === "no-merchant" ? "none" : merchant;
+    process.env.TEAM_TRIO = members.join(",");
+    process.env.CARACAL_TEAM = JSON.stringify(site_config.team(my_acc.response.characters));
+    block.script = mates.map((name) => character_manage[name].script).find((script) => /Trio[^/]*\.js$/.test(script || "")) || team_script(false);
+    try {
+      require("../../../scripts/setup-core").save({ TEAM_MERCHANT: process.env.TEAM_MERCHANT, TEAM_TRIO: process.env.TEAM_TRIO }, { managed: !process.env.CARACAL_LAUNCHER });
+    } catch (error) {
+      console.error("Could not save the new team", error);
+    }
+    console.log(`Team is now ${process.env.TEAM_TRIO}`);
+    for (const name of mates) {
+      with_control_lock(name, async () => {
+        if (!active(name)) return;
+        await softkill_block(character_manage[name]);
+        if (!character_manage[name].instance) start_char(name);
+      }).catch((error) => console.error(`Could not restart ${name} for the new team`, error));
+    }
+  }
+
   function resume_character(char_name, ownership) {
     return with_control_lock(char_name, async () => {
       if (ownership && !ownership()) throw new Error("Native character control ownership expired");
@@ -3179,6 +3212,7 @@ function read_trio_map_details(map_id) {
       if (!char_block) throw missing_character_error(char_name);
       if (!char_block.instance || char_block.enabled === false || char_block.paused === true || char_block.stopped === true) {
         assert_slot_available(char_name);
+        take_team_place(char_name);
       }
       char_block.paused = false;
       char_block.held = false;
@@ -3258,6 +3292,7 @@ function read_trio_map_details(map_id) {
       } else if (enabled_was_requested && patch.enabled === true) {
         if (!char_block.instance || char_block.enabled === false || char_block.paused === true || char_block.stopped === true) {
           assert_slot_available(char_name);
+          take_team_place(char_name);
         }
         char_block.paused = false;
         char_block.held = false;

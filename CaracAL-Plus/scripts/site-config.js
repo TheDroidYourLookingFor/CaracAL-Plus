@@ -1,5 +1,9 @@
 "use strict";
 
+const fs = require("node:fs");
+const path = require("node:path");
+const { parseEnv } = require("node:util");
+
 const MAX_FIGHTERS = 3;
 
 /** The names written in the settings: TEAM_TRIO holds up to three fighters. Before it there was one setting for each class. */
@@ -11,6 +15,13 @@ function named_team(env = process.env) {
     ...(value("TEAM_MERCHANT") && { merchant: value("TEAM_MERCHANT").replace(/^none$/, "no-merchant") }),
     ...(members && { members: [...new Set(members.map((name) => name.trim()).filter((name) => name && name !== "none"))].slice(0, MAX_FIGHTERS) }),
   };
+}
+
+/** The settings with the team as it was saved last: a swap of characters changes the file while the servers run. */
+function latest_env() {
+  const root = path.resolve(__dirname, "..");
+  const file = process.env.CARACAL_LAUNCHER ? process.env.CARACAL_ENV_FILE || path.join(process.env.CARACAL_HOME || root, ".env") : path.join(root, "runtime", "setup.env");
+  try { return { ...process.env, ...parseEnv(fs.readFileSync(file, "utf8")) }; } catch { return process.env; }
 }
 
 /**
@@ -41,4 +52,4 @@ function script(values) {
   return Object.entries(values).map(([name, value]) => `window.${name} = ${JSON.stringify(value).replaceAll("<", "\\u003c")};\n`).join("");
 }
 
-module.exports = { MAX_FIGHTERS, named_team, team, site, script };
+module.exports = { MAX_FIGHTERS, named_team, latest_env, team, site, script };

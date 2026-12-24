@@ -14126,6 +14126,18 @@
     }
   }
 
+  /** Every window is built for the team the page was opened with, so after a swap the page loads itself again, at most once in 20 seconds. */
+  function reloadForNewTeam(members) {
+    const own = window.CARACAL_TEAM?.members;
+    if (!Array.isArray(members) || !Array.isArray(own) || [...members].sort().join() === [...own].sort().join()) return false;
+    try {
+      if (Date.now() - Number(sessionStorage.getItem("caracal-team-reload")) < 20000) return false;
+      sessionStorage.setItem("caracal-team-reload", String(Date.now()));
+    } catch { return false; }
+    setTimeout(() => location.reload(), 1500);
+    return true;
+  }
+
   async function refreshCharacterControls() {
     if (operationsViewOnly) return;
     try {
@@ -14139,6 +14151,7 @@
       }
       if (!response.ok) return;
       const payload = await response.json();
+      reloadForNewTeam(payload.team);
       (payload.characters || []).forEach((state) => {
         if (state && state.name) controlStates.set(state.name, state);
       });

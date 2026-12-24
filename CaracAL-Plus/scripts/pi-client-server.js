@@ -1492,7 +1492,7 @@ async function serveCharacterClient(req, res, characterName) {
 async function serveBridge(req, res, fileName = "pi-client-bridge.js") {
   const filePath = path.join(ROOT, "scripts", fileName);
   try {
-    const site = fileName === "pi-client-bridge.js" ? site_config.script({ CARACAL_TEAM: site_config.named_team(), CARACAL_SITE: site_config.site() }) : "";
+    const site = fileName === "pi-client-bridge.js" ? site_config.script({ CARACAL_TEAM: site_config.named_team(site_config.latest_env()), CARACAL_SITE: site_config.site() }) : "";
     const body = Buffer.concat([Buffer.from(site), await fs.readFile(filePath)]);
     res.writeHead(200, {
       "content-type": "text/javascript; charset=utf-8",
