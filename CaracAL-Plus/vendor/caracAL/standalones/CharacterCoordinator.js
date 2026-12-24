@@ -3376,22 +3376,20 @@ function read_trio_map_details(map_id) {
     write_pi_monitor_settings(pi_monitor_settings);
   }
 
-  async function sync_character_settings() {
-    const account = await my_acc.updateInfo();
-    const account_names = Array.isArray(account && account.characters)
-      ? account.characters.map((character) => character && character.name).filter(Boolean)
-      : [];
-    const account_name_set = new Set(account_names);
+  /** Characters of the account that are not in the settings yet are added, switched off. Returns the added names. */
+  function add_account_characters(account) {
+    const account_names = (account && account.characters || []).map((character) => character && character.name).filter(Boolean);
     const added = [];
     for (const name of account_names) {
       if (character_manage[name]) continue;
       const character = {
-        realm: default_realm.key,
+        realm: current_team().realm || default_realm.key,
         script: team_script(character_account_meta(name).isMerchant),
         typescript: null,
         enabled: false,
         version: 0,
-        paused: true,
+        paused: false,
+        stopped: true,
         connected: false,
         instance: null,
         monitor: null,
@@ -3402,11 +3400,25 @@ function read_trio_map_details(map_id) {
         script: character.script,
         typescript: character.typescript,
         enabled: false,
+        stopped: true,
         version: 0,
       };
       added.push(name);
     }
-    write_pi_monitor_settings(pi_monitor_settings);
+    if (added.length) {
+      write_pi_monitor_settings(pi_monitor_settings);
+      console.log(`Added ${added.join(", ")} to the character list`);
+    }
+    return added;
+  }
+
+  add_account_characters(my_acc.response);
+  my_acc.add_listener(add_account_characters);
+
+  async function sync_character_settings() {
+    const known = new Set(Object.keys(character_manage)), account = await my_acc.updateInfo();
+    const account_names = account.characters.map((character) => character && character.name).filter(Boolean);
+    const account_name_set = new Set(account_names), added = account_names.filter((name) => !known.has(name));
     return {
       settings: monitor_settings_snapshot(cfg, character_manage),
       added,

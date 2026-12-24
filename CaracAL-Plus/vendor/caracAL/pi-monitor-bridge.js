@@ -12493,6 +12493,12 @@
   document.addEventListener("scroll", closeUnitHint, true);
   document.addEventListener("visibilitychange", closeUnitHint);
 
+  /** Someone who only changes the server keeps his place for a minute; someone who was stopped does not. */
+  function liveSwitchedOff(name) {
+    const state = controlStates.get(name);
+    return Boolean(state && (state.stopped || (state.enabled === false && !state.paused)));
+  }
+
   function operationsRenderLiveDashboard(dashboard, snapshots) {
     const now = Date.now();
     if (!operationsLiveForceRender && dashboard.dataset.layoutKey?.endsWith(":live") && (now - operationsLiveLastRenderAt) < (liveUi.lowPower ? 1600 : 800)) {
@@ -12505,7 +12511,7 @@
     document.body.classList.remove("caracal-detailed-layout");
     document.documentElement.dataset.caracalLiveTheme = operationsLiveTheme;
     snapshots.forEach((snap) => liveSeen.set(snap.name, { snap, at: Date.now() }));
-    const away = Array.from(liveSeen.values()).filter(({ snap, at }) => Date.now() - at < 60000 && !snapshots.some((s) => s.name === snap.name));
+    const away = Array.from(liveSeen.values()).filter(({ snap, at }) => Date.now() - at < 60000 && !liveSwitchedOff(snap.name) && !snapshots.some((s) => s.name === snap.name));
     snapshots = snapshots.concat(away.map(({ snap }) => snap));
     snapshots.forEach((snap) => { if (!liveCardOrder.includes(snap.name)) liveCardOrder.push(snap.name); });
     snapshots = snapshots.slice().sort((a, b) => liveCardOrder.indexOf(a.name) - liveCardOrder.indexOf(b.name));
@@ -13614,7 +13620,7 @@
           });
           const clsLabel = c.ctype ? (c.ctype[0].toUpperCase() + c.ctype.slice(1)) : "Combat";
           const lvLabel = c.level > 0 ? ` · Lv.${c.level}` : "";
-          const stateLabel = c.stopped ? "Stopped" : c.paused ? "Paused" : "Offline";
+          const stateLabel = c.running ? (c.stopped ? "Stopping" : "Starting") : c.stopped ? "Stopped" : c.paused ? "Paused" : "Offline";
           const sub = operationsMake("div", "clive-pcard-ping", `${clsLabel}${lvLabel} · ${stateLabel}`);
           sub.style.cssText = "font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
           meta.append(
@@ -14247,8 +14253,11 @@
     button.disabled = true;
     try {
       liveClientRelease(name);
+      const known = controlStates.get(name);
+      if (known) controlStates.set(name, { ...known, stopped: true, paused: false, enabled: false });
+      operationsRequestLiveRender();
       await characterControlRequest(name, "stop");
-      renderOperationsDashboard();
+      operationsRequestLiveRender();
     } catch (error) {
       console.error("Character stop failed", name, error);
       if (error && error.auth) markCharacterControlsViewOnly();
@@ -14257,6 +14266,7 @@
       button.disabled = false;
       updateCharacterStopButton(button);
       await refreshCharacterControls();
+      operationsRequestLiveRender();
     }
   }
 
