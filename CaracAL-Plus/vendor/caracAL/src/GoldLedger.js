@@ -1,0 +1,109 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+
+const LIMIT = 40000;
+const LOOT = "Loot Gold";
+
+/** What a vendor purchase is filed under. */
+function buyCategory(name, G) {
+  const type = G?.items?.[name]?.type;
+  if (type === "uscroll" || type === "cscroll" || type === "offering") return "Scrolls & Upgrades";
+  if (type === "pot" || type === "elixir") return "Potions & Supplies";
+  return "Vendor Purchases";
+}
+
+/** Turns one message of the game server into a movement of gold, or null. `partner` is the other player, if there is one. */
+function goldEvent(kind, data, game) {
+  const { character, G } = game;
+  if (!character || !data || typeof data !== "object") return null;
+  const entry = (income, category, gold, item, more) => Number.isFinite(gold) && gold > 0
+    ? { income, category, gold: Math.round(gold), item: item?.name || null, level: Number(item?.level) || 0, q: Number(item?.q) || 1, ...more } : null;
+  if (kind === "chest_opened") return entry(true, LOOT, data.gold);
+  if (kind === "ui") {
+    if (data.type === "+$$") {
+      const sold = data.seller === character.name;
+      if (!sold && data.buyer !== character.name) return null;
+      const total = data.item?.price * (data.item?.q || 1);
+      return entry(sold, sold ? "Market Sales" : "Market Buys", sold ? total * (1 - (Number(character.tax) || 0)) : total, data.item, { partner: sold ? data.buyer : data.seller });
+    }
+    if ((data.type !== "+$p" && data.type !== "+$f") || data.name !== character.name || typeof game.calculate_item_value !== "function") return null;
+    return entry(false, "Ponty Purchases", game.calculate_item_value(data.item) * (G?.items?.[data.item?.name]?.cash ? 3 : 2) * (data.item?.q || 1), data.item);
+  }
+  const response = String(data.response || "");
+  if (response === "buy_success") return entry(false, buyCategory(data.name, G), data.cost, data);
+  if (response === "gold_received" && data.cevent === "sell") return entry(true, "Vendor Sales", data.gold, data.item);
+  if (response === "gold_received") return entry(true, data.name ? "From Players" : "Other Income", data.gold, null, { partner: data.name });
+  if (response === "gold_sent") return entry(false, "Sent to Players", data.gold, null, { partner: data.name });
+  if (response === "mail_item_taken") return entry(true, "Mail", data.gold);
+  if (response === "craft") return entry(false, "Crafting & Fees", G?.craft?.[data.name]?.cost, { name: data.name });
+  if (response.startsWith("donate_") && Number.isFinite(data.xprate)) return entry(false, "Donations", data.gold);
+  return null;
+}
+
+/** Keeps every movement of gold in one file. Equal ones close together become one line, loot one line per hour. */
+function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
+  let rows = null, dirty = false, savedAt = 0;
+
+  function load() {
+    if (rows) return rows;
+    rows = [];
+    let text = "";
+    try { text = fs.readFileSync(file, "utf8"); } catch { return rows; }
+    try {
+      const saved = JSON.parse(text).rows;
+      if (!Array.isArray(saved)) throw new Error("no rows");
+      rows = saved;
+    } catch { fs.renameSync(file, `${file}.damaged-${clock()}`); }
+    return rows;
+  }
+
+  function save() {
+    if (!dirty) return;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file + ".tmp", JSON.stringify({ version: 1, rows }), { mode: 0o600 });
+    fs.renameSync(file + ".tmp", file);
+    dirty = false;
+    savedAt = clock();
+  }
+
+  function add(name, entry, own = []) {
+    if (!name || !entry || !(entry.gold > 0) || own.includes(entry.partner)) return;
+    const at = clock(), loot = entry.category === LOOT;
+    load();
+    for (let i = rows.length - 1, seen = 0; i >= 0 && seen < 60; i--, seen++) {
+      const row = rows[i];
+      if (row.name !== name || row.category !== entry.category || row.income !== entry.income || row.item !== entry.item || row.level !== entry.level || row.partner !== entry.partner) continue;
+      if (loot ? Math.floor(row.at / 3600000) !== Math.floor(at / 3600000) : at - row.at > 300000) break;
+      Object.assign(row, { last: at, gold: row.gold + entry.gold, q: row.q + entry.q });
+      return changed();
+    }
+    rows.push({ at, last: at, name, ...entry });
+    if (rows.length > LIMIT) rows.splice(0, rows.length - LIMIT);
+    changed();
+  }
+
+  function changed() {
+    dirty = true;
+    if (clock() - savedAt >= saveEvery) try { save(); } catch (error) { savedAt = clock(); console.warn("gold ledger was not saved: %s", error.message); }
+  }
+
+  /** Totals of everything since a time, and its newest lines. */
+  function read(since = 0, limit = 1000) {
+    const found = load().filter((row) => row.last >= since);
+    const sum = { income: {}, spending: {}, characters: {} };
+    for (const row of found) {
+      const side = row.income ? sum.income : sum.spending;
+      side[row.category] = (side[row.category] || 0) + row.gold;
+      const own = (sum.characters[row.name] ??= { loot: 0, net: 0 });
+      if (row.category === LOOT) own.loot += row.gold;
+      else own.net += row.income ? row.gold : -row.gold;
+    }
+    return { recordedFrom: rows[0]?.at || null, count: found.length, ...sum, rows: found.sort((a, b) => b.last - a.last).slice(0, limit) };
+  }
+
+  return { add, read, save };
+}
+
+module.exports = { goldEvent, createGoldLedger };

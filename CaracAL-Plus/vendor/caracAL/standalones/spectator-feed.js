@@ -4,18 +4,27 @@
 module.exports = function createSpectatorFeed() {
   const frames = new Map();
   const clients = new Set();
+  const gears = new Map();
+  const wardrobes = new Set();
   const encode = frame => "data: " + JSON.stringify(frame) + "\n\n";
   const compact = new WeakMap();
   const { Z_SYNC_FLUSH } = require("node:zlib").constants;
   let sequence = 0;
   function publish(character, frame) {
     const live = { ...frame, character, sequence: ++sequence };
+    if (live.stopped) gears.delete(character);
     if (live.stopped) frames.delete(character);
     else frames.set(character, { ...live, events: [] });
     if (!clients.size) return;
     let payload;
     const full = () => (payload ??= encode(live));
     for (const send of clients) send(character, full, live);
+  }
+
+  /** What a character wears and carries goes out the moment it changes, to the pages that show that character. */
+  function wear(character, gear) {
+    gears.set(character, "data: " + JSON.stringify({ character, gear }) + "\n\n");
+    for (const show of wardrobes) show(character);
   }
 
   /**
@@ -62,8 +71,15 @@ module.exports = function createSpectatorFeed() {
       later.unref?.();
       waiting.set(name, later);
     };
-    const drain = () => { blocked = false; };
+    let gearWaits = false;
+    const show = (name) => {
+      if (name !== view || !gears.has(name)) return;
+      gearWaits = blocked;
+      if (!blocked) write(gears.get(name));
+    };
+    const drain = () => { blocked = false; if (gearWaits) show(view); };
     function close() {
+      wardrobes.delete(show);
       clearInterval(timer);
       for (const later of waiting.values()) clearTimeout(later);
       waiting.clear();
@@ -75,6 +91,8 @@ module.exports = function createSpectatorFeed() {
     res.on("drain", drain);
     clients.add(send);
     for (const name of frames.keys()) put(name);
+    wardrobes.add(show);
+    show(view);
     return close;
   }
 
@@ -118,5 +136,5 @@ module.exports = function createSpectatorFeed() {
     clients.add(send);
     for (const [name, frame] of frames) send(name, () => encode(frame));
   }
-  return { frames, publish, subscribe, subscribeSlim };
+  return { frames, publish, wear, subscribe, subscribeSlim };
 };

@@ -120,6 +120,8 @@ const bossReports = new Map();
 const latencyReports = new Map();
 const { latencyRows } = require("../src/character-latency");
 const spectatorFeed = require("./spectator-feed")();
+const goldLedger = require("../src/GoldLedger").createGoldLedger(path.join(PI_PROJECT_ROOT, "runtime", "gold-ledger.json"));
+process.on("exit", () => { try { goldLedger.save(); } catch (_) { } });
 let pi_monitor_server_latency_store = null;
 let pi_monitor_server_latency_write = Promise.resolve();
 let account_code_sync_in_progress = null;
@@ -1976,6 +1978,10 @@ function install_monitor_wrapper(
   });
   wrapper.get("/pi-monitor/stats", async (req, res) => {
     try {
+      if (req.query.ledger !== undefined) {
+        res.setHeader("Cache-Control", "no-store");
+        return res.json({ ok: true, ...goldLedger.read(Number(req.query.ledger) || 0) });
+      }
       const store = await read_monitor_stats_store();
       if (req.query.summary === "1") {
         const now = Date.now();
@@ -2851,11 +2857,15 @@ function read_trio_map_details(map_id) {
             else bossReports.delete(char_name);
           }
           break;
+        case "pi_gold":
+          if (char_block.instance === result) goldLedger.add(char_name, m.entry, (my_acc.response.characters || []).map((character) => character.name));
+          break;
         case "pi_spectator_frame":
           if (m.frame && typeof m.frame === "object" && m.frame.self && m.frame.self.name) {
             if (char_block.instance === result) {
               if (m.latency) latencyReports.set(char_name, { at: Date.now(), sample: m.latency });
               spectatorFeed.publish(char_name, m.frame);
+              if (m.gear) spectatorFeed.wear(char_name, m.gear);
             }
           }
           break;

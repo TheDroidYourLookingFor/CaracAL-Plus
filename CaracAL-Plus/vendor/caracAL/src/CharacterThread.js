@@ -1363,6 +1363,8 @@ async function make_game(proc_args) {
     const frameInterval = 125;
     const latency = require("./character-latency").characterLatency(frameInterval);
     let nextTimersAt = 0;
+    const gearChange = require("./live-gear").gearWatch();
+    const { goldEvent } = require("./GoldLedger");
     const spectatorEvents = [];
     const rollingDps = createRollingDps();
     const healHits = [];
@@ -1387,6 +1389,12 @@ async function make_game(proc_args) {
       if (spectatorSocketBound || !game_context.socket || typeof game_context.socket.on !== "function") return;
       spectatorSocketBound = true;
       game_context.socket.on("disconnect", latency.reset);
+      ["game_response", "ui", "chest_opened"].forEach((kind) => game_context.socket.on(kind, (data) => {
+        try {
+          const entry = goldEvent(kind, data, game_context);
+          if (entry && process.connected !== false) process.send({ type: "pi_gold", entry }, () => {});
+        } catch (_) {}
+      }));
       game_context.socket.on("ping_ack", () => {
         const samples = game_context.pings;
         if (samples?.length && game_context.character) latency.reply(samples[samples.length - 1]);
@@ -1495,6 +1503,7 @@ async function make_game(proc_args) {
         process.send({
           type: "pi_spectator_frame",
           latency: latency.tick(),
+          gear: gearChange(ch, game_context.G),
           frame: { at: Date.now(), self, entities: ents, events },
         }, () => {});
       } catch (_) {}

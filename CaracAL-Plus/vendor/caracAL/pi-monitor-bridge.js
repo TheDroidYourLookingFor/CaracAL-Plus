@@ -109,6 +109,9 @@
   let operationsLiveLedgerRange = opsReadStorage("caracal-live-ledger-range", "24h");
   let operationsLiveLedgerTxFilter = "all";
   let operationsLiveLedgerSearch = "";
+  const operationsLiveLedger = { range: null, data: null, askedAt: 0, asking: false };
+  const operationsLiveGear = new Map();
+  let operationsLiveGearTimer = null;
   let operationsLiveControlsModalOpen = false;
   document.addEventListener("keydown", (evt) => {
     if (evt.key === "Escape" && operationsLiveGraphPanel?.classList.contains("is-expanded")) opsLiveExpandGraphs(false);
@@ -5554,7 +5557,9 @@
 
   function operationsSnapshot(box) {
     const name = operationsRead(box, "name", "Character");
-    const shared = operationsSharedCharacter(name);
+    const stored = operationsSharedCharacter(name);
+    const liveGear = operationsLiveGear.get(name);
+    const shared = stored && liveGear ? { ...stored, dashboard: { ...stored.dashboard, ...liveGear } } : stored;
     const dashboard = shared?.dashboard || {};
     const state = shared?.state || {};
     const metrics = shared?.metrics || {};
@@ -5566,7 +5571,7 @@
         : {};
     const dashboardInventorySlots = operationsInventorySnapshotSlots(dashboardInventory);
     const storedInventorySlots = dashboardInventorySlots.length ? dashboardInventorySlots : operationsInventorySnapshotSlots(inventoryRecord);
-    const liveInventorySlots = operationsInventorySlotsFromText(operationsRead(box, "inventory_slots", ""));
+    const liveInventorySlots = liveGear ? [] : operationsInventorySlotsFromText(operationsRead(box, "inventory_slots", ""));
     const hasStoredInventorySnapshot = Boolean(
       dashboard.inventory && typeof dashboard.inventory === "object"
       || Array.isArray(inventoryRecord?.items)
@@ -10384,10 +10389,12 @@
   function opsSpectatorIngest(msg) {
     const key = msg?.character || msg?.self?.name;
     if (!key) return;
+    if (msg.gear) return operationsLiveGearShow(key, msg.gear);
     const prev = opsSpectatorFrames.get(key);
     if (prev && msg.sequence <= prev.sequence) return;
     if (msg.stopped) {
       opsSpectatorRelogs.add(key);
+      operationsLiveGear.delete(key);
       return opsSpectatorFrames.delete(key);
     }
     if (!msg.self?.name) return;
@@ -10431,7 +10438,37 @@
     }
   }
 
+  /** Takes what the character on screen wears and carries from the live stream; the stored copy is up to 13 s old. Paints it at once, but not more than four times a second. */
+  function operationsLiveGearShow(name, gear) {
+    operationsLiveGear.set(name, gear);
+    if (operationsLiveSidebarTab !== "character" || operationsLiveGearTimer) return;
+    const wait = Math.max(0, operationsLiveLastRenderAt + 250 - Date.now());
+    operationsLiveGearTimer = window.setTimeout(() => {
+      operationsLiveGearTimer = null;
+      const dashboard = document.getElementById(OPERATIONS_DASHBOARD_ID);
+      if (operationsLayoutMode !== "live" || !dashboard) return;
+      dashboard.dataset.layoutKey = "";
+      renderOperationsDashboard();
+    }, wait);
+  }
+
+  /** Asks the server for the ledger of a time range. It is the server that keeps it, so nothing scrolls away. */
+  async function operationsLoadLedger(range, since) {
+    const ledger = operationsLiveLedger;
+    if (ledger.asking || (ledger.range === range && Date.now() - ledger.askedAt < 5000)) return;
+    ledger.asking = true;
+    ledger.askedAt = Date.now();
+    try {
+      const { response, payload } = await operationsFetchJsonDeadline(`${OPERATIONS_STATS_ENDPOINT}?ledger=${since}`, { cache: "no-store", credentials: "same-origin" });
+      if (!response.ok || !payload?.ok) throw new Error(payload?.error || "The ledger could not be read");
+      Object.assign(ledger, { range, data: payload });
+    } catch (error) { console.warn("Ledger:", error?.message || error); }
+    ledger.asking = false;
+    if (operationsLiveLedgerModalOpen) operationsRequestLiveRender();
+  }
+
   function opsSpectatorReset() {
+    operationsLiveGear.clear();
     opsSpectatorFrames.clear();
     opsSpectatorPopups.length = opsSpectatorBeams.length = 0;
   }
@@ -10442,6 +10479,7 @@
     const changedView = opsSpectatorSource && view !== opsSpectatorView;
     if (opsSpectatorSource && !changedView) return;
     opsSpectatorView = view;
+    operationsLiveGear.clear();
     try {
       opsSpectatorSource?.close();
       const source = new EventSource(`/pi-monitor/spectator/stream?view=${encodeURIComponent(view || "")}`);
@@ -13367,6 +13405,7 @@
       if (!old || bgNode?.parentElement !== dashboard) return void children.push(backdrop);
       keptModal = old;
       children.push(old);
+      if (kind === "ledger" && document.activeElement?.type === "search" && old.contains(document.activeElement)) return;
       const swap = (previous, next) => {
         if (previous.outerHTML !== next.outerHTML) previous.replaceWith(next);
       };
@@ -13593,55 +13632,6 @@
       const mBody = operationsMake("div", "clive-modal-body");
       mBody.style.cssText = "flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:12px;";
 
-      const parseGold = (raw) => {
-        if (typeof raw !== "string") return NaN;
-        const cleaned = raw.replace(/,/g, "").trim();
-        const match = cleaned.match(/^([0-9]+(?:\.[0-9]+)?)\s*([kmb])?$/i);
-        if (!match) return NaN;
-        const num = Number(match[1]);
-        if (!Number.isFinite(num)) return NaN;
-        const suffix = (match[2] || "").toLowerCase();
-        const mult = suffix === "b" ? 1e9 : suffix === "m" ? 1e6 : suffix === "k" ? 1e3 : 1;
-        return Math.round(num * mult);
-      };
-      const classifyTx = (charName, evt) => {
-        const msg = String(evt?.message || evt?.text || "").trim();
-        if (!msg) return null;
-        const lower = msg.toLowerCase();
-        if (/\b(deposit(?:ed)?|withdr(?:e|a)w(?:n)?|sent\s+to\s+|to\s+bank|from\s+bank|transferred|courier)\b/i.test(lower) && !/\b(sold|bought|purchased|spent|paid)\b/i.test(lower)) {
-          return null;
-        }
-        const goldMatch = msg.match(/(?:for|spent|paid|received|earned|collected|gained|cost)\s+([0-9][0-9,]*(?:\.[0-9]+)?\s*[kmb]?)\s*(?:gold|g\b)/i)
-          || msg.match(/([0-9][0-9,]*(?:\.[0-9]+)?\s*[kmb]?)\s*gold\b/i);
-        if (!goldMatch) return null;
-        const amount = parseGold(goldMatch[1]);
-        if (!Number.isFinite(amount) || amount <= 0) return null;
-        const ts = Number(evt?.at ?? evt?.timestamp ?? evt?.time) || 0;
-        let direction = null;
-        let category = "Other";
-        if (/\bsold\b/i.test(lower)) {
-          direction = "in";
-          if (/\bvendor|npc|shop\b/i.test(lower)) category = "Vendor Sales";
-          else if (/\bmarket|stand|player|buyer\b/i.test(lower)) category = "Market Sales";
-          else category = "Item Sales";
-        } else if (/\b(earned|looted|collected|received|gained|reward|exchange)\b/i.test(lower) && !/\b(bought|purchased|spent|paid)\b/i.test(lower)) {
-          direction = "in";
-          if (/\bloot\b/i.test(lower)) category = "Loot Gold";
-          else if (/\bexchange\b/i.test(lower)) category = "Exchange Rewards";
-          else category = "Other Income";
-        } else if (/\b(bought|purchased|spent|paid)\b/i.test(lower)) {
-          direction = "out";
-          if (/\bponty|secondhands\b/i.test(lower)) category = "Ponty Purchases";
-          else if (/\bscroll|cscroll|upgrade|compound|offering\b/i.test(lower)) category = "Scrolls & Upgrades";
-          else if (/\bhpot|mpot|potion|elixir\b/i.test(lower)) category = "Potions & Supplies";
-          else if (/\bmarket|stand|player\b/i.test(lower)) category = "Market Buys";
-          else if (/\bcraft|fee|commission\b/i.test(lower)) category = "Crafting & Fees";
-          else category = "Other Spending";
-        }
-        if (!direction) return null;
-        return { ts, charName: charName || evt?.character || "Team", direction, category, amount, message: msg };
-      };
-
       const hour = 3600000;
       const ranges = { "1h": hour, "6h": 6 * hour, "24h": 24 * hour, "7d": 168 * hour, "30d": 720 * hour, "1y": 8760 * hour, All: Infinity };
       const range = ranges[operationsLiveLedgerRange] ? operationsLiveLedgerRange : "24h";
@@ -13662,50 +13652,16 @@
         rangeRow.appendChild(b);
       });
 
-      const seenTx = new Set();
-      const allTx = [];
-      const addEvt = (name, evt) => {
-        const tx = classifyTx(name, evt);
-        if (!tx) return;
-        if (since && tx.ts && tx.ts < since) return;
-        const dedup = `${tx.ts}|${tx.charName}|${tx.message}`;
-        if (seenTx.has(dedup)) return;
-        seenTx.add(dedup);
-        allTx.push(tx);
-      };
-      (snapshots || []).forEach((s) => {
-        operationsCharacterActivityEvents(s.name, s).forEach((evt) => addEvt(s.name, evt));
-      });
+      void operationsLoadLedger(range, since);
+      const ledger = operationsLiveLedger.range === range ? operationsLiveLedger.data : null;
+      const allTx = (ledger?.rows || []).map((row) => ({ ts: row.last, charName: row.name, direction: row.income ? "in" : "out", category: row.category, amount: row.gold,
+        message: row.item ? `${row.q > 1 ? `${operationsFormatInteger(row.q)}x ` : ""}${window.G?.items?.[row.item]?.name || row.item}${row.level ? ` +${row.level}` : ""}${row.partner ? ` · ${row.partner}` : ""}`
+          : row.partner || (row.category === "Loot Gold" ? `${operationsFormatInteger(row.q)} chest(s)` : row.category) }));
       const sharedState = operationsStorageSnapshot?.entries || {};
-      const mLogKey = Object.keys(sharedState).find((k) => k.endsWith(".MerchantActivityLog.entries"));
-      const mLog = mLogKey ? sharedState[mLogKey]?.value : null;
-      const mLogOwner = mLogKey ? mLogKey.slice(0, -".MerchantActivityLog.entries".length) : "Merchant";
-      if (Array.isArray(mLog)) mLog.forEach((evt) => addEvt(evt?.character || mLogOwner, evt));
-      allTx.sort((a, b) => b.ts - a.ts);
-
-      const incomeByCat = new Map();
-      const spendByCat = new Map();
-      const charLoggedNet = new Map();
-      let loggedIncome = 0;
-      let loggedSpend = 0;
-      allTx.forEach((tx) => {
-        if (tx.direction === "in") {
-          loggedIncome += tx.amount;
-          incomeByCat.set(tx.category, (incomeByCat.get(tx.category) || 0) + tx.amount);
-          charLoggedNet.set(tx.charName, (charLoggedNet.get(tx.charName) || 0) + tx.amount);
-        } else {
-          loggedSpend += tx.amount;
-          spendByCat.set(tx.category, (spendByCat.get(tx.category) || 0) + tx.amount);
-          charLoggedNet.set(tx.charName, (charLoggedNet.get(tx.charName) || 0) - tx.amount);
-        }
-      });
-
-      const trio = operationsTrioRecord(snapshots);
-      const sessionLootTotal = Number(operationsSessionGoldValue(trio)) || 0;
-      if (sessionLootTotal > 0 && !incomeByCat.has("Loot Gold (Session)")) {
-        incomeByCat.set("Loot Gold (Session)", sessionLootTotal);
-      }
-      const totalIncomeDisplay = loggedIncome + (sessionLootTotal > 0 ? sessionLootTotal : 0);
+      const incomeByCat = new Map(Object.entries(ledger?.income || {}));
+      const spendByCat = new Map(Object.entries(ledger?.spending || {}));
+      const total = (map) => [...map.values()].reduce((sum, gold) => sum + gold, 0);
+      const recorded = ledger?.recordedFrom ? `Recorded since ${new Date(ledger.recordedFrom).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ledger ? "Nothing recorded yet" : "Loading…";
 
       const acct = operationsAccountGold(snapshots);
       const histPts = operationsGoldBalanceHistory(snapshots, since, "accountGold") || [];
@@ -13713,7 +13669,7 @@
 
       const tabRow = operationsMake("div");
       tabRow.style.cssText = "display:flex;gap:6px;";
-      [["overview", "Overview"], ["transactions", `Transactions (${allTx.length})`]].forEach(([id, label]) => {
+      [["overview", "Overview"], ["transactions", `Transactions (${operationsFormatInteger(ledger?.count || 0)})`]].forEach(([id, label]) => {
         const b = operationsMake("button", `clive-tab${operationsLiveLedgerTab === id ? " is-active" : ""}`, label);
         b.type = "button";
         b.addEventListener("click", () => {
@@ -13756,14 +13712,14 @@
       );
       addKpi(
         "Income Tracked",
-        `+${operationsFormatCompact(totalIncomeDisplay)}`,
-        `Session loot ${operationsFormatCompact(sessionLootTotal)} · Logged ${operationsFormatCompact(loggedIncome)}`,
+        `+${operationsFormatCompact(total(incomeByCat))}`,
+        recorded,
         "#4ade80",
       );
       addKpi(
         "Spending Tracked",
-        `-${operationsFormatCompact(loggedSpend)}`,
-        `${allTx.filter((t) => t.direction === "out").length} logged expense(s)`,
+        `-${operationsFormatCompact(total(spendByCat))}`,
+        recorded,
         "#f87171",
       );
       mBody.appendChild(kpiGrid);
@@ -13811,7 +13767,7 @@
         charCard.style.cssText = "padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.7);";
         const charLbl = operationsMake("div", "clive-section-label", "By Character");
         charLbl.style.margin = "0 0 2px";
-        const charNote = operationsMake("div", "clive-pcard-ping", "Carried gold shifts during courier sweeps, banking over 1M, upgrades, and Ponty buys. Loot Gold tracks gross drops.");
+        const charNote = operationsMake("div", "clive-pcard-ping", "Carried gold shifts during courier sweeps, banking over 1M, upgrades, and Ponty buys. Logged Net is everything except loot.");
         charNote.style.cssText = "font-size:10px;opacity:0.65;margin-bottom:6px;";
         charCard.append(charLbl, charNote);
         const tbl = operationsMake("table");
@@ -13826,9 +13782,7 @@
         (snapshots || []).forEach((s) => {
           const tr = operationsMake("tr");
           const carried = Number(s.gold);
-          const cm = sharedState[s.name + ".CaracAL.Metrics.v2"]?.value || sharedState[s.name + ".Trio.metricsData"]?.value || null;
-          const lootGold = cm ? Number(cm.lootGold ?? cm.goldEarned ?? cm.totals?.goldEarned ?? cm.totals?.gold) : NaN;
-          const logged = charLoggedNet.get(s.name) || 0;
+          const { loot: lootGold = 0, net: logged = 0 } = ledger?.characters?.[s.name] || {};
           [
             [s.name, "left", ""],
             [Number.isFinite(carried) ? operationsFormatCompact(carried) : "—", "right", "#facc15"],
