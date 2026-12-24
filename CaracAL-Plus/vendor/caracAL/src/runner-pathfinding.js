@@ -9,6 +9,8 @@ function optimizeRunnerPathfinding(source) {
   if (source.split(goal).length !== 2 || source.split(edge).length !== 2) return source;
 
   let out = source
+    .replace("if (mssince(timer) > ((!parent.is_hidden() && 40) || 500)) return;",
+      "if (mssince(timer) > 40) return;")
     .replace(goal, `if (c_dist < smart.edge ||
           (start % 16 === 0 && can_move({ map: current.map, x: current.x, y: current.y,
             going_x: smart.x, going_y: smart.y, base: character.base }))) {`)
