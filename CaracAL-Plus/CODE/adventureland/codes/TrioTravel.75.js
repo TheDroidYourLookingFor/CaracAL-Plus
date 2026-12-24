@@ -50,6 +50,7 @@ function findCombatTarget() {
         return assistTarget;
     }
 
+    tickThreatEntities();
     var cacheKey = combatTargetCacheKey();
     if (_combatTargetCacheKey === cacheKey && timestamp - _combatTargetCacheAt < 250) {
         if (!_combatTargetCache || monsterIsSafeToClaim(_combatTargetCache, _combatTargetCache.mtype)) {
@@ -402,11 +403,26 @@ function trioHuntTravelWaypoint(destination) {
 
 var TRIO_TOWN_TRIP_PX = 600;
 var trioTownTripBlockedUntil = 0;
+var trioHurriedTrip = null;
 
 /** True when a trip may start with a Town cast: a long one, outside the cave, with nobody hitting him, because a hit ends the cast. */
 function trioTripMayUseTown(destination) {
     return now() >= trioTownTripBlockedUntil && !trioCaveUnderway() && !characterIsUnderAttack() &&
         (destination.map !== character.map || distance(character, destination) > TRIO_TOWN_TRIP_PX);
+}
+
+/** A trip that began under attack was planned without Town. Once the attackers are left behind, it is planned again with it. */
+function trioReplanHurriedTrip() {
+    var trip = trioHurriedTrip;
+    if (!trip || now() - trip.at < 1500) return false;
+    if (!smart.moving || is_transporting(character)) {
+        trioHurriedTrip = null;
+        return false;
+    }
+    if (!trioTripMayUseTown(trip.destination)) return false;
+    trioHurriedTrip = null;
+    cancelSmartTravel();
+    return startSmartTravel(trip.destination, true);
 }
 
 function startSmartTravel(destination, force, huntTransition) {
@@ -452,6 +468,7 @@ function startSmartTravel(destination, force, huntTransition) {
             trioHuntTravelWaypoint(destination) : null;
         var walkingTo = directRoute ? destination : waypoint;
         smart.use_town = withTown;
+        trioHurriedTrip = !walkingTo && !withTown && characterIsUnderAttack() ? { destination: destination, at: now() } : null;
         attempt = walkingTo ? move(Number(walkingTo.x), Number(walkingTo.y)) : smart_move(destination);
     } catch (error) {
         recordTrioTravelFailure(error);
@@ -751,6 +768,7 @@ function trioFollowHoppingEvent() {
 }
 
 function travelToTeamOrMonsters() {
+    if (trioReplanHurriedTrip()) return;
     if (!trioLeads) {
         var leader = freshWarriorState();
         if (!leader || leader.rip || leader.scriptPaused || !leader.map ||

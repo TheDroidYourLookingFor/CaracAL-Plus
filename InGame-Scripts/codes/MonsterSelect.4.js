@@ -781,12 +781,12 @@ function trioEventGuarded(type) {
     return now() < trioEventAppearedAt[type] + guard - TRIO_EVENT_TRAVEL_MS;
 }
 
+/** Being attacked does not stop them: at a busy hunt something always bites, and they would never leave for an event. */
 function nextTrioLiveEvent() {
     var types = TRIO_EASY_EVENT_TYPES.concat(enabledInterruptBossTypes());
     watchTrioLiveEvents(types);
     if (!CONFIG.joinLiveEvents || combatFormationStates().length < trioQuorum("minimumCombatMembers")) return null;
     if (ratio(character.hp, character.max_hp) < CONFIG.minimumPullHpRatio) return null;
-    if (tickThreatEntities().length) return null;
     for (var i = 0; i < types.length; i++) {
         if (now() >= (trioEventRestUntil[types[i]] || 0) && trioEventAboutToAppear(types[i])) return types[i];
         if (now() >= (trioEventRestUntil[types[i]] || 0) && trioLiveEvent(types[i]) &&
