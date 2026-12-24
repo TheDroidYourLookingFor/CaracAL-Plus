@@ -751,17 +751,17 @@ var mageOrbitLast = null;
 var mageOrbitStuck = 0;
 
 /**
- * How far the Mage stays from a monster: far from one that chases him, clear of one that nobody fights while it looks his way
- * (it notices who is within about 64 px and 45 degrees), and just off the others.
+ * How far the Mage stays from a monster: far from one that chases him. He ignores the others, except that he goes round
+ * one that nobody fights and that could kill him, while it looks his way (it notices who is within about 64 px and 45 degrees).
  */
 function mageGap(entity) {
     var def = G.monsters[entity.mtype] || {};
     if (entity.target === character.name) return (entity.range || def.range || 20) + 70;
-    if (entity.target || !(def.aggro > 0)) return 20;
+    if (entity.target || !(def.aggro > 0) || (entity.attack || def.attack || 0) * 20 < character.hp) return 0;
     if (typeof entity.angle !== "number") return 45;
     var toMe = Math.atan2(character.y - entity.y, character.x - entity.x) * 180 / Math.PI;
     var off = Math.abs(((entity.angle - toMe) % 360 + 540) % 360 - 180);
-    return off <= 60 ? 66 : 25;
+    return off <= 60 ? 66 : 0;
 }
 
 /** Points on the circle ahead of the Mage, the nearest first, on wider and closer circles too, then the other way round. */
@@ -776,6 +776,7 @@ function mageOrbitStep(target, room, reach) {
     var radius = Math.min(reach * 0.9, Math.max((character.range || 0) * MAGE_ORBIT_RATE, (target.range || (G.monsters[target.mtype] || {}).range || 20) + 45));
     var angle = Math.atan2(character.y - target.y, character.x - target.x);
     var circles = [1, 1.3, 1.6, 0.75];
+    var fallback = null;
     for (var turn of [mageOrbitTurn, -mageOrbitTurn]) {
         for (var i = 0; i < 12; i++) {
             var circle = Math.min(reach, radius * circles[i % 4]);
@@ -784,17 +785,21 @@ function mageOrbitStep(target, room, reach) {
             var gap = Math.hypot(x - character.x, y - character.y);
             var share = Math.min(1, speed * 0.6 / (gap || 1));
             var stepX = character.x + (x - character.x) * share, stepY = character.y + (y - character.y) * share;
-            if (gap < 3 || room(stepX, stepY) < 0 || !can_move_to(stepX, stepY)) continue;
+            if (gap < 3 || !can_move_to(stepX, stepY)) continue;
+            if (room(stepX, stepY) < 0) {
+                fallback = fallback || { x: stepX, y: stepY };
+                continue;
+            }
             mageOrbitTurn = turn;
             return { x: stepX, y: stepY };
         }
     }
-    return null;
+    return fallback;
 }
 
 /**
- * Kiting: the Mage circles his target without stopping, because he can shoot while walking. From monsters that chase him or
- * stand close he steps away first. A leading Mage stands still for his team until he is hurt. Returns true while he walks.
+ * Kiting: the Mage circles his target without stopping, because he can shoot while walking. From monsters that chase him
+ * he steps away first. A leading Mage stands still for his team until he is hurt. Returns true while he walks.
  */
 function mageKite(target) {
     if (role !== "mage" || !target || character.cave || smart.moving || travelPromise || is_transporting(character) ||
@@ -805,14 +810,17 @@ function mageKite(target) {
         return entity.type === "monster" && !entity.dead && entity.visible !== false && (entity.attack || (G.monsters[entity.mtype] || {}).attack) > 0 &&
             distance(character, entity) < 400;
     }).map(function (entity) {
-        return { x: entity.x, y: entity.y, need: mageGap(entity) };
+        return { x: entity.x, y: entity.y, need: mageGap(entity), chases: entity.target === character.name };
     });
     var reach = (character.range || 0) * 0.92;
     function room(x, y) {
         return close.reduce(function (least, entity) { return Math.min(least, Math.hypot(x - entity.x, y - entity.y) - entity.need); }, 80);
     }
     var best = null;
-    if (room(character.x, character.y) >= 0) {
+    var chased = close.some(function (entity) {
+        return entity.chases && Math.hypot(character.x - entity.x, character.y - entity.y) < entity.need;
+    });
+    if (!chased) {
         mageStepAngle = null;
         best = mageOrbitStep(target, room, reach);
     } else {
