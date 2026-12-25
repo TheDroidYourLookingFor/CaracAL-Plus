@@ -11,6 +11,7 @@ function make_IPC_storage(ident, options = {}) {
   const is_ephemeral_activity_key = (key) => ident === "ls" && key.startsWith("activity");
   const mock_parent = {
     setItem(_key, _val) {
+      if (options.signal?.aborted) return;
       const key = String(_key);
       const val = String(_val);
       if (is_ephemeral_activity_key(key)) return items.set(key, val);
@@ -28,6 +29,7 @@ function make_IPC_storage(ident, options = {}) {
       return items.get(key);
     },
     removeItem(_key) {
+      if (options.signal?.aborted) return;
       const key = String(_key);
       if (is_ephemeral_activity_key(key)) {
         items.delete(key);
@@ -43,6 +45,7 @@ function make_IPC_storage(ident, options = {}) {
       items.delete(key);
     },
     clear() {
+      if (options.signal?.aborted) return;
       process.send({
         type: "stor",
         op: "clear",
@@ -58,7 +61,7 @@ function make_IPC_storage(ident, options = {}) {
       return items.size;
     },
   };
-  process.on("message", (m) => {
+  const onMessage = (m) => {
     if (m.type == "stor" && m.ident == ident) {
       if (m.op == "set") {
         for (let key in m.data) {
@@ -74,7 +77,12 @@ function make_IPC_storage(ident, options = {}) {
         items.clear();
       }
     }
-  });
+  };
+  process.on("message", onMessage);
+  options.signal?.addEventListener("abort", () => {
+    process.off("message", onMessage);
+    items.clear();
+  }, { once: true });
 
   process.send({
     type: "stor",

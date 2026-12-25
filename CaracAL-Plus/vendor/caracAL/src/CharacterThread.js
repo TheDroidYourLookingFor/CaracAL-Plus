@@ -65,7 +65,7 @@ const html_spoof = `<!DOCTYPE html>
 </body>
 </html>`;
 
-function make_context(upper = null, storage_mode = "caracal-native") {
+function make_context(upper = null, storage_mode = "caracal-native", signal) {
   const result = new JSDOM(html_spoof, { url: "https://adventure.land/" })
     .window;
   result.globalThis = result;
@@ -80,9 +80,9 @@ function make_context(upper = null, storage_mode = "caracal-native") {
     result._sessionStorage = upper._sessionStorage;
   } else {
     result._localStorage = ipc_storage.make_IPC_storage("ls", {
-      storage_mode: result.__caracAL_storage_mode,
+      storage_mode: result.__caracAL_storage_mode, signal,
     });
-    result._sessionStorage = ipc_storage.make_IPC_storage("ss");
+    result._sessionStorage = ipc_storage.make_IPC_storage("ss", { signal });
   }
   vm.createContext(result);
 
@@ -417,6 +417,7 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
     }
   };
   runner_context.send_cm = function (to, data) {
+    if (!runner_lifecycle.active()) return;
     process.send({
       type: "cm",
       to,
@@ -1217,9 +1218,12 @@ async function make_game(proc_args) {
     .concat(["./html_vars.js"]);
   console.log("constructing game instance");
   console.debug("source files:\n%s", game_sources);
-  const game_context = make_context(null, proc_args.storage_mode);
+  const session = new AbortController();
+  let spectatorTimer;
+  const game_context = make_context(null, proc_args.storage_mode, session.signal);
+  const closeWindow = game_context.close.bind(game_context);
   game_context.caracAL_character_type = proc_args.ctype || "";
-  game_context.io = io;
+  game_context.io = proc_args.pontyVisit ? (url, options) => io(url, { ...options, forceNew: true }) : io;
   game_context.bowser = {};
   const realm_address = /:\/\//.test(proc_args.realm_addr || "")
     ? proc_args.realm_addr
@@ -1264,6 +1268,7 @@ async function make_game(proc_args) {
   extensions.shared_with_pi_client = extensions.storage_mode === "pi-shared-localstorage";
 
   extensions.deploy = function (char_name, realm, script_file, game_version) {
+    if (session.signal.aborted) return;
     process.send({
       type: "deploy",
       ...(char_name && { character: char_name }),
@@ -1273,6 +1278,7 @@ async function make_game(proc_args) {
     });
   };
   extensions.shutdown = function (char_name) {
+    if (session.signal.aborted) return;
     process.send({
       type: "shutdown",
       character: char_name,
@@ -1287,6 +1293,7 @@ async function make_game(proc_args) {
 
   const old_ng_logic = game_context.new_game_logic;
   game_context.new_game_logic = function () {
+    if (session.signal.aborted) return;
     old_ng_logic();
     clearTimeout(reload_task);
     release_login_turn();
@@ -1310,6 +1317,7 @@ async function make_game(proc_args) {
   };
   const old_dc = game_context.disconnect;
   game_context.disconnect = function () {
+    if (session.signal.aborted) return;
     old_dc();
     release_login_turn();
     const crowded = String(game_context.disconnect_reason || "").startsWith("Too many loose connections");
@@ -1352,9 +1360,31 @@ async function make_game(proc_args) {
     game_context,
   );
   process.send({ type: "initialized" });
-  process.once("disconnect", () => process.exit(0));
-  process.on("message", (m) => {
+  function gameMessage(m) {
     switch (m.type) {
+      case "ponty_hop": {
+        if (!proc_args.pontyVisit) return;
+        try {
+          if (!extensions.runner_lifecycle?.active() || !extensions.runner || !game_context.socket?.connected)
+            throw new Error("No active Ponty session");
+          vm.runInContext('if (typeof on_destroy === "function") on_destroy()', extensions.runner);
+          extensions.runner_lifecycle.dispose();
+          session.abort();
+          process.off("message", gameMessage);
+          clearInterval(spectatorTimer);
+          clearTimeout(reload_task);
+          game_context.socket.removeAllListeners();
+          game_context.socket.disconnect();
+          closeWindow();
+          console.info("Ponty cleanup", process.listenerCount("message"), "listeners, RSS MiB", Math.round(process.memoryUsage().rss / 1048576));
+          setImmediate(startPontyVisit, { ...proc_args, realm_addr: m.realm_addr,
+            realm_port: m.realm_port, realm_path: m.realm_path });
+        } catch (error) {
+          console.warn("Ponty cleanup failed", error);
+          process.exit(1);
+        }
+        break;
+      }
       case "siblings_and_acc":
         extensions.siblings = m.siblings;
         game_context.handle_information([m.account]);
@@ -1370,7 +1400,8 @@ async function make_game(proc_args) {
         game_context.send_code_message(m.to, m.data);
         break;
     }
-  });
+  }
+  process.on("message", gameMessage);
   const warmStart = performance.now();
   if (warmPathfinder(game_context.G, game_context._localStorage, proc_args.cname)) {
     console.info("ALPathfinder ready before login in " + Math.round(performance.now() - warmStart) + " ms");
@@ -1453,7 +1484,7 @@ async function make_game(proc_args) {
         } catch (_) {}
       });
     };
-    setInterval(() => {
+    spectatorTimer = setInterval(() => {
       try {
         if (process.connected === false) return;
         bindSpectatorSocket();
@@ -1546,6 +1577,15 @@ async function make_game(proc_args) {
   } catch (_) {}
   return game_context;
 }
+async function startPontyVisit(args) {
+  try { await make_game(args); }
+  catch (error) {
+    console.warn("Ponty restart failed", error);
+    process.exit(1);
+  }
+}
+
+process.once("disconnect", () => process.exit(0));
 process.on("message", async (msg) => {
   if (msg.type == "process_args") {
     const { cname, clid } = msg.arguments;

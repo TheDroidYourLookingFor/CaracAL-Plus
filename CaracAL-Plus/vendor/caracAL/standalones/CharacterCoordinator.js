@@ -2844,6 +2844,12 @@ function read_trio_map_details(map_id) {
       args.typescript_file = char_block.typescript;
     }
 
+    const team = process.env.CARACAL_TEAM;
+    const readVisit = (realm, previous) => require("../src/ponty-visit").pontyVisit(
+      localStorage.get(char_name + ".MerchantPontyServerCycle.state"), realm, previous);
+    let visit = char.type === "merchant" && !args.typescript_file &&
+      JSON.parse(team || "{}")?.merchant === char_name && readVisit(char_block.realm);
+    args.pontyVisit = !!visit;
     const result = child_process.fork("./src/CharacterThread.js", [], {
       env: workerEnvironment(),
       stdio: ["ignore", "pipe", "pipe", "ipc"],
@@ -2852,8 +2858,36 @@ function read_trio_map_details(map_id) {
     result.stdout.pipe(process.stdout);
     result.stderr.pipe(process.stderr);
     char_block.instance = result;
+    let hopTimeout;
+    if (visit) result.tryPontyHop = patch => {
+      if (!patch.realm || Object.keys(patch).length !== 1 || !char_block.connected ||
+          char_block.stop_requested || char_block.runner_action_waiters?.size ||
+          char_block.script !== args.script_file || (char_block.version || version) !== g_version ||
+          process.env.CARACAL_TEAM !== team || !result.connected) return false;
+      const next = readVisit(patch.realm, visit);
+      const destination = next && my_acc.resolve_realm(patch.realm);
+      if (!destination) return false;
+      const fallback = () => {
+        if (char_block.instance === result && visit === next && !char_block.connected) {
+          console.warn("Ponty visit failed to connect, restarting", char_name);
+          result.kill("SIGKILL");
+        }
+      };
+      try {
+        result.send({ type: "ponty_hop", realm_addr: destination.address || destination.addr,
+          realm_port: destination.port, realm_path: destination.path }, error => { if (error) fallback(); });
+      } catch { return false; }
+      visit = next;
+      hopTimeout = setTimeout(fallback, 25000).unref();
+      disconnectLatency(latencyReports, char_name);
+      bossReports.delete(char_name);
+      spectatorFeed.publish(char_name, { stopped: true });
+      console.log("Ponty visit", patch.realm, "pid", result.pid);
+      return true;
+    };
     const native_ownership = create_native_control_ownership(() => char_block.instance === result && !process_has_exited(result));
     result.on("exit", () => {
+      clearTimeout(hopTimeout);
       login_turn.release(result);
       native_ownership.dispose();
       const is_current_process = char_block.instance === result;
@@ -2934,6 +2968,7 @@ function read_trio_map_details(map_id) {
           }
           break;
         case "connected":
+          clearTimeout(hopTimeout);
           char_block.connected = true;
           char_block.switching = false;
           update_siblings_and_acc(my_acc.response);
@@ -3221,7 +3256,9 @@ function read_trio_map_details(map_id) {
         if (!script && !typescript) {
           throw new Error("Configured lifecycle target has no CODE");
         }
-        await softkill_block(target);
+        const reused = self && !request.character && control_locks.get(targetName) === operation &&
+          sourceProcess.tryPontyHop?.(patch);
+        if (!reused) await softkill_block(target);
         if (self && control_locks.get(targetName) !== operation) {
           throw new Error("Automatic deployment superseded by a newer control request");
         }
