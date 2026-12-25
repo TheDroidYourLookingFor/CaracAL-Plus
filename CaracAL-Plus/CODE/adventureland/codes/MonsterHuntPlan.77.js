@@ -221,6 +221,18 @@ function monsterHuntPartyKillRate(monster, states, slots) {
     return { kps: Math.max(0.01, sumKps * MONSTER_HUNT_EFFICIENCY), targets: maxTargets };
 }
 
+/**
+ * What hunts of this kind really took, from the start of the way out to the last kill, for as many monsters as asked now: the middle one of the
+ * last five. A smaller number means stronger monsters, so a hunt for clearly more of them says nothing about this one. Null without any.
+ */
+function monsterHuntKnownSeconds(hunt) {
+    var times = (monsterHuntState.history || []).filter(function (entry) {
+        return entry.type === hunt.type && entry.outcome === "completed" && entry.ms > 0 && entry.count >= 5 &&
+            entry.count <= hunt.c * 1.15;
+    }).slice(0, 5).map(function (entry) { return entry.ms / 1000 * Math.max(1, hunt.c / entry.count); }).sort(function (a, b) { return a - b; });
+    return times.length ? times[Math.floor(times.length / 2)] : null;
+}
+
 function monsterHuntEstimate(hunt, monster, states, destination) {
     var base = G.monsters[hunt.type] || {};
     var slots = monsterHuntSpawnSlots(hunt.type, destination);
@@ -243,6 +255,17 @@ function monsterHuntEstimate(hunt, monster, states, destination) {
     var rate = Math.max(0.0001, Math.min(combatRate, spawnRate));
     var killTotalSeconds = hunt.c / rate;
     var oneWay = monsterHuntTravelSeconds(monsterHuntDaisy(), destination);
+    var known = monsterHuntKnownSeconds(hunt);
+    if (known) {
+        return {
+            known: true,
+            killSeconds: known / hunt.c,
+            slots: slots.count,
+            killsPerMinute: hunt.c * 60 / known,
+            travelSeconds: oneWay * 2,
+            totalSeconds: known + oneWay + MONSTER_HUNT_SEARCH_SECONDS
+        };
+    }
     return {
         killSeconds: killSeconds,
         slots: slots.count,
@@ -342,7 +365,7 @@ function monsterHuntAssess(hunt) {
     var careful = hunt.c <= MONSTER_HUNT_FEW_KILLS;
 
     var estimate = monsterHuntEstimate(hunt, monster, ideal.states, destination);
-    if (regained > 0) {
+    if (regained > 0 && !estimate.known) {
         estimate.totalSeconds += hunt.c * estimate.killSeconds * regained / (1 - regained);
         estimate.killSeconds /= 1 - regained;
     }
