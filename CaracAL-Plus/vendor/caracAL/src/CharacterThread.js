@@ -1578,6 +1578,13 @@ async function make_game(proc_args) {
   return game_context;
 }
 async function startPontyVisit(args) {
+  try {
+    const sample = await require("./ponty-visit").collectVisit();
+    if (sample) console.info("Ponty collection", sample.ms, "ms, freed MiB", sample.freedMiB,
+      "heap MiB", sample.heapMiB, "contexts", sample.contexts);
+  } catch (error) {
+    console.warn("Ponty collection skipped", error);
+  }
   try { await make_game(args); }
   catch (error) {
     console.warn("Ponty restart failed", error);

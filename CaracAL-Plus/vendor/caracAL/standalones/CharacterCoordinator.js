@@ -2852,6 +2852,7 @@ function read_trio_map_details(map_id) {
     args.pontyVisit = !!visit;
     const result = child_process.fork("./src/CharacterThread.js", [], {
       env: workerEnvironment(),
+      ...(visit && { execArgv: require("../src/ponty-visit").visitFlags(process.execArgv) }),
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
 

@@ -20,4 +20,23 @@ function pontyVisit(raw, realm, previous, now = Date.now()) {
   return { home, destination, index, startedAt };
 }
 
-module.exports = { pontyVisit };
+function visitFlags(args) {
+  return args.some(arg => /^--(?:no-)?expose[-_]gc(?:=|$)/.test(arg)) ? args : [...args, "--expose-gc"];
+}
+
+/** Run after the old socket callback has unwound, before allocating the next pair of windows. */
+async function collectVisit(collect = global.gc) {
+  if (typeof collect !== "function") return;
+  const start = performance.now();
+  const before = process.memoryUsage().heapUsed;
+  await collect({ type: "major", execution: "async" });
+  const stats = require("node:v8").getHeapStatistics();
+  return {
+    ms: Math.round(performance.now() - start),
+    freedMiB: Math.round((before - stats.used_heap_size) / 1048576),
+    heapMiB: Math.round(stats.used_heap_size / 1048576),
+    contexts: stats.number_of_native_contexts,
+  };
+}
+
+module.exports = { pontyVisit, visitFlags, collectVisit };
