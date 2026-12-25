@@ -541,15 +541,32 @@ function monsterHuntChoose() {
     return { groups: groups, evaluated: evaluated, best: best };
 }
 
+/** Keeps the last 200 hunt outcomes on the leader for the Hunt Guide stats tab. */
+function monsterHuntRecordHistory(tracked, outcome) {
+    if (!trioLeads || !tracked) return;
+    var timestamp = now();
+    var ms = tracked.activatedAt ? Math.max(0, timestamp - tracked.activatedAt) : 0;
+    monsterHuntState.history = [{
+        at: timestamp,
+        type: tracked.type,
+        count: tracked.initialCount || 0,
+        holders: Array.isArray(tracked.holders) ? tracked.holders.length : 1,
+        ms: Math.round(ms),
+        outcome: outcome
+    }].concat(monsterHuntState.history || []).slice(0, 200);
+}
+
 /** Pursuit: the one hunt the whole Trio is currently fighting (Warrior only) */
 function monsterHuntFinishTracked(outcome) {
     var tracked = monsterHuntState.handled;
     if (!tracked) return;
     var name = monsterHuntMonsterName(tracked.type);
     if (outcome === "completed") {
+        monsterHuntRecordHistory(tracked, "completed");
         monsterHuntLog("Hunt target reached: " + name + " is done for " + monsterHuntNameList(tracked.holders) +
             ".", "success", "green");
     } else if (outcome === "gone") {
+        monsterHuntRecordHistory(tracked, "expired");
         monsterHuntState.stats.expired++;
         monsterHuntLog("The " + name + " hunt ran out of time before it was finished.", "warning", "orange");
     }
@@ -578,6 +595,7 @@ function monsterHuntAbandon(tracked, reason, keepMode) {
     });
     monsterHuntState.abandoned = monsterHuntState.abandoned.slice(-12);
     monsterHuntState.stats.abandoned++;
+    monsterHuntRecordHistory(tracked, "abandoned");
     monsterHuntLog("Abandoning the " + monsterHuntMonsterName(tracked.type) + " hunt: " + reason +
         ". Back to normal farming until it expires.", "warning", "orange");
     monsterHuntRestoreMode(tracked);

@@ -3095,6 +3095,31 @@
       .clive-hunt.is-now small { color: var(--clive-accent); font-weight: 700; }
       .clive-hunt-bar { grid-column: 2 / -1; height: 7px; border-radius: 4px; overflow: hidden; background: #ffffff1c; }
       .clive-hunt-bar i { display: block; height: 100%; background: var(--clive-accent); }
+      .clive-guide-tabs { display: flex; gap: 4px; padding: 0 12px 8px; border-bottom: 1px solid rgba(255, 255, 255, .12); flex-shrink: 0; }
+      .clive-guide-tab {
+        flex: 1; padding: 6px 8px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 4px;
+        background: rgba(255, 255, 255, .04); color: #9fb0c0; font: 700 12.5px/1.2 inherit; cursor: pointer;
+        transition: background .12s, color .12s, border-color .12s;
+      }
+      .clive-guide-tab:hover { color: #eee; border-color: rgba(255, 255, 255, .28); }
+      .clive-guide-tab.is-active { background: var(--clive-accent); color: var(--clive-accent-ink, #111); border-color: var(--clive-accent); }
+      .clive-hunt-goal { padding: 8px 0 4px; }
+      .clive-hunt-goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 5px; }
+      .clive-hunt-goal-head b { color: var(--clive-accent); }
+      .clive-hunt-goal-head small { color: #9fb0c0; font-size: 12px; }
+      .clive-hunt-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+      .clive-hunt-card { padding: 7px 9px; border-radius: 5px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .09); }
+      .clive-hunt-card span { display: block; color: #9fb0c0; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+      .clive-hunt-card strong { display: block; margin-top: 2px; color: var(--clive-accent); font-size: 17px; font-variant-numeric: tabular-nums; }
+      .clive-hunt-card small { display: block; margin-top: 1px; color: #b7c2ce; font-size: 11.5px; }
+      .clive-hunt-stat-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid #ffffff12; font-size: 13px; }
+      .clive-hunt-stat-row small { color: #9fb0c0; font-size: 12px; }
+      .clive-hunt-stat-val { color: #ffd080; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+      .clive-hunt-mon { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid #ffffff12; }
+      .clive-hunt-mon .clive-hunt-icon { grid-row: span 2; width: 30px; height: 32px; }
+      .clive-hunt-mon b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+      .clive-hunt-mon small { grid-column: 2 / -1; color: #9fb0c0; font-size: 12px; }
+      .clive-hunt-mon .clive-hunt-stat-val { font-size: 13px; }
       .clive-cave-line { color: #c9d0d8; font-size: 13px; }
       .clive-cave-line time { color: #7f8894; margin-right: 8px; }
       .clive-ui-settings {
@@ -12612,6 +12637,146 @@
     return slots.reduce((sum, item) => sum + (item?.name === "monstertoken" ? Number(item.q ?? item.quantity) || 1 : 0), 0);
   }
 
+  /** Summarizes token pace, hunt durations, per-character counts, and top monsters for the Stats tab. */
+  function huntGuideStats(team, states, savedByChar, tokens, now = Date.now()) {
+    const HOUR_MS = 3600000, DAY_MS = 86400000, MIN_RATE_MS = 600000, GOAL = 2000;
+    const monster = (id) => window.G?.monsters?.[id]?.name || id;
+    const names = [...new Set([...(team || []), ...(states || []).map((s) => s.name), ...Object.keys(savedByChar || {})].filter(Boolean))];
+    const byName = new Map((states || []).map((s) => [s.name, s.monsterHunt]));
+    const allTurnins = [];
+    let teamCompleted = 0, teamTokensEarned = 0, sessionTokens = 0, sessionSince = 0, trackingSince = 0;
+    const noteSince = (ts) => { if (Number.isFinite(ts) && ts > 0 && (!trackingSince || ts < trackingSince)) trackingSince = ts; };
+    const members = names.map((name) => {
+      const saved = savedByChar?.[name] || null, live = byName.get(name) || null;
+      const completed = Math.max(Number(saved?.stats?.completed) || 0, Number(live?.completed) || 0);
+      const tokensEarned = Math.max(Number(saved?.stats?.tokens) || 0, Number(live?.tokens) || 0);
+      const sessionDone = Number(live?.sessionCompleted) || 0;
+      const sStart = Number(live?.sessionStartedAt) || 0;
+      if (sStart > 0 && (!sessionSince || sStart < sessionSince)) sessionSince = sStart;
+      noteSince(saved?.startedAt);
+      const turnins = Array.isArray(saved?.turnins) ? saved.turnins.filter((t) => t && Number.isFinite(t.at)) : [];
+      for (const entry of turnins) {
+        noteSince(entry.at);
+        allTurnins.push({ at: entry.at, type: entry.type || null, name });
+      }
+      teamCompleted += completed;
+      teamTokensEarned += tokensEarned;
+      sessionTokens += sessionDone;
+      return {
+        name,
+        completed,
+        tokensEarned,
+        sessionCompleted: sessionDone,
+        last1h: turnins.filter((t) => now - t.at <= HOUR_MS).length,
+        last24h: turnins.filter((t) => now - t.at <= DAY_MS).length
+      };
+    });
+    const leaderName = (states || []).find((s) => s.monsterHunt?.options !== undefined || s.monsterHunt?.pursuit !== undefined)?.name || names[0] || "";
+    const leaderSaved = savedByChar?.[leaderName] || null;
+    const leaderStats = leaderSaved?.stats || {};
+    const history = Array.isArray(leaderSaved?.history) ? leaderSaved.history.filter((h) => h && Number.isFinite(h.at) && h.type) : [];
+    for (const entry of history) noteSince(entry.at);
+    const completedHistory = history.filter((h) => h.outcome === "completed");
+    const tokens1h = allTurnins.filter((t) => now - t.at <= HOUR_MS).length;
+    const tokens24h = allTurnins.filter((t) => now - t.at <= DAY_MS).length;
+    const hunts1h = completedHistory.filter((h) => now - h.at <= HOUR_MS).length;
+    const hunts24h = completedHistory.filter((h) => now - h.at <= DAY_MS).length;
+    const trackedMs = trackingSince ? Math.max(0, now - trackingSince) : 0;
+    const windowMs = Math.min(DAY_MS, trackedMs);
+    const sessionMs = sessionSince ? Math.max(0, now - sessionSince) : 0;
+    let tokensPerHour = null, huntsPerHour = null, rateWindowMs = 0, rateSource = "";
+    if (windowMs >= MIN_RATE_MS && (tokens24h > 0 || hunts24h > 0 || windowMs >= 1800000)) {
+      const hours = windowMs / HOUR_MS;
+      tokensPerHour = tokens24h / hours;
+      huntsPerHour = hunts24h / hours;
+      rateWindowMs = windowMs;
+      rateSource = "window";
+    } else if (sessionTokens > 0 && sessionMs >= MIN_RATE_MS) {
+      tokensPerHour = sessionTokens / (sessionMs / HOUR_MS);
+      rateWindowMs = sessionMs;
+      rateSource = "session";
+    }
+    const durations = completedHistory.map((h) => h.ms).filter((ms) => Number.isFinite(ms) && ms > 0);
+    const avgHuntMs = durations.length ? durations.reduce((sum, ms) => sum + ms, 0) / durations.length : null;
+    let fastestHunt = null;
+    for (const entry of completedHistory) {
+      if (!(entry.ms > 0)) continue;
+      if (!fastestHunt || entry.ms < fastestHunt.ms) {
+        fastestHunt = { type: entry.type, name: monster(entry.type), ms: entry.ms, count: entry.count || 0 };
+      }
+    }
+    const multiHunts = completedHistory.filter((h) => (Number(h.holders) || 1) > 1).length;
+    const grouped = new Map();
+    const bump = (type, runs, tok, ms) => {
+      if (!type) return;
+      const row = grouped.get(type) || { type, name: monster(type), runs: 0, tokens: 0, totalMs: 0, timedRuns: 0 };
+      row.runs += runs;
+      row.tokens += tok;
+      if (ms > 0) { row.totalMs += ms; row.timedRuns += 1; }
+      grouped.set(type, row);
+    };
+    if (completedHistory.length) {
+      for (const entry of completedHistory) bump(entry.type, 1, Math.max(1, Number(entry.holders) || 1), entry.ms);
+    } else {
+      for (const entry of allTurnins) bump(entry.type, 1, 1, 0);
+    }
+    const topMonsters = [...grouped.values()]
+      .map((row) => ({ ...row, avgMs: row.timedRuns ? row.totalMs / row.timedRuns : null }))
+      .sort((a, b) => b.tokens - a.tokens || b.runs - a.runs || a.name.localeCompare(b.name))
+      .slice(0, 6);
+    const remaining = Math.max(0, GOAL - tokens);
+    const seen = Number(leaderStats.seen) || 0;
+    return {
+      tokens,
+      goal: GOAL,
+      remaining,
+      pct: Math.min(100, (tokens / GOAL) * 100),
+      etaHours: remaining > 0 && tokensPerHour > 0 ? remaining / tokensPerHour : null,
+      tokensPerHour,
+      huntsPerHour,
+      rateWindowMs,
+      rateSource,
+      tokens1h,
+      tokens24h,
+      hunts1h,
+      hunts24h,
+      sessionTokens,
+      sessionMs,
+      avgHuntMs,
+      fastestHunt,
+      multiHunts,
+      teamCompleted,
+      teamTokensEarned,
+      seen,
+      accepted: Number(leaderStats.accepted) || 0,
+      skipped: Number(leaderStats.skipped) || 0,
+      abandoned: Number(leaderStats.abandoned) || 0,
+      expired: Number(leaderStats.expired) || 0,
+      doneRate: seen > 0 ? Math.min(100, Math.round((teamCompleted / seen) * 100)) : null,
+      members,
+      topMonsters,
+      trackingSince
+    };
+  }
+
+  const huntDurationText = (ms) => {
+    const sec = Math.max(0, Math.round(ms / 1000));
+    const min = Math.floor(sec / 60), rem = sec % 60;
+    return min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : min > 0 ? `${min}m ${String(rem).padStart(2, "0")}s` : `${rem}s`;
+  };
+  const huntEtaLong = (hours) => {
+    if (!Number.isFinite(hours) || hours <= 0) return "—";
+    if (hours >= 48) return `~${Math.floor(hours / 24)}d ${Math.round(hours % 24)}h`;
+    if (hours >= 1) return `~${hours.toFixed(1)}h`;
+    return `~${Math.max(1, Math.round(hours * 60))}m`;
+  };
+  const huntWindowText = (ms, source) => {
+    if (source === "session") return "This session";
+    if (ms >= 23.5 * 3600000) return "Last 24h";
+    if (ms >= 3600000) return `Last ${(ms / 3600000).toFixed(1)}h`;
+    return `Last ${Math.max(1, Math.round(ms / 60000))}m`;
+  };
+
   /** For the button in the Trio Hunt window. */
   window.caracalHuntGuide = (above) => {
     document.getElementById("caracal-hunt-guide")?.remove();
@@ -12620,6 +12785,10 @@
   };
 
   function huntGuideOpen() {
+    const TAB_KEY = "caracal-hunt-guide-tab";
+    const TABS = [["hunts", "Hunts"], ["log", "What happened"], ["stats", "Stats"]];
+    let activeTab = opsReadStorage(TAB_KEY, "hunts");
+    if (!TABS.some(([id]) => id === activeTab)) activeTab = "hunts";
     const panel = operationsMake("section", "clive-ui-settings clive-cave-guide");
     panel.id = "caracal-hunt-guide";
     const head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), body = operationsMake("div", "clive-ui-body");
@@ -12627,7 +12796,24 @@
     close.title = "Close";
     close.addEventListener("click", () => panel.remove());
     head.append(operationsMake("strong", "", "Daisy's Monster Hunts"), close);
-    panel.append(head, body);
+    const tabBar = operationsMake("div", "clive-guide-tabs");
+    const tabButtons = new Map();
+    for (const [id, label] of TABS) {
+      const btn = operationsMake("button", `clive-guide-tab${id === activeTab ? " is-active" : ""}`, label);
+      btn.type = "button";
+      btn.addEventListener("click", () => {
+        if (activeTab === id) return;
+        activeTab = id;
+        opsWriteStorage(TAB_KEY, id);
+        for (const [tid, node] of tabButtons) node.classList.toggle("is-active", tid === id);
+        shown = "";
+        body.scrollTop = 0;
+        fill();
+      });
+      tabButtons.set(id, btn);
+      tabBar.append(btn);
+    }
+    panel.append(head, tabBar, body);
     document.body.append(panel);
     resizableWindow(panel, head, "caracal-window-hunt-guide");
     let shown = "", clocks = [];
@@ -12635,43 +12821,119 @@
       if (!panel.isConnected) { clearInterval(timer); return; }
       const entries = operationsStorageSnapshot?.entries, team = window.CARACAL_TEAM?.members || [];
       const states = team.map((name) => operationsStoredObject(entries, `${name}.Trio.state`)).filter((state) => state?.monsterHunt && Date.now() - state.updatedAt < 120000);
-      const saved = operationsStoredObject(entries, `${LEADER_NAME}.Trio.monsterHunt`), view = huntGuideView(states, Date.now(), saved?.abandoned), tokens = huntTokens();
-      const key = JSON.stringify([view.now, view.hunts.map((entry) => ({ ...entry, ends: Math.round(entry.ends / 5000) })), saved?.log?.[0]?.at, saved?.stats, tokens, Boolean(view.eta), Boolean(view.next)]);
+      const savedByChar = Object.fromEntries(team.map((name) => [name, operationsStoredObject(entries, `${name}.Trio.monsterHunt`)]));
+      const saved = savedByChar[LEADER_NAME] || operationsStoredObject(entries, `${LEADER_NAME}.Trio.monsterHunt`);
+      const now = Date.now(), view = huntGuideView(states, now, saved?.abandoned), tokens = huntTokens();
+      const stats = huntGuideStats(team, states, savedByChar, tokens, now);
+      const key = activeTab === "hunts"
+        ? JSON.stringify(["hunts", view.now, view.hunts.map((entry) => ({ ...entry, ends: Math.round(entry.ends / 5000) })), stats.teamCompleted, stats.skipped, tokens, Boolean(view.eta), Boolean(view.next)])
+        : activeTab === "log"
+          ? JSON.stringify(["log", saved?.log?.length || 0, saved?.log?.[0]?.at || 0, saved?.log?.[0]?.text || ""])
+          : JSON.stringify(["stats", tokens, stats.teamCompleted, stats.tokens1h, stats.tokens24h, stats.hunts24h, stats.sessionTokens, stats.seen, stats.skipped, stats.abandoned, stats.expired, Math.floor(now / 15000), stats.topMonsters.map((m) => [m.type, m.runs, m.tokens])]);
       if (key !== shown) {
         shown = key;
         clocks = [];
-        const scroll = body.scrollTop, parts = [operationsMake("div", "clive-ui-title", view.now)], facts = operationsMake("div", "clive-cave-facts");
-        const fact = (name, value) => {
-          const node = operationsMake("span", "", `${name} `);
-          node.append(operationsMake("b", "", value));
-          facts.append(node);
-          return node.lastChild;
-        };
-        if (view.eta) clocks.push([fact("Done in about", ""), () => huntGuideView(states).eta]);
-        if (view.next) clocks.push([fact("New hunt in", ""), () => view.next]);
-        fact("Monster Tokens", `${tokens.toLocaleString()} of 2,000 for a Network Card`);
-        if (saved?.stats) fact("Hunts", `${saved.stats.completed} done, ${saved.stats.skipped} left alone`);
-        parts.push(facts);
-        for (const entry of view.hunts) {
-          const row = operationsMake("div", `clive-hunt${entry.current ? " is-now" : ""}`), icon = operationsMake("span", "clive-hunt-icon"), time = operationsMake("time", "");
-          if (entry.type) operationsRenderTrackerIcon(icon, entry.type);
-          row.append(icon, operationsMake("b", "", entry.type ? `${entry.who}: ${entry.finished ? entry.name : `${entry.left} × ${entry.name}`}` : entry.who), time);
-          if (entry.current && entry.total > 0) {
-            const bar = operationsMake("span", "clive-hunt-bar"), part = operationsMake("i");
-            part.style.width = `${100 * (entry.total - entry.left) / entry.total}%`;
-            bar.append(part);
-            row.append(bar);
+        const scroll = body.scrollTop, parts = [];
+        if (activeTab === "hunts") {
+          parts.push(operationsMake("div", "clive-ui-title", view.now));
+          const facts = operationsMake("div", "clive-cave-facts");
+          const fact = (name, value) => {
+            const node = operationsMake("span", "", `${name} `);
+            node.append(operationsMake("b", "", value));
+            facts.append(node);
+            return node.lastChild;
+          };
+          if (view.eta) clocks.push([fact("Done in about", ""), () => huntGuideView(states).eta]);
+          if (view.next) clocks.push([fact("New hunt in", ""), () => view.next]);
+          fact("Monster Tokens", `${tokens.toLocaleString()} of 2,000 for a Network Card`);
+          if (stats.teamCompleted || stats.skipped) fact("Hunts", `${stats.teamCompleted} done, ${stats.skipped} left alone`);
+          parts.push(facts);
+          for (const entry of view.hunts) {
+            const row = operationsMake("div", `clive-hunt${entry.current ? " is-now" : ""}`), icon = operationsMake("span", "clive-hunt-icon"), time = operationsMake("time", "");
+            if (entry.type) operationsRenderTrackerIcon(icon, entry.type);
+            row.append(icon, operationsMake("b", "", entry.type ? `${entry.who}: ${entry.finished ? entry.name : `${entry.left} × ${entry.name}`}` : entry.who), time);
+            if (entry.current && entry.total > 0) {
+              const bar = operationsMake("span", "clive-hunt-bar"), part = operationsMake("i");
+              part.style.width = `${100 * (entry.total - entry.left) / entry.total}%`;
+              bar.append(part);
+              row.append(bar);
+            }
+            row.append(operationsMake("small", "", entry.status));
+            if (entry.ends) clocks.push([time, () => entry.ends]);
+            parts.push(row);
           }
-          row.append(operationsMake("small", "", entry.status));
-          if (entry.ends) clocks.push([time, () => entry.ends]);
-          parts.push(row);
-        }
-        parts.push(operationsMake("div", "clive-ui-title", "What happened"));
-        if (!saved?.log?.length) parts.push(operationsMake("div", "clive-cave-line", "Nothing to report yet."));
-        for (const entry of saved?.log || []) {
-          const row = operationsMake("div", "clive-cave-line");
-          row.append(operationsMake("time", "", liveLogClock.format(new Date(entry.at))), document.createTextNode(entry.text));
-          parts.push(row);
+        } else if (activeTab === "log") {
+          if (!saved?.log?.length) parts.push(operationsMake("div", "clive-cave-line", "Nothing to report yet."));
+          for (const entry of saved?.log || []) {
+            const row = operationsMake("div", "clive-cave-line");
+            row.append(operationsMake("time", "", liveLogClock.format(new Date(entry.at))), document.createTextNode(entry.text));
+            parts.push(row);
+          }
+        } else {
+          const goal = operationsMake("div", "clive-hunt-goal"), goalHead = operationsMake("div", "clive-hunt-goal-head");
+          const goalTitle = operationsMake("span", "", "Network Card ");
+          goalTitle.append(operationsMake("b", "", `${stats.tokens.toLocaleString()} / ${stats.goal.toLocaleString()}`));
+          const goalMeta = stats.remaining === 0 ? "Ready to trade!" : `${stats.pct.toFixed(1)}% · ${stats.remaining.toLocaleString()} to go${stats.etaHours ? ` · ETA ${huntEtaLong(stats.etaHours)}` : ""}`;
+          goalHead.append(goalTitle, operationsMake("small", "", goalMeta));
+          const goalBar = operationsMake("span", "clive-hunt-bar"), goalFill = operationsMake("i");
+          goalFill.style.width = `${stats.pct}%`;
+          goalBar.append(goalFill);
+          goal.append(goalHead, goalBar);
+          parts.push(goal);
+
+          const cards = operationsMake("div", "clive-hunt-cards");
+          const addCard = (label, value, sub) => {
+            const card = operationsMake("div", "clive-hunt-card");
+            card.append(operationsMake("span", "", label), operationsMake("strong", "", value), operationsMake("small", "", sub));
+            cards.append(card);
+          };
+          const rateSub = stats.tokensPerHour !== null ? huntWindowText(stats.rateWindowMs, stats.rateSource) : "Needs more data";
+          addCard("Tokens / hr", stats.tokensPerHour !== null ? stats.tokensPerHour.toFixed(1) : "—", rateSub);
+          addCard("Hunts / hr", stats.huntsPerHour !== null ? stats.huntsPerHour.toFixed(1) : "—", stats.huntsPerHour !== null ? `${stats.hunts24h} in 24h · ${stats.hunts1h} in 1h` : "Needs more data");
+          addCard("Avg hunt", stats.avgHuntMs ? huntDurationText(stats.avgHuntMs) : "—", stats.fastestHunt ? `Best ${huntDurationText(stats.fastestHunt.ms)} (${stats.fastestHunt.name})` : "No timed hunts yet");
+          addCard("Last 24h", `${stats.tokens24h}`, `${stats.tokens1h} in the last hour`);
+          addCard("This session", `${stats.sessionTokens}`, stats.sessionMs >= 60000 ? `${huntDurationText(stats.sessionMs)} uptime` : "Just started");
+          addCard("Team total", `${stats.teamCompleted}`, stats.doneRate !== null ? `${stats.doneRate}% of ${stats.seen} seen` : "All-time turn-ins");
+          parts.push(cards);
+
+          parts.push(operationsMake("div", "clive-ui-title", "Hunt outcomes"));
+          const outcomes = operationsMake("div", "clive-cave-facts");
+          const outFact = (label, value) => {
+            const node = operationsMake("span", "", `${label} `);
+            node.append(operationsMake("b", "", String(value)));
+            outcomes.append(node);
+          };
+          outFact("Seen", stats.seen);
+          outFact("Attempted", stats.accepted);
+          outFact("Left alone", stats.skipped);
+          outFact("Abandoned", stats.abandoned);
+          outFact("Expired", stats.expired);
+          if (stats.multiHunts) outFact("Multi-token hunts", stats.multiHunts);
+          parts.push(outcomes);
+
+          if (stats.members.length) {
+            parts.push(operationsMake("div", "clive-ui-title", "By character"));
+            for (const member of stats.members) {
+              const row = operationsMake("div", "clive-hunt-stat-row");
+              const left = operationsMake("div", "");
+              left.append(operationsMake("b", "", member.name), operationsMake("small", "", ` · ${member.sessionCompleted} this session · ${member.last24h} in 24h`));
+              row.append(left, operationsMake("span", "clive-hunt-stat-val", `${member.completed} tokens`));
+              parts.push(row);
+            }
+          }
+
+          parts.push(operationsMake("div", "clive-ui-title", "Top hunted monsters"));
+          if (!stats.topMonsters.length) {
+            parts.push(operationsMake("div", "clive-cave-line", "Completed hunts will show up here as they finish."));
+          } else {
+            for (const mon of stats.topMonsters) {
+              const row = operationsMake("div", "clive-hunt-mon"), icon = operationsMake("span", "clive-hunt-icon");
+              operationsRenderTrackerIcon(icon, mon.type);
+              row.append(icon, operationsMake("b", "", mon.name), operationsMake("span", "clive-hunt-stat-val", `${mon.tokens} token${mon.tokens === 1 ? "" : "s"}`));
+              row.append(operationsMake("small", "", `${mon.runs} hunt${mon.runs === 1 ? "" : "s"}${mon.avgMs ? ` · avg ${huntDurationText(mon.avgMs)}` : ""}`));
+              parts.push(row);
+            }
+          }
         }
         body.replaceChildren(...parts);
         body.scrollTop = scroll;

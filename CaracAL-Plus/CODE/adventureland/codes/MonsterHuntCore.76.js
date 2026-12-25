@@ -74,7 +74,15 @@ function monsterHuntLoadState() {
         return entry && entry.name && entry.type;
     }).slice(0, 12) : [];
     var deadly = saved && saved.deadly && typeof saved.deadly === "object" ? saved.deadly : {};
-    return { version: 4, stats: stats, handled: handled, abandoned: abandoned, deadly: deadly, updatedAt: 0,
+    var turnins = saved && Array.isArray(saved.turnins) ? saved.turnins.filter(function (entry) {
+        return entry && Number.isFinite(entry.at);
+    }).slice(0, 200) : [];
+    var history = saved && Array.isArray(saved.history) ? saved.history.filter(function (entry) {
+        return entry && Number.isFinite(entry.at) && entry.type;
+    }).slice(0, 200) : [];
+    var startedAt = saved && Number.isFinite(saved.startedAt) && saved.startedAt > 0 ? saved.startedAt : 0;
+    return { version: 4, stats: stats, handled: handled, abandoned: abandoned, deadly: deadly,
+        turnins: turnins, history: history, startedAt: startedAt, updatedAt: 0,
         log: saved && Array.isArray(saved.log) ? saved.log.slice(0, 30) : [] };
 }
 
@@ -106,7 +114,9 @@ var monsterHuntRuntime = {
     snubbed: {},
     judged: {},
     lastChoice: null,
-    sessionCompleted: 0
+    sessionCompleted: 0,
+    sessionStartedAt: 0,
+    lastHuntType: null
 };
 
 function monsterHuntEnabled() {
@@ -145,6 +155,7 @@ function monsterHuntSave(force) {
     var timestamp = now();
     if (!force && timestamp - monsterHuntRuntime.savedAt < 5000) return;
     monsterHuntRuntime.savedAt = timestamp;
+    if (!monsterHuntState.startedAt) monsterHuntState.startedAt = timestamp;
     monsterHuntState.updatedAt = timestamp;
     try { set(MONSTER_HUNT_STATE_KEY, monsterHuntState); } catch (_) { }
 }
@@ -167,6 +178,7 @@ function monsterHuntCurrent() {
     var reported = Number(raw.ms);
     if (!Number.isFinite(reported)) reported = MONSTER_HUNT_DURATION_MS;
     var observation = monsterHuntRuntime.msObservation;
+    monsterHuntRuntime.lastHuntType = raw.id;
     if (!observation || observation.id !== raw.id || observation.reported !== reported) {
         observation = { id: raw.id, reported: reported, at: timestamp };
         monsterHuntRuntime.msObservation = observation;
@@ -284,10 +296,13 @@ function monsterHuntInteractResult(purpose, result, error) {
     var runtime = monsterHuntRuntime;
     var stats = monsterHuntState.stats;
     if (result && result.completed) {
+        var turninType = (runtime.msObservation && runtime.msObservation.id) || runtime.lastHuntType || null;
         stats.completed++;
         stats.tokens++;
         runtime.sessionCompleted++;
+        monsterHuntState.turnins = [{ at: now(), type: turninType }].concat(monsterHuntState.turnins || []).slice(0, 200);
         runtime.msObservation = null;
+        runtime.lastHuntType = null;
         runtime.ignoreHuntUntil = now() + 8000;
         runtime.failures = 0;
         runtime.nextInteractAt = 0;

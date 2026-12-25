@@ -393,6 +393,11 @@ function gatheringChannel() {
     return null;
 }
 
+/** The server has answered, so the cast is over, although the client goes on showing it until the next full update. */
+function gatheringCastOver(skill) {
+    if (character.c) delete character.c[skill];
+}
+
 function gatheringCooldownMs(skill) {
     var gameDeadline = parent.next_skill && parent.next_skill[skill];
     var gameRemaining = gameDeadline ? Math.max(0, Number(gameDeadline) - now()) : 0;
@@ -636,7 +641,10 @@ async function doGatheringInner(selectedSkill) {
                 mrt.nextGatherAt[skill] = 0;
                 var observeUntil = startedAt + (definition.duration_max || 15000) + MERCHANT_CONFIG.gathering.castSettleMs;
 
-                if (result && typeof result.found === "boolean") observeUntil = now();
+                if (result && typeof result.found === "boolean") {
+                    observeUntil = now();
+                    gatheringCastOver(skill);
+                }
                 merchantCheckpoint();
                 await waitForGatheringChannel(skill, observeUntil);
                 sessionFinished = gatheringFinished(skill, result);
@@ -650,6 +658,7 @@ async function doGatheringInner(selectedSkill) {
                 setMerchantStep(skill + " waiting: " + msg + "; retry in " + merchantFormatDuration(mrt.nextGatherAt[skill] - now()));
                 if (!/^(fishing_fail|mining_fail|fishing_none|mining_none|timeout|not_ready|cooldown|in_progress)$/i.test(msg)) logError(skill, e);
                 merchantCheckpoint();
+                if (/^(fishing|mining)_(none|fail)$/i.test(msg)) gatheringCastOver(skill);
                 if (gatheringChannel()) {
                     await waitForGatheringChannel(skill, 0);
                     sessionFinished = gatheringFinished(skill);

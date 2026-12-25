@@ -356,6 +356,7 @@ function monsterHuntPublicState() {
     var stats = monsterHuntState.stats;
     var hunt = monsterHuntOwnHunt();
     var timestamp = now();
+    if (!runtime.sessionStartedAt) runtime.sessionStartedAt = timestamp;
     var state = {
         enabled: monsterHuntEnabled(),
         phase: monsterHuntPhase(),
@@ -379,7 +380,9 @@ function monsterHuntPublicState() {
         completed: stats.completed,
         skipped: stats.skipped,
         abandoned: stats.abandoned,
-        expired: stats.expired
+        expired: stats.expired,
+        sessionCompleted: runtime.sessionCompleted || 0,
+        sessionStartedAt: runtime.sessionStartedAt
     };
     if (trioLeads) {
         var visit = runtime.visit;
