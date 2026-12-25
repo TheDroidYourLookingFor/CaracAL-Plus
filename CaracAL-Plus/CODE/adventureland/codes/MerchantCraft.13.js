@@ -62,10 +62,15 @@ function merchantCourierItemScore(item) {
     return (def && Number(def.g)) || 0;
 }
 
+/** The member's gear guide for a slot, or null for a class without one. */
 function courierPreferredGearForSlot(memberState, slot) {
     var preferred = memberState && memberState.courier && memberState.courier.preferredGear;
-    var list = preferred && preferred[slot];
-    return Array.isArray(list) ? list : null;
+    var guide = preferred && preferred[slot];
+    return guide && Array.isArray(guide.tiers) && Array.isArray(guide.keep) ? guide : null;
+}
+
+function courierGuideHas(guide, item) {
+    return !!guide && guide.tiers.some(function (piece) { return piece[0] === item.name; });
 }
 
 function courierEmptyItemAllowed(memberState, item, slot) {
@@ -73,7 +78,7 @@ function courierEmptyItemAllowed(memberState, item, slot) {
     var allowed = courier && courier.autoEquipEmptyItems;
     if (Array.isArray(allowed) && allowed.indexOf(item.name) !== -1) return true;
     var preferred = courierPreferredGearForSlot(memberState, slot);
-    return !!(preferred && preferred.indexOf(item.name) !== -1);
+    return courierGuideHas(preferred, item);
 }
 
 /**
@@ -146,7 +151,7 @@ function isUpgradeForMember(memberState, itemOrName, itemLvl) {
         var slot = slots[s];
         var preferred = courierPreferredGearForSlot(memberState, slot);
 
-        if (preferred && preferred.indexOf(item.name) === -1) continue;
+        if (preferred && !courierGuideHas(preferred, item)) continue;
         if (!courierItemFitsSlot(item, memberState, slot)) continue;
         var equipped = memberState.equipment[slot];
         if (!equipped) {
@@ -158,7 +163,8 @@ function isUpgradeForMember(memberState, itemOrName, itemLvl) {
         var equippedScore = merchantCourierItemScore(equipped);
         var sameItemUpgrade = equipped.name === item.name && equipped.stat_type === item.stat_type &&
             equipped.p === item.p && itemLevel(item) > itemLevel(equipped);
-        if ((sameItemUpgrade || candidateScore > equippedScore) && equippedScore < bestCurrentScore) {
+        var better = preferred ? gearGuideBeats(preferred, item, equipped, candidateScore > equippedScore) : candidateScore > equippedScore;
+        if ((sameItemUpgrade || better) && equippedScore < bestCurrentScore) {
             best = slot;
             bestCurrentScore = equippedScore;
         }

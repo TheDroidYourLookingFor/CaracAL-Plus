@@ -15,78 +15,59 @@ var STARTER_WEAPON = {
     paladin: "mace"
 };
 
-var CHART_GEAR_PREFERENCES = {
+var GEAR_GUIDE_SLOTS = ["earring1", "helmet", "earring2", "amulet", "mainhand", "chest", "offhand", "cape", "ring1", "pants", "ring2", "orb", "belt", "shoes", "gloves"];
+
+var GEAR_GUIDE = {
     warrior: {
-        helmet: ["helmet", "hhelmet", "xhelmet"],
-        chest: ["coat", "harmor", "xarmor"],
-        pants: ["pants", "hpants", "xpants"],
-        shoes: ["shoes", "hboots", "xboots"],
-        gloves: ["gloves", "hgloves", "xgloves"],
-        mainhand: ["blade", "fireblade", "sword", "hammer", "vhammer"],
-        offhand: ["sword", "wshield", "sshield"],
-        amulet: ["stramulet", "t2stramulet"],
-        belt: ["strbelt", "mbelt"],
-        ring1: ["strring", "ringsj", "cring"],
-        ring2: ["strring", "ringsj", "cring"],
-        earring1: ["strearring", "cearring"],
-        earring2: ["strearring", "cearring"],
-        cape: ["cape0", "fcape", "vcape"],
-        orb: ["orbofstr", "orbg"]
+        tiers: [
+            "strearring+1 helmet+6 strearring+1 stramulet+2 fireblade+5 coat+6 fireblade+5 cape+4 strring+2 pants+6 strring+2 cave_loaded_die+0 strbelt+1 shoes+6 gloves+6",
+            "strearring+4 fury+4 strearring+4 stramulet+4 fireblade+9 coat+9 fireblade+9 ecape+7 suckerpunch+1 pants+9 suckerpunch+1 cave_loaded_die+2 strbelt+4 wingedboots+8 supermittens+5",
+            "cearring+5 fury+9 cearring+5 stramulet+5 fireblade+10 coat+10 fireblade+10 ecape+9 suckerpunch+2 fallen+8 suckerpunch+2 cave_loaded_die+3 strbelt+5 wingedboots+10 supermittens+9"
+        ],
+        keep: "bataxe cave_tunnelaxe cave_reedscythe cave_deepaxe ololipop glolipop vhammer basher tshirt9 tshirt7 emberseal canopener frostfang molesteeth paleclaw bfangamulet snring"
     },
     priest: {
-        helmet: ["helmet", "hhelmet", "xhelmet"],
-        chest: ["coat", "harmor", "xarmor"],
-        pants: ["pants", "hpants", "xpants"],
-        shoes: ["shoes", "hboots", "xboots"],
-        gloves: ["gloves", "hgloves", "xgloves"],
-        mainhand: ["staff", "firestaff", "pmace", "lmace", "vstaff"],
-        offhand: ["wbook0", "wbook1"],
-        amulet: ["intamulet", "t2intamulet"],
-        belt: ["intbelt", "mbelt"],
-        ring1: ["intring", "ringsj", "cring"],
-        ring2: ["intring", "ringsj", "cring"],
-        earring1: ["intearring", "cearring"],
-        earring2: ["intearring", "cearring"],
-        cape: ["cape0", "fcape", "vcape"],
-        orb: ["orbofint", "orbg"]
+        tiers: [
+            "intearring+1 wcap+5 intearring+1 intamulet+2 firestaff+5 wattire+5 wshield+6 cape+4 intring+2 wbreeches+5 intring+2 rabbitsfoot+0 intbelt+1 wshoes+5 wgloves+5",
+            "cearring+3 hhelmet+6 cearring+3 intamulet+4 lmace+6 harmor+6 mshield+6 gcape+7 cring+3 starkillers+5 cring+3 rabbitsfoot+2 intbelt+4 wingedboots+8 supermittens+5",
+            "cearring+5 xhelmet+8 cearring+5 mpxamulet+1 lmace+9 vattire+8 mshield+9 covemantle+8 zapper+1 starkillers+9 zapper+1 rabbitsfoot+3 sbelt+2 wingedboots+10 mpxgloves+7"
+        ],
+        keep: "djinncrown tshirt88 frankypants xpants t2intamulet t2stramulet pmace froststaff ringhs ringofluck glacierseal wbookhs wbook0 cave_counterweight bcape mearring cloverstud stillwaterlens jacko"
     },
     ranger: {
-        helmet: ["helmet", "hhelmet", "xhelmet"],
-        chest: ["coat", "harmor", "xarmor"],
-        pants: ["pants", "hpants", "xpants"],
-        shoes: ["shoes", "hboots", "xboots"],
-        gloves: ["gloves", "hgloves", "xgloves"],
-        mainhand: ["bow", "firebow", "t2bow", "harpybow"],
-        offhand: ["quiver", "t2quiver", "alloyquiver"],
-        amulet: ["dexamulet", "t2dexamulet"],
-        belt: ["dexbelt", "mbelt"],
-        ring1: ["dexring", "ringsj", "cring"],
-        ring2: ["dexring", "ringsj", "cring"],
-        earring1: ["dexearring", "dexearringx", "cearring"],
-        earring2: ["dexearring", "dexearringx", "cearring"],
-        cape: ["cape0", "fcape", "vcape"],
-        orb: ["orbofdex", "orbg"]
+        tiers: [
+            "dexearring+1 helmet+6 dexearring+1 dexamulet+2 firebow+5 coat+6 quiver+5 cape+4 dexring+2 pants+6 dexring+2 cave_loaded_die+0 dexbelt+1 shoes+6 gloves+6",
+            "dexearring+4 fury+5 dexearring+4 dexamulet+4 firebow+9 coat+9 t2quiver+7 ecape+7 suckerpunch+1 pants+9 suckerpunch+1 cave_loaded_die+2 dexbelt+4 wingedboots+9 supermittens+5",
+            "dexearring+5 fury+9 dexearring+5 dexamulet+5 firebow+10 coat+10 t2quiver+9 ecape+9 suckerpunch+2 pants+10 suckerpunch+2 cave_loaded_die+3 dexbelt+5 wingedboots+10 supermittens+9"
+        ],
+        keep: "pouchbow alloyquiver tshirt9 vcape mpxgloves frostfang molesteeth amuletofm paleclaw canopener windbelt"
     }
 };
 
-function chartGearPreferences() {
-    return CHART_GEAR_PREFERENCES[role] || {};
+/** The guide for this class as { slot: { tiers: [[name, level], ...], keep: [names] } }. Weapons the Warrior swaps himself are left out. */
+function gearGuidePreferences() {
+    var guide = GEAR_GUIDE[role], result = {};
+    if (!guide) return result;
+    var tiers = guide.tiers.map(function (set) { return set.split(" "); });
+    GEAR_GUIDE_SLOTS.forEach(function (slot, index) {
+        if (role === "warrior" && CONFIG.warriorSwap && (slot === "mainhand" || slot === "offhand")) {
+            result[slot] = { tiers: [], keep: [] };
+            return;
+        }
+        result[slot] = {
+            tiers: tiers.map(function (set) { var piece = set[index].split("+"); return [piece[0], Number(piece[1])]; }),
+            keep: guide.keep.split(" ")
+        };
+    });
+    return result;
 }
 
-function chartGearNames() {
-    var names = [];
-    var preferences = chartGearPreferences();
+function gearGuideNames() {
+    var names = [], preferences = gearGuidePreferences();
     Object.keys(preferences).forEach(function (slot) {
-        preferences[slot].forEach(function (name) {
-            if (names.indexOf(name) === -1) names.push(name);
-        });
+        preferences[slot].tiers.forEach(function (piece) { if (names.indexOf(piece[0]) === -1) names.push(piece[0]); });
     });
     return names;
-}
-
-function chartGearRank(itemName, slot) {
-    var list = chartGearPreferences()[slot] || [];
-    return list.indexOf(itemName);
 }
 
 var COMPOUND_ACCESSORIES = [

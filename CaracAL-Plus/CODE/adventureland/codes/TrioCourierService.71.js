@@ -105,12 +105,11 @@ function courierUpgradeSlot(item) {
     var bestCurrentScore = Infinity;
     var candidateScore = courierEquipmentScore(item);
     if (best) return best;
-    var preferredGear = chartGearPreferences();
+    var preferredGear = gearGuidePreferences();
     for (var i = 0; i < slots.length; i++) {
         var slot = slots[i];
-        var preferred = preferredGear && preferredGear[slot];
-
-        if (Array.isArray(preferred) && preferred.indexOf(item.name) === -1) continue;
+        var guide = preferredGear[slot];
+        if (guide && !guide.tiers.some(function (piece) { return piece[0] === item.name; })) continue;
         if (!courierItemFitsSlot(item, equipment, slot)) continue;
         var current = character.slots[slot];
         if (!current) return slot;
@@ -118,7 +117,8 @@ function courierUpgradeSlot(item) {
         var sameItemUpgrade = current.name === item.name && current.stat_type === item.stat_type &&
             current.p === item.p && itemLevel(item) > itemLevel(current);
         var currentScore = courierEquipmentScore(current);
-        if ((sameItemUpgrade || candidateScore > currentScore) && currentScore < bestCurrentScore) {
+        var better = guide ? gearGuideBeats(guide, item, current, candidateScore > currentScore) : candidateScore > currentScore;
+        if ((sameItemUpgrade || better) && currentScore < bestCurrentScore) {
             best = slot;
             bestCurrentScore = currentScore;
         }

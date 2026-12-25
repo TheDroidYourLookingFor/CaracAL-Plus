@@ -388,8 +388,8 @@ function ownState() {
             autoEquipUpgrades: CONFIG.autoEquipCourierUpgrades,
             autoEquipEmptyItems: starterLoadout().map(function (spec) { return spec.name; })
                 .concat(COMPOUND_ACCESSORIES.map(function (spec) { return spec.name; }))
-                .concat(chartGearNames()),
-            preferredGear: chartGearPreferences(),
+                .concat(gearGuideNames()),
+            preferredGear: gearGuidePreferences(),
             gearRequest: typeof trioGearUpgradeRequestForCharacter === "function" ?
                 trioGearUpgradeRequestForCharacter() : null,
             freeSlots: typeof character.esize === "number" ? character.esize : 0

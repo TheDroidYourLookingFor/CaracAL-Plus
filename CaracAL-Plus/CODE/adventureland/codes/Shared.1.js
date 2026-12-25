@@ -914,3 +914,21 @@ function ensureHomeServerWithWarrior(leader, enabled, label) {
     }
     return homeServerSyncBlock("Talking to Bean to set home server");
 }
+
+/** How far an item gets a slot in the gear guide: 3 end game, 2 mid game, 1 early game, 0 not in it or too low a level. */
+function gearGuideTier(guide, item) {
+    for (var tier = guide.tiers.length; item && tier > 0; tier--) {
+        if (guide.tiers[tier - 1][0] === item.name && (Number(item.level) || 0) >= guide.tiers[tier - 1][1]) return tier;
+    }
+    return 0;
+}
+
+/**
+ * Whether the gear guide puts an item above the worn one. A listed alternative and a piece with a stat scroll or title are never
+ * traded away, and an early game item must also be worth more than the worn one.
+ */
+function gearGuideBeats(guide, item, worn, worthMore) {
+    var tier = gearGuideTier(guide, item);
+    return tier > gearGuideTier(guide, worn) && guide.keep.indexOf(worn.name) === -1 && !worn.p &&
+        (!worn.stat_type || worn.stat_type === item.stat_type) && (tier > 1 || worthMore);
+}
