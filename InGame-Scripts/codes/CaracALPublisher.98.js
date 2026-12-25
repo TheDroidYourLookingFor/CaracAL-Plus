@@ -1259,9 +1259,15 @@ function caracalV2ItemEventKey(event) {
 }
 
 function caracalV2MergeItemEvents(first, second, at) {
+    return caracalV2MergeItemSources([first, second], at);
+}
+
+/** Normalize each member once, keeping the same per-member limit and receipt precedence. */
+function caracalV2MergeItemSources(sources, at) {
     var events = [];
-    var seen = {};
-    [first, second].forEach(function (source) {
+    var seen = new Set();
+    var limit = CARACAL_EVENT_MAX_SAMPLES;
+    sources.forEach(function (source, index) {
         if (!Array.isArray(source)) return;
         source.forEach(function (event) {
             if (!event || typeof event !== "object") return;
@@ -1278,13 +1284,18 @@ function caracalV2MergeItemEvents(first, second, at) {
                 !Number.isSafeInteger(normalized.quantity) || normalized.quantity <= 0 ||
                 normalized.at < at - CARACAL_HISTORY_MAX_AGE_MS || normalized.at > at) return;
             var key = caracalV2ItemEventKey(normalized);
-            if (seen[key]) return;
-            seen[key] = true;
+            if (seen.has(key)) return;
+            seen.add(key);
             events.push(normalized);
         });
+        if (index + 1 < sources.length && events.length > limit) {
+            events.sort(function (a, b) { return a.at - b.at; });
+            var dropped = events.splice(0, events.length - limit);
+            dropped.forEach(function (event) { seen.delete(caracalV2ItemEventKey(event)); });
+        }
     });
     events.sort(function (a, b) { return a.at - b.at; });
-    return events.slice(-CARACAL_EVENT_MAX_SAMPLES);
+    return events.slice(-limit);
 }
 
 function caracalInstallLootCapture() {
@@ -1494,33 +1505,31 @@ function caracalV2AggregateSeries(memberRecords, seriesName, at) {
         if (!member || !member.included || !member.metrics || !member.metrics.history) return;
         var series = member.metrics.history[seriesName];
         if (!Array.isArray(series)) return;
-        var values = {};
+        var values = new Map();
         series.forEach(function (point) {
             var timestamp = caracalFinite(point && point.at);
             var value = caracalFinite(point && point.value);
             if (timestamp !== null && value !== null && timestamp >= at - CARACAL_HISTORY_MAX_AGE_MS && timestamp <= at) {
-                values[timestamp] = value;
+                values.set(timestamp, value);
             }
         });
-        var points = Object.keys(values).map(function (timestamp) {
-            return { at: Number(timestamp), value: values[timestamp] };
-        }).sort(function (a, b) { return a.at - b.at; });
-        if (points.length) tracks.push({ points: points, index: 0 });
+        var points = Array.from(values.keys()).sort(function (a, b) { return a - b; });
+        if (points.length) tracks.push({ points: points, values: values, index: 0 });
     });
     if (!tracks.length) return [];
-    var first = Math.max.apply(null, tracks.map(function (track) { return track.points[0].at; }));
-    var timestamps = {};
+    var first = Math.max.apply(null, tracks.map(function (track) { return track.points[0]; }));
+    var timestamps = new Set();
     tracks.forEach(function (track) {
-        track.points.forEach(function (point) { if (point.at >= first) timestamps[point.at] = true; });
+        track.points.forEach(function (point) { if (point >= first) timestamps.add(point); });
     });
-    return Object.keys(timestamps).map(Number).sort(function (a, b) { return a - b; }).map(function (timestamp) {
+    return Array.from(timestamps).sort(function (a, b) { return a - b; }).slice(-CARACAL_EVENT_MAX_SAMPLES).map(function (timestamp) {
         var total = 0;
         tracks.forEach(function (track) {
-            while (track.index + 1 < track.points.length && track.points[track.index + 1].at <= timestamp) track.index += 1;
-            total += track.points[track.index].value;
+            while (track.index + 1 < track.points.length && track.points[track.index + 1] <= timestamp) track.index += 1;
+            total += track.values.get(track.points[track.index]);
         });
         return { at: timestamp, value: total };
-    }).slice(-CARACAL_EVENT_MAX_SAMPLES);
+    });
 }
 
 function caracalV2PreferredRate(persisted, total, startedAt, at) {
@@ -1596,11 +1605,12 @@ function caracalV2TrioRecord() {
         kills: caracalV2AggregateSeries(members, "kills", at),
         items: []
     };
+    var sources = [];
     Object.keys(members).forEach(function (name) {
         var member = members[name];
-        if (!member.included || !member.metrics || !member.metrics.history) return;
-        histories.items = caracalV2MergeItemEvents(histories.items, member.metrics.history.items, at);
+        if (member.included && member.metrics && member.metrics.history) sources.push(member.metrics.history.items);
     });
+    histories.items = caracalV2MergeItemSources(sources, at);
     var sessionGoldAvailable = goldAvailable || goldBankedAvailable;
     var sessionGold = sessionGoldAvailable ? gold + goldBanked : null;
     return {
