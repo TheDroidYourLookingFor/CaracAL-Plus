@@ -264,6 +264,8 @@ function trioTravelDiagnosticsSnapshot(timestamp) {
 function ownState() {
 
     var stateTime = now();
+    var visitingDaisy = trioLeads && typeof monsterHuntRuntime !== "undefined" &&
+        monsterHuntRuntime && monsterHuntRuntime.visit && typeof monsterHuntDaisy === "function";
     if (!cachedStateCourierItems || !cachedStateEquipment ||
         stateTime - cachedStateInventoryAt >= 3000) {
         cachedStateCourierItems = courierTransferManifest();
@@ -415,9 +417,9 @@ function ownState() {
         equipment: cachedStateEquipment,
 
         destination: trioLeads && setupComplete && !maintenanceActive &&
-            !scriptPaused && !character.rip && (coordinatedHuntDestination ||
+            !scriptPaused && !character.rip && (visitingDaisy || coordinatedHuntDestination ||
             (!is_transporting(character) && !(character.c && character.c.town))) ? (function () {
-                var destination = coordinatedHuntDestination || (smart.moving ? {
+                var destination = visitingDaisy ? monsterHuntDaisy() : coordinatedHuntDestination || (smart.moving ? {
                     map: smart.map,
                     x: smart.x,
                     y: smart.y,

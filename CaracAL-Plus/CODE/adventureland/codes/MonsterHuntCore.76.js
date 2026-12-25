@@ -342,6 +342,8 @@ function monsterHuntApproachDaisy(startedAt, limitMs) {
         monsterHuntRuntime.daisyTripAt = startedAt;
         cancelSmartTravel();
     }
+    if (!fresh) trioReplanHurriedTrip();
     if (!movementIsBusy()) startSmartTravel(daisy, fresh);
+    if (!trioLeads && smart.moving) trioAlignRoute(freshWarriorState());
     return "traveling";
 }
