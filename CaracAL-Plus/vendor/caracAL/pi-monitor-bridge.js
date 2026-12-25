@@ -10603,9 +10603,151 @@
     }
   }
 
+  const COW_PORTRAIT_BASE = {
+    o: "#241f24", w: "#f7f4ec", g: "#d9d3c6", b: "#2f2b36", k: "#19161e",
+    h: "#e6d29c", p: "#f2a4b4", d: "#cf7488", s: "rgba(18, 16, 24, 0.34)",
+  };
+  const COW_PORTRAIT_CLASSES = {
+    default: { palette: {}, down: [], left: [] },
+    warrior: {
+      palette: { w: "#c47448", g: "#9e5530", b: "#472518", h: "#f5dc8e", p: "#e89a90", d: "#bf6d65", a: "#d93232", c: "#8f99a8" },
+      down: [[8, 3, "ccccccccc"], [9, 4, "ccaaacc"], [8, 12, "aaaaaaaaa"]],
+      left: [[4, 4, "cccc"], [5, 5, "aa"], [5, 10, "aaa"]],
+    },
+    priest: {
+      palette: { w: "#fcfaff", g: "#e2ddf2", b: "#c98ed8", h: "#f7eccb", p: "#f7adc2", d: "#d97a97", a: "#ffe052", c: "#fff5b8" },
+      down: [[9, -2, "aaaaaaa"], [8, -1, "accccccca"], [9, 0, "aaaaaaa"]],
+      left: [[3, -1, "aaaaa"], [2, 0, "accccca"], [3, 1, "aaaaa"]],
+    },
+    ranger: {
+      palette: { w: "#dfb276", g: "#bd8d52", b: "#6e4626", h: "#efe0b4", p: "#eb9ca0", d: "#c77378", a: "#2e994f", c: "#63d97c" },
+      down: [[9, 1, "aaaaaaa"], [8, 2, "aaaccaaaa"], [8, 3, "aaaaaaaaa"], [15, 0, "cc"]],
+      left: [[4, 2, "aaaaa"], [3, 3, "aaacca"], [8, 1, "cc"], [5, 10, "aaa"]],
+    },
+    mage: {
+      palette: { w: "#4c5db3", g: "#344187", b: "#82caff", h: "#9cf2ff", p: "#d49de8", d: "#a86bc2", a: "#273170", c: "#ffd24d" },
+      down: [[11, -4, "aaa"], [10, -3, "aaaaa"], [9, -2, "aaaaaaa"], [8, -1, "aaaaaaaaa"], [8, 0, "ccccccccc"], [7, 1, "aaaaaaaaaaa"]],
+      left: [[5, -2, "aaa"], [4, -1, "aaaaa"], [3, 0, "aaaaaaa"], [3, 1, "ccccccc"], [2, 2, "aaaaaaaaa"]],
+    },
+    rogue: {
+      palette: { w: "#525766", g: "#3a3e4a", b: "#d8dde8", h: "#cfd6e3", p: "#d9929e", d: "#b36876", a: "#1b1922", c: "#e03e52" },
+      down: [[6, 6, "aaaaaaaaaaaaa"], [6, 7, "aaa.aaaaa.aaa"], [7, 12, "ccccccccccc"]],
+      left: [[2, 6, "aaaaaa"], [2, 7, "aa.aaa"], [5, 10, "cccc"]],
+    },
+    merchant: {
+      palette: { w: "#f7f4ec", g: "#d9d3c6", b: "#2f2b36", h: "#e6d29c", p: "#f2a4b4", d: "#cf7488", a: "#d99b26", c: "#ffe066" },
+      down: [[9, 1, "aaaaaaa"], [8, 2, "aacccaa"], [8, 12, "aaaaaaaaa"], [11, 13, "ccc"], [12, 14, "c"]],
+      left: [[4, 2, "aaaaa"], [3, 3, "aacca"], [5, 10, "aaa"], [4, 11, "cc"]],
+    },
+    paladin: {
+      palette: { w: "#fff6dc", g: "#e6d4a8", b: "#d9a230", h: "#ffe678", p: "#f5abb8", d: "#d17a8c", a: "#f2bd35", c: "#54b4ff" },
+      down: [[9, 0, "a.a.a.a"], [9, 1, "aaaaaaa"], [9, 2, "aacccaa"], [11, 13, "ccc"]],
+      left: [[4, 1, "a.a.a"], [4, 2, "aaaaa"], [4, 3, "accca"]],
+    },
+  };
+  const COW_PORTRAIT_DOWN = [
+    ".........................",
+    ".........................",
+    "......oo.........oo......",
+    ".....ohho.......ohho.....",
+    "....ooohoo.....oohoo.....",
+    "..oowwoobbooooowwwoowoo..",
+    ".owppowbbbwwwwwwwwwopwwo.",
+    "..oo.owbbbwwwwwwwwwo.oo..",
+    ".....owbbkwwwwwwkwwwo....",
+    ".....owbwwwwwwwwwwwwo....",
+    "....oopppppppppppppoo....",
+    "....opppdppppppdppppo....",
+    "....oopppppppppppppoo....",
+    ".....oowwwwwbbbbwwwoo....",
+    "....owwwwwwbbbbbbwwwwo...",
+    "....owwwwwwbbbbbbwwwwo...",
+    "....owwwwwwwbbbbgwwwwo...",
+    "....ogwwwwwwwwwwgggwgo...",
+    ".....ooggwwwwwwggggoo....",
+    ".....owwooooggooowwo.....",
+    ".....okko.......okko.....",
+    "....sssssssssssssssss....",
+    "......sssssssssssss......",
+  ];
+  const COW_PORTRAIT_LEFT = [
+    ".........................",
+    ".........................",
+    ".........................",
+    ".....oo..................",
+    "....ohho.................",
+    "...oowhoo................",
+    "..owwwwwooo..............",
+    ".owwkwwwopwo.............",
+    "ooppwwwwwwooooooooo......",
+    "opdpwwwwwwwwbbbbbbwoo....",
+    "ooppwwwwwwwbbbbbbbbwwo...",
+    ".ooowwwwwwbbbbbbbbbwwwo..",
+    "....oowwwwwbbbbbbbwwwwwwo",
+    ".....owwwwwwwbbbbwwwwwooo",
+    ".....owwwwwwgwwwwwwwwo.bo",
+    ".....ogwwwwggwwwwbggwo.ko",
+    "......ooggggppggbbggo..oo",
+    "......owwooppppoowwo.....",
+    "......owwo.oooo.owwo.....",
+    "......okko......okko.....",
+    "....sssssssssssssssss....",
+    "......sssssssssssss......",
+    ".........................",
+  ];
+
+  /** Draws a crisp class-specific pixel-art cow portrait for Live cards and the Character panel. */
+  function renderCowPortrait(portrait, role, size) {
+    const key = COW_PORTRAIT_CLASSES[String(role || "").toLowerCase()] ? String(role).toLowerCase() : "default";
+    const style = COW_PORTRAIT_CLASSES[key];
+    const palette = Object.assign({}, COW_PORTRAIT_BASE, style.palette);
+    const mirror = size?.j === 2;
+    const side = size?.j === 1 || size?.j === 2;
+    const grid = side
+      ? (mirror ? COW_PORTRAIT_LEFT.map((row) => row.split("").reverse().join("")) : COW_PORTRAIT_LEFT)
+      : COW_PORTRAIT_DOWN;
+    const overlay = side ? style.left : style.down;
+    const cw = 27;
+    const ch = 28;
+    const canvas = document.createElement("canvas");
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    const ox = 1;
+    const oy = 4;
+    for (let y = 0; y < grid.length; y += 1) {
+      const line = grid[y];
+      for (let x = 0; x < line.length; x += 1) {
+        const color = palette[line[x]];
+        if (!color) continue;
+        ctx.fillStyle = color;
+        ctx.fillRect(ox + x, oy + y, 1, 1);
+      }
+    }
+    for (const [x0, y0, pixels] of overlay) {
+      for (let k = 0; k < pixels.length; k += 1) {
+        const color = palette[pixels[k]];
+        if (!color) continue;
+        const px = mirror ? 24 - (x0 + k) : x0 + k;
+        ctx.fillStyle = color;
+        ctx.fillRect(ox + px, oy + y0 + 1, 1, 1);
+      }
+    }
+    const maxW = Math.max(24, Number(size?.width) || 46);
+    const maxH = Math.max(24, Number(size?.height) || 46);
+    const fit = Math.min(maxW / cw, maxH / ch, Number(size?.scale) || 2.5);
+    canvas.style.width = `${Math.round(cw * fit)}px`;
+    canvas.style.height = `${Math.round(ch * fit)}px`;
+    canvas.style.imageRendering = "pixelated";
+    canvas.style.display = "block";
+    canvas.style.margin = "auto";
+    portrait.replaceChildren(canvas);
+  }
+
   const liveAvatars = new Map();
   function liveKeptAvatar(id, look, make) {
-    const key = JSON.stringify(look);
+    const key = JSON.stringify([operationsLiveTheme === "cows", look]);
     const kept = liveAvatars.get(id);
     if (kept && kept.key === key && !kept.node.querySelector(".caracal-party-portrait-fallback")) return kept.node;
     if (liveAvatars.size > 200) liveAvatars.clear();
@@ -10615,16 +10757,21 @@
   }
   function opsLiveAvatarNode(snap, size, cls) {
     const spriteState = snap.spriteState || readTileSprite(snap.box);
-    return liveKeptAvatar(`${cls}:${snap.name}`, [spriteState, size], () => liveAvatarMake(snap, size, cls, spriteState));
+    return liveKeptAvatar(`${cls}:${snap.name}`, [spriteState, snap.role || "", size], () => liveAvatarMake(snap, size, cls, spriteState));
   }
   function liveAvatarMake(snap, size, cls, spriteState) {
     const wrap = operationsMake("div", cls);
     const portrait = operationsMake("div", "caracal-party-portrait");
+    if (operationsLiveTheme === "cows") {
+      renderCowPortrait(portrait, snap?.role || spriteState?.ctype, size);
+      wrap.appendChild(portrait);
+      return wrap;
+    }
     renderTileSprite(snap.box, portrait, spriteState, size);
     wrap.appendChild(portrait);
     if (spriteState?.skin || spriteState?.ctype) {
       ensureSpriteRenderer().then(() => {
-        if (portrait.isConnected) renderTileSprite(snap.box, portrait, spriteState, size);
+        if (portrait.isConnected && operationsLiveTheme !== "cows") renderTileSprite(snap.box, portrait, spriteState, size);
       }).catch(() => {});
     }
     return wrap;
@@ -12474,7 +12621,7 @@
       }, "Class-colored name bars for your party on the map. Off shows the game's own names.");
       body.append(
         title("Map"),
-        row("Moo nameplates in every theme", plates),
+        row("Font nameplates in every theme", plates),
         row("Switch characters when none is pinned", toggle(liveUi.rotate, (on) => { liveUi.rotate = on; operationsRequestLiveRender(); }, "Click a character to pin the view, click again to unpin")),
         row("Time on each character", slider(liveUi, "rotateSeconds", 10, 120, 5, "s")),
         title("Dashboard"),
@@ -13216,7 +13363,7 @@
     bottomBar.appendChild(authBtn);
     const themeSel = operationsMake("select", "clive-theme-select");
     themeSel.title = "Select Live theme";
-    [["default", "Default"], ["cows", "Cows"], ["moo", "Moo"], ["zzz", "ZZZ"], ["night", "Night"]].forEach(([v, l]) => {
+    [["default", "Default"], ["cows", "Moo"], ["moo", "Font"], ["zzz", "ZZZ"], ["night", "Night"]].forEach(([v, l]) => {
       const opt = operationsMake("option", "", l);
       opt.value = v;
       if (v === operationsLiveTheme) opt.selected = true;
