@@ -381,7 +381,7 @@ function ownState() {
             ),
             boostersMissing: trioBoostersMissing(),
             tomeCount: quantity("xptome"),
-            tomeTarget: Math.max(0, Math.floor(CONFIG.xpTomeTarget || 0)),
+            tomeTarget: CONFIG.useTomes ? Math.max(0, Math.floor(CONFIG.xpTomeTarget || 0)) : 0,
             vitalityElixirTrigger: vitalityNeed > 0,
             vitalityElixirNeed: vitalityNeed,
             critical: criticallyLowOnPotions(),

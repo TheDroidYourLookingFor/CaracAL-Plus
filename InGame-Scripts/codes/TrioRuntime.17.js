@@ -367,11 +367,6 @@ function mainLoop() {
         return;
     }
 
-    if (luckyHuntNeeded()) {
-        startAction("Lucky slot search", function () { return runFiniteTask(runLuckyHunt); });
-        return;
-    }
-
     if (typeof caracalRunSavedDelivery === "function" && !trioCaveUnderway() && caracalRunSavedDelivery()) return;
 
     if (!mrt.forceCourier && courierTripNeeded() && freeSlots() <= MERCHANT_CONFIG.overflow.triggerAtFreeSlots) {
@@ -516,6 +511,12 @@ function mainLoop() {
             return runFiniteTask(runMluckPatrol, { allowTownReturn: true });
         });
         if (patrolStarted) mrt.forceMluckPatrol = false;
+        return;
+    }
+
+    if (luckyHuntNeeded()) {
+        if (luckyHuntLoaded()) startAction("Unloading", function () { return runFiniteTask(luckyHuntUnload); });
+        else startAction("Lucky slot search", function () { return runFiniteTask(runLuckyHunt); });
         return;
     }
 

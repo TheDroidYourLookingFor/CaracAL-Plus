@@ -7,7 +7,10 @@ var CAVE_HISTORY_KEY = "droid_trio_cave_history_v1";
 var CAVE_CELL = 16;
 var CAVE_HOSTILE_SIDES = { enemy: true, predator: true, duel_left: true, duel_right: true };
 
+var CAVE_VISIT_KEY = "droid_trio_cave_visit_v1";
+
 var caveNextTryAt = now() + 90000;
+var caveVisitAt = now() + 20000;
 var caveVisitBusy = false;
 var caveEnterBusy = false;
 var caveEnterTries = 0;
@@ -105,11 +108,23 @@ function endCaveRun(message, level, retryMs) {
     caveGatherAt = 0;
     caveEnterTries = 0;
     caveNextTryAt = now() + retryMs;
+    caveVisitAt = now() + 5000;
     if (message) caveLog(message, level);
+}
+
+/** Tells the Timers window whether the daily visit is still open and when the next one comes, also when no run is planned. */
+function noteCaveVisit() {
+    if (now() < caveVisitAt || caveVisitBusy || typeof cave_info !== "function") return;
+    caveVisitAt = now() + CAVE_VISIT_CHECK_MS;
+    caveVisitBusy = true;
+    caveQuiet(cave_info().then(function (visit) {
+        if (visit && visit.resets) set(CAVE_VISIT_KEY, { at: now(), available: !!visit.available, resets: visit.resets, home: visit.home || "" });
+    })).then(function () { caveVisitBusy = false; }, function () { caveVisitBusy = false; });
 }
 
 /** Warrior: look once in a while whether today's visit is still open, and call the Trio together. */
 function considerCave() {
+    noteCaveVisit();
     if (now() < caveNextTryAt || caveVisitBusy) return;
     if (caveNotNow()) { caveNextTryAt = now() + 15000; return; }
     caveVisitBusy = true;

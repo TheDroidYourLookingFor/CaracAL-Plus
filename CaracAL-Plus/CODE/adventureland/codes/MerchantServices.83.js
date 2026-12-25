@@ -1625,6 +1625,7 @@ var LUCKY_HUNT_STATUS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "LuckySlotCal
 var LUCKY_HUNT_ITEM = "helmet";
 var LUCKY_HUNT_ROUND = 100;
 var luckyHuntCheckedAt = 0;
+var luckyHuntUnloadAt = 0;
 
 function luckyHuntSave(job, step) {
     if (step) { job.step = step; setMerchantStep(step); }
@@ -1652,6 +1653,24 @@ function luckyHuntNeeded() {
     luckyHuntCheckedAt = now();
     var job = luckyHuntJob();
     return !!job && now() >= (job.retryAt || 0) && !mrt.forceCourier && !courierTripNeeded() && !safeCraftState.pending && !craftLedger.pending;
+}
+
+/** Is there anything in the bag, scrolls aside, that belongs to the vendor or in the bank. What could not be unloaded is tried again ten minutes later. */
+function luckyHuntLoaded() {
+    if (now() < luckyHuntUnloadAt) return false;
+    return explicitSellCandidates().length > 0 || MERCHANT_CONFIG.bank.enabled && !bankItemStorageBlocked() && character.items.some(function (item) {
+        return item && !/^c?scroll\d$/.test(item.name) && merchantLootPolicyAllowsBank(item) && !shouldKeep(item, false);
+    });
+}
+
+/** Sells and banks what the courier brought before the search goes on. */
+async function luckyHuntUnload() {
+    luckyHuntUnloadAt = now() + 10 * 60 * 1000;
+    await doExplicitSell();
+    merchantCheckpoint();
+    if (MERCHANT_CONFIG.bank.enabled) await doBank();
+    luckyHuntUnloadAt = 0;
+    if (luckyHuntLoaded()) luckyHuntUnloadAt = now() + 10 * 60 * 1000;
 }
 
 /** Buys and waits until the bag shows it. */

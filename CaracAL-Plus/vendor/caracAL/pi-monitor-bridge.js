@@ -7492,6 +7492,214 @@
 
   const EVENT_NAMES = {franky:"Franky",icegolem:"Ice Golem",crabxx:"Giga Crab",goobrawl:"Goo Brawl",abtesting:"A/B Testing",witchcipher:"Witch's Cipher",horseman:"Headless Horseman",graveyard:"Graveyard"};
 
+  /** The daily visit to the Cave of Many Dreams as the Warrior last saw it, or null: is it open, and when does the next one come. */
+  function caveVisitNow(at = Date.now()) {
+    const visit = operationsStoredObject(operationsStorageSnapshot?.entries, "cstore_droid_trio_cave_visit_v1");
+    if (!(visit?.resets > 0)) return null;
+    const late = Math.max(0, Math.floor((at - visit.resets) / 86400000) + 1);
+    return { inside: caveRunNow()?.phase === "inside", ready: visit.available || late > 0, next: visit.resets + late * 86400000, home: visit.home };
+  }
+
+  function eventIcon(target, id) {
+    const sprite = window.G?.events?.[id]?.sprite || id;
+    return window.G?.items?.[sprite] && !window.G?.monsters?.[sprite] ? operationsRenderCatalogIcon(target, sprite) : operationsRenderTrackerIcon(target, sprite);
+  }
+
+  /** Days and times of the calendar in local time: one column a day, one line for each time something starts. */
+  function eventCalendar(source, cave, days = 7) {
+    const midnight = new Date(source.clock);
+    midnight.setHours(0, 0, 0, 0);
+    const dates = Array.from({ length: days }, (_, i) => new Date(midnight.getFullYear(), midnight.getMonth(), midnight.getDate() + i));
+    const end = new Date(midnight.getFullYear(), midnight.getMonth(), midnight.getDate() + days).getTime();
+    const events = (source.calendar || []).slice(), often = [];
+    for (const repeat of source.repeats || []) {
+      if (!(repeat.every >= 6 * 3600000)) { often.push(repeat); continue; }
+      for (let at = repeat.at; at < end; at += repeat.every) events.push({ event: repeat.event, at, live: at <= source.clock });
+    }
+    if (cave) for (let at = cave.next; at < end; at += 86400000) events.push({ event: "dreams", at, live: false });
+    const lines = new Map();
+    for (const event of events.filter((e) => e.at >= midnight.getTime() && e.at < end).sort((a, b) => a.at - b.at)) {
+      const start = new Date(event.at), minute = start.getHours() * 60 + start.getMinutes();
+      if (!lines.has(minute)) lines.set(minute, dates.map(() => []));
+      lines.get(minute)[dates.findLastIndex((date) => date.getTime() <= event.at)].push(event);
+    }
+    const next = events.filter((e) => !e.live && e.at > source.clock && e.event !== "dreams").sort((a, b) => a.at - b.at)[0] || null;
+    return { dates, lines: [...lines].sort((a, b) => a[0] - b[0]), next, often };
+  }
+
+  function openEventCalendar(realm) {
+    document.getElementById("caracal-calendar")?.remove();
+    const make = operationsMake, panel = make("section");
+    panel.id = "caracal-calendar";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", "Event calendar");
+    panel.tabIndex = -1;
+    const style = make("style");
+    style.textContent = `
+      #caracal-calendar {position:fixed;z-index:2147483646;inset:0;margin:auto;width:min(1120px,calc(100vw - 20px));height:fit-content;max-height:92vh;max-height:92dvh;
+        display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;outline:none;color:#e6edf6;font:14px/1.35 system-ui,sans-serif;text-align:left;
+        background:radial-gradient(900px 320px at 12% -10%,#27406466,transparent),radial-gradient(700px 300px at 100% 0,#4b2f6455,transparent),#0c1420;
+        border:1px solid #456079;border-radius:16px;box-shadow:0 25px 90px #000c}
+      #caracal-calendar header {display:flex;gap:12px;align-items:center;padding:14px 18px 10px}
+      #caracal-calendar h2 {margin:0;font-size:20px;font-weight:750;letter-spacing:.2px;flex:1}
+      #caracal-calendar h2 small {display:block;font-size:12px;font-weight:500;color:#9db0c8;letter-spacing:0}
+      #caracal-calendar header button {color:#ecf5ff;background:#0f1a29;border:1px solid #41526a;border-radius:8px;width:34px;height:34px;font-size:20px;line-height:1;cursor:pointer}
+      #caracal-calendar .ec-next {display:flex;gap:10px;align-items:center;border:1px solid var(--tone);background:color-mix(in srgb,var(--tone) 14%,transparent);border-radius:999px;padding:4px 14px 4px 6px;font-size:13px}
+      #caracal-calendar .ec-next b {font-family:ui-monospace,monospace;color:var(--tone)}
+      #caracal-calendar .ec-scroll {overflow:auto;overscroll-behavior:contain;padding:4px 14px 10px}
+      #caracal-calendar .ec-grid {display:grid;gap:6px;min-width:860px;grid-template-columns:62px repeat(var(--days),minmax(0,1fr))}
+      #caracal-calendar .ec-day {position:sticky;top:0;z-index:2;text-align:center;padding:7px 4px;border-radius:10px;background:#152236;color:#a9bbd2;font-size:11px;text-transform:uppercase;letter-spacing:1.2px}
+      #caracal-calendar .ec-day b {display:block;font-size:20px;line-height:1.1;color:#ecf5ff;letter-spacing:0}
+      #caracal-calendar .ec-day.is-today {background:linear-gradient(180deg,#2f6fb3,#1d4672);color:#dcecff}
+      #caracal-calendar .ec-time {align-self:center;text-align:right;padding-right:6px;color:#9db0c8;font:600 12px ui-monospace,monospace;white-space:nowrap}
+      #caracal-calendar .ec-cell {display:flex;flex-direction:column;gap:5px;min-height:62px;padding:4px;border-radius:10px;background:#ffffff08}
+      #caracal-calendar .ec-cell.is-today {background:#3d8de01c}
+      #caracal-calendar .ec-event {flex:1;display:flex;gap:7px;align-items:center;width:100%;min-width:0;box-sizing:border-box;padding:6px 7px;cursor:pointer;color:#f3f8ff;font:inherit;text-align:left;
+        border:1px solid color-mix(in srgb,var(--tone) 45%,transparent);border-left:3px solid var(--tone);border-radius:9px;background:linear-gradient(135deg,color-mix(in srgb,var(--tone) 30%,#0f1a29),color-mix(in srgb,var(--accent) 12%,#0f1a29));transition:transform .12s,box-shadow .12s}
+      #caracal-calendar .ec-event:is(:hover,:focus-visible) {transform:translateY(-1px);box-shadow:0 5px 18px color-mix(in srgb,var(--tone) 35%,transparent);outline:none;border-color:var(--tone)}
+      #caracal-calendar .ec-event.is-next {box-shadow:0 0 0 1px var(--tone),0 0 16px color-mix(in srgb,var(--tone) 40%,transparent)}
+      #caracal-calendar .ec-event.is-live {animation:ec-live 1.4s ease-in-out infinite alternate}
+      @keyframes ec-live {to {box-shadow:0 0 0 2px #55e4b7,0 0 18px #55e4b788}}
+      #caracal-calendar .ec-icon {flex:none;display:grid;place-items:center;width:32px;height:34px;overflow:hidden;font-size:11px;font-weight:700;color:var(--tone)}
+      #caracal-calendar .ec-name {min-width:0;font-size:12.5px;font-weight:650;line-height:1.2;overflow-wrap:anywhere}
+      #caracal-calendar .ec-name small {display:block;font-size:11px;font-weight:600;color:#55e4b7}
+      #caracal-calendar footer {padding:9px 18px 12px;font-size:12px;color:#9db0c8}
+      #caracal-calendar .ec-tip {position:fixed;z-index:5;width:270px;box-sizing:border-box;padding:12px 14px;pointer-events:none;border:1px solid var(--tone);border-radius:12px;background:#0b121dfa;box-shadow:0 14px 45px #000d;font-size:12.5px}
+      #caracal-calendar .ec-tip strong {display:block;font-size:15px;color:var(--tone)}
+      #caracal-calendar .ec-tip p {margin:2px 0 8px;color:#c4d2e4}
+      #caracal-calendar .ec-tip dl {display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0}
+      #caracal-calendar .ec-tip dt {color:#8ba4c2} #caracal-calendar .ec-tip dd {margin:0;text-align:right;font-weight:600}
+      #caracal-calendar .ec-tip em {display:block;margin-top:8px;font-size:11.5px;color:#8ba4c2}
+      @media (prefers-reduced-motion:reduce) {#caracal-calendar .ec-event {animation:none;transition:none}}
+    `;
+    const header = make("header"), title = make("h2", "", "Event calendar"), sub = make("small"), nextUp = make("div", "ec-next"), close = make("button", "", "×");
+    title.append(sub);
+    nextUp.hidden = true;
+    close.type = "button";
+    close.setAttribute("aria-label", "Close calendar");
+    header.append(title, nextUp, close);
+    const scroll = make("div", "ec-scroll"), grid = make("div", "ec-grid"), foot = make("footer", "", "Reading the realm schedule…");
+    scroll.append(grid);
+    panel.append(style, header, scroll, foot);
+    document.body.appendChild(panel);
+    panel.focus();
+
+    let source = null, received = 0, shown = "", tip = null, nextEvent = null, touched = "", loading = false;
+    const clock = () => source.clock + performance.now() - received;
+    const time = (at) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    const about = (id) => {
+      const event = window.G?.events?.[id], look = event?.announcement || {};
+      return { name: event?.name || EVENT_NAMES[id] || id, tone: look.color || (id === "dreams" ? "#C7A0FF" : "#8BB8E8"), accent: look.accent || "#456079", duration: Number(event?.duration) || 0, type: event?.type,
+        text: id === "dreams" ? "The daily visit opens again. One run per account and day, for a party of three." : look.text || "", monster: window.G?.monsters?.[id] };
+    };
+    const paint = (node, info) => { node.style.setProperty("--tone", info.tone); node.style.setProperty("--accent", info.accent); return node; };
+    function hideTip() { tip?.remove(); tip = null; }
+    function showTip(card, event) {
+      hideTip();
+      const info = about(event.event), facts = make("dl"), boss = source.bosses.find((b) => b.id === event.event && b.live && event.live);
+      const fact = (name, value) => { if (value) facts.append(make("dt", "", name), make("dd", "", value)); };
+      fact("Starts", new Date(event.at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ", " + time(event.at));
+      fact(event.live ? "Now" : "In", event.live ? (boss?.maxHp ? Math.ceil(100 * boss.hp / boss.maxHp) + "% HP left" : "In progress") : calendarWait(event.at - clock()));
+      if (event.event !== "dreams") fact("Lasts up to", info.duration ? Math.round(info.duration / 60) + " min" : "");
+      if (info.monster) {
+        fact("Health", operationsFormatCompact(info.monster.hp));
+        fact("Attack", operationsFormatCompact(info.monster.attack) + " " + (info.monster.damage_type || ""));
+        fact("XP", operationsFormatCompact(info.monster.xp));
+      }
+      fact("Server", source.realm);
+      tip = paint(make("div", "ec-tip"), info);
+      tip.setAttribute("role", "tooltip");
+      tip.append(make("strong", "", info.name));
+      if (info.text) tip.append(make("p", "", info.text));
+      tip.append(facts);
+      if (info.monster) tip.append(make("em", "", "Click for loot and details"));
+      panel.append(tip);
+      const at = card.getBoundingClientRect(), side = at.right + 280 < innerWidth ? at.right + 8 : at.left - 278 > 0 ? at.left - 278 : Math.max(8, (innerWidth - 270) / 2);
+      const box = panel.getBoundingClientRect(), top = Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, side === at.right + 8 || side === at.left - 278 ? at.top - 6 : at.bottom + 6));
+      const moved = getComputedStyle(panel).transform !== "none" || getComputedStyle(panel).backdropFilter !== "none";
+      Object.assign(tip.style, { left: side - (moved ? box.left : 0) + "px", top: top - (moved ? box.top : 0) + "px" });
+    }
+    function card(event) {
+      const info = about(event.event), node = paint(make("button", "ec-event" + (event.live ? " is-live" : "") + (event === nextEvent ? " is-next" : "")), info), icon = make("span", "ec-icon"), name = make("span", "ec-name", info.name);
+      node.type = "button";
+      node.setAttribute("aria-label", info.name + ", " + new Date(event.at).toLocaleString());
+      eventIcon(icon, event.event);
+      if (event.live || event === nextEvent) name.append(make("small", "", event.live ? "● LIVE" : "Next"));
+      node.append(icon, name);
+      node.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") showTip(node, event); });
+      node.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") hideTip(); });
+      node.addEventListener("focus", () => { if (node.matches(":focus-visible")) showTip(node, event); });
+      node.addEventListener("blur", hideTip);
+      node.addEventListener("click", (e) => {
+        const key = event.event + event.at;
+        if (e.pointerType === "touch" && touched !== key) { touched = key; showTip(node, event); return; }
+        if (!info.monster) return;
+        close.click();
+        document.getElementById("caracal-boss-timers")?.querySelector('[aria-label="Close timers"]')?.click();
+        operationsOpenScriptDashboard("bestiary", "Bestiary", event.event);
+      });
+      return node;
+    }
+    function render() {
+      const { dates, lines, next, often } = eventCalendar(source, caveVisitNow());
+      const today = new Date(clock()).toDateString();
+      nextEvent = next;
+      sub.textContent = source.realm + " · in your local time";
+      nextUp.hidden = !next;
+      if (next) {
+        const info = about(next.event);
+        paint(nextUp, info).replaceChildren(make("span", "ec-icon"), make("span", "", info.name + " in "), make("b"));
+        eventIcon(nextUp.firstChild, next.event);
+      }
+      hideTip();
+      grid.style.setProperty("--days", dates.length);
+      grid.replaceChildren(make("span"), ...dates.map((date) => {
+        const day = make("div", "ec-day" + (date.toDateString() === today ? " is-today" : ""), date.toDateString() === today ? "Today" : date.toLocaleDateString(undefined, { weekday: "short" }));
+        day.prepend(make("b", "", String(date.getDate())));
+        return day;
+      }));
+      for (const [minute, cells] of lines) {
+        grid.append(make("div", "ec-time", new Date(2000, 0, 1, 0, minute).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })));
+        cells.forEach((events, i) => {
+          const cell = make("div", "ec-cell" + (dates[i].toDateString() === today ? " is-today" : ""));
+          cell.append(...events.map(card));
+          grid.append(cell);
+        });
+      }
+      foot.textContent = "Hover over an event for details. " + often.map((e) => about(e.event).name + " comes every " + calendarWait(e.every) + ". ").join("") + "Snowman, Grinch and other respawning bosses are in the Timers window.";
+      tick();
+    }
+    function tick() {
+      const left = nextEvent && nextUp.querySelector("b");
+      if (left) left.textContent = bossCountdown(nextEvent.at - clock());
+    }
+    async function refresh() {
+      if (document.hidden || loading || !panel.isConnected) return;
+      loading = true;
+      try {
+        const { response, payload } = await operationsFetchJsonDeadline("/pi-monitor/spectator/snapshot?timers=1", { cache: "no-store" }, 4500);
+        if (!response.ok || !payload.realms?.length) throw Error();
+        source = payload.realms.find((r) => r.realm === realm) || payload.realms[0];
+        received = performance.now();
+        const key = JSON.stringify([source.calendar, source.repeats, caveVisitNow()?.next, new Date(source.clock).toDateString()]);
+        if (key !== shown && panel.isConnected) { shown = key; render(); }
+      } catch { if (!source) foot.textContent = "Schedule unavailable · Retrying…"; }
+      finally { loading = false; }
+    }
+    const second = setInterval(tick, 1000), poll = setInterval(refresh, 10000);
+    scroll.addEventListener("scroll", hideTip);
+    panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close.click(); } });
+    close.onclick = () => { clearInterval(second); clearInterval(poll); panel.remove(); };
+    refresh();
+  }
+
+  /** "3 h 20 min", "2 days 4 h" */
+  function calendarWait(ms) {
+    const minutes = Math.max(1, Math.round(ms / 60000)), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+    if (days) return days + (days === 1 ? " day" : " days") + (hours % 24 ? " " + (hours % 24) + " h" : "");
+    return hours ? hours + " h" + (minutes % 60 ? " " + (minutes % 60) + " min" : "") : minutes + " min";
+  }
+
   function openBossTimers() {
     const existing = document.getElementById("caracal-boss-timers");
     if (existing) return existing.focus();
@@ -7524,19 +7732,16 @@
       #caracal-boss-timers .bt-sub,#caracal-boss-timers footer {font-size:12px;color:#a4b5cc}
       #caracal-boss-timers .bt-time {font:600 16px ui-monospace,monospace;color:#ffd080}
       #caracal-boss-timers .bt-live {color:#55e4b7;font-size:13px;font-weight:750}
-      #caracal-boss-timers .bt-day {display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #243145;align-items:baseline}
-      #caracal-boss-timers .bt-day time {width:76px;flex:none;font:600 14px ui-monospace,monospace;color:#ffd080}
-      #caracal-boss-timers .bt-day span:last-child {margin-left:auto;font-size:12px;color:#a4b5cc}
       #caracal-boss-timers footer {padding:9px 14px;border-top:1px solid #26344a}
     `;
     const header = make("header"), realms = make("select"), close = make("button", "", "×");
     realms.setAttribute("aria-label", "Realm");
     close.setAttribute("aria-label", "Close timers");
-    let week = false;
-    const view = make("button", "", "7 days");
+    const view = make("button", "", "📅 Calendar");
     view.style.fontSize = "13px";
-    view.onclick = () => { week = !week; view.textContent = week ? "Timers" : "7 days"; list.scrollTop = 0; render(); };
-    header.append(make("strong", "", "World boss timers"), view, realms, close);
+    view.title = "The events of the next seven days";
+    view.onclick = () => openEventCalendar(realms.value);
+    header.append(make("strong", "", "Timers"), view, realms, close);
     const list = make("div", "bt-list"), foot = make("footer", "", "Reading the realm schedule…");
     panel.append(style, header, list, foot);
     document.body.appendChild(panel);
@@ -7571,24 +7776,6 @@
         if (node.textContent !== text) node.textContent = text;
       }
     }
-    /** The realm's published events, day by day in local time. */
-    function renderWeek(source) {
-      const events = (source.calendar || []).slice(), end = source.clock + 7 * 86400000;
-      for (const r of source.repeats || []) if (r.every > 0) for (let at = r.at; at < end; at += r.every) events.push({event: r.event, at, live: at <= source.clock});
-      events.sort((a, b) => a.at - b.at);
-      let day = "";
-      for (const e of events) {
-        const at = new Date(e.at), name = at.toLocaleDateString(undefined, {weekday:"long",month:"short",day:"numeric"});
-        if (name !== day) list.append(make("div", "bt-group", at.toDateString() === new Date().toDateString() ? "Today" : name));
-        day = name;
-        const line = make("div", "bt-day"), hours = (e.at - source.clock) / 3600000;
-        line.append(make("time", "", at.toLocaleTimeString(undefined, {hour:"numeric",minute:"2-digit"})), make("strong", "", EVENT_NAMES[e.event] || e.event),
-          make("span", e.live ? "bt-live" : "", e.live ? "LIVE" : hours < 1 ? "in " + Math.max(1, Math.round(hours * 60)) + " min" : hours < 48 ? "in " + Math.round(hours) + " h" : "in " + Math.round(hours / 24) + " days"));
-        list.append(line);
-      }
-      if (!events.length) list.append(make("div", "bt-group", "Nothing published"));
-      foot.textContent = source.realm + " · your local time. The game publishes seven days ahead; Snowman, Grinch and the like come back by respawn, see Timers.";
-    }
     function render() {
       const source = data.find(r => r.realm === realms.value);
       const scroll = list.scrollTop;
@@ -7599,27 +7786,23 @@
         foot.textContent = "Waiting for a connected realm…";
         return;
       }
-      if (week) {
-        renderWeek(source);
-        list.scrollTop = scroll;
-        fit();
-        return;
-      }
       const rows = source.bosses;
       function row(boss, detail, at, live) {
         const line = make("button", "bt-row"), icon = make("span", "bt-icon"), main = make("div","bt-main");
         line.type = "button";
         line.dataset.timerKey = boss.id + (live ? "-live" : "-next");
-        line.title = "View " + boss.name + " loot in the Bestiary";
+        line.title = boss.open ? "Open the cave window" : "View " + boss.name + " loot in the Bestiary";
         line.setAttribute("aria-label", line.title);
         line.addEventListener("click", () => {
+          if (boss.open) return boss.open();
           close.click();
           operationsOpenScriptDashboard("bestiary", "Bestiary", boss.id);
         });
-        operationsRenderTrackerIcon(icon, boss.id);
+        eventIcon(icon, boss.id);
         const sub = make("div", "bt-sub", live ? "In progress" : detail);
         main.append(make("strong", "", boss.name), sub);
         const time = make("span", live ? "bt-live" : "bt-time", live ? "LIVE" : "—");
+        if (boss.ready) Object.assign(time, {className: "bt-live", textContent: "READY"});
         if (at) clocks.push({node: live ? sub : time, remaining: at - source.clock, live});
         if (live && detail) main.append(make("div","bt-sub",detail));
         line.append(icon, main, time);
@@ -7634,6 +7817,11 @@
           row(b, [b.map, hp].filter(Boolean).join(" · "), b.end, true);
         }
       }
+      const cave = caveVisitNow();
+      list.append(make("div", "bt-group", "Dungeons · once a day"));
+      row({id: "dreams", name: "Cave of Many Dreams", ready: cave?.ready && !cave.inside, open: caveGuideOpen}, !cave ? "Not checked yet" :
+        cave.inside ? "Your team is inside · next visit " + local(cave.next) : cave.ready ? "Today's visit is open · renews " + local(cave.next) : "Done today · opens " + local(cave.next),
+        cave && (cave.inside || !cave.ready) ? source.clock + cave.next - Date.now() : null, false);
       const next = rows.filter(b => b.next).sort((a,b) => a.next - b.next);
       if (next.length) list.append(make("div","bt-group","Upcoming · local time"));
       let previous = Math.max(0, ...active.map(b => b.start || 0));
@@ -7694,7 +7882,7 @@
     return [
       ["Mail", "✉", "Open the server-backed CaracAL mail panel", panel("mail", "Mail"), "mail"],
       ["Catalog", "▦", "Open the client-free Adventure Land equipment catalog", panel("catalog", "Catalog"), "catalog", true],
-      ["Timers", "◷", "World boss timers", openBossTimers, "market", true],
+      ["Timers", "◷", "Bosses, dungeons and the event calendar", openBossTimers, "market", true],
       ["Bestiary", "▤", "Open the client-free CaracAL bestiary", panel("bestiary", "Bestiary"), "bestiary", true],
       ["Drops", "🎲", "How many kills an item takes", panel("drop-calculator", "Drop Calculator"), "bestiary", true],
       ["Characters", "🧳", "Gear and bags of all your characters, and storage characters", panel("alts", "Characters"), "storage"],
@@ -10014,7 +10202,7 @@
     const grid = operationsMake("div", "caracal-det-hub-grid");
     const cards = [
       ["Catalog", "Equipment & item catalog", () => operationsOpenScriptDashboard("catalog", "Catalog")],
-      ["Timers", "World boss schedule", openBossTimers],
+      ["Timers", "Bosses, dungeons and the event calendar", openBossTimers],
       ["Bestiary", "Monster stats & drops", () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
       ["Drop calculator", "Kills and hours until an item drops", () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
       ["Characters", "Gear and bags of all characters, storage", () => operationsOpenScriptDashboard("alts", "Characters")],
@@ -15964,7 +16152,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-128";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-129";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

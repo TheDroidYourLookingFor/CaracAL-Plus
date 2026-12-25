@@ -394,7 +394,8 @@
       { key: "retreatBelow", label: "Retreat below HP", min: 1, max: 100, step: 1, factor: 0.01, unit: "%" },
     ]},
     { title: "Tome of Protection and boosters", fields: [
-      { key: "xpTomeTarget", label: "Tomes of Protection (3.2M each)", min: 0, max: 5, step: 1, integer: true },
+      { key: "useTomes", label: "Carry Tomes of Protection", type: "boolean" },
+      { key: "xpTomeTarget", label: "Tomes to carry (3.2M each)", min: 0, max: 5, step: 1, integer: true },
       { key: "xpBooster", label: "XP Booster +20% (80M / 30 days)", type: "boolean" },
       { key: "luckBooster", label: "Luck Booster +20% (80M / 30 days)", type: "boolean" },
     ]},
@@ -467,7 +468,7 @@
     healBelow: 0.90, priestHealingReserveMp: 400, allowPriestAbsorb: false,
     potionHpBelow: 0.95, potionMpBelow: 0.80, retreatBelow: 0.22,
     potionRestockAt: 1500, potionTarget: 5000,
-    vitalityElixirRestockAt: 10, vitalityElixirTarget: 10, xpTomeTarget: 1,
+    vitalityElixirRestockAt: 10, vitalityElixirTarget: 10, useTomes: true, xpTomeTarget: 1,
     courierEnabled: true, autoEquipCourierUpgrades: true,
     courierCriticalPotionCount: 10, courierTopOffTolerance: 500,
     xpBooster: false, luckBooster: false, autoJoinWarriorServer: true, maintenanceGoldReserve: 50000,

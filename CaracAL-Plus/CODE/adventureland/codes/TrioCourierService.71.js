@@ -313,7 +313,8 @@ function isKeepItem(item) {
     if (G.items[item.name] && G.items[item.name].type === "booster" && (item.expires || trioBoostersWanted().length)) return true;
 
     if (isFallbackVitalityElixir(item)) return !isLegacyVitalityElixir(item);
-    return /^(hpot|mpot|xptome$)/.test(item.name || "") ||
+    if (item.name === "xptome") return CONFIG.useTomes;
+    return /^(hpot|mpot)/.test(item.name || "") ||
         item.name === configuredVitalityElixirName();
 }
 
