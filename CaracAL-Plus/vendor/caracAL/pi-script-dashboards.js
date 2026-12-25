@@ -331,7 +331,7 @@
   const TRIO_HUNT_ACTIVITY_GROUPS = [
     { title: "Cave, Events & Monster Hunts", fields: [
       { key: "dailyCave", label: "Run the daily cave (Cave of Many Dreams)", type: "boolean" },
-      { key: "joinLiveEvents", label: "Join easy live events (Snowman etc.)", type: "boolean" },
+      { key: "joinLiveEvents", label: "Join live events (Snowman, A/B Testing etc.)", type: "boolean" },
       { key: "monsterHuntsEnabled", label: "Take Daisy's Monster Hunts", type: "boolean" },
       { key: "monsterHuntMaxMs", label: "Longest hunt to attempt", min: 5, max: 28, step: 1, factor: 60000, unit: "min" },
     ]},

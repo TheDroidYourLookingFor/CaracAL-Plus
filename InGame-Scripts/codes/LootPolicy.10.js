@@ -124,7 +124,7 @@ var MERCHANT_TRIO_OPTION_GROUPS = [
         { key: "maximumProgressionHpMultiplier", label: "Maximum HP step-up", min: 1, max: 100, step: 0.5, unit: "x" },
         { key: "requiredReadyMembers", label: "Members needed to promote", min: 1, max: 3, step: 1, integer: true },
         { key: "minimumCombatMembers", label: "Members needed to fight", min: 1, max: 3, step: 1, integer: true },
-        { key: "joinLiveEvents", label: "Join easy live events (Snowman etc.)", type: "boolean" },
+        { key: "joinLiveEvents", label: "Join live events (Snowman, A/B Testing etc.)", type: "boolean" },
         { key: "dailyCave", label: "Run the daily cave (Cave of Many Dreams)", type: "boolean" }
     ]},
     { title: "Healing and potions", fields: [

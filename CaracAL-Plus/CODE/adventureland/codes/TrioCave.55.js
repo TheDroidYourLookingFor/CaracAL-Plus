@@ -66,7 +66,7 @@ function caveNotNow() {
     if (!CONFIG.dailyCave) return "switched off";
     if (typeof cave_info !== "function" || TEAM.length !== 3) return "needs exactly three members";
     if (!setupComplete || scriptPaused || maintenanceActive || character.rip) return "Warrior is busy";
-    if (bossInterruptState || (character.s && character.s.hopsickness)) return "event running";
+    if (bossInterruptState || (character.s && character.s.hopsickness) || parent.S && parent.S.abtesting) return "event running";
     if (caveClashesWithRaid()) return "nightly bosses are due";
     var courier = freshCourierState();
     if (courier && ["rendezvous", "delivering", "servicing"].indexOf(courier.phase) !== -1) return "delivery running";
@@ -392,6 +392,7 @@ function caveFightTick() {
     var wait = 500;
     try {
         if (character.cave) { wait = 70; caveFightTick(); }
+        else if (trioInArena()) { wait = 70; arenaFightTick(); }
     } catch (error) {
         wait = 1000;
         console.log("cave fight failed", error);
@@ -503,7 +504,7 @@ function caveWalk(spot, slack) {
     if (!path || Math.hypot(path.to.x - spot.x, path.to.y - spot.y) > 30) {
         var points = findCavePath(character.map, { x: x, y: y }, spot);
         if (!points) {
-            if (!caveRun.lostAt || now() - caveRun.lostAt > 10000) {
+            if (caveRun && (!caveRun.lostAt || now() - caveRun.lostAt > 10000)) {
                 caveRun.lostAt = now();
                 caveLog("Found no way to (" + Math.round(spot.x) + ", " + Math.round(spot.y) + ").", "warning");
             }
@@ -936,9 +937,190 @@ function trioCaveInside() {
     else caveFollow(engaged);
 }
 
+var ARENA_ROLE_WORTH = { priest: 30, mage: 22, ranger: 20, rogue: 16, paladin: 12, warrior: 10, merchant: 5 };
+var ARENA_LOOP = [{ x: -250, y: -150 }, { x: 250, y: -150 }, { x: 480, y: 0 }, { x: 250, y: 150 }, { x: -250, y: 150 }, { x: -480, y: 0 }];
+var arena = null;
+var arenaJoinAt = 0;
+var arenaRefusedId = null;
+
+/** Everybody in sight on this side or the other. Our own characters may be on either; they never fight each other. */
+function arenaPlayers(ours) {
+    return Object.keys(parent.entities).map(function (id) { return parent.entities[id]; }).filter(function (player) {
+        return player && player.type === "character" && !player.npc && player.team && !player.rip && player.hp > 0 &&
+            (player.team === character.team) === ours && (ours || !isTeammate(player.name) && player.name !== CONFIG.merchant);
+    });
+}
+
+function arenaFoes() {
+    return arenaPlayers(false).filter(function (foe) { return !(foe.s && (foe.s.invincible || foe.s.stoned)); });
+}
+
+/** Damage per second one player does to another, by what the game shows of them. */
+function arenaDps(attacker, target) {
+    var magical = (G.classes[attacker.ctype] || {}).damage_type === "magical";
+    return (attacker.attack || 0) * (attacker.frequency || 1) *
+        damage_multiplier((magical ? target.resistance : target.armor) || 0);
+}
+
+/** The foe to hit: soon dead, important, already fought by others or hurting one of us; the one in hand is kept unless another is clearly better. */
+function pickArenaFoe(foes, allies) {
+    var best = null, bestScore = -Infinity;
+    foes.forEach(function (foe) {
+        var side = allies.concat([character]);
+        var seconds = foe.hp / Math.max(1, side.reduce(function (sum, ally) { return sum + arenaDps(ally, foe); }, 0));
+        var helpers = allies.filter(function (ally) { return ally.target === foe.id; }).length;
+        var victim = side.filter(function (ally) { return ally.name === foe.target; })[0];
+        var score = (ARENA_ROLE_WORTH[foe.ctype] || 10) + 40 * (1 - ratio(foe.hp, foe.max_hp)) + 30 / (1 + seconds) + 20 * Math.min(helpers, 3) +
+            (victim ? 20 + (victim.ctype === "priest" ? 15 : 0) + (ratio(victim.hp, victim.max_hp) < 0.5 ? 15 : 0) : 0) +
+            (arena.foeId === foe.id ? 15 : 0) - distance(character, foe) / 20 - (can_move_to(foe.x, foe.y) ? 0 : 25);
+        if (score > bestScore) { bestScore = score; best = foe; }
+    });
+    return best;
+}
+
+function arenaHeal(allies) {
+    var hurt = allies.concat([character]).filter(function (ally) { return ratio(ally.hp, ally.max_hp) < 0.85; })
+        .sort(function (a, b) { return ratio(a.hp, a.max_hp) - ratio(b.hp, b.max_hp); });
+    if (hurt.filter(function (ally) { return isTeammate(ally.name) && ratio(ally.hp, ally.max_hp) < 0.65; }).length >= 2 && caveCast("partyheal")) return true;
+    var patient = hurt.filter(function (ally) { return ally === character || is_in_range(ally, "heal"); })[0];
+    return !!patient && can_heal(patient) && performCombatAction("heal", function () { return heal(patient); });
+}
+
+function arenaFightTick() {
+    if (!arena || character.rip || scriptPaused) return;
+    var allies = arenaPlayers(true), foes = arenaFoes();
+    if (role === "priest" && arenaHeal(allies)) return;
+    var foe = foes.filter(function (entry) { return entry.id === arena.foeId; })[0];
+    if (!foe) return;
+    var life = ratio(character.hp, character.max_hp);
+    if (life < 0.5 && caveCast("hardshell")) return;
+    if (is_in_range(foe) || distance(character, foe) < 200) {
+        if (role === "warrior" && !(character.s && character.s.warcry) && caveCast("warcry", null, 300)) return;
+        if (distance(character, foe) > character.range + 40 && caveCast("charge")) return;
+        if (!(foe.s && foe.s.cursed) && caveCast("curse", foe, 600)) return;
+        if (!(foe.s && foe.s.marked) && foe.hp > character.attack * 3 && caveCast("huntersmark", foe)) return;
+        if (caveCast("supershot", foe) || caveCast("mentalburst", foe) || caveCast("quickstab", foe) || caveCast("smash", foe)) return;
+    }
+    if (arenaVolley(foes, foe)) return;
+    if (!is_in_range(foe)) foe = foes.filter(function (entry) { return is_in_range(entry); }).sort(function (a, b) { return a.hp - b.hp; })[0];
+    caveAttack(foe);
+}
+
+/** The Ranger's volley, when several are in reach and none of them is close to dead. */
+function arenaVolley(foes, foe) {
+    if (role !== "ranger" || ratio(character.mp, character.max_mp) < 0.4 || foe.hp < character.attack * 2) return false;
+    var reach = [foe].concat(foes.filter(function (entry) { return entry !== foe; })).filter(function (entry) { return is_in_range(entry, "3shot"); });
+    return reach.length >= 5 && caveCast("5shot", reach.slice(0, 5)) || reach.length >= 3 && caveCast("3shot", reach.slice(0, 3));
+}
+
+/** Nobody in sight: to an ally whose fight is out of sight, to where a foe was last seen, to the others, else round the middle room. */
+function arenaRoam(allies) {
+    var names = {};
+    allies.concat([character]).forEach(function (ally) { names[ally.name] = true; });
+    var busy = allies.filter(function (ally) {
+        return ally.target && !names[ally.target] && !parent.entities[ally.target] && distance(character, ally) > 80;
+    }).sort(function (a, b) { return distance(character, a) - distance(character, b); })[0];
+    if (busy) { caveWalk(busy, 60); return; }
+    if (arena.seen && now() - arena.seen.at < 20000) {
+        if (!caveWalk(arena.seen, 50)) return;
+        arena.seen = null;
+    }
+    var mate = !trioLeads && allies.filter(function (ally) { return isTeammate(ally.name); })[0];
+    if (mate) { if (distance(character, mate) > 80) caveWalk(mate, 60); return; }
+    if (caveWalk(ARENA_LOOP[arena.leg], 40)) arena.leg = (arena.leg + 1) % ARENA_LOOP.length;
+}
+
+/** Shooters keep their distance, fighters close in. Whoever stands alone against several or is badly hurt falls back to the others. */
+function arenaMove(foes, allies) {
+    var foe = foes.filter(function (entry) { return entry.id === arena.foeId; })[0];
+    if (!foe) { arenaRoam(allies); return; }
+    set_message("A/B Testing: " + foe.name);
+    var near = foes.filter(function (entry) { return distance(character, entry) < 220; }).length;
+    var friends = allies.filter(function (ally) { return distance(character, ally) < 260; });
+    var shelter = allies.slice().sort(function (a, b) {
+        return (a.ctype === "priest" ? 0 : 1) - (b.ctype === "priest" ? 0 : 1) || distance(character, a) - distance(character, b);
+    })[0];
+    if (shelter && distance(character, shelter) > 90 && (near > friends.length + 2 || ratio(character.hp, character.max_hp) < 0.3)) { caveWalk(shelter, 60); return; }
+    var away = distance(character, foe), reach = character.range;
+    if (reach > 60 && away < reach * 0.45 && !character.moving) {
+        var angle = Math.atan2(character.y - foe.y, character.x - foe.x);
+        for (var i = 0; i < 5; i++) {
+            var turn = angle + [0, 0.7, -0.7, 1.4, -1.4][i], x = character.x + Math.cos(turn) * 60, y = character.y + Math.sin(turn) * 60;
+            if (can_move_to(x, y)) { cavePath = null; caveQuiet(move(x, y)); return; }
+        }
+    }
+    if (away > reach * 0.9) caveWalk(foe, reach * 0.8);
+    else if (reach <= 60 || away > reach * 0.6) caveStop();
+}
+
+/** The whole time in the arena. A death there costs nothing, and whoever is in it at the end gets PvP Tokens. */
+function trioArenaInside() {
+    if (!arena) {
+        arena = { startedAt: now(), leg: character.x < 0 ? 5 : 2, seen: null, foeId: null, deaths: 0, rip: false, respawnAt: 0 };
+        caveNav = {};
+        cavePath = null;
+        cancelSmartTravel();
+        caveQuiet(stop("move"));
+        trioActivity("targeting", "In the A/B Testing arena, team " + character.team + ".", "success");
+    }
+    var score = parent.S && parent.S.abtesting;
+    if (score && character.team) arena.score = { A: score.A || 0, B: score.B || 0, team: character.team };
+    if (typeof applyMerchantDashboardControl === "function") applyMerchantDashboardControl();
+    if (scriptPaused) { set_message("Paused"); return; }
+    if (character.rip) {
+        if (!arena.rip) { arena.deaths++; cavePath = null; }
+        arena.rip = true;
+        set_message("A/B Testing: fallen");
+        if (now() > arena.respawnAt) { arena.respawnAt = now() + 2000; caveQuiet(respawn()); }
+        return;
+    }
+    arena.rip = false;
+    usePotions();
+    var allies = arenaPlayers(true), foes = arenaFoes(), foe = pickArenaFoe(foes, allies);
+    if ((foe && foe.id) !== arena.foeId) {
+        arena.foeId = foe ? foe.id : null;
+        if (foe) change_target(foe);
+    }
+    if (foe) arena.seen = { x: foe.x, y: foe.y, at: now() };
+    else set_message("A/B Testing: looking for somebody");
+    if (!(character.cc > 125)) arenaMove(foes, allies);
+}
+
+/** Latecomers are refused two minutes after the start, so everybody goes at once, by himself: the game picks the teams by lot. */
+function trioArenaJoin() {
+    var event = parent.S && parent.S.abtesting;
+    if (!event || !event.end || !CONFIG.joinLiveEvents || arenaRefusedId === (event.id || event.end) || now() < arenaJoinAt) return false;
+    if (character.rip || scriptPaused || !setupComplete || character.s && character.s.hopsickness || trioCaveUnderway() || typeof join !== "function") return false;
+    arenaJoinAt = now() + 4000;
+    if (!(character.esize > 0)) trioActivity("targeting", "A/B Testing: the bag is full, so there is no room for the prize.", "warning");
+    trioActivity("targeting", "Joining live event A/B Testing.", "info");
+    cancelSmartTravel();
+    Promise.resolve(join("abtesting")).catch(function (error) {
+        var reason = caveWhy(error);
+        if (/late/.test(reason)) arenaRefusedId = event.id || event.end;
+        trioActivity("targeting", "A/B Testing: could not join (" + reason + ").", "warning");
+    });
+    return true;
+}
+
+function trioArenaTick() {
+    if (trioInArena()) { trioArenaInside(); return true; }
+    if (arena) {
+        var score = arena.score;
+        trioActivity("targeting", "A/B Testing is over" + (score ? ": A " + score.A + ", B " + score.B + ", we were " + score.team : "") + "; " +
+            arena.deaths + " deaths, which cost nothing there.", "success");
+        arena = null;
+        caveNav = {};
+        cavePath = null;
+        change_target(null);
+    }
+    return trioArenaJoin();
+}
+
 /** Called first in mainLoop. True: the cave has this character, skip everything else. */
 function trioCaveTick() {
     if (character.cave) { trioCaveInside(); return true; }
     if (character.cave_entering) return true;
+    if (trioArenaTick()) return true;
     return trioCaveOutside();
 }

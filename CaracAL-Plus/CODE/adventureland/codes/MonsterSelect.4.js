@@ -1212,6 +1212,7 @@ function monsterIsAttackable(monster, requireReady) {
     if (globalThis.__trioAttackPreflightInstalled || typeof attack !== "function") return;
     var gameAttack = attack;
     attack = function (target) {
+        if (target && target.type === "character" && trioInArena()) return gameAttack(target);
         if (!monsterIsAttackable(target, true)) {
             return Promise.resolve({ success: false, reason: "invalid_target" });
         }

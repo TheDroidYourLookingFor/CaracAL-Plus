@@ -641,6 +641,10 @@ function trioCaveUnderway() {
     return !!(run && run.phase && run.until > now() && now() - run.at < 90000);
 }
 
+function trioInArena() {
+    return character.map === "abtesting";
+}
+
 var TRIO_BOSS_TIERS = [
     { label: "Easy", bosses: [
         { label: "Phoenix", type: "phoenix" },
