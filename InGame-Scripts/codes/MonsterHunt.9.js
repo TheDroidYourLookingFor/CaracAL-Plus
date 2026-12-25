@@ -287,6 +287,14 @@ function monsterHuntFollowerStep() {
     return true;
 }
 
+/** On the way past Daisy a finished hunt is turned in and a new one asked for, without stopping: she only has to be in reach. */
+function monsterHuntPassDaisy() {
+    var runtime = monsterHuntRuntime;
+    if (runtime.visit || runtime.tripStartedAt || bossInterruptState || !setupComplete || scriptPaused || maintenanceActive || !monsterHuntAtDaisy()) return;
+    var want = monsterHuntOwnWant(true);
+    if (want) monsterHuntInteract(want);
+}
+
 function monsterHuntStep() {
     var runtime = monsterHuntRuntime;
     var timestamp = now();
@@ -302,6 +310,7 @@ function monsterHuntStep() {
         }
         return false;
     }
+    monsterHuntPassDaisy();
     runtime.holding = trioLeads ? monsterHuntWarriorStep() : monsterHuntFollowerStep();
     return runtime.holding;
 }
