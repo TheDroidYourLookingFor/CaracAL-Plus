@@ -35,6 +35,38 @@ function createPathGuard() {
   }
   return {
     stats, fail,
+    /** Try nearby corners with the runner's collision checks, keeping the final point and all transitions fixed. */
+    repair(x, y, plot, walks) {
+      let end = 0;
+      while (end < plot.length && !plot[end].town && !plot[end].transport) {
+        if (plot[end].map !== character.map || ++end > 16) return null;
+      }
+      if (end < 2) return null;
+      const offsets = [[0,0],[0,6],[0,-6],[6,0],[-6,0],[6,6],[6,-6],[-6,6],[-6,-6]];
+      let frontier = [{ x, y, cost: 0 }], budget = 480;
+      for (let i = 0; i < end; i++) {
+        const next = [];
+        for (const [dx, dy] of offsets) {
+          if (i === end - 1 && (dx || dy)) break;
+          const step = { map: character.map, x: plot[i].x + dx, y: plot[i].y + dy };
+          if (this.blocked(step)) continue;
+          for (const prev of frontier) {
+            if (--budget < 0) return null;
+            if (!walks(prev.x, prev.y, step)) continue;
+            next.push({ x: step.x, y: step.y, cost: prev.cost + dx*dx + dy*dy, prev });
+            break;
+          }
+        }
+        if (!next.length) return null;
+        frontier = next.sort((a, b) => a.cost - b.cost);
+      }
+      const result = plot.slice();
+      let node = frontier[0];
+      for (let i = end - 1; i >= 0; i--, node = node.prev) {
+        result[i] = { map: character.map, x: node.x, y: node.y };
+      }
+      return result;
+    },
     begin() {
       const now = Date.now();
       observe(now);
@@ -123,7 +155,7 @@ ${indent}\t\tvar _alpfPlot = _alpfFrom(character.real_x, character.real_y);
 ${indent}\t\tif (_alpfPlot && _alpfPlot.length && !_alpfValid(character.real_x, character.real_y, _alpfPlot)) {
 ${indent}\t\t\t_guard.rejected();
 ${indent}\t\t\tvar _alpfNear = [[0, 6], [0, -6], [6, 0], [-6, 0], [6, 6], [-6, 6], [6, -6], [-6, -6], [0, 14], [0, -14], [14, 0], [-14, 0]];
-${indent}\t\t\t_alpfPlot = null;
+${indent}\t\t\t_alpfPlot = _guard.repair(character.real_x, character.real_y, _alpfPlot, _alpfWalks);
 ${indent}\t\t\tfor (var _alpfI = 0; _alpfI < _alpfNear.length && !_alpfPlot; _alpfI++) {
 ${indent}\t\t\t\tvar _alpfStep = { map: character.map, x: character.real_x + _alpfNear[_alpfI][0], y: character.real_y + _alpfNear[_alpfI][1] };
 ${indent}\t\t\t\tif (!_alpfWalks(character.real_x, character.real_y, _alpfStep)) continue;
