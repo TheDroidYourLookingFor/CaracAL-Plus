@@ -1328,14 +1328,14 @@
        #${WINDOW_ID}.pi-native-window .pi-field.full{grid-column:auto}
        #${WINDOW_ID}.pi-native-window .pi-actions{margin:0 -12px -12px;padding:10px 12px;border-top:1px solid #333;background:#0d0d1a}
        #${WINDOW_ID}.pi-native-window .pi-source{margin-left:auto;max-width:55%;text-align:right}
-       #${WINDOW_ID}.pi-control-menu-window{display:flex!important;flex-direction:column;resize:none!important}
+       #${WINDOW_ID}.pi-control-menu-window{display:flex!important;flex-direction:column;resize:both!important}
        #${WINDOW_ID}.pi-control-menu-window .pi-refresh-control,#${WINDOW_ID}.pi-control-menu-window .pi-status{display:none}
        #${WINDOW_ID}.pi-control-menu-window .pi-content{height:auto;flex:1;min-height:0;overflow-y:auto}
        #${WINDOW_ID}.pi-control-menu-window .pi-actions{flex-shrink:0;align-items:center}
        #${WINDOW_ID}.pi-control-menu-window .pi-menu-status{margin-left:auto;color:#66dd66;font-size:10px;line-height:1.3;text-align:right}
        #${WINDOW_ID}.pi-companion-window .pi-refresh-control{display:none}
-       #${WINDOW_ID}.pi-trio-options-window,#${WINDOW_ID}.pi-trio-hunt-window,#${WINDOW_ID}.pi-trio-hunt-menu-window,#${WINDOW_ID}.pi-trio-inventory-window,#${WINDOW_ID}.pi-trio-runtime-window,#${WINDOW_ID}.pi-trio-stats-window,#${WINDOW_ID}.pi-trio-dashboard-window{display:flex;flex-direction:column;resize:none}
-       #${WINDOW_ID}.pi-trio-options-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-sub-window .pi-content,#${WINDOW_ID}.pi-trio-inventory-window .pi-content,#${WINDOW_ID}.pi-trio-runtime-window .pi-content,#${WINDOW_ID}.pi-trio-stats-window .pi-content,#${WINDOW_ID}.pi-trio-dashboard-window .pi-content{height:auto;flex:1;min-height:0;overflow:auto}
+       #${WINDOW_ID}.pi-trio-options-window,#${WINDOW_ID}.pi-trio-hunt-window,#${WINDOW_ID}.pi-trio-hunt-menu-window,#${WINDOW_ID}.pi-trio-inventory-window,#${WINDOW_ID}.pi-trio-runtime-window,#${WINDOW_ID}.pi-trio-stats-window{display:flex;flex-direction:column;resize:none}
+       #${WINDOW_ID}.pi-trio-options-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-sub-window .pi-content,#${WINDOW_ID}.pi-trio-inventory-window .pi-content,#${WINDOW_ID}.pi-trio-runtime-window .pi-content,#${WINDOW_ID}.pi-trio-stats-window .pi-content{height:auto;flex:1;min-height:0;overflow:auto}
        #${WINDOW_ID}.pi-trio-options-window .pi-head,#${WINDOW_ID}.pi-trio-hunt-window .pi-head,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-head,#${WINDOW_ID}.pi-trio-stats-window .pi-head{background:linear-gradient(135deg,#111133,#0d0d1a)}
        #${WINDOW_ID}.pi-trio-options-window .pi-title,#${WINDOW_ID}.pi-trio-hunt-window .pi-title,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-title,#${WINDOW_ID}.pi-trio-stats-window .pi-title{color:#8ef1ff}
        #${WINDOW_ID}.pi-trio-runtime-window{border-color:#8b6dcc;border-radius:10px;box-shadow:0 0 30px rgba(139,109,204,.25)}
@@ -1366,11 +1366,6 @@
         #${WINDOW_ID} .pi-hunt-target-active{color:#8ef1ff;font-size:9px;font-weight:bold}
         #${WINDOW_ID} .pi-hunt-sub-actions{display:flex;justify-content:space-between;margin-bottom:10px}
         #${WINDOW_ID} .pi-hunt-drop-group{margin-top:8px;padding:6px 8px 4px;background:#121222;border:1px solid #29293d;border-radius:5px}
-        #${WINDOW_ID}.pi-party-avatar{display:flex;align-items:center;justify-content:center;width:50px;height:54px;overflow:hidden;image-rendering:pixelated}
-        #${WINDOW_ID} .pi-party-sprite{display:flex;align-items:center;justify-content:center;width:50px;height:54px;overflow:hidden;image-rendering:pixelated}
-        #${WINDOW_ID} .pi-party-sprite img{max-width:none;image-rendering:pixelated}
-        #${WINDOW_ID} .pi-party-heading{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;width:100%}
-        #${WINDOW_ID} .pi-party-identity{min-width:0;width:100%;flex:none}
        #${WINDOW_ID} .pi-header-action{flex:none;padding:3px 7px;font:9px 'Courier New',monospace}
        #${WINDOW_ID} .pi-inventory-members{display:grid;grid-template-columns:repeat(3,minmax(270px,1fr));gap:10px;min-width:830px;width:max-content}
        #${WINDOW_ID} .pi-inventory-card{background:#111326;border:1px solid #343752;border-radius:7px;padding:8px;min-width:270px}
@@ -1451,17 +1446,6 @@
        #${WINDOW_ID} .pi-inventory-slot{min-height:42px;background:#191b2c;border:2px solid #45485e;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:#d7d9e8;font-size:8px;overflow:hidden;padding:2px}
        #${WINDOW_ID} .pi-inventory-slot.has-item{border-color:#aaa875;color:#fff}
        #${WINDOW_ID} .pi-inventory-slot .pi-item-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-       #${WINDOW_ID} .pi-party-grid{display:grid;grid-template-columns:repeat(5,100px);gap:6px;align-items:start;width:max-content}
-       #${WINDOW_ID} .pi-party-card{position:relative;width:100px;min-height:192px;background:#050505;border:4px solid #777;border-radius:0;padding:5px;text-align:center;box-shadow:inset 0 0 0 1px #222}
-       #${WINDOW_ID} .pi-party-avatar{height:64px;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:3px;color:#ddd;background:#252525;font-size:13px;font-weight:bold}
-       #${WINDOW_ID} .pi-party-name{height:21px;line-height:21px;color:#fff;font-size:12px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:-1px 0 #000,0 1px #000,1px 0 #000,0 -1px #000}
-       #${WINDOW_ID} .pi-party-level{height:18px;line-height:18px;color:#fff;font-size:11px;font-weight:bold;white-space:nowrap}
-       #${WINDOW_ID} .pi-party-bar{position:relative;height:20px;text-align:center;margin-top:3px;overflow:hidden;background:#080808;border:1px solid #777}
-       #${WINDOW_ID} .pi-party-bar-fill{position:absolute;top:0;left:0;bottom:0;border-right:1px solid #777}
-       #${WINDOW_ID} .pi-party-bar-text{position:absolute;inset:0;z-index:1;line-height:18px;color:#fff;font-size:10px;font-weight:bold;text-shadow:-1px 0 #000,0 1px #000,1px 0 #000,0 -1px #000}
-       #${WINDOW_ID} .pi-party-map{height:18px;line-height:18px;color:#fff;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-       #${WINDOW_ID} .pi-party-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:5px}
-       #${WINDOW_ID} .pi-party-action{background:#173d46;color:#8ef1ff;border:1px solid #51d2e1;border-radius:4px;padding:2px 0;cursor:pointer;font:12px 'Courier New',monospace}
        #${WINDOW_ID}.pi-merchant-window{border-color:#d6a844;border-radius:10px;box-shadow:0 0 30px rgba(214,168,68,.25);background:#0d0d1a}
        #${WINDOW_ID}.pi-merchant-window .pi-head{padding:8px 12px;border-radius:8px 8px 0 0;background:linear-gradient(135deg,#292111,#0d0d1a)}
        #${WINDOW_ID}.pi-merchant-window .pi-title{color:#f0c766;font-size:16px}
@@ -1842,7 +1826,7 @@
         @media(max-width:620px){#${WINDOW_ID} .pi-grid,#${WINDOW_ID} .pi-grid.two,#${WINDOW_ID} .pi-form-grid,#${WINDOW_ID} .m3-grid{grid-template-columns:1fr}#${WINDOW_ID} .pi-field.full{grid-column:auto}#${WINDOW_ID} .merchant-log-toolbar{grid-template-columns:1fr}#${WINDOW_ID} .merchant-log-count{text-align:left}}
       `.replaceAll("#" + WINDOW_ID, "." + WINDOW_CLASS) }));
   }
-  function makeDashboardWindow(title, dashboardId) {
+  function makeDashboardWindow(title, dashboardId, layoutName = dashboardId) {
     const panelId = WINDOW_ID + "-" + Date.now().toString(36) + "-" + (++dashboardWindowSequence);
     const merchantConfig = ["merchant-config", "merchant-settings"].includes(dashboardId);
     const merchantLoot = dashboardId === "merchant-loot";
@@ -1862,10 +1846,9 @@
     const trioRuntime = dashboardId === "trio-runtime";
     const trioStats = dashboardId === "trio-stats";
     const trioGraphs = dashboardId === "trio-graphs";
-    const trioDashboard = dashboardId === "trio-dashboard";
     const trioLog = dashboardId === "trio-log";
     const gearTiers = dashboardId === "gear-tiers";
-    const companionPanel = ["merchant-dashboard", "merchant-config", "merchant-settings", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "merchant-log", "trio-dashboard", "trio-options", "trio-warrior-options", "trio-priest-options", "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-hunt-menu", "trio-inventory", "trio-runtime", "trio-stats", "trio-graphs"].includes(dashboardId);
+    const companionPanel = ["merchant-dashboard", "merchant-config", "merchant-settings", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "merchant-log", "trio-options", "trio-warrior-options", "trio-priest-options", "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-hunt-menu", "trio-inventory", "trio-runtime", "trio-stats", "trio-graphs"].includes(dashboardId);
     const controlMenu = trioOptions || trioHunt || trioHuntMenu || trioHuntSub;
     const native = /^trio-/.test(dashboardId || "") || ["merchant-dashboard", "merchant-stand", "merchant-server", "merchant-log", "merchant-market", "merchant-market-trends", "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "gear-tiers", "mail", "catalog", "bestiary", "skills", "bank", "logs"].includes(dashboardId);
     const merchant = ["merchant-dashboard", "merchant-stand", "merchant-server", "merchant-log", "merchant-market", "merchant-market-trends", "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "logs"].includes(dashboardId);
@@ -1877,36 +1860,35 @@
       (merchantAnniversary ? " pi-merchant-anniversary-window" : "") + (merchantLog ? " pi-merchant-log-window" : "") +
       (trioOptions ? " pi-trio-options-window" : "") + (trioHunt ? " pi-trio-hunt-window" : "") + (trioHuntMenu ? " pi-trio-hunt-menu-window" : "") + (trioHuntSub ? " pi-trio-hunt-sub-window" : "") +
       (trioInventory ? " pi-trio-inventory-window" : "") + (trioRuntime ? " pi-trio-runtime-window" : "") +
-      (trioStats ? " pi-trio-stats-window" : "") + (trioGraphs ? " pi-trio-graphs-window" : "") + (trioDashboard ? " pi-trio-dashboard-window" : "") + (companionPanel ? " pi-companion-window" : "");
+      (trioStats ? " pi-trio-stats-window" : "") + (trioGraphs ? " pi-trio-graphs-window" : "") + (companionPanel ? " pi-companion-window" : "");
     const width = gearTiers ? "min(480px, calc(100vw - 16px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
       trioInventory ? "max-content" : trioRuntime ? "min(610px, calc(100vw - 30px))" : trioStats ? "min(640px, calc(100vw - 30px))" : trioGraphs ? "min(1100px, calc(100vw - 30px))" :
       merchantConfig ? "min(560px, calc(100vw - 30px))" : merchantLoot ? "min(430px, calc(100vw - 30px))" :
       merchantPonty ? "min(680px, calc(100vw - 30px))" : dashboardId === "merchant-route" ? "min(640px, calc(100vw - 30px))" : merchantUpgrade ? "min(760px, calc(100vw - 30px))" :
       merchantAnniversary ? "min(740px, calc(100vw - 30px))" : merchantDeliver ? "min(680px, calc(100vw - 30px))" : merchantLog ? "min(650px, calc(100vw - 30px))" :
-      marketTrendWindow ? "min(1200px, calc(100vw - 30px))" : playerMarketWindow ? "min(680px, calc(100vw - 30px))" : merchant ? "min(500px, calc(100vw - 30px))" : native ? (wide ? "min(900px, calc(100vw - 30px))" : trioDashboard ? "min(590px, calc(100vw - 30px))" : "min(500px, calc(100vw - 30px))") : "min(900px, calc(100vw - 24px))";
-    const height = gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : playerMarketWindow ? "min(76vh, calc(100vh - 60px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || trioDashboard ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
+      marketTrendWindow ? "min(1200px, calc(100vw - 30px))" : playerMarketWindow ? "min(680px, calc(100vw - 30px))" : merchant ? "min(500px, calc(100vw - 30px))" : native ? (wide ? "min(900px, calc(100vw - 30px))" : "min(500px, calc(100vw - 30px))") : "min(900px, calc(100vw - 24px))";
+    const height = gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : playerMarketWindow ? "min(76vh, calc(100vh - 60px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
       merchantConfig || merchantAnniversary || merchantDeliver || dashboardId === "merchant-route" ? "min(82vh, calc(100vh - 110px))" :
       merchantLoot || merchantPonty || merchantUpgrade ? "min(78vh, calc(100vh - 110px))" :
       merchantLog ? "min(480px, calc(100vh - 110px))" : merchant ? "min(820px, calc(100vh - 110px))" :
       native ? "min(820px, calc(100vh - 110px))" : "min(760px, calc(100vh - 90px))";
     const panel = make("div", { id: panelId, class: WINDOW_CLASS + " " + windowClass, "data-pi-dashboard-id": dashboardId });
     Object.assign(panel.style, { position: "fixed", left: native ? "35px" : "clamp(12px, 18vw, 260px)", top: native ? "95px" : "70px", width, height,
-      maxHeight: gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "75vh" : marketTrendWindow ? "calc(100vh - 30px)" : merchantPonty ? "calc(100vh - 30px)" : trioRuntime ? "min(70vh, calc(100vh - 40px))" : trioDashboard ? "80vh" : trioGraphs ? "calc(100vh - 50px)" : (trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioStats) ? "min(82vh, calc(100vh - 30px))" : "",
+      maxHeight: gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "75vh" : marketTrendWindow ? "calc(100vh - 30px)" : merchantPonty ? "calc(100vh - 30px)" : trioRuntime ? "min(70vh, calc(100vh - 40px))" : trioGraphs ? "calc(100vh - 50px)" : (trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioStats) ? "min(82vh, calc(100vh - 30px))" : "",
       maxWidth: gearTiers ? "calc(100vw - 16px)" : merchantPonty || trioInventory || trioLog ? "calc(100vw - 30px)" : "", minWidth: gearTiers || trioLog ? "0" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt || trioHuntMenu ? "min(460px, calc(100vw - 30px))" : trioInventory ? "min(830px, calc(100vw - 30px))" : marketTrendWindow || merchantPonty ? "min(390px, calc(100vw - 30px))" : "390px",
-      minHeight: gearTiers || trioLog || trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || trioDashboard ? "0" : trioGraphs ? "min(360px, calc(100vh - 50px))" : merchantPonty ? "min(300px, calc(100vh - 30px))" : "320px", resize: native && !merchantPonty && !marketTrendWindow && !playerMarketWindow ? "none" : "both", overflow: "hidden", zIndex: String(dashboardWindowZIndex) });
+      minHeight: gearTiers || trioLog || trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats ? "0" : trioGraphs ? "min(360px, calc(100vh - 50px))" : merchantPonty ? "min(300px, calc(100vh - 30px))" : "320px", resize: native && !controlMenu && !merchantPonty && !marketTrendWindow && !playerMarketWindow ? "none" : "both", overflow: "hidden", zIndex: String(dashboardWindowZIndex) });
     if (trioOptions) { panel.style.left = "40px"; panel.style.top = "95px"; }
     if (trioHunt) { panel.style.left = "auto"; panel.style.right = "40px"; panel.style.top = "95px"; }
     if (trioHuntSub) { panel.style.left = "auto"; panel.style.right = "70px"; panel.style.top = "120px"; }
     if (trioInventory) { panel.style.left = "auto"; panel.style.right = "20px"; panel.style.top = "120px"; }
     if (trioRuntime) { panel.style.left = "auto"; panel.style.right = "25%"; panel.style.top = "20px"; }
     if (trioStats) { panel.style.left = "auto"; panel.style.right = "70px"; panel.style.top = "120px"; }
-    if (trioDashboard) { panel.style.left = "auto"; panel.style.right = "340px"; panel.style.top = "auto"; panel.style.bottom = "0"; panel.style.width = "max-content"; }
     if (marketTrendWindow) { const width = Math.min(1200, Math.max(0, window.innerWidth - 30)); panel.style.left = Math.max(15, (window.innerWidth - width) / 2) + "px"; panel.style.top = "15px"; }
-    const layoutKey = LAYOUT_KEY + ":" + dashboardId + (marketTrendWindow ? ":v2" : "");
-    const saved = parseJson(window.localStorage.getItem(layoutKey) || "null");
-    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top) && !controlMenu && !trioDashboard) { panel.style.right = "auto"; panel.style.bottom = "auto"; panel.style.left = Math.max(0, saved.left) + "px"; panel.style.top = Math.max(0, saved.top) + "px"; }
-    if (saved && Number.isFinite(saved.width) && !controlMenu && !trioInventory && !trioDashboard && !gearTiers && !trioLog) panel.style.width = marketTrendWindow ? Math.min(Math.max(0, window.innerWidth - 30), Math.max(390, saved.width)) + "px" : Math.max(390, saved.width) + "px";
-    if (saved && Number.isFinite(saved.height) && !controlMenu && !trioInventory && !trioRuntime && !trioStats && !trioDashboard && !gearTiers && !trioLog) panel.style.height = marketTrendWindow ? Math.min(Math.max(0, window.innerHeight - 30), Math.max(320, saved.height)) + "px" : Math.max(320, saved.height) + "px";
+    panel._layoutName = layoutName;
+    const saved = parseJson(window.localStorage.getItem(layoutKeyOf(panel)) || "null");
+    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) { panel.style.right = "auto"; panel.style.bottom = "auto"; panel.style.left = Math.max(0, Math.min(saved.left, window.innerWidth - 80)) + "px"; panel.style.top = Math.max(0, Math.min(saved.top, window.innerHeight - 60)) + "px"; }
+    if (saved && Number.isFinite(saved.width) && !trioInventory && !gearTiers && !trioLog) panel.style.width = marketTrendWindow ? Math.min(Math.max(0, window.innerWidth - 30), Math.max(390, saved.width)) + "px" : Math.max(390, saved.width) + "px";
+    if (saved && Number.isFinite(saved.height) && !trioInventory && !trioRuntime && !trioStats && !gearTiers && !trioLog) panel.style.height = marketTrendWindow ? Math.min(Math.max(0, window.innerHeight - 30), Math.max(320, saved.height)) + "px" : Math.max(320, saved.height) + "px";
     addStyle(panel);
     const header = make("div", { class: "pi-head" });
     const heading = make("div", { class: "pi-title", text: title });
@@ -1961,10 +1943,16 @@
     }
     panel.style.zIndex = String(dashboardWindowZIndex);
   }
-  function persistLayout(panel) { const dashboardId = panel?.dataset?.piDashboardId; const layoutKey = LAYOUT_KEY + ":" + dashboardId + (dashboardId === "merchant-market-trends" ? ":v2" : ""); if (panel?.isConnected && !["trio-options", "trio-hunt", "trio-hunt-menu", "trio-dashboard"].includes(dashboardId)) window.localStorage.setItem(layoutKey, JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight })); }
+  function layoutKeyOf(panel) { const id = panel.dataset.piDashboardId; return LAYOUT_KEY + ":" + (panel._layoutName || id) + (id === "merchant-market-trends" ? ":v2" : ""); }
+  /** Where the window is and how big. A height that follows the content is left out. */
+  function persistLayout(panel) {
+    if (!panel?.isConnected) return;
+    const size = window.getComputedStyle(panel);
+    window.localStorage.setItem(layoutKeyOf(panel), JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop, width: parseFloat(size.width), height: panel.style.height === "auto" ? null : parseFloat(size.height) }));
+  }
    function stopRefresh(panel) { if (!panel) return; const timer = refreshTimers.get(panel); if (timer) window.clearInterval(timer); refreshTimers.delete(panel); }
     function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (settingsDirty) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
-   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "merchant-stand") await readMerchantStandState(); if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
+   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "merchant-stand") await readMerchantStandState(); if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel, true); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
   function section(title, className = "pi-section") { return make("section", { class: className }, make("div", { class: "pi-section-title", text: title })); }
   function metric(title, value, detail = "") { return make("div", { class: "pi-metric" }, make("div", { class: "pi-label", text: title }), make("div", { class: "pi-value", text: safeText(value) }), detail ? make("div", { class: "pi-muted", text: detail }) : null); }
   function bar(labelText, value, maximum, color, display) { const percent = Math.max(0, Math.min(100, maximum ? number(value) / number(maximum, 1) * 100 : 0)); return make("div", { class: "pi-bar" }, make("div", { class: "pi-bar-fill", style: { width: percent + "%", background: color } }), make("div", { class: "pi-bar-text", text: labelText + ": " + (display ?? (formatNumber(value) + "/" + formatNumber(maximum))) })); }
@@ -2745,75 +2733,6 @@
     content.append(body);
   }
   function statusFor(state, isFresh) { if (!state || !isFresh) return ["OFFLINE", "#777"]; if (state.rip) return ["DEAD", "#cc3333"]; if (state.scriptPaused) return ["PAUSED", "#66aaff"]; if (state.town) return ["TOWN", "#ccaa22"]; if (state.setupComplete === false || state.readyForParty === false) return ["NOT READY", "#ccaa22"]; return ["RUNNING", "#44bb44"]; }
-  function renderCharacterFrame(member) {
-    const state = characterStateFor(member.name); const isFresh = fresh(state); const hasState = Object.keys(state).length > 0;
-    const cardNode = make("div", { class: "pi-party-card", style: { borderColor: member.color, opacity: isFresh ? "1" : ".55" } });
-    const heading = make("div", { class: "pi-party-heading" });
-    const portrait = gameIcon(state.skin || state.ctype || member.role, "pi-party-sprite");
-    const identity = make("div", { class: "pi-party-identity" },
-      make("div", { class: "pi-party-name", style: { color: member.color }, title: member.name, text: member.name }),
-      make("div", { class: "pi-party-level", text: hasState ? "LV: " + valueFrom(state, ["level"], "??") : "NO DATA" }));
-    heading.append(portrait, identity);
-    cardNode.append(heading);
-    if (!hasState) { cardNode.append(make("div", { class: "pi-muted", text: "No character snapshot" })); return cardNode; }
-    if (!isFresh) {
-      const age = Number.isFinite(timestamp(state.updatedAt)) ? merchantDuration(Math.max(0, Date.now() - timestamp(state.updatedAt))) + " ago" : "age unknown";
-      cardNode.append(make("div", { class: "pi-muted", text: "STALE · last update " + age }));
-    }
-    const percent = (value, maximum) => Math.max(0, Math.min(100, number(value) / Math.max(1, number(maximum, 1)) * 100));
-    const partyBar = (label, value, maximum, color, display) => make("div", { class: "pi-party-bar" },
-      make("div", { class: "pi-party-bar-fill", style: { width: percent(value, maximum) + "%", background: color } }),
-      make("div", { class: "pi-party-bar-text", text: label + ": " + display }));
-    const xpPercent = percent(state.xp, state.max_xp);
-    cardNode.append(partyBar("HP", state.hp, state.max_hp, "#f00", formatNumber(state.hp)),
-      partyBar("MP", state.mp, state.max_mp, "#00e", formatNumber(state.mp)),
-      partyBar("XP", xpPercent, 100, "#080", xpPercent.toFixed(2) + "%"));
-    if (Number.isFinite(Number(state.partyShare))) {
-      const share = Number(state.partyShare) * 100;
-      cardNode.append(partyBar("SHARE", share, 100, "#008080", share.toFixed(2) + "%"));
-    }
-    cardNode.append(make("div", { class: "pi-party-map", title: safeText(state.map || "?"), text: valueFrom(state, ["map"], "?") }));
-    return cardNode;
-  }
-  function renderTrioDashboardNative(content) {
-    const warrior = characterStateFor(LEADER_NAME);
-    const warriorFresh = fresh(warrior);
-    const targetType = warriorFresh ? first(warrior.targetType, warrior.selectedMonster, "") : "";
-    const targetName = warriorFresh ? first(warrior.targetName, targetType, "NO TARGET") : "NO TARGET";
-    const targetHp = number(warrior.targetHp);
-    const targetMaxHp = number(warrior.targetMaxHp);
-    const targetLive = warriorFresh && warrior.targetLive === true && targetMaxHp > 0;
-    const body = make("div", { class: "pi-body" });
-    const grid = make("div", { class: "pi-party-grid" });
-    const targetCard = make("div", { class: "pi-party-card", style: { borderColor: targetLive ? "#777" : "#555", opacity: targetLive ? "1" : ".72" } });
-    const targetAvatar = make("div", { class: "pi-party-avatar", title: targetType ? "Open monster info" : "" });
-    if (targetType) {
-      targetAvatar.append(gameIcon(targetType, "pi-party-sprite"));
-      targetAvatar.style.cursor = "pointer";
-      targetAvatar.addEventListener("click", () => open("bestiary", targetType));
-    } else targetAvatar.textContent = "—";
-    targetCard.append(targetAvatar, make("div", { class: "pi-party-name", text: targetName }), make("div", { class: "pi-party-level", text: warrior.targetLevel ? "LV: " + warrior.targetLevel : "LV: ??" }));
-    if (targetLive) targetCard.append(bar("HP", targetHp, targetMaxHp, "#e33")); else targetCard.append(make("div", { class: "pi-muted", text: "NO TARGET" }));
-    const actions = make("div", { class: "pi-party-actions" });
-    [["⚙", "trio-options"], ["📈", "trio-stats"], ["🖥", "trio-runtime"], ["🎯", "trio-hunt-menu"], ["🎒", "trio-inventory"]].forEach(([label, id]) => { const button = make("button", { class: "pi-party-action", type: "button", text: label, title: dashboardTitle(id) }); button.addEventListener("click", () => openDashboard(id)); actions.append(button); });
-    targetCard.append(actions);
-    const activeMembers = activeTrioTeam();
-    const freshCount = activeMembers.filter((member) => fresh(characterStateFor(member.name))).length;
-    const partyFrames = [];
-    activeMembers.forEach((member) => partyFrames.push(renderCharacterFrame(member)));
-    const roguePresence = entry(MERCHANT_NAME + ".CrabFarm.presence")?.value;
-    const rogueAt = timestamp(roguePresence?.updatedAt);
-    const rogueName = typeof roguePresence?.name === "string" && /^[A-Za-z0-9]{1,32}$/.test(roguePresence.name) ? roguePresence.name : "";
-    const rogueIsSolo = !!rogueName && roguePresence.mode !== "trio" && rogueName !== MERCHANT_NAME && !TEAM.some((member) => member.name === rogueName) &&
-      Number.isFinite(rogueAt) && Date.now() - rogueAt <= 90000 && fresh(characterStateFor(rogueName));
-    if (rogueIsSolo) partyFrames.push(renderCharacterFrame(trioMemberDefinition(rogueName)));
-    const showTarget = freshCount > 0 || !rogueIsSolo;
-    if (showTarget) grid.append(targetCard);
-    partyFrames.forEach((frame) => grid.append(frame));
-    if (MERCHANT_NAME !== "no-merchant") grid.append(renderCharacterFrame(teamMember(MERCHANT_NAME, "merchant")));
-    grid.style.gridTemplateColumns = `repeat(${grid.children.length}, 100px)`;
-    body.append(grid, sourceNote(entry(LEADER_NAME + ".Trio.state")?.key, "Party frames and target from Trio heartbeat storage")); content.append(body);
-  }
   async function showGearTierItemDetails(item, color, panel) {
     const itemId = String(item?.name || "");
     if (!itemId) return;
@@ -3081,7 +3000,7 @@
     content.append(body);
   }
   /** Placeholder class options window for storage/bank characters. */
-  function dashboardTitle(id) { return ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", "drop-calculator": "Drop Calculator", "trio-dashboard": "Party Frames / Trio Dashboard", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
+  function dashboardTitle(id) { return ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", "drop-calculator": "Drop Calculator", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
   function openDashboard(id, targetName = "") {
      const charKey = /^trio-(?:warrior|priest|ranger|rogue|mage)-options$/.test(id) ? String(targetName || "") : "";
      const existing = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).find((panel) => panel.dataset.piDashboardId === id && (!charKey || (panel._targetCharacterName || "") === charKey));
@@ -3091,13 +3010,12 @@
      if (id === "merchant-loot") { merchantLootSearch = ""; merchantLootTab = "all"; merchantLootPolicyFilters = { auto: true, keep: true, bank: true, sell: true, upgrade: true }; merchantLootDraft = {}; }
      if (id === "merchant-ponty") { merchantPontySearch = ""; merchantPontyDraft = null; merchantPontyDraftScanAll = false; merchantPontyView = "items"; merchantPontyLogFilter = "all"; }
      if (id === "merchant-upgrade") merchantUpgradeDraft = null;
-     const panel = makeDashboardWindow(dashboardTitle(id) + (charKey ? " — " + charKey : ""), id);
+     const panel = makeDashboardWindow(dashboardTitle(id) + (charKey ? " — " + charKey : ""), id, charKey ? id + ":" + charKey : id);
      if (charKey) panel._targetCharacterName = charKey;
      loadAndRender(panel); startRefresh(panel);
      if (id === "trio-inventory") void sendTrioInventoryControl(panel, "syncAll");
      return panel;
    }
-  function renderTrioDashboard(content) { const warrior = stateFor(LEADER_NAME); const activeTeam = TEAM.filter((member) => member.name !== MERCHANT_NAME); const freshCount = activeTeam.filter((member) => fresh(stateFor(member.name))).length; const body = make("div", { class: "pi-body" }); body.append(make("div", { class: "pi-headline", text: "Party Frames / Trio Dashboard" }), make("div", { class: "pi-sub", text: "The same heartbeats used by MerchantTrioDashboard.43.js · " + freshCount + "/" + activeTeam.length + " Trio members fresh" })); const targetBox = make("div", { class: "pi-current" }, make("div", { class: "pi-current-label", text: "CURRENT HUNT TARGET" }), make("div", { class: "pi-current-value", text: trioHuntModeLabel(warrior) })); if (warrior.bossInterruptActive) targetBox.append(make("div", { class: "pi-muted", text: "Interrupting: " + warrior.bossInterruptActive })); body.append(targetBox); const cards = section("PARTY STATUS"); const grid = make("div", { class: "pi-grid" }); activeTeam.forEach((member) => grid.append(renderCharacterFrame(member))); grid.append(renderCharacterFrame(TEAM[3])); cards.append(grid); body.append(cards); const actions = make("div", { class: "pi-action-grid" }); actions.append(themedButton("⚙ TRIO OPTIONS", () => openDashboard("trio-options"), "primary"), themedButton("📈 TRIO STATS", () => openDashboard("trio-stats"), "primary"), themedButton("🖥 TRIO RUNTIME", () => openDashboard("trio-runtime"), "primary"), themedButton("🎯 TRIO HUNT", () => openDashboard("trio-hunt-menu"), "primary")); body.append(actions, sourceNote(entry(LEADER_NAME + ".Trio.state")?.key, "Trio heartbeat storage")); content.append(body); }
 
   function makeInput(field, value) {
     if (field.type === "weapon") {
@@ -4814,7 +4732,7 @@
   }
   const UPGRADE_GOAL_REQUEST_KEY = MERCHANT_NAME + ".UpgradeGoal.request";
   const UPGRADE_GOAL_STATUS_KEY = MERCHANT_NAME + ".UpgradeGoal.status";
-  const upgradeGoalState = { search: "", name: "", level: 7, count: 1, maxGold: null };
+  const upgradeGoalState = { source: "bank", search: "", name: "", level: 7, count: 1, maxGold: null };
   function upgradeGoalSignature() { return JSON.stringify([entry(UPGRADE_GOAL_STATUS_KEY)?.value, entry(UPGRADE_GOAL_REQUEST_KEY)?.value]); }
   function upgradeGoalItem(id) {
     const found = (Array.isArray(trioGameData.items) ? trioGameData.items : []).find((item) => String(item?.id) === id);
@@ -4826,6 +4744,35 @@
       const meta = merchantItemMeta(id);
       return meta && meta.kind === "upgrade" && meta.gradeAtZero === 0;
     }).map(([id, price]) => ({ id, price, label: merchantLootItemLabel(id) })).sort((a, b) => a.label.localeCompare(b.label));
+  }
+  /** Plain pieces in the bank that can still go up with Rare scrolls at most: [{ id, name, from, stock, top, label }]. Locked, titled and stat-scrolled ones are left out. */
+  function upgradeGoalBanked() {
+    const bank = (entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2"))?.value, found = new Map();
+    (Array.isArray(bank?.tabs) ? bank.tabs : []).forEach((tab) => bankTabSlots(tab).forEach((item) => {
+      if (!item?.name || item.locked || item.bound || item.metadata?.p || item.metadata?.stat_type || item.p || item.stat_type) return;
+      const meta = merchantItemMeta(item.name), from = Number(item.level) || 0, top = Math.min(12, Number(meta?.grades?.[2]) || 0);
+      if (meta?.kind !== "upgrade" || from >= top) return;
+      const id = item.name + "+" + from, known = found.get(id);
+      if (known) known.stock++;
+      else found.set(id, { id, name: item.name, from, stock: 1, top, label: merchantLootItemLabel(item.name) + " +" + from });
+    }));
+    return [...found.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  }
+  /** What one piece from the bank goes through: the chance to arrive and the average gold for scrolls, with the scrolls the Merchant picks. */
+  function upgradeGoalBankEstimate(choice, goal) {
+    const meta = merchantItemMeta(choice.name), row = MERCHANT_CRAFT_CHANCES.upgrade[meta.gradeAtZero], price = (index) => Number(upgradeGoalItem("scroll" + index)?.g) || [1000, 40000, 1600000][index];
+    let worth = meta.g || 1, arrive = 1, gold = 0;
+    const steps = [];
+    for (let level = choice.from; level < goal; level++) {
+      const grade = level >= meta.grades[1] ? 2 : level >= meta.grades[0] ? 1 : 0;
+      const best = [0, 1, 2].filter((index) => index >= grade && (index < 2 || grade === 2)).map((index) => {
+        const chance = Math.min(1, row[level] / 100 * (index > grade ? 1.2 : 1) + (index > grade ? 0.01 : 0));
+        return { index, chance, worth: (worth + price(index)) / chance };
+      }).sort((a, b) => a.worth - b.worth)[0];
+      gold += arrive * price(best.index); arrive *= best.chance; worth = best.worth;
+      steps.push({ to: level + 1, scroll: ["Normal", "High", "Rare"][best.index], chance: best.chance });
+    }
+    return { arrive, gold, steps };
   }
   /** Average number of pieces and gold for one finished piece, with the cheapest scroll at every step, as the Merchant does it. */
   function upgradeGoalEstimate(price, goal, grades) {
@@ -4852,7 +4799,7 @@
     } catch (error) { statusNode(panel, error.message || "Could not reach the Merchant.", true); }
   }
   function upgradeGoalRender(body, panel, settings) {
-    const state = upgradeGoalState, choices = upgradeGoalChoices();
+    const state = upgradeGoalState, banked = state.source === "bank", choices = banked ? upgradeGoalBanked() : upgradeGoalChoices();
     const field = { padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" };
     const status = entry(UPGRADE_GOAL_STATUS_KEY)?.value, request = entry(UPGRADE_GOAL_REQUEST_KEY)?.value;
     const running = isObject(status) && !status.finishedAt;
@@ -4861,16 +4808,18 @@
       const box = make("div", { style: { flexShrink: "0", marginBottom: "10px", padding: "8px 10px", borderRadius: "6px", border: "1px solid " + (running || waiting ? "#51d2e1" : "#343752"), background: "#111326", fontSize: "11px" } });
       box.append(make("div", { text: waiting && !running ? "Waiting for the Merchant to pick this up..." : running ? status.step || "Working..." : (status.message || "Finished.") + " (" + new Date(Number(status.finishedAt)).toLocaleTimeString() + ")", style: { color: "#8ef1ff", fontWeight: "700" } }));
       if (running) box.append(make("div", { style: { marginTop: "4px", color: "#e2e8f0" },
-        text: merchantLootItemLabel(status.name) + " +" + status.level + " · done " + status.done + "/" + status.count + " · best so far +" + status.best + " · " + status.bought + " bought, " + status.lost + " lost · " + formatNumber(status.spent) + (status.maxGold ? " of " + formatNumber(status.maxGold) : "") + " gold" }));
+        text: merchantLootItemLabel(status.name) + " +" + status.level + " · done " + status.done + "/" + status.count + " · best so far +" + status.best + " · " + status.bought + (status.banked ? " taken, " : " bought, ") + status.lost + " lost · " + formatNumber(status.spent) + (status.maxGold ? " of " + formatNumber(status.maxGold) : "") + " gold" }));
       body.append(box);
     }
+    body.append(make("div", { style: { display: "flex", gap: "6px", marginBottom: "8px", flexShrink: "0" } }, ...[["bank", "From the bank"], ["vendor", "Buy from a vendor"]].map(([source, label]) =>
+      themedButton(label, () => { if (state.source !== source) Object.assign(state, { source, name: "", search: "", count: 1, maxGold: null, level: 7 }); renderActive(panel); }, state.source === source ? "primary" : "normal"))));
     if (!choices.length) {
-      body.append(make("div", { class: "m3-production-empty", text: "The vendor list is not available yet. Reload this page in a moment." }));
+      body.append(make("div", { class: "m3-production-empty", text: banked ? "Nothing in the bank can be upgraded." : "The vendor list is not available yet. Reload this page in a moment." }));
       return;
     }
     if (!choices.some((choice) => choice.id === state.name)) state.name = "";
 
-    const search = make("input", { type: "text", value: state.search, placeholder: "Search vendor items...", style: { ...field, width: "100%", boxSizing: "border-box", marginBottom: "8px", flexShrink: "0" } });
+    const search = make("input", { type: "text", value: state.search, placeholder: banked ? "Search the bank..." : "Search vendor items...", style: { ...field, width: "100%", boxSizing: "border-box", marginBottom: "8px", flexShrink: "0" } });
     const grid = make("div", { class: "m3-goal-items", style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: "6px", marginBottom: "10px" } });
     const form = make("div", { class: "m3-goal-form" });
     const fill = () => {
@@ -4878,27 +4827,30 @@
       grid.replaceChildren(...choices.filter((choice) => !query || (choice.id + " " + choice.label).toLowerCase().includes(query)).map((choice) => {
         const on = choice.id === state.name;
         const card = make("button", { type: "button", style: { display: "flex", alignItems: "center", gap: "8px", padding: "6px 8px", borderRadius: "5px", cursor: "pointer", textAlign: "left", color: "#e2e8f0", background: on ? "#173d46" : "#111326", border: "1px solid " + (on ? "#51d2e1" : "#343752") } },
-          merchantUpgradeSmallIcon(merchantItemMeta(choice.id)?.skin || choice.id, 26),
-          make("span", {}, make("div", { text: choice.label, style: { fontSize: "11px", fontWeight: "600" } }), make("div", { text: formatNumber(choice.price) + " gold", style: { fontSize: "10px", color: "#ffd98a" } })));
-        card.addEventListener("click", () => { state.name = choice.id; state.maxGold = null; fill(); show(); });
+          merchantUpgradeSmallIcon(merchantItemMeta(choice.name || choice.id)?.skin || choice.name || choice.id, 26),
+          make("span", {}, make("div", { text: choice.label, style: { fontSize: "11px", fontWeight: "600" } }), make("div", { text: banked ? choice.stock + " in the bank" : formatNumber(choice.price) + " gold", style: { fontSize: "10px", color: "#ffd98a" } })));
+        card.addEventListener("click", () => { state.name = choice.id; state.maxGold = null; if (banked) { state.count = 1; state.level = Math.min(choice.top, choice.from + 1); } fill(); show(); });
         return card;
       }));
     };
     const show = () => {
       const choice = choices.find((entry) => entry.id === state.name);
-      if (!choice) { form.replaceChildren(make("div", { class: "pi-sub", text: "Pick an item. The Merchant buys it, upgrades until one reaches your goal, and puts that one in the bank." })); return; }
-      const estimate = upgradeGoalEstimate(choice.price, state.level, upgradeGoalItem(choice.id)?.grades || [7, 9]);
+      if (!choice) { form.replaceChildren(make("div", { class: "pi-sub", text: banked ? "Pick an item. The Merchant takes it out of the bank, upgrades it and puts the result back. Locked, titled and stat-scrolled pieces are not listed." : "Pick an item. The Merchant buys it, upgrades until one reaches your goal, and puts that one in the bank." })); return; }
+      const estimate = banked ? upgradeGoalBankEstimate(choice, state.level) : upgradeGoalEstimate(choice.price, state.level, upgradeGoalItem(choice.id)?.grades || [7, 9]);
+      const most = banked ? Math.min(20, choice.stock) : 20;
       const total = estimate.gold * state.count, cap = state.maxGold === null ? Math.ceil(total * 3 / 10000) * 10000 : state.maxGold;
-      const level = make("select", { style: field }, ...Array.from({ length: 9 }, (_, i) => make("option", { value: String(i + 1), text: "+" + (i + 1), selected: state.level === i + 1 })));
+      const level = make("select", { style: field }, ...Array.from({ length: banked ? choice.top - choice.from : 9 }, (_, i) => (banked ? choice.from : 0) + i + 1).map((to) => make("option", { value: String(to), text: "+" + to, selected: state.level === to })));
       level.value = String(state.level);
       level.addEventListener("change", () => { state.level = Number(level.value); state.maxGold = null; show(); });
-      const count = make("input", { type: "number", min: "1", max: "20", value: state.count, style: { ...field, width: "56px" } });
-      count.addEventListener("change", () => { state.count = Math.max(1, Math.min(20, Math.floor(Number(count.value)) || 1)); state.maxGold = null; show(); });
+      const count = make("input", { type: "number", min: "1", max: String(most), value: state.count, style: { ...field, width: "56px" } });
+      count.addEventListener("change", () => { state.count = Math.max(1, Math.min(most, Math.floor(Number(count.value)) || 1)); state.maxGold = null; show(); });
       const limit = make("input", { type: "number", min: "0", step: "10000", value: cap || "", placeholder: "no limit", style: { ...field, width: "120px" } });
       limit.addEventListener("change", () => { state.maxGold = Math.max(0, Math.floor(Number(limit.value)) || 0); });
       const label = (text, control) => make("label", { style: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "#f0f1fa" } }, make("span", { text }), control);
-      const high = estimate.used.findIndex((step) => step.name === "High"), rule = (settings.production?.upgradeRules || []).find((entry) => entry?.name === choice.id);
-      const lines = ["On average " + formatNumber(Math.ceil(estimate.pieces * state.count)) + " bought and " + formatNumber(Math.round(total)) + " gold" + (state.count > 1 ? " for all " + state.count : "") + ". Luck decides, so it can be much more or much less.",
+      const high = banked ? -1 : estimate.used.findIndex((step) => step.name === "High"), rule = (settings.production?.upgradeRules || []).find((entry) => entry?.name === (choice.name || choice.id));
+      const percent = (chance) => (chance >= 0.1 ? Math.round(chance * 100) : Math.round(chance * 1000) / 10) + "%";
+      const lines = banked ? ["Chance for a piece to arrive at +" + state.level + ": " + percent(estimate.arrive) + ". A piece that fails is destroyed." + (state.count > 1 ? " On average " + (Math.round(estimate.arrive * state.count * 10) / 10) + " of " + state.count + " make it." : ""),
+        "Steps: " + estimate.steps.map((step) => "+" + step.to + " " + step.scroll + " " + percent(step.chance)).join(" · ") + ". Scrolls: about " + formatNumber(Math.round(total)) + " gold, those in your bank are used first."] : ["On average " + formatNumber(Math.ceil(estimate.pieces * state.count)) + " bought and " + formatNumber(Math.round(total)) + " gold" + (state.count > 1 ? " for all " + state.count : "") + ". Luck decides, so it can be much more or much less.",
         high < 0 ? "Uses Normal Upgrade Scrolls all the way, from your bank first." : "Uses High Upgrade Scrolls from +" + high + " on, from your bank first. Rare scrolls are never used here."];
       if (rule && Number(rule.maxLevel) > state.level) lines.push("Careful: your Rules list takes " + choice.label + " up to +" + rule.maxLevel + ", so the Merchant would upgrade the finished one further.");
       form.replaceChildren(
@@ -4907,14 +4859,15 @@
         ...lines.map((text, index) => make("div", { text, style: { fontSize: "11px", color: index === 2 ? "#fbbf24" : "#9aa3b2", marginBottom: "3px" } })),
         make("div", { style: { display: "flex", gap: "8px", marginTop: "8px" } },
           ...(running ? [themedButton("STOP", () => void upgradeGoalSend(panel, { op: "stop" }), "danger")] : []),
-          ...(running ? [] : [themedButton("🔨 START", () => void upgradeGoalSend(panel, { op: "start", name: choice.id, level: state.level, count: state.count, maxGold: Math.max(0, Math.floor(Number(limit.value)) || 0) }), "primary")])));
+          ...(running ? [] : [themedButton("🔨 START", () => void upgradeGoalSend(panel, { op: "start", name: choice.name || choice.id, ...(banked ? { banked: true, from: choice.from } : {}), level: state.level, count: state.count, maxGold: Math.max(0, Math.floor(Number(limit.value)) || 0) }), "primary")])));
     };
-    if (running && !state.name) state.name = status.name;
+    if (running && !state.name && !banked) state.name = status.name;
     search.addEventListener("input", () => { state.search = search.value; fill(); });
     fill();
     show();
     form.style.flexShrink = "0";
-    body.append(search, grid, form);
+    form.style.marginBottom = "10px";
+    body.append(search, form, grid);
   }
   function renderMerchantUpgrade(content, panel) {
     const context = merchantLootContext();
@@ -4948,7 +4901,7 @@
     });
 
     const tabBar = make("div", { style: { display: "flex", gap: "6px", marginBottom: "10px", borderBottom: "1px solid #343752", paddingBottom: "8px", flexWrap: "wrap" } });
-    [["rules", "Rules (" + (draft.upgrade.length + draft.compound.length) + ")"], ["goal", "Goal"], ["statscrolls", "Stat scrolls"], ["policy", "Safety & Scrolls"], ["stats", "Queue & Stats"]].forEach(([id, label]) => {
+    [["rules", "Rules (" + (draft.upgrade.length + draft.compound.length) + ")"], ["goal", "Manual"], ["statscrolls", "Stat scrolls"], ["policy", "Safety & Scrolls"], ["stats", "Queue & Stats"]].forEach(([id, label]) => {
       const btn = themedButton(label, () => { merchantUpgradeTab = id; renderActive(panel); }, merchantUpgradeTab === id ? "primary" : "normal");
       btn.style.padding = "4px 10px";
       tabBar.append(btn);
@@ -8426,7 +8379,24 @@
   }
   function renderLogs(content) { renderMerchantActivity(content); }
   function renderStorageEditor(content, panel) { const entries = visibleEntries(activeSnapshot); const body = make("div", { class: "pi-body" }); body.append(make("div", { class: "pi-headline", text: "Script Storage" }), make("div", { class: "pi-sub", text: "Advanced editor for project script records. Authentication and session records are intentionally hidden." })); const select = make("select", {}); entries.forEach((item) => select.append(make("option", { value: item.key, text: item.key }))); storageEditorKey = entries.some((item) => item.key === storageEditorKey) ? storageEditorKey : (entries[0]?.key || ""); select.value = storageEditorKey; const area = make("textarea", { style: { minHeight: "420px" } }); const load = () => { storageEditorKey = select.value; const item = entries.find((candidate) => candidate.key === storageEditorKey); area.value = item ? JSON.stringify(item.value, null, 2) : ""; }; select.addEventListener("change", load); body.append(make("label", { class: "pi-field full" }, make("span", { text: "Storage record" }), select), area); const save = themedButton("SAVE JSON", async () => { try { const value = JSON.parse(area.value); statusNode(panel, "Saving " + storageEditorKey + "..."); await writeEntries({ [storageEditorKey]: value }); settingsDirty = false; statusNode(panel, "Saved to shared CaracAL storage."); } catch (error) { statusNode(panel, error.message || "Invalid JSON.", true); } }, "primary"); const clear = themedButton("STOP ALL CLIENTS + CLEAR STORAGE", () => { void clearAllStorage(panel, clear); }, "danger"); clear.title = "Stop every configured CaracAL+ client, then clear all shared localStorage records"; body.append(footer(panel, save, clear, sourceNote(storageEditorKey))); content.append(body); load(); }
-   function renderActive(panel) {
+   /** Everything in a window that is scrolled down: its place among the children, and how far. */
+   function scrollPlaces(root) {
+     const found = [];
+     const look = (node, path) => {
+       if (node.scrollTop > 0) found.push([path, node.scrollTop]);
+       Array.from(node.children).forEach((child, index) => look(child, path.concat(index)));
+     };
+     look(root, []);
+     return found;
+   }
+   function restoreScroll(root, places) {
+     places.forEach(([path, top]) => {
+       const node = path.reduce((parent, index) => parent?.children[index], root);
+       if (node) node.scrollTop = top;
+     });
+   }
+   /** Draws the window again. `auto`: the page does it by itself, so everything stays scrolled where it is. */
+   function renderActive(panel, auto = false) {
      const dashboardId = panel?.dataset?.piDashboardId || activeDashboard;
      activeDashboard = dashboardId;
      const content = panel.querySelector("[data-pi-dashboard-content]");
@@ -8438,6 +8408,9 @@
        if (rules && results) panel.upgradeScroll = [rules.scrollTop, results.scrollTop];
      }
      const pontyScroll = dashboardId === "merchant-ponty" ? [".m3-ponty-body", ".m3-ponty-list", ".m3-plog"].map((name) => content.querySelector(name)?.scrollTop || 0).concat(content.scrollTop) : null;
+     const view = dashboardId === "merchant-upgrade" ? merchantUpgradeTab : dashboardId;
+     const scrolled = panel._renderedView === view ? scrollPlaces(content) : [];
+     panel._renderedView = view;
      content.replaceChildren();
      if (dashboardId === "merchant-dashboard") renderMerchantDashboard(content);
      else if (dashboardId === "merchant-stand") renderMerchantStand(content, panel);
@@ -8460,7 +8433,6 @@
        panel.pontyShow = "";
      }
      else if (dashboardId === "gear-tiers") renderGearTiers(content, panel);
-     else if (dashboardId === "trio-dashboard") renderTrioDashboardNative(content);
      else if (dashboardId === "trio-options") renderTrioOptions(content, panel);
      else if (dashboardId === "trio-warrior-options") renderTrioClassOptions(content, panel, "Warrior", "warrior", TRIO_WARRIOR_OPTION_GROUPS, "Carry both sets in the Warrior’s bag. Original hand uses the gear worn when swapping starts. Two-handed weapons clear the off hand. Cleave and Stomp also require multi-target attacks.");
      else if (dashboardId === "trio-priest-options") renderTrioClassOptions(content, panel, "Priest", "priest", TRIO_PRIEST_OPTION_GROUPS, "Only for the Priest. The other classes have their own window.");
@@ -8487,6 +8459,7 @@
      if (dashboardId === "merchant-stand" && typeof window.PiOperationsViewOnly === "function" && window.PiOperationsViewOnly()) {
        content.querySelectorAll("button, input, select, textarea").forEach((control) => { control.disabled = true; });
      }
+     if (auto || dashboardId === "merchant-upgrade") restoreScroll(content, scrolled);
      const notice = panel.__piDashboardNotice || null;
      statusNode(panel, notice?.message || "", notice?.error || false, false);
    }

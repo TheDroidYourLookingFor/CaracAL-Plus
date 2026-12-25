@@ -102,9 +102,9 @@
   let operationsLiveLogFilter = "All";
   let operationsLiveLogModalOpen = false;
   let operationsLiveTrackerModalOpen = false;
-  let operationsLiveTrackerBounds = null;
+  let operationsLiveTrackerBounds = (() => { try { return JSON.parse(opsReadStorage("caracal-window-tracker", "null")); } catch (_) { return null; } })();
   let operationsLiveLedgerModalOpen = false;
-  let operationsLiveLedgerBounds = null;
+  let operationsLiveLedgerBounds = (() => { try { return JSON.parse(opsReadStorage("caracal-window-ledger", "null")); } catch (_) { return null; } })();
   let operationsLiveLedgerTab = "overview";
   let operationsLiveLedgerRange = opsReadStorage("caracal-live-ledger-range", "24h");
   let operationsLiveLedgerTxFilter = "all";
@@ -275,7 +275,6 @@
     { id: "merchant-deliver", label: "Merchant Gear Delivery", shortLabel: "Deliver", icon: "🎁", group: "Merchant" },
     { id: "merchant-craft", label: "Leo Crafting", shortLabel: "Craft", icon: "🔨", group: "Merchant" },
     { id: "gear-tiers", label: "Gear Tiers", shortLabel: "Gear tiers", icon: "⚔️", group: "Trio" },
-    { id: "trio-dashboard", label: "Party Frames / Trio Dashboard", shortLabel: "Dashboard", icon: "👥", group: "Trio" },
     { id: "trio-options", label: "Session Options", shortLabel: "Options", icon: "⚙️", group: "Trio" },
     { id: "trio-warrior-options", label: "Warrior Options", shortLabel: "Warrior", icon: "⚔️", group: "Trio" },
     { id: "trio-priest-options", label: "Priest Options", shortLabel: "Priest", icon: "✚", group: "Trio" },
@@ -3510,6 +3509,8 @@
       body.caracal-live-layout .clive-modal-backdrop:is([data-modal="tracker"], [data-modal="ledger"]) {
         display: block;
         background: transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
         pointer-events: none;
       }
       body.caracal-live-layout .clive-modal-backdrop:is([data-modal="tracker"], [data-modal="ledger"]) .clive-modal {
@@ -3616,6 +3617,7 @@
         display: flex; align-items: center; justify-content: center;
       }
       body.caracal-live-layout .clive-modal {
+        box-sizing: border-box;
         width: min(920px, 92vw); height: min(78vh, 680px);
         background: var(--clive-panel);
         border: 1px solid var(--clive-border);
@@ -7492,6 +7494,33 @@
 
   const EVENT_NAMES = {franky:"Franky",icegolem:"Ice Golem",crabxx:"Giga Crab",goobrawl:"Goo Brawl",abtesting:"A/B Testing",witchcipher:"Witch's Cipher",horseman:"Headless Horseman",graveyard:"Graveyard"};
 
+  /** Lets a window be dragged by its header, and opens it where it was and as big as it was last time. Returns a function that brings it back on the screen. */
+  function floatingWindow(panel, header, key) {
+    let saved = null, drag = null;
+    try { saved = JSON.parse(opsReadStorage(key, "null")); } catch (_) { }
+    const place = (x, y) => Object.assign(panel.style, { right: "auto", bottom: "auto", margin: "0", left: Math.max(0, Math.min(innerWidth - Math.min(panel.offsetWidth, 120), x)) + "px", top: Math.max(0, Math.min(innerHeight - 50, y)) + "px" });
+    const keep = () => {
+      if (!panel.isConnected) return;
+      const { width, height } = panel.style, box = panel.getBoundingClientRect(), now = JSON.stringify({ left: Math.round(box.left), top: Math.round(box.top), width, height });
+      if (now !== opsReadStorage(key, "")) opsWriteStorage(key, now);
+    };
+    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+      Object.assign(panel.style, { width: saved.width || "", height: saved.height || "" });
+      place(saved.left, saved.top);
+    }
+    header.addEventListener("pointerdown", (event) => {
+      if (event.target.closest("select,button") || event.button !== 0) return;
+      const box = panel.getBoundingClientRect();
+      drag = [event.clientX - box.left, event.clientY - box.top];
+      header.setPointerCapture(event.pointerId);
+    });
+    header.addEventListener("pointermove", (event) => { if (drag) place(event.clientX - drag[0], event.clientY - drag[1]); });
+    header.addEventListener("lostpointercapture", () => { drag = null; keep(); });
+    panel.addEventListener("pointerdown", (event) => { if (event.target === panel) { const box = panel.getBoundingClientRect(); place(box.left, box.top); } }, true);
+    new ResizeObserver(() => { if (panel.style.width || panel.style.height) keep(); }).observe(panel);
+    return () => { if (panel.style.left) place(panel.offsetLeft, panel.offsetTop); };
+  }
+
   /** The daily visit to the Cave of Many Dreams as the Warrior last saw it, or null: is it open, and when does the next one come. */
   function caveVisitNow(at = Date.now()) {
     const visit = operationsStoredObject(operationsStorageSnapshot?.entries, "cstore_droid_trio_cave_visit_v1");
@@ -7536,17 +7565,17 @@
     panel.tabIndex = -1;
     const style = make("style");
     style.textContent = `
-      #caracal-calendar {position:fixed;z-index:2147483646;inset:0;margin:auto;width:min(1120px,calc(100vw - 20px));height:fit-content;max-height:92vh;max-height:92dvh;
+      #caracal-calendar {position:fixed;z-index:2147483646;inset:0;margin:auto;width:min(1120px,calc(100vw - 20px));height:fit-content;max-height:96vh;max-height:96dvh;resize:both;min-width:min(420px,100vw);min-height:220px;
         display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;outline:none;color:#e6edf6;font:14px/1.35 system-ui,sans-serif;text-align:left;
         background:radial-gradient(900px 320px at 12% -10%,#27406466,transparent),radial-gradient(700px 300px at 100% 0,#4b2f6455,transparent),#0c1420;
         border:1px solid #456079;border-radius:16px;box-shadow:0 25px 90px #000c}
-      #caracal-calendar header {display:flex;gap:12px;align-items:center;padding:14px 18px 10px}
+      #caracal-calendar header {display:flex;gap:12px;align-items:center;padding:14px 18px 10px;cursor:move;touch-action:none;user-select:none}
       #caracal-calendar h2 {margin:0;font-size:20px;font-weight:750;letter-spacing:.2px;flex:1}
       #caracal-calendar h2 small {display:block;font-size:12px;font-weight:500;color:#9db0c8;letter-spacing:0}
       #caracal-calendar header button {color:#ecf5ff;background:#0f1a29;border:1px solid #41526a;border-radius:8px;width:34px;height:34px;font-size:20px;line-height:1;cursor:pointer}
       #caracal-calendar .ec-next {display:flex;gap:10px;align-items:center;border:1px solid var(--tone);background:color-mix(in srgb,var(--tone) 14%,transparent);border-radius:999px;padding:4px 14px 4px 6px;font-size:13px}
       #caracal-calendar .ec-next b {font-family:ui-monospace,monospace;color:var(--tone)}
-      #caracal-calendar .ec-scroll {overflow:auto;overscroll-behavior:contain;padding:4px 14px 10px}
+      #caracal-calendar .ec-scroll {flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 14px 10px}
       #caracal-calendar .ec-grid {display:grid;gap:6px;min-width:1000px;grid-template-columns:62px repeat(var(--days),minmax(0,1fr))}
       #caracal-calendar .ec-day {position:sticky;top:0;z-index:2;text-align:center;padding:7px 4px;border-radius:10px;background:#152236;color:#a9bbd2;font-size:11px;text-transform:uppercase;letter-spacing:1.2px}
       #caracal-calendar .ec-day b {display:block;font-size:20px;line-height:1.1;color:#ecf5ff;letter-spacing:0}
@@ -7582,6 +7611,7 @@
     scroll.append(grid);
     panel.append(style, header, scroll, foot);
     document.body.appendChild(panel);
+    floatingWindow(panel, header, "caracal-window-calendar");
     panel.focus();
 
     let source = null, received = 0, shown = "", tip = null, nextEvent = null, touched = "", loading = false;
@@ -7713,7 +7743,7 @@
     style.textContent = `
       #caracal-boss-timers {
         position:fixed;z-index:2147483645;top:9vh;left:max(8px,calc(50vw - 235px));
-        width:min(470px,calc(100vw - 16px));max-height:82vh;max-height:82dvh;
+        width:min(470px,calc(100vw - 16px));max-height:82vh;max-height:82dvh;resize:both;min-width:320px;min-height:180px;
         display:flex;flex-direction:column;background:#0e1623;color:#e6edf6;
         border:1px solid #456079;border-radius:12px;box-shadow:0 15px 55px #000a;
         font:14px/1.4 system-ui,sans-serif;text-align:left;outline:none;overflow:hidden;box-sizing:border-box;
@@ -7747,19 +7777,8 @@
     document.body.appendChild(panel);
     panel.focus();
 
-    let drag, data = [], received = 0, clocks = [], loading = false;
-    function position(x, y) {
-      panel.style.left = Math.max(0, Math.min(innerWidth - panel.offsetWidth, x)) + "px";
-      panel.style.top = Math.max(0, Math.min(innerHeight - panel.offsetHeight, y)) + "px";
-    }
-    const fit = () => position(panel.offsetLeft, panel.offsetTop);
-    header.onpointerdown = e => {
-      if (e.target.closest("select,button") || e.button !== 0) return;
-      drag = [e.clientX - panel.offsetLeft, e.clientY - panel.offsetTop];
-      header.setPointerCapture(e.pointerId);
-    };
-    header.onpointermove = e => { if (drag) position(e.clientX - drag[0], e.clientY - drag[1]); };
-    header.onlostpointercapture = () => { drag = null; };
+    let data = [], received = 0, clocks = [], loading = false;
+    const fit = floatingWindow(panel, header, "caracal-window-timers");
 
     const local = at => new Date(at).toLocaleString(undefined, {weekday:"short",hour:"numeric",minute:"2-digit"});
     function update() {
@@ -13672,6 +13691,13 @@
         oldBody.replaceChildren(...after);
         oldBody.scrollTop = scroll;
       } else if (before.length === after.length && kind === "controls") before.forEach((line, index) => swap(line, after[index]));
+      else if (before.length === after.length && kind === "ledger") before.forEach((line, index) => {
+        if (!line.matches(".clive-ledger-rows") || !after[index].matches(".clive-ledger-rows")) return swap(line, after[index]);
+        if (line.innerHTML === after[index].innerHTML) return;
+        const scroll = line.scrollTop;
+        line.replaceChildren(...after[index].childNodes);
+        line.scrollTop = scroll;
+      });
       else if (oldBody.innerHTML !== newBody.innerHTML) {
         const scroll = oldBody.scrollTop;
         oldBody.replaceChildren(...after);
@@ -13799,6 +13825,7 @@
           width: Math.round(rect.width),
           height: Math.round(rect.height),
         };
+        opsWriteStorage("caracal-window-tracker", JSON.stringify(operationsLiveTrackerBounds));
       });
       const mBody = operationsMake("div", "clive-modal-body");
       mBody.appendChild(operationsTrackerPanel(snapshots));
@@ -13878,6 +13905,7 @@
           width: Math.round(rect.width),
           height: Math.round(rect.height),
         };
+        opsWriteStorage("caracal-window-ledger", JSON.stringify(operationsLiveLedgerBounds));
       });
 
       const mBody = operationsMake("div", "clive-modal-body");
@@ -13912,15 +13940,11 @@
       const incomeByCat = new Map(Object.entries(ledger?.income || {}));
       const spendByCat = new Map(Object.entries(ledger?.spending || {}));
       const total = (map) => [...map.values()].reduce((sum, gold) => sum + gold, 0);
-      const recorded = ledger?.recordedFrom ? `Recorded since ${new Date(ledger.recordedFrom).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ledger ? "Nothing recorded yet" : "Loading…";
 
       const acct = operationsAccountGold(snapshots);
       const balanceSince = ledger?.recordedFrom ? Math.max(since, ledger.recordedFrom) : since;
       const histPts = operationsGoldBalanceHistory(snapshots, balanceSince, "accountGold") || [];
       const netDelta = histPts.length >= 2 ? (histPts[histPts.length - 1].value - histPts[0].value) : null;
-      const netSub = histPts.length >= 2
-        ? `${operationsFormatCompact(histPts[0].value)} → ${operationsFormatCompact(histPts[histPts.length - 1].value)} since ${new Date(histPts[0].time).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`
-        : "Need more samples";
 
       const tabRow = operationsMake("div");
       tabRow.style.cssText = "display:flex;gap:6px;";
@@ -13938,7 +13962,7 @@
 
       const kpiGrid = operationsMake("div");
       kpiGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;";
-      const addKpi = (title, value, sub, color) => {
+      const addKpi = (title, value, color) => {
         const card = operationsMake("div");
         card.style.cssText = "padding:9px 11px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.85);";
         const t = operationsMake("div", "", title);
@@ -13946,35 +13970,26 @@
         const v = operationsMake("div", "", value);
         v.style.cssText = `font-size:17px;font-weight:700;margin-top:2px;color:${color || "var(--clive-text)"};`;
         card.append(t, v);
-        if (sub) {
-          const s = operationsMake("div", "", sub);
-          s.style.cssText = "font-size:10px;opacity:0.65;margin-top:2px;";
-          card.appendChild(s);
-        }
         kpiGrid.appendChild(card);
       };
       addKpi(
         "Account Gold",
         acct.total !== null ? operationsFormatCompact(acct.total) : "—",
-        `Bank ${acct.bankGold !== null ? operationsFormatCompact(acct.bankGold) : "—"} · Bags ${acct.carried !== null ? operationsFormatCompact(acct.carried) : "—"}`,
         "#facc15",
       );
       addKpi(
         `Net Change (${range})`,
         netDelta !== null ? `${netDelta >= 0 ? "+" : ""}${operationsFormatCompact(netDelta)}` : "—",
-        netSub,
         netDelta === null ? "#94a3b8" : netDelta >= 0 ? "#4ade80" : "#f87171",
       );
       addKpi(
         "Income Tracked",
         `+${operationsFormatCompact(total(incomeByCat))}`,
-        recorded,
         "#4ade80",
       );
       addKpi(
         "Spending Tracked",
         `-${operationsFormatCompact(total(spendByCat))}`,
-        recorded,
         "#f87171",
       );
       mBody.appendChild(kpiGrid);
@@ -14022,8 +14037,8 @@
           return card;
         };
         splitGrid.append(
-          buildBreakdownCard("Where Gold Comes From", incomeByCat, "#22c55e", "+"),
-          buildBreakdownCard("Where Gold Goes", spendByCat, "#ef4444", "-"),
+          buildBreakdownCard("Income", incomeByCat, "#22c55e", "+"),
+          buildBreakdownCard("Expense", spendByCat, "#ef4444", "-"),
         );
         mBody.appendChild(splitGrid);
 
@@ -14122,7 +14137,7 @@
         category.style.cssText = "padding:4px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.2);background:rgba(8,10,16,0.9);color:#f8fafc;font-size:11px;";
         [...new Set(["", operationsLiveLedgerCategory, ...[...incomeByCat.keys(), ...spendByCat.keys()].sort()])].forEach((name) => category.appendChild(Object.assign(operationsMake("option", "", name || "All categories"), { value: name })));
         category.value = operationsLiveLedgerCategory;
-        category.addEventListener("change", () => { operationsLiveLedgerCategory = category.value; renderTxRows(); });
+        category.addEventListener("change", () => { operationsLiveLedgerCategory = category.value; renderTxRows(category.closest(".clive-modal-body").querySelector(".clive-ledger-rows")); });
         filterBar.appendChild(category);
         const search = operationsMake("input");
         search.type = "search";
@@ -14131,9 +14146,10 @@
         search.style.cssText = "flex:1;min-width:160px;padding:4px 8px;border-radius:4px;border:1px solid rgba(255,255,255,0.2);background:rgba(8,10,16,0.9);color:#f8fafc;font-size:11px;";
         filterBar.appendChild(search);
         mBody.appendChild(filterBar);
-        const list = operationsMake("div");
+        const list = operationsMake("div", "clive-ledger-rows");
         list.style.cssText = "flex:1;min-height:140px;overflow:auto;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(10,12,20,0.85);padding:4px 6px;";
-        const renderTxRows = () => {
+        /** After a refresh the rows live in the list that was on the page before. */
+        const renderTxRows = (list) => {
           list.replaceChildren();
           const q = operationsLiveLedgerSearch.trim().toLowerCase();
           const filtered = allTx.filter((tx) => {
@@ -14172,9 +14188,9 @@
         };
         search.addEventListener("input", () => {
           operationsLiveLedgerSearch = search.value;
-          renderTxRows();
+          renderTxRows(search.closest(".clive-modal-body").querySelector(".clive-ledger-rows"));
         });
-        renderTxRows();
+        renderTxRows(list);
         mBody.appendChild(list);
       }
 
@@ -15124,7 +15140,7 @@
       { id: "trio-hunt", label: "Trio Hunt", icon: "🎯" },
       { id: "trio-inventory", label: "Trio Inventory", icon: "🎒" },
       ...INGAME_SCRIPT_DASHBOARDS.filter((dashboard) => [
-        "trio-dashboard", "trio-options", "trio-hunt-menu", "trio-log", "trio-stats", "trio-graphs",
+        "trio-options", "trio-hunt-menu", "trio-log", "trio-stats", "trio-graphs",
       ].includes(dashboard.id)),
     ],
     [MERCHANT_NAME]: [
@@ -16152,7 +16168,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-129";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-130";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
