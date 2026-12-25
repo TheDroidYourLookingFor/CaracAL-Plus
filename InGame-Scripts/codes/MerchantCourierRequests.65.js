@@ -21,7 +21,7 @@ function courierTrioAtRaidBoss() {
 }
 
 function courierServiceableRequest(request) {
-    if (courierTrioAtRaidBoss() || parent.S && parent.S.abtesting || typeof trioCaveUnderway === "function" && trioCaveUnderway()) return false;
+    if (courierTrioAtRaidBoss() || parent.S && (parent.S.abtesting || parent.S.goobrawl) || typeof trioCaveUnderway === "function" && trioCaveUnderway()) return false;
     return !!(courierRequestRecipient(request) && request.courier &&
         (request.courier.available || courierEmergencyRequest(request)));
 }

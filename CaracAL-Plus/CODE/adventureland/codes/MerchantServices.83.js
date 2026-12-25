@@ -508,7 +508,8 @@ function holidayExchangeStock(itemName) {
     return stock;
 }
 
-var HOLIDAY_BOXES = { xbox: "exchange" };
+var HOLIDAY_BOXES = { xbox: "exchange", witchparcel: "witch" };
+var HOLIDAY_BOX_BATCH = { witchparcel: 10 };
 
 /** What is turned in where. Boxes open at Xyn at any time of the year, one by one; the rest only during the season and in batches. */
 function holidayItems() { return Object.assign({}, MERCHANT_CONFIG.holidayExchange.items, HOLIDAY_BOXES); }
@@ -545,7 +546,7 @@ function nextHolidayExchange() {
     for (var i = 0; i < names.length; i++) {
         var definition = G.items[names[i]];
         if (!definition || !Number.isSafeInteger(definition.e) || definition.e <= 0) continue;
-        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * (HOLIDAY_BOXES[names[i]] ? 1 : config.minimumExchanges)) continue;
+        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * (HOLIDAY_BOXES[names[i]] ? HOLIDAY_BOX_BATCH[names[i]] || 1 : config.minimumExchanges)) continue;
         var location = find_npc(items[names[i]]);
         if (location) return { name: names[i], cost: definition.e, npc: items[names[i]], location: location };
     }
@@ -638,6 +639,95 @@ async function runHolidayExchange() {
             Math.round((now() - startedAt) / 1000) + "s using Mass Exchange.", "success");
     }
     return done > 0;
+}
+
+var witchDone = null;
+var witchTries = 0;
+var witchLookAt = 0;
+
+/** The recipes that still fit every clue on the Witch's board, as she publishes them: four a hex digit, slot i being the i-th base-4 digit. */
+function witchCandidates(fit) {
+    var names = witchIngredients(), list = [];
+    for (var n = 0; n < Math.pow(names.length, G.events.witchcipher.slots); n++) {
+        if (fit && !(parseInt(fit[n >> 2] || "0", 16) >> (n & 3) & 1)) continue;
+        var recipe = [];
+        for (var i = 0, k = n; i < G.events.witchcipher.slots; i++, k = Math.floor(k / names.length)) recipe.push(names[k % names.length]);
+        list.push(recipe);
+    }
+    return list;
+}
+
+function witchAffords(recipe, stock) {
+    return recipe.every(function (name) { return recipe.filter(function (other) { return other === name; }).length <= (stock[name] || 0); });
+}
+
+/** Clues first, Parcels last: each mix but the last is the one that leaves the fewest recipes on average, the last the one with the most in place. */
+function witchPick(recipes, stock, mixesLeft, cracked) {
+    var affordable = recipes.filter(function (recipe) { return witchAffords(recipe, stock); });
+    var best = null, bestScore = -Infinity, every = Math.max(1, Math.floor(affordable.length / 150));
+    for (var i = 0; i < affordable.length; i += every) {
+        var counts = [0, 0, 0, 0, 0, 0, 0, 0], places = 0;
+        recipes.forEach(function (recipe) {
+            var right = recipe.filter(function (name, slot) { return name === affordable[i][slot]; }).length;
+            counts[right]++;
+            places += right;
+        });
+        var left = counts.reduce(function (sum, count) { return sum + count * count; }, 0) / recipes.length;
+        var score = mixesLeft > 1 && !cracked ? -left + places / recipes.length : places / recipes.length;
+        if (score > bestScore) { bestScore = score; best = affordable[i]; }
+    }
+    return best;
+}
+
+function witchStock(own) {
+    var stock = {};
+    witchIngredients().forEach(function (name) { stock[name] = own ? merchantTotalItemQuantity(name) : holidayExchangeStock(name); });
+    return stock;
+}
+
+/** Off to the Witch when gathering ends, or before when others have nearly solved her recipe: whoever cracks it gets 50 Parcels. */
+function merchantWitchDue() {
+    var round = witchRound(), day = character.witchcipher;
+    if (!round || witchDone === round.id || now() < witchLookAt || round.end - now() < 60000 || day && (day.server || day.mixes_left === 0) || !MERCHANT_CONFIG.holidayExchange.enabled ||
+        mrt.forceCourier || courierTripNeeded() || freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots + 4 || typeof brew !== "function") return false;
+    if (now() < round.gather_end - 60000 && !(round.possible <= 64)) return false;
+    witchLookAt = now() + 5000;
+    var stock = witchStock(false);
+    return witchCandidates(round.fit).some(function (recipe) { return witchAffords(recipe, stock); });
+}
+
+async function runMerchantWitch() {
+    var round = witchRound(), id = round && round.id, parcels = 0, mixes = 0, cracked = false, wanted = {};
+    if (!round) return;
+    if (++witchTries >= 3) { witchDone = id; witchTries = 0; }
+    witchIngredients().forEach(function (name) { wanted[name] = 15; });
+    if (MERCHANT_CONFIG.bank.enabled) await merchantFetchBankItems(wanted, "banking");
+    invalidateInventoryCaches();
+    merchantCheckpoint();
+    setMerchantStep("Going to the Witch");
+    await merchantGoNpc(find_npc("witch"), "witch");
+    for (;;) {
+        merchantCheckpoint();
+        round = witchRound();
+        var left = character.witchcipher ? character.witchcipher.mixes_left : G.events.witchcipher.mixes - mixes;
+        if (!round || round.id !== id || !(left > 0)) break;
+        invalidateInventoryCaches();
+        var mix = witchPick(witchCandidates(round.fit), witchStock(true), left, cracked);
+        if (!mix) break;
+        setMerchantStep("Brewing for the Witch (" + left + " mixes left)");
+        var board = round.mixes + ":" + round.cracks, result = await merchantAwait("Brewing", brew(mix));
+        mixes++;
+        parcels += result && result.parcels || 0;
+        cracked = cracked || !!(result && result.cracked);
+        for (var until = now() + 2000; now() < until;) {
+            var shown = witchRound();
+            if (!shown || shown.mixes + ":" + shown.cracks !== board) break;
+            await sleep(50);
+        }
+    }
+    witchDone = id;
+    witchTries = 0;
+    merchantActivity("production", "Witch's Cipher: " + mixes + " mixes, " + parcels + " Witch's Parcels" + (cracked ? ", recipe cracked" : "") + ".", "success");
 }
 
 function rareGiftExchangeCandidate() {

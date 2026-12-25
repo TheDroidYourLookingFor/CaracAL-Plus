@@ -421,6 +421,11 @@ function mainLoop() {
         return;
     }
 
+    if (typeof merchantWitchDue === "function" && merchantWitchDue()) {
+        startAction("Witch's Cipher", function () { return runFiniteTask(runMerchantWitch); });
+        return;
+    }
+
     var tree = typeof alHolidayTree === "function" && now() >= alHolidayRetryAt && alHolidayTree();
     if (tree && !threatNearby()) {
         startAction("Holiday Spirit", function () {

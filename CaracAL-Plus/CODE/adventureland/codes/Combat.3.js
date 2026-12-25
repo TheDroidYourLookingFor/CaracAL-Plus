@@ -46,7 +46,7 @@ var FOLLOWER_HOSTILE_COMBAT_SKILLS = {
 };
 
 function multiTargetSkillsAllowed() {
-    return CONFIG.allowMultiTargetSkills === true || !!character.cave || trioInArena();
+    return CONFIG.allowMultiTargetSkills === true || !!character.cave || trioInArena() || trioInGooBrawl();
 }
 
 function skillMpCost(name) {
@@ -76,7 +76,7 @@ function followerCanAttackWarriorTarget(target) {
 
 /** The Warrior's target, or with multi-target on, also what the party already holds and what dies at once. */
 function followerMayHit(target, name) {
-    if (character.cave || trioInArena()) return true;
+    if (character.cave || trioInArena() || trioInGooBrawl()) return true;
     if (Array.isArray(target)) {
         return target.length > 0 && target.every(function (entry) { return followerMayHit(entry, name); });
     }

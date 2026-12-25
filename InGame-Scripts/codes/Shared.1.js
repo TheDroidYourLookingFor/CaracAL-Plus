@@ -645,6 +645,42 @@ function trioInArena() {
     return character.map === "abtesting";
 }
 
+/** True in the Goo Brawl, where everybody hits whatever is near: all goos there are shared. */
+function trioInGooBrawl() {
+    return character.map === "goobrawl";
+}
+
+var KANE_SPOT_KEY = "droid_kane_spot_v1";
+var WITCH_BAG_KEY = "droid_witch_bag_v1";
+
+/** The four things the Witch brews with, in the order the game counts them. */
+function witchIngredients() {
+    var event = G.events && G.events.witchcipher;
+    return event && event.ingredients ? event.ingredients.map(function (entry) { return entry[0]; }) : [];
+}
+
+/** The Witch's Cipher of this server while it runs, or null. */
+function witchRound() {
+    var round = parent.S && parent.S.witchcipher;
+    return round && round.live && Date.now() < round.end ? round : null;
+}
+
+/** Shares with the other characters where Kane walks and, during the Witch's Cipher, what is in this bag for her. */
+function noteEventSightings() {
+    if (typeof character === "undefined" || !character || !character.items) return;
+    var kane = parent.entities && parent.entities.$Kane;
+    if (kane) set(KANE_SPOT_KEY, { at: Date.now(), realm: server.region + server.id, map: character.map, x: Math.round(kane.x), y: Math.round(kane.y) });
+    if (!witchRound()) return;
+    var bags = get(WITCH_BAG_KEY) || {}, mine = {};
+    witchIngredients().forEach(function (name) {
+        mine[name] = character.items.reduce(function (sum, item) { return sum + (item && item.name === name ? item.q || 1 : 0); }, 0);
+    });
+    if (JSON.stringify(bags[character.name]) === JSON.stringify(mine)) return;
+    bags[character.name] = mine;
+    set(WITCH_BAG_KEY, bags);
+}
+if (typeof setInterval === "function") setInterval(noteEventSightings, 5000);
+
 var TRIO_BOSS_TIERS = [
     { label: "Easy", bosses: [
         { label: "Phoenix", type: "phoenix" },

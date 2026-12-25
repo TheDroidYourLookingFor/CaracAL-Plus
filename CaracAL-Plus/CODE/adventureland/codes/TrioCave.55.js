@@ -66,7 +66,7 @@ function caveNotNow() {
     if (!CONFIG.dailyCave) return "switched off";
     if (typeof cave_info !== "function" || TEAM.length !== 3) return "needs exactly three members";
     if (!setupComplete || scriptPaused || maintenanceActive || character.rip) return "Warrior is busy";
-    if (bossInterruptState || (character.s && character.s.hopsickness) || parent.S && parent.S.abtesting) return "event running";
+    if (bossInterruptState || (character.s && character.s.hopsickness) || parent.S && (parent.S.abtesting || parent.S.goobrawl)) return "event running";
     if (caveClashesWithRaid()) return "nightly bosses are due";
     var courier = freshCourierState();
     if (courier && ["rendezvous", "delivering", "servicing"].indexOf(courier.phase) !== -1) return "delivery running";
@@ -393,6 +393,7 @@ function caveFightTick() {
     try {
         if (character.cave) { wait = 70; caveFightTick(); }
         else if (trioInArena()) { wait = 70; arenaFightTick(); }
+        else if (trioInGooBrawl()) { wait = 70; brawlFightTick(); }
     } catch (error) {
         wait = 1000;
         console.log("cave fight failed", error);
@@ -592,11 +593,11 @@ function voteInCave(choice) {
     });
 }
 
-function lootCaveChests() {
+function lootCaveChests(tried) {
     for (var id in parent.chests) {
         var chest = parent.chests[id];
-        if (chest.map && chest.map !== character.map || distance(character, chest) > 380 || now() - (caveRun.chests[id] || 0) < 1500) continue;
-        caveRun.chests[id] = now();
+        if (chest.map && chest.map !== character.map || distance(character, chest) > 380 || now() - (tried[id] || 0) < 1500) continue;
+        tried[id] = now();
         caveQuiet(parent.open_chest(id));
         return;
     }
@@ -929,7 +930,7 @@ function trioCaveInside() {
         return;
     }
     if (cave.paused) { cavePath = null; caveRun.cleanSince = now(); caveSay("deciding"); return; }
-    lootCaveChests();
+    lootCaveChests(caveRun.chests);
     usePotions();
     var engaged = caveEngaged();
     if (engaged.length || !caveRun.cleanSince) caveRun.cleanSince = now();
@@ -1117,10 +1118,187 @@ function trioArenaTick() {
     return trioArenaJoin();
 }
 
+var brawl = null;
+var brawlJoinAt = 0;
+
+function brawlGoos() {
+    return Object.keys(parent.entities).map(function (id) { return parent.entities[id]; }).filter(function (entity) {
+        return entity && entity.type === "monster" && !entity.dead && entity.hp > 0 && (entity.mtype === "bgoo" || entity.mtype === "rgoo");
+    });
+}
+
+function brawlMates() {
+    return Object.keys(parent.entities).map(function (id) { return parent.entities[id]; }).filter(function (player) {
+        return player && player.type === "character" && !player.rip && isTeammate(player.name);
+    });
+}
+
+function brawlFightTick() {
+    if (!brawl || character.rip || scriptPaused) return;
+    if (role === "priest" && arenaHeal(brawlMates())) return;
+    var goos = brawlGoos(), goo = goos.filter(function (entry) { return entry.id === brawl.gooId; })[0];
+    if (!goo) return;
+    if (is_in_range(goo)) {
+        if (role === "warrior" && !(character.s && character.s.warcry) && caveCast("warcry", null, 300)) return;
+        if (goos.filter(function (entry) { return distance(character, entry) < 150; }).length >= 2 && ratio(character.mp, character.max_mp) > 0.35 && caveCast("cleave")) return;
+        if (!(goo.s && goo.s.cursed) && caveCast("curse", goo, 600)) return;
+        if (!(goo.s && goo.s.marked) && caveCast("huntersmark", goo)) return;
+        if (caveCast("supershot", goo) || caveCast("mentalburst", goo) || caveCast("quickstab", goo) || caveCast("smash", goo)) return;
+    }
+    if (goo.mtype !== "rgoo" && arenaVolley(goos, goo)) return;
+    if (!is_in_range(goo)) goo = goos.filter(function (entry) { return is_in_range(entry); })[0];
+    caveAttack(goo);
+}
+
+/** The Rainbow Goo is worth 480 ordinary ones, so everybody turns to it at once; otherwise each takes the nearest. */
+function trioBrawlInside() {
+    if (!brawl) {
+        brawl = { gooId: null, chests: {}, respawnAt: 0, rainbow: false, transportAt: 0 };
+        caveNav = {};
+        cavePath = null;
+        cancelSmartTravel();
+        trioActivity("targeting", "In the Goo Brawl.", "success");
+    }
+    if (typeof applyMerchantDashboardControl === "function") applyMerchantDashboardControl();
+    if (scriptPaused) { set_message("Paused"); return; }
+    if (character.rip) {
+        set_message("Goo Brawl: fallen");
+        if (now() > brawl.respawnAt) { brawl.respawnAt = now() + 2000; caveQuiet(respawn()); }
+        return;
+    }
+    usePotions();
+    lootCaveChests(brawl.chests);
+    var goos = brawlGoos().sort(function (a, b) {
+        return (a.mtype === "rgoo" ? 0 : 1) - (b.mtype === "rgoo" ? 0 : 1) || (a.id === brawl.gooId ? 0 : 1) - (b.id === brawl.gooId ? 0 : 1) || distance(character, a) - distance(character, b);
+    }), goo = goos[0], over = !(parent.S && parent.S.goobrawl);
+    if (goo && goo.mtype === "rgoo" && !brawl.rainbow) {
+        brawl.rainbow = true;
+        trioActivity("targeting", "A Rainbow Goo appeared.", "success");
+    }
+    if (over && !(goo && goo.mtype === "rgoo")) { leaveBrawl(); return; }
+    set_message("Goo Brawl");
+    if (!goo) { brawl.gooId = null; caveWalk({ x: 0, y: 0 }, 120); return; }
+    if (goo.id !== brawl.gooId) { brawl.gooId = goo.id; change_target(goo); }
+    caveWalk(goo, character.range * 0.8);
+}
+
+/** Nothing sends anybody home at the end, and the island has no door: the way out is the transporter on it. */
+function leaveBrawl() {
+    var alia = (G.maps.goobrawl.npcs || []).filter(function (npc) { return npc.id === "transporter"; })[0];
+    set_message("Leaving the Goo Brawl");
+    if (!alia || !caveWalk({ x: alia.position[0], y: alia.position[1] }, 110) || now() < brawl.transportAt) return;
+    brawl.transportAt = now() + 3000;
+    caveQuiet(transport("main", G.npcs.transporter.places.main));
+}
+
+function trioBrawlTick() {
+    if (trioInGooBrawl()) { trioBrawlInside(); return true; }
+    if (brawl) {
+        trioActivity("targeting", "The Goo Brawl is over; back to the hunt.", "info");
+        brawl = null;
+        caveNav = {};
+        cavePath = null;
+        change_target(null);
+    }
+    var event = parent.S && parent.S.goobrawl;
+    if (!event || !(new Date(event.end).getTime() - now() > 30000) || !CONFIG.joinLiveEvents || now() < brawlJoinAt || character.rip || scriptPaused ||
+        !setupComplete || character.s && character.s.hopsickness || trioCaveUnderway() || typeof join !== "function") return false;
+    brawlJoinAt = now() + 5000;
+    trioActivity("targeting", "Joining live event Goo Brawl.", "info");
+    cancelSmartTravel();
+    Promise.resolve(join("goobrawl")).catch(function (error) {
+        trioActivity("targeting", "Goo Brawl: could not join (" + caveWhy(error) + ").", "warning");
+    });
+    return true;
+}
+
+var KANE_BOSSES = { crabxx: true, franky: true, grinch: true };
+var KANE_WAY_OUT = { main: null, level2w: { length: 1270, x: 1937, y: -12 } };
+var KANE_REACH = 200;
+var KANE_LONGEST_WAY_MS = 90000;
+var KANE_STAY_MS = 60000;
+var kaneVisit = null;
+var kaneBossId = null;
+var kaneAskedAt = 0;
+
+/** Where Kane is or was lately: in sight, seen by one of ours, or reported by other players to ALData. */
+function kaneSpot() {
+    var kane = parent.entities.$Kane;
+    if (kane) return { map: character.map, x: kane.x, y: kane.y, seen: true };
+    var spot = get(KANE_SPOT_KEY);
+    return spot && spot.realm === server.region + server.id && now() - spot.at < 4 * 60000 ? spot : null;
+}
+
+function askForKane() {
+    if (!trioLeads || now() - kaneAskedAt < 30000 || typeof fetch !== "function") return;
+    kaneAskedAt = now();
+    fetch("https://aldata.earthiverse.ca/npcs/Kane/").then(function (response) { return response.json(); }).then(function (list) {
+        var seen = (Array.isArray(list) ? list : []).filter(function (entry) { return entry && entry.serverRegion === server.region && entry.serverIdentifier === server.id; })[0];
+        var at = seen ? Date.parse(seen.lastSeen) : 0, known = get(KANE_SPOT_KEY);
+        if (!(at > 0) || at > now() + 60000 || typeof seen.map !== "string" || !Number.isFinite(seen.x) || !Number.isFinite(seen.y) ||
+            known && known.realm === server.region + server.id && known.at >= at) return;
+        set(KANE_SPOT_KEY, { at: at, realm: server.region + server.id, map: seen.map, x: seen.x, y: seen.y });
+    }).catch(function () {});
+}
+
+/** Milliseconds from here to Kane, or Infinity where the way is not known. */
+function kaneWayMs(spot) {
+    if (!(character.map in KANE_WAY_OUT) || spot.map !== "main") return Infinity;
+    var way = KANE_WAY_OUT[character.map];
+    var length = way ? way.length + Math.hypot(way.x - spot.x, way.y - spot.y) : distance(character, spot);
+    return Math.max(0, length - KANE_REACH) * 1.3 / Math.max(20, character.speed) * 1000;
+}
+
+/**
+ * Whoever has hit a shared boss gets his part of the loot with the luck he has at the moment it dies, wherever he is. Kane gives 200%
+ * luck to everybody near him, so each goes there for the last seconds when enough others stay to finish the boss.
+ */
+function trioKaneTick(leader) {
+    var type = trioLeads ? bossInterruptState && bossInterruptState.event && bossInterruptState.type : leader && leader.bossInterruptActive;
+    var status = type && KANE_BOSSES[type] && parent.S && parent.S[type];
+    if (!status || !status.live || character.rip || scriptPaused || trioCaveUnderway()) {
+        if (kaneVisit) { kaneVisit = null; cancelSmartTravel(); }
+        return false;
+    }
+    trioWatchRaidHp(type);
+    askForKane();
+    var left = trioRaidMsToDeath(type), spot = kaneSpot(), mark = character.s && character.s.coop;
+    if (!kaneVisit) {
+        if (!mark || mark.id === kaneBossId || !(mark.p >= status.max_hp * 0.003) || !spot || !(left < KANE_LONGEST_WAY_MS + 10000)) return false;
+        var way = kaneWayMs(spot), boss = parent.entities[mark.id];
+        if (way > KANE_LONGEST_WAY_MS || left > way + 10000 || left < way * 0.7 || !boss || isCurrentPartyMember(boss.target)) return false;
+        var others = Object.keys(parent.entities).filter(function (id) {
+            var player = parent.entities[id];
+            return player.type === "character" && !player.npc && !player.rip && !isCurrentPartyMember(player.name) && distance(player, boss) < 500;
+        });
+        if (others.length < 3) return false;
+        kaneBossId = mark.id;
+        kaneVisit = { at: now(), arrivedAt: 0, walkAt: 0 };
+        trioActivity("movement", (G.monsters[type].name || type) + " is nearly dead: going to Kane for his luck.", "info");
+    }
+    if (!spot || left > 120000 && left < Infinity || now() - kaneVisit.at > KANE_LONGEST_WAY_MS + KANE_STAY_MS || kaneVisit.arrivedAt && now() - kaneVisit.arrivedAt > KANE_STAY_MS) {
+        kaneVisit = null;
+        cancelSmartTravel();
+        trioActivity("movement", "Back to " + (G.monsters[type].name || type) + ".", "info");
+        return false;
+    }
+    set_message("At Kane for his luck");
+    var near = character.map === spot.map && distance(character, spot) < KANE_REACH;
+    if (near && spot.seen && !kaneVisit.arrivedAt) kaneVisit.arrivedAt = now();
+    if (near) { if (smart.moving) cancelSmartTravel(); return true; }
+    if (is_transporting(character) || smart.moving && now() - kaneVisit.walkAt < 20000 || now() - kaneVisit.walkAt < 1000) return true;
+    kaneVisit.walkAt = now();
+    if (smart.moving) cancelSmartTravel();
+    if (character.map === spot.map && can_move_to(spot.x, spot.y)) caveQuiet(move(spot.x, spot.y));
+    else caveQuiet(smart_move({ map: spot.map, x: spot.x, y: spot.y }));
+    return true;
+}
+
 /** Called first in mainLoop. True: the cave has this character, skip everything else. */
 function trioCaveTick() {
     if (character.cave) { trioCaveInside(); return true; }
     if (character.cave_entering) return true;
     if (trioArenaTick()) return true;
+    if (trioBrawlTick()) return true;
     return trioCaveOutside();
 }

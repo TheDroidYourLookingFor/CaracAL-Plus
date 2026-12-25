@@ -7542,7 +7542,22 @@
     return window.G?.items?.[sprite] && !window.G?.monsters?.[sprite] ? operationsRenderCatalogIcon(target, sprite) : operationsRenderTrackerIcon(target, sprite);
   }
 
-  /** Days and times of the calendar in local time: one column a day, one line for each time something starts. */
+  /** All timers in one order: what runs now, then everything by its next start, the cave and the events that are no boss included. */
+  function timerRows(source, cave, open) {
+    const rows = source.bosses.slice(), known = new Set(rows.map((row) => row.id));
+    for (const event of [...(source.calendar || []), ...(source.repeats || [])].filter((e) => !known.has(e.event) && (e.live || e.at > source.clock)).sort((a, b) => a.at - b.at)) {
+      let row = rows.find((r) => r.id === event.event);
+      if (!row) rows.push(row = { id: event.event, name: window.G?.events?.[event.event]?.name || EVENT_NAMES[event.event] || event.event, event: true });
+      const seconds = Number(window.G?.events?.[event.event]?.duration) || 0;
+      if (event.live) Object.assign(row, { live: true, start: event.at, end: seconds ? event.at + seconds * 1000 : null });
+      else row.next ??= event.at;
+    }
+    rows.push({ id: "dreams", name: "Cave of Many Dreams", open, daily: true, live: !!cave?.inside, ready: !!cave?.ready && !cave.inside, next: cave ? cave.next : null });
+    const upcoming = rows.filter((row) => row.next && !row.ready).sort((a, b) => a.next - b.next);
+    return { active: rows.filter((row) => row.live), upcoming: [...rows.filter((row) => row.ready), ...upcoming], rest: rows.filter((row) => !row.live && !row.next && !row.ready) };
+  }
+
+  /** Days and times of the calendar in local time: one column a day, one line for each time something starts, and one for bosses that respawn at no fixed hour. */
   function eventCalendar(source, cave, days = 7) {
     const midnight = new Date(source.clock);
     midnight.setHours(0, 0, 0, 0);
@@ -7561,7 +7576,12 @@
       lines.get(minute)[dates.findLastIndex((date) => date.getTime() <= event.at)].push(event);
     }
     const next = events.filter((e) => !e.live && e.at > source.clock && e.event !== "dreams").sort((a, b) => a.at - b.at)[0] || null;
-    return { dates, lines: [...lines].sort((a, b) => a[0] - b[0]), next, often };
+    const respawns = dates.map(() => []);
+    for (const boss of (source.bosses || []).filter((b) => b.live ? !events.some((e) => e.event === b.id) : b.respawn && b.next).sort((a, b) => (a.live ? 0 : a.next) - (b.live ? 0 : b.next))) {
+      const at = boss.live ? source.clock : boss.next;
+      if (at < end) respawns[dates.findLastIndex((date) => date.getTime() <= at)]?.push({ event: boss.id, at, live: !!boss.live, respawn: true });
+    }
+    return { dates, lines: [...lines].sort((a, b) => a[0] - b[0]), next, often, respawns };
   }
 
   function openEventCalendar(realm) {
@@ -7573,19 +7593,19 @@
     panel.tabIndex = -1;
     const style = make("style");
     style.textContent = `
-      #caracal-calendar {position:fixed;z-index:2147483646;inset:0;margin:auto;width:min(1120px,calc(100vw - 20px));height:fit-content;max-height:96vh;max-height:96dvh;resize:both;min-width:min(420px,100vw);min-height:220px;
-        display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;outline:none;color:#e6edf6;font:14px/1.35 system-ui,sans-serif;text-align:left;
+      #caracal-calendar {position:fixed;z-index:2147483646;inset:0;margin:auto;width:min(1120px,calc(100vw - 20px));height:fit-content;max-height:96vh;max-height:96dvh;resize:both;min-width:300px;min-height:150px;
+        box-sizing:border-box;overflow:hidden;outline:none;color:#e6edf6;font:14px/1.35 system-ui,sans-serif;text-align:left;
         background:radial-gradient(900px 320px at 12% -10%,#27406466,transparent),radial-gradient(700px 300px at 100% 0,#4b2f6455,transparent),#0c1420;
         border:1px solid #456079;border-radius:16px;box-shadow:0 25px 90px #000c}
+      #caracal-calendar .ec-all {display:flex;flex-direction:column;box-sizing:border-box}
       #caracal-calendar header {display:flex;gap:12px;align-items:center;padding:14px 18px 10px;cursor:move;touch-action:none;user-select:none}
       #caracal-calendar h2 {margin:0;font-size:20px;font-weight:750;letter-spacing:.2px;flex:1}
       #caracal-calendar h2 small {display:block;font-size:12px;font-weight:500;color:#9db0c8;letter-spacing:0}
       #caracal-calendar header button {color:#ecf5ff;background:#0f1a29;border:1px solid #41526a;border-radius:8px;width:34px;height:34px;font-size:20px;line-height:1;cursor:pointer}
       #caracal-calendar .ec-next {display:flex;gap:10px;align-items:center;border:1px solid var(--tone);background:color-mix(in srgb,var(--tone) 14%,transparent);border-radius:999px;padding:4px 14px 4px 6px;font-size:13px}
       #caracal-calendar .ec-next b {font-family:ui-monospace,monospace;color:var(--tone)}
-      #caracal-calendar .ec-scroll {flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 14px 10px}
-      #caracal-calendar .ec-grid {display:grid;gap:6px;min-width:1000px;grid-template-columns:62px repeat(var(--days),minmax(0,1fr))}
-      #caracal-calendar .ec-day {position:sticky;top:0;z-index:2;text-align:center;padding:7px 4px;border-radius:10px;background:#152236;color:#a9bbd2;font-size:11px;text-transform:uppercase;letter-spacing:1.2px}
+      #caracal-calendar .ec-grid {flex:1 0 auto;display:grid;gap:6px;padding:4px 14px 10px;grid-template-columns:62px repeat(var(--days),minmax(0,1fr));grid-template-rows:auto;grid-auto-rows:auto;align-content:stretch}
+      #caracal-calendar .ec-day {align-self:start;text-align:center;padding:7px 4px;border-radius:10px;background:#152236;color:#a9bbd2;font-size:11px;text-transform:uppercase;letter-spacing:1.2px}
       #caracal-calendar .ec-day b {display:block;font-size:20px;line-height:1.1;color:#ecf5ff;letter-spacing:0}
       #caracal-calendar .ec-day.is-today {background:linear-gradient(180deg,#2f6fb3,#1d4672);color:#dcecff}
       #caracal-calendar .ec-time {align-self:center;text-align:right;padding-right:6px;color:#9db0c8;font:600 12px ui-monospace,monospace;white-space:nowrap}
@@ -7615,19 +7635,28 @@
     close.type = "button";
     close.setAttribute("aria-label", "Close calendar");
     header.append(title, nextUp, close);
-    const scroll = make("div", "ec-scroll"), grid = make("div", "ec-grid"), foot = make("footer", "", "Reading the realm schedule…");
-    scroll.append(grid);
-    panel.append(style, header, scroll, foot);
+    const all = make("div", "ec-all"), grid = make("div", "ec-grid"), foot = make("footer", "", "Reading the realm schedule…");
+    all.append(header, grid, foot);
+    panel.append(style, all);
     document.body.appendChild(panel);
     floatingWindow(panel, header, "caracal-window-calendar");
     panel.focus();
+    /** Everything grows and shrinks with the window: laid out 1120 wide and as high as it needs, then zoomed until it fits both ways. */
+    function fitAll() {
+      if (!panel.isConnected) return;
+      Object.assign(all.style, { zoom: 1, width: "1120px", height: "auto" });
+      const natural = all.offsetHeight, width = panel.clientWidth, height = panel.style.height ? panel.clientHeight : Math.min(innerHeight * 0.96, natural * width / 1120);
+      const zoom = Math.max(0.2, Math.min(width / 1120, height / natural * (panel.style.height ? 0.98 : 1)));
+      Object.assign(all.style, { zoom, width: width / zoom + "px", height: panel.style.height ? height / zoom + "px" : "auto" });
+    }
+    const sized = new ResizeObserver(() => { hideTip(); fitAll(); });
 
     let source = null, received = 0, shown = "", tip = null, nextEvent = null, touched = "", loading = false;
     const clock = () => source.clock + performance.now() - received;
     const time = (at) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
     const about = (id) => {
       const event = window.G?.events?.[id], look = event?.announcement || {};
-      return { name: event?.name || EVENT_NAMES[id] || id, tone: look.color || (id === "dreams" ? "#C7A0FF" : "#8BB8E8"), accent: look.accent || "#456079", duration: Number(event?.duration) || 0, type: event?.type,
+      return { name: event?.name || EVENT_NAMES[id] || source.bosses.find((b) => b.id === id)?.name || id, tone: look.color || (id === "dreams" ? "#C7A0FF" : "#8BB8E8"), accent: look.accent || "#456079", duration: Number(event?.duration) || 0, type: event?.type,
         text: id === "dreams" ? "The daily visit opens again. One run per account and day, for a party of three." : look.text || "", monster: window.G?.monsters?.[id] };
     };
     const paint = (node, info) => { node.style.setProperty("--tone", info.tone); node.style.setProperty("--accent", info.accent); return node; };
@@ -7638,6 +7667,7 @@
       const fact = (name, value) => { if (value) facts.append(make("dt", "", name), make("dd", "", value)); };
       fact("Starts", new Date(event.at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ", " + time(event.at));
       fact(event.live ? "Now" : "In", event.live ? (boss?.maxHp ? Math.ceil(100 * boss.hp / boss.maxHp) + "% HP left" : "In progress") : calendarWait(event.at - clock()));
+      if (event.respawn && !event.live) fact("Kind", "Respawn");
       if (event.event !== "dreams") fact("Lasts up to", info.duration ? Math.round(info.duration / 60) + " min" : "");
       if (info.monster) {
         fact("Health", operationsFormatCompact(info.monster.hp));
@@ -7662,6 +7692,7 @@
       node.type = "button";
       node.setAttribute("aria-label", info.name + ", " + new Date(event.at).toLocaleString());
       eventIcon(icon, event.event);
+      if (event.respawn && !event.live) name.append(make("small", "", time(event.at)));
       if (event.live || event === nextEvent) name.append(make("small", "", event.live ? "● LIVE" : "Next"));
       node.append(icon, name);
       node.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") showTip(node, event); });
@@ -7679,7 +7710,7 @@
       return node;
     }
     function render() {
-      const { dates, lines, next, often } = eventCalendar(source, caveVisitNow());
+      const { dates, lines, next, often, respawns } = eventCalendar(source, caveVisitNow());
       const today = new Date(clock()).toDateString();
       nextEvent = next;
       sub.textContent = source.realm + " · in your local time";
@@ -7696,16 +7727,17 @@
         day.prepend(make("b", "", String(date.getDate())));
         return day;
       }));
-      for (const [minute, cells] of lines) {
-        grid.append(make("div", "ec-time", new Date(2000, 0, 1, 0, minute).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })));
+      for (const [minute, cells] of [...(respawns.some((day) => day.length) ? [[null, respawns]] : []), ...lines]) {
+        grid.append(make("div", "ec-time", minute === null ? "Respawns" : new Date(2000, 0, 1, 0, minute).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })));
         cells.forEach((events, i) => {
           const cell = make("div", "ec-cell" + (dates[i].toDateString() === today ? " is-today" : ""));
           cell.append(...events.map(card));
           grid.append(cell);
         });
       }
-      foot.textContent = "Hover over an event for details. " + often.map((e) => about(e.event).name + " comes every " + calendarWait(e.every) + ". ").join("") + "Snowman, Grinch and other respawning bosses are in the Timers window.";
+      foot.textContent = "Hover over an event for details. " + often.map((e) => about(e.event).name + " comes every " + calendarWait(e.every) + ". ").join("") + "Respawning bosses show only their next time; it is known once the last one is dead.";
       tick();
+      fitAll();
     }
     function tick() {
       const left = nextEvent && nextUp.querySelector("b");
@@ -7719,15 +7751,15 @@
         if (!response.ok || !payload.realms?.length) throw Error();
         source = payload.realms.find((r) => r.realm === realm) || payload.realms[0];
         received = performance.now();
-        const key = JSON.stringify([source.calendar, source.repeats, caveVisitNow()?.next, new Date(source.clock).toDateString()]);
+        const key = JSON.stringify([source.calendar, source.repeats, source.bosses.map((b) => [b.id, !!b.live, b.respawn && b.next]), caveVisitNow()?.next, new Date(source.clock).toDateString()]);
         if (key !== shown && panel.isConnected) { shown = key; render(); }
       } catch { if (!source) foot.textContent = "Schedule unavailable · Retrying…"; }
       finally { loading = false; }
     }
     const second = setInterval(tick, 1000), poll = setInterval(refresh, 10000);
-    scroll.addEventListener("scroll", hideTip);
+    sized.observe(panel);
     panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close.click(); } });
-    close.onclick = () => { clearInterval(second); clearInterval(poll); panel.remove(); };
+    close.onclick = () => { clearInterval(second); clearInterval(poll); sized.disconnect(); panel.remove(); };
     refresh();
   }
 
@@ -7813,15 +7845,16 @@
         foot.textContent = "Waiting for a connected realm…";
         return;
       }
-      const rows = source.bosses;
+      const cave = caveVisitNow(), { active, upcoming, rest } = timerRows(source, cave, caveGuideOpen);
       function row(boss, detail, at, live) {
         const line = make("button", "bt-row"), icon = make("span", "bt-icon"), main = make("div","bt-main");
         line.type = "button";
         line.dataset.timerKey = boss.id + (live ? "-live" : "-next");
-        line.title = boss.open ? "Open the cave window" : "View " + boss.name + " loot in the Bestiary";
+        line.title = boss.open ? "Open the cave window" : boss.event ? "Open the event calendar" : "View " + boss.name + " loot in the Bestiary";
         line.setAttribute("aria-label", line.title);
         line.addEventListener("click", () => {
           if (boss.open) return boss.open();
+          if (boss.event) return openEventCalendar(realms.value);
           close.click();
           operationsOpenScriptDashboard("bestiary", "Bestiary", boss.id);
         });
@@ -7836,31 +7869,25 @@
         list.appendChild(line);
         if (focused === line.dataset.timerKey) line.focus({preventScroll:true});
       }
-      const active = rows.filter(b => b.live);
       if (active.length) {
-        list.append(make("div", "bt-group", "Fighting now"));
+        list.append(make("div", "bt-group", "Running now"));
         for (const b of active) {
           const hp = b.maxHp > 0 && b.hp != null ? Math.ceil(100 * b.hp / b.maxHp) + "% HP" : "";
-          row(b, [b.map, hp].filter(Boolean).join(" · "), b.end, true);
+          row(b, b.daily ? "Your team is inside" : [b.map, hp].filter(Boolean).join(" · "), b.end, true);
         }
       }
-      const cave = caveVisitNow();
-      list.append(make("div", "bt-group", "Dungeons · once a day"));
-      row({id: "dreams", name: "Cave of Many Dreams", ready: cave?.ready && !cave.inside, open: caveGuideOpen}, !cave ? "Not checked yet" :
-        cave.inside ? "Your team is inside · next visit " + local(cave.next) : cave.ready ? "Today's visit is open · renews " + local(cave.next) : "Done today · opens " + local(cave.next),
-        cave && (cave.inside || !cave.ready) ? source.clock + cave.next - Date.now() : null, false);
-      const next = rows.filter(b => b.next).sort((a,b) => a.next - b.next);
-      if (next.length) list.append(make("div","bt-group","Upcoming · local time"));
+      if (upcoming.length) list.append(make("div","bt-group","Upcoming · local time"));
       let previous = Math.max(0, ...active.map(b => b.start || 0));
-      for (const b of next) {
+      for (const b of upcoming) {
+        if (b.ready) { row(b, "Today's visit is open · renews " + local(b.next), null, false); continue; }
         const minutes = Math.round((b.next - previous) / 60000);
         const interval = minutes < 60 ? minutes + "m" :
           Math.floor(minutes / 60) + "h" + (minutes % 60 ? " " + (minutes % 60) + "m" : "");
         const gap = previous && minutes >= 0 ? " · +" + interval : "";
-        row(b, local(b.next) + (b.respawn ? " · Respawn" : "") + gap, b.next, false);
+        row(b, local(b.next) + (b.respawn ? " · Respawn" : b.daily ? " · Once a day" : "") + gap, b.next, false);
         previous = b.next;
       }
-      for (const b of rows.filter(b => !b.live && !b.next)) row(b, "No published start", null, false);
+      for (const b of rest) row(b, b.daily ? "Not checked yet" : "No published start", null, false);
       foot.textContent = "+ shows the gap between starts. End times can extend.";
       update();
       list.scrollTop = scroll;

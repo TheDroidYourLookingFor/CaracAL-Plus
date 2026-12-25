@@ -589,6 +589,7 @@ function mainLoop() {
     loot();
     usePotions();
     if (trioLeads) updateFightObservation();
+    if (trioKaneTick(leader)) return;
     if (trioRaidRestTick(leader)) return;
 
     if (!setupComplete) {

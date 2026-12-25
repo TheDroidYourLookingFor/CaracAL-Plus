@@ -730,6 +730,7 @@ function maybeInterruptForBoss() {
             }
             return;
         }
+        if (bossInterruptState.gather) { trioWitchGatherTick(); return; }
         var stillWatching = enabledInterruptBossTypes().indexOf(bossInterruptState.type) !== -1;
         if (!stillWatching || !trioNearbyMonster(bossInterruptState.type)) {
             resumeFromBossInterrupt();
@@ -750,6 +751,70 @@ function maybeInterruptForBoss() {
 
     var liveEventType = nextTrioLiveEvent();
     if (liveEventType) startBossInterrupt(liveEventType, true);
+    else trioWitchGather();
+}
+
+var WITCH_STOCK_KEY = alSharedStorageKey("MerchantBankUI", "BankSnapshot", "v1");
+var WITCH_STOCK_GOAL = 12;
+var WITCH_SPELL_MS = 6 * 60000;
+var witchVisited = { round: null, kinds: {} };
+var witchLookAt = 0;
+
+/** How much of an ingredient all bags and the bank hold. */
+function trioWitchStock(name) {
+    var bags = get(WITCH_BAG_KEY) || {}, bank = alStorageRead(WITCH_STOCK_KEY, null) || {}, sum = 0;
+    Object.keys(bags).forEach(function (who) { sum += bags[who] && bags[who][name] || 0; });
+    Object.keys(bank).forEach(function (pack) {
+        if (/^items\d+$/.test(pack) && Array.isArray(bank[pack])) bank[pack].forEach(function (item) { if (item && item.name === name) sum += item.q || 1; });
+    });
+    return sum;
+}
+
+/** The monster to get an ingredient from: one the Trio beats safely, and of those the one that loses the most HP per minute, since that is what the chance follows. */
+function trioWitchPrey(types, states) {
+    var best = null, bestRate = 0;
+    types.forEach(function (type) {
+        var base = G.monsters[type], destination = base && isManualMonsterChoice(type) && findTrainingDestination(type);
+        if (!destination || (CONFIG.neverAttackMonsterTypes || []).indexOf(type) !== -1 || monsterHuntTraitProblem(base) ||
+            now() - (monsterHuntState.deadly[type] || 0) < MONSTER_HUNT_DEADLY_MS) return;
+        var monster = monsterHuntPlanningMonster(type, null);
+        if (!monster || !survivableCombat(monster, states, true)) return;
+        var rate = monsterHuntEstimate({ type: type, c: 500 }, monster, states, destination).killsPerMinute * base.hp;
+        if (rate > bestRate) { best = type; bestRate = rate; }
+    });
+    return best;
+}
+
+/** While the Witch's ingredients drop, the Trio farms whichever is short, each once per round, and then goes back to its hunt. */
+function trioWitchGather() {
+    var round = witchRound();
+    if (!round || !(round.gather_end - now() > 120000) || !CONFIG.joinLiveEvents || now() < witchLookAt || typeof monsterHuntEstimate !== "function") return;
+    witchLookAt = now() + 5000;
+    if (witchVisited.round !== round.id) witchVisited = { round: round.id, kinds: {} };
+    var short = G.events.witchcipher.ingredients.map(function (entry) { return { name: entry[0], types: entry[1], stock: trioWitchStock(entry[0]) }; })
+        .filter(function (kind) { return kind.stock < WITCH_STOCK_GOAL && !witchVisited.kinds[kind.name]; })
+        .sort(function (a, b) { return a.stock - b.stock; });
+    var ideal = short.length ? monsterHuntIdealStates() : {};
+    if (!ideal.states) return;
+    for (var i = 0; i < short.length; i++) {
+        witchVisited.kinds[short[i].name] = true;
+        var type = trioWitchPrey(short[i].types, ideal.states);
+        if (!type) continue;
+        startBossInterrupt(type, false);
+        if (!bossInterruptState) return;
+        bossInterruptState.gather = short[i].name;
+        trioActivity("targeting", "Witch's Cipher: getting " + (G.items[short[i].name] || {}).name + " (" + short[i].stock + " so far) from " + G.monsters[type].name + ".", "info");
+        return;
+    }
+}
+
+function trioWitchGatherTick() {
+    var round = witchRound();
+    if (!round || now() >= round.gather_end || !CONFIG.joinLiveEvents || now() - bossInterruptState.startedAt > WITCH_SPELL_MS ||
+        trioWitchStock(bossInterruptState.gather) >= WITCH_STOCK_GOAL || nextTrioLiveEvent()) {
+        resumeFromBossInterrupt();
+        witchLookAt = 0;
+    }
 }
 
 var trioEventRestUntil = {};
@@ -1198,7 +1263,7 @@ function monsterIsAttackable(monster, requireReady) {
     if (monster && trioSeasonalHold(monster)) return false;
     if (!monster || monster.type !== "monster" || !monster.id || monster.dead ||
         monster.visible === false || !(monster.hp > 0) ||
-        !character.cave && !currentCombatType(monster.mtype)) return false;
+        !character.cave && !trioInGooBrawl() && !currentCombatType(monster.mtype)) return false;
     if (typeof get_entity !== "function") return false;
     var liveMonster = get_entity(monster.id);
     if (!liveMonster || liveMonster !== monster || liveMonster.dead ||
