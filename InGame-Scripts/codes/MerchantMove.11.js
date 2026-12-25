@@ -239,43 +239,34 @@ function merchantUsePotion(skillName) {
 
 var merchantLastPotionSkill = null;
 
-function usePotions() {
+/** What one potion from the bag gives back, 0 without one. */
+function merchantPotionGives(vital) {
+    return character.items.reduce(function (best, item) {
+        var definition = item && /^[hm]pot\d/.test(item.name) && G.items[item.name];
+        var gift = ((definition && definition.gives) || []).filter(function (entry) { return entry[0] === vital; })[0];
+        return Math.max(best, gift ? gift[1] : 0);
+    }, 0);
+}
+
+/** The best way to refill HP or MP: a potion once all of it fits, else the free recovery skill once that fits, else null. */
+function merchantRefillSkill(vital) {
+    var missing = character["max_" + vital] - character[vital], potion = merchantPotionGives(vital);
+    if (potion && missing >= potion) return "use_" + vital;
+    var free = G.skills["regen_" + vital];
+    return missing >= (free && free.output || 100) ? "regen_" + vital : null;
+}
+
+/** Refills whichever of HP and MP is lower. HP comes first in an emergency and for a courier under attack. */
+function usePotions(hpFirst) {
     if (character.rip || merchantTownCastBusy || merchantPotionCastBusy) return;
-    var hp = ratio(character.hp, character.max_hp);
-    var mp = ratio(character.mp, character.max_mp);
-
-    var hpNeedsPotion = hp < MERCHANT_CONFIG.hpPotionBelow;
-    var mpNeedsPotion = mp < MERCHANT_CONFIG.mpPotionBelow;
-    var potionSkill = null;
-
-    if (hpNeedsPotion && mpNeedsPotion) {
-        potionSkill = hp <= MERCHANT_CONFIG.emergencyHpBelow ? "use_hp" : "use_mp";
-    } else if (hpNeedsPotion) {
-        potionSkill = "use_hp";
-    } else if (mpNeedsPotion) {
-        potionSkill = "use_mp";
-    }
-
-    if (potionSkill && !is_on_cooldown(potionSkill)) {
-        merchantUsePotion(potionSkill);
-    } else if (hp < MERCHANT_CONFIG.regenHpBelow && !is_on_cooldown("regen_hp")) {
-        merchantUsePotion("regen_hp");
-    } else if (mp < MERCHANT_CONFIG.regenMpBelow && !is_on_cooldown("regen_mp")) {
-        merchantUsePotion("regen_mp");
-    }
+    var hp = ratio(character.hp, character.max_hp), hpSkill = merchantRefillSkill("hp"), mpSkill = merchantRefillSkill("mp");
+    var skill = hpSkill && (!mpSkill || hpFirst || hp <= MERCHANT_CONFIG.emergencyHpBelow ||
+        hp <= ratio(character.mp, character.max_mp)) ? hpSkill : mpSkill;
+    if (skill && !is_on_cooldown(skill)) merchantUsePotion(skill);
 }
 
 function useCourierRescuePotions() {
-    if (character.rip || merchantTownCastBusy || merchantPotionCastBusy) return;
-    var hp = ratio(character.hp, character.max_hp);
-
-    if (hp < MERCHANT_CONFIG.hpPotionBelow && !is_on_cooldown("use_hp")) {
-        merchantUsePotion("use_hp");
-    } else if (hp < MERCHANT_CONFIG.regenHpBelow && !is_on_cooldown("regen_hp")) {
-        merchantUsePotion("regen_hp");
-    } else if (hp >= MERCHANT_CONFIG.hpPotionBelow) {
-        usePotions();
-    }
+    usePotions(true);
 }
 
 var _merchantThreatCache = null;

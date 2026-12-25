@@ -1334,7 +1334,7 @@
        #${WINDOW_ID}.pi-control-menu-window .pi-actions{flex-shrink:0;align-items:center}
        #${WINDOW_ID}.pi-control-menu-window .pi-menu-status{margin-left:auto;color:#66dd66;font-size:10px;line-height:1.3;text-align:right}
        #${WINDOW_ID}.pi-companion-window .pi-refresh-control{display:none}
-       #${WINDOW_ID}.pi-trio-options-window,#${WINDOW_ID}.pi-trio-hunt-window,#${WINDOW_ID}.pi-trio-hunt-menu-window,#${WINDOW_ID}.pi-trio-inventory-window,#${WINDOW_ID}.pi-trio-runtime-window,#${WINDOW_ID}.pi-trio-stats-window{display:flex;flex-direction:column;resize:none}
+       #${WINDOW_ID}.pi-trio-options-window,#${WINDOW_ID}.pi-trio-hunt-window,#${WINDOW_ID}.pi-trio-hunt-menu-window,#${WINDOW_ID}.pi-trio-inventory-window,#${WINDOW_ID}.pi-trio-runtime-window,#${WINDOW_ID}.pi-trio-stats-window{display:flex;flex-direction:column}
        #${WINDOW_ID}.pi-trio-options-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-sub-window .pi-content,#${WINDOW_ID}.pi-trio-inventory-window .pi-content,#${WINDOW_ID}.pi-trio-runtime-window .pi-content,#${WINDOW_ID}.pi-trio-stats-window .pi-content{height:auto;flex:1;min-height:0;overflow:auto}
        #${WINDOW_ID}.pi-trio-options-window .pi-head,#${WINDOW_ID}.pi-trio-hunt-window .pi-head,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-head,#${WINDOW_ID}.pi-trio-stats-window .pi-head{background:linear-gradient(135deg,#111133,#0d0d1a)}
        #${WINDOW_ID}.pi-trio-options-window .pi-title,#${WINDOW_ID}.pi-trio-hunt-window .pi-title,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-title,#${WINDOW_ID}.pi-trio-stats-window .pi-title{color:#8ef1ff}
@@ -1345,7 +1345,7 @@
        #${WINDOW_ID}.pi-trio-inventory-window .pi-head{background:linear-gradient(135deg,#292111,#0d0d1a)}
        #${WINDOW_ID}.pi-trio-inventory-window .pi-title{color:#f0c766}
         #${WINDOW_ID}.pi-trio-inventory-window .pi-content{padding:10px;overflow:auto}
-        #${WINDOW_ID}.pi-trio-hunt-sub-window{background:#0d0d1a;border:2px solid #8ef1ff;border-radius:10px;box-shadow:0 0 30px rgba(142,241,255,.22);font-family:'Courier New',monospace;color:#d0d0d0;display:flex;flex-direction:column;resize:none}
+        #${WINDOW_ID}.pi-trio-hunt-sub-window{background:#0d0d1a;border:2px solid #8ef1ff;border-radius:10px;box-shadow:0 0 30px rgba(142,241,255,.22);font-family:'Courier New',monospace;color:#d0d0d0;display:flex;flex-direction:column}
         #${WINDOW_ID}.pi-trio-hunt-sub-window .pi-head{padding:8px 12px;border-radius:8px 8px 0 0;background:linear-gradient(135deg,#111133,#0d0d1a)}
         #${WINDOW_ID}.pi-trio-hunt-sub-window .pi-title{color:#8ef1ff;font-size:16px}
         #${WINDOW_ID}.pi-trio-hunt-sub-window .pi-content{padding:10px 12px;overflow:auto;flex:1;min-height:0}
@@ -1874,9 +1874,9 @@
       native ? "min(820px, calc(100vh - 110px))" : "min(760px, calc(100vh - 90px))";
     const panel = make("div", { id: panelId, class: WINDOW_CLASS + " " + windowClass, "data-pi-dashboard-id": dashboardId });
     Object.assign(panel.style, { position: "fixed", left: native ? "35px" : "clamp(12px, 18vw, 260px)", top: native ? "95px" : "70px", width, height,
-      maxHeight: gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "75vh" : marketTrendWindow ? "calc(100vh - 30px)" : merchantPonty ? "calc(100vh - 30px)" : trioRuntime ? "min(70vh, calc(100vh - 40px))" : trioGraphs ? "calc(100vh - 50px)" : (trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioStats) ? "min(82vh, calc(100vh - 30px))" : "",
+      maxHeight: gearTiers || trioLog ? "calc(100vh - 16px)" : marketTrendWindow ? "calc(100vh - 30px)" : merchantPonty ? "calc(100vh - 30px)" : trioRuntime ? "min(70vh, calc(100vh - 40px))" : trioGraphs ? "calc(100vh - 50px)" : (trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioStats) ? "min(82vh, calc(100vh - 30px))" : "",
       maxWidth: gearTiers ? "calc(100vw - 16px)" : merchantPonty || trioInventory || trioLog ? "calc(100vw - 30px)" : "", minWidth: gearTiers || trioLog ? "0" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt || trioHuntMenu ? "min(460px, calc(100vw - 30px))" : trioInventory ? "min(830px, calc(100vw - 30px))" : marketTrendWindow || merchantPonty ? "min(390px, calc(100vw - 30px))" : "390px",
-      minHeight: gearTiers || trioLog || trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats ? "0" : trioGraphs ? "min(360px, calc(100vh - 50px))" : merchantPonty ? "min(300px, calc(100vh - 30px))" : "320px", resize: native && !controlMenu && !merchantPonty && !marketTrendWindow && !playerMarketWindow ? "none" : "both", overflow: "hidden", zIndex: String(dashboardWindowZIndex) });
+      minHeight: gearTiers || trioLog || trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats ? "0" : trioGraphs ? "min(360px, calc(100vh - 50px))" : merchantPonty ? "min(300px, calc(100vh - 30px))" : "320px", resize: "both", overflow: "hidden", zIndex: String(dashboardWindowZIndex) });
     if (trioOptions) { panel.style.left = "40px"; panel.style.top = "95px"; }
     if (trioHunt) { panel.style.left = "auto"; panel.style.right = "40px"; panel.style.top = "95px"; }
     if (trioHuntSub) { panel.style.left = "auto"; panel.style.right = "70px"; panel.style.top = "120px"; }
@@ -1887,8 +1887,8 @@
     panel._layoutName = layoutName;
     const saved = parseJson(window.localStorage.getItem(layoutKeyOf(panel)) || "null");
     if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) { panel.style.right = "auto"; panel.style.bottom = "auto"; panel.style.left = Math.max(0, Math.min(saved.left, window.innerWidth - 80)) + "px"; panel.style.top = Math.max(0, Math.min(saved.top, window.innerHeight - 60)) + "px"; }
-    if (saved && Number.isFinite(saved.width) && !trioInventory && !gearTiers && !trioLog) panel.style.width = marketTrendWindow ? Math.min(Math.max(0, window.innerWidth - 30), Math.max(390, saved.width)) + "px" : Math.max(390, saved.width) + "px";
-    if (saved && Number.isFinite(saved.height) && !trioInventory && !trioRuntime && !trioStats && !gearTiers && !trioLog) panel.style.height = marketTrendWindow ? Math.min(Math.max(0, window.innerHeight - 30), Math.max(320, saved.height)) + "px" : Math.max(320, saved.height) + "px";
+    if (saved && Number.isFinite(saved.width)) panel.style.width = Math.min(window.innerWidth - 16, Math.max(260, saved.width)) + "px";
+    if (saved && Number.isFinite(saved.height)) panel.style.height = Math.min(window.innerHeight - 16, Math.max(120, saved.height)) + "px";
     addStyle(panel);
     const header = make("div", { class: "pi-head" });
     const heading = make("div", { class: "pi-title", text: title });
@@ -1944,11 +1944,11 @@
     panel.style.zIndex = String(dashboardWindowZIndex);
   }
   function layoutKeyOf(panel) { const id = panel.dataset.piDashboardId; return LAYOUT_KEY + ":" + (panel._layoutName || id) + (id === "merchant-market-trends" ? ":v2" : ""); }
-  /** Where the window is and how big. A height that follows the content is left out. */
+  /** Where the window is and how big. A size that follows the content is left out. */
   function persistLayout(panel) {
     if (!panel?.isConnected) return;
     const size = window.getComputedStyle(panel);
-    window.localStorage.setItem(layoutKeyOf(panel), JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop, width: parseFloat(size.width), height: panel.style.height === "auto" ? null : parseFloat(size.height) }));
+    window.localStorage.setItem(layoutKeyOf(panel), JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop, width: panel.style.width === "max-content" ? null : parseFloat(size.width), height: panel.style.height === "auto" ? null : parseFloat(size.height) }));
   }
    function stopRefresh(panel) { if (!panel) return; const timer = refreshTimers.get(panel); if (timer) window.clearInterval(timer); refreshTimers.delete(panel); }
     function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (settingsDirty) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }

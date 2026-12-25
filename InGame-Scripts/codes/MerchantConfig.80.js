@@ -3,10 +3,6 @@ var MERCHANT_CONFIG = {
     leader: alTeam().leader,
     ranger: alTeam().ranger,
 
-    hpPotionBelow: 0.96,
-    mpPotionBelow: 0.80,
-    regenHpBelow: 0.95,
-    regenMpBelow: 0.80,
     emergencyHpBelow: 0.35,
 
     market: {

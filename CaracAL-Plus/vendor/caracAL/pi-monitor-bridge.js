@@ -7498,7 +7498,7 @@
   function floatingWindow(panel, header, key) {
     let saved = null, drag = null;
     try { saved = JSON.parse(opsReadStorage(key, "null")); } catch (_) { }
-    const place = (x, y) => Object.assign(panel.style, { right: "auto", bottom: "auto", margin: "0", left: Math.max(0, Math.min(innerWidth - Math.min(panel.offsetWidth, 120), x)) + "px", top: Math.max(0, Math.min(innerHeight - 50, y)) + "px" });
+    const place = (x, y) => Object.assign(panel.style, { right: "auto", bottom: "auto", margin: "0", transform: "none", left: Math.max(0, Math.min(innerWidth - Math.min(panel.offsetWidth, 120), x)) + "px", top: Math.max(0, Math.min(innerHeight - 50, y)) + "px" });
     const keep = () => {
       if (!panel.isConnected) return;
       const { width, height } = panel.style, box = panel.getBoundingClientRect(), now = JSON.stringify({ left: Math.round(box.left), top: Math.round(box.top), width, height });
@@ -7519,6 +7519,14 @@
     panel.addEventListener("pointerdown", (event) => { if (event.target === panel) { const box = panel.getBoundingClientRect(); place(box.left, box.top); } }, true);
     new ResizeObserver(() => { if (panel.style.width || panel.style.height) keep(); }).observe(panel);
     return () => { if (panel.style.left) place(panel.offsetLeft, panel.offsetTop); };
+  }
+
+  /** floatingWindow for a panel without rules of its own in the style sheet. */
+  function resizableWindow(panel, header, key) {
+    Object.assign(panel.style, { resize: "both", minWidth: "min(320px, calc(100vw - 24px))", minHeight: "140px" });
+    if (getComputedStyle(panel).overflowY === "visible") panel.style.overflow = "hidden";
+    Object.assign(header.style, { cursor: "move", userSelect: "none", touchAction: "none" });
+    return floatingWindow(panel, header, key);
   }
 
   /** The daily visit to the Cave of Many Dreams as the Warrior last saw it, or null: is it open, and when does the next one come. */
@@ -12485,6 +12493,7 @@
     const body = operationsMake("div", "clive-ui-body");
     panel.append(head, body);
     document.body.append(panel);
+    resizableWindow(panel, head, "caracal-window-cave-guide");
     let shown = "";
     let timeNode = null;
     const fill = () => {
@@ -12554,16 +12563,15 @@
     document.getElementById("caracal-ui-settings")?.remove();
     const panel = operationsMake("section", "clive-ui-settings");
     panel.id = "caracal-ui-settings";
+    const head = operationsMake("div", "clive-ui-head");
+    const close = operationsMake("button", "clive-ui-btn", "×");
+    close.type = "button";
+    close.title = "Close";
+    close.addEventListener("click", () => panel.remove());
+    head.append(operationsMake("strong", "", "UI Settings"), close);
     const fill = () => {
       const scroll = panel.querySelector(".clive-ui-body")?.scrollTop || 0;
       const text = liveUi.text;
-      const head = operationsMake("div", "clive-ui-head");
-      const close = operationsMake("button", "clive-ui-btn", "×");
-      close.type = "button";
-      close.title = "Close";
-      close.addEventListener("click", () => panel.remove());
-      head.append(operationsMake("strong", "", "UI Settings"), close);
-
       const preview = operationsMake("div", "clive-ui-preview");
       const samples = [
         ["damage", "1,240", "#ff8a3d", 11, "cleave"], ["crit", "3,580", "#ffcf3a", 15.4, "supershot"], ["hurt", "620 ×3", "#ff4646", 11],
@@ -12683,6 +12691,7 @@
     };
     document.body.appendChild(panel);
     fill();
+    resizableWindow(panel, head, "caracal-window-ui-settings");
   }
 
   /** Mounts wanted clients, drops ones CaracAL+ has taken back, and shows the selected one. */
@@ -16163,6 +16172,7 @@
     const body = document.createElement("div");
     panel.append(header, status, body);
     document.body.appendChild(panel);
+    resizableWindow(panel, header, "caracal-window-resources");
     const refresh = async () => {
       try {
         const response = await fetch(RESOURCE_ENDPOINT, { cache: "no-store" });
@@ -16371,7 +16381,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-130";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-131";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
@@ -16529,6 +16539,7 @@
     actions.append(checkAgain);
     panel.append(header, status, body, actions);
     document.body.appendChild(panel);
+    resizableWindow(panel, header, "caracal-window-update");
 
     async function runCheck() {
       checkAgain.disabled = true;
@@ -17045,6 +17056,7 @@
     serverHeading.textContent = "Server TCP latency";
     panel.append(header, diagnostics.box, serverHeading, status, body, actions);
     document.body.appendChild(panel);
+    resizableWindow(panel, header, "caracal-window-ping");
     diagnostics.update();
     const characterTimer = window.setInterval(() => {
       if (!panel.isConnected) window.clearInterval(characterTimer);
@@ -17635,6 +17647,9 @@
     backdrop.append(box);
     document.addEventListener("keydown", escape, true);
     document.body.append(backdrop);
+    const at = box.getBoundingClientRect();
+    Object.assign(box.style, { position: "fixed", left: at.left + "px", top: at.top + "px" });
+    resizableWindow(box, header, "caracal-window-setup");
   }
 
   async function openSettingsPanel(initialName = "") {
@@ -17687,6 +17702,7 @@
     body.setAttribute("data-pi-settings-body", "");
     panel.append(header, status, body);
     document.body.appendChild(panel);
+    resizableWindow(panel, header, initialName ? "caracal-window-character-settings" : "caracal-window-settings");
     settingsStatus(panel, "Loading settings...");
     try {
       settingsSnapshot = await fetchSettingsState();
