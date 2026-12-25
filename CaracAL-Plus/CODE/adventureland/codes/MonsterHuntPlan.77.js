@@ -734,9 +734,17 @@ function monsterHuntWatch(tracked) {
     }
 }
 
+/** The biggest pack and those near it, when they hold at least half of the monsters: a pack far away costs more than its respawns are worth. */
+function monsterHuntNearPacks(packs) {
+    var sum = function (list) { return list.reduce(function (total, pack) { return total + pack.count; }, 0); };
+    var biggest = packs.slice().sort(function (a, b) { return b.count - a.count; })[0];
+    var near = packs.filter(function (pack) { return Math.hypot(pack.x - biggest.x, pack.y - biggest.y) <= MONSTER_HUNT_NEAR_PACK_PX; });
+    return sum(near) * 2 >= sum(packs) ? near : packs;
+}
+
 /**
  * The pack to stand at while a hunt is on: monsters that take long to come back are fought pack by pack on their map, moving on once
- * one has been empty for a few seconds. Null when one pack is all there is or it refills quickly.
+ * one has been empty for a few seconds, longer when the next one is far. Null when one pack is all there is or it refills quickly.
  */
 function monsterHuntPack(type) {
     if (!monsterHuntSearchesSpawn() || monsterMode !== type) return null;
@@ -746,15 +754,17 @@ function monsterHuntPack(type) {
     var packs = (G.maps[base.map].monsters || []).filter(function (pack) {
         return pack.type === type && pack.count && pack.boundary && !pack.grow;
     }).map(function (pack) {
-        return { map: base.map, x: (pack.boundary[0] + pack.boundary[2]) / 2, y: (pack.boundary[1] + pack.boundary[3]) / 2 };
+        return { map: base.map, x: (pack.boundary[0] + pack.boundary[2]) / 2, y: (pack.boundary[1] + pack.boundary[3]) / 2, count: pack.count };
     });
     if (packs.length < 2) return null;
+    packs = monsterHuntNearPacks(packs);
     var place = monsterHuntRuntime.pack;
     if (!place || place.type !== type) place = monsterHuntRuntime.pack = { type: type, index: 0, emptySince: 0, seenAt: 0 };
     var here = packs[place.index % packs.length];
     if (character.map !== here.map || distance(character, here) > 200) place.emptySince = 0;
     else if (!place.emptySince || now() - place.seenAt > 2000) place.emptySince = now();
-    else if (now() - place.emptySince > 3000) {
+    else if (packs.length > 1 && now() - place.emptySince > (Math.hypot(here.x - packs[(place.index + 1) % packs.length].x,
+        here.y - packs[(place.index + 1) % packs.length].y) > MONSTER_HUNT_NEAR_PACK_PX ? 12000 : 5000)) {
         place.index = (place.index + 1) % packs.length;
         place.emptySince = 0;
     }
