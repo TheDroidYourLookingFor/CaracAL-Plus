@@ -3638,6 +3638,7 @@ function read_trio_map_details(map_id) {
       if (!name) return;
       return with_control_lock(name, async () => {
         swapped_out = null;
+        if (character_manage[name].held || character_manage[name].stopped) return;
         character_manage[name].paused = false;
         if (!character_manage[name].instance) start_char(name);
       });

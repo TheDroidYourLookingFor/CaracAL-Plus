@@ -12400,13 +12400,13 @@
   const liveClients = new Map();
   try {
     Object.entries(JSON.parse(window.sessionStorage.getItem(LIVE_CLIENTS_KEY) || "{}"))
-      .forEach(([name, url]) => liveClients.set(name, { url, at: 0 }));
+      .forEach(([name, client]) => liveClients.set(name, { ...(typeof client === "string" ? { url: client } : client), at: 0 }));
   } catch (_) {}
 
   function liveClientsSave() {
     try {
       window.sessionStorage.setItem(LIVE_CLIENTS_KEY,
-        JSON.stringify(Object.fromEntries(Array.from(liveClients, ([name, client]) => [name, client.url]))));
+        JSON.stringify(Object.fromEntries(Array.from(liveClients, ([name, { url, before }]) => [name, { url, before }]))));
     } catch (_) {}
   }
 
@@ -12419,6 +12419,21 @@
     if (!liveClients.delete(name)) return;
     liveClientFrame(name)?.remove();
     liveClientsSave();
+  }
+
+  /** Ends manual control: a character who was paused or stopped before goes back to that, all others back to their scripts. */
+  async function liveClientReturn(name, button) {
+    const before = liveClients.get(name)?.before;
+    if (before === "stopped") return void stopCharacter(name, button);
+    if (before !== "paused") return void toggleCharacter(name, button);
+    liveClientRelease(name);
+    operationsRequestLiveRender();
+  }
+
+  /** The Live list leaves out paused characters, but never one who is played by hand. */
+  function liveListed(snapshots) {
+    if (!snapshots.some((snap) => !snap.paused)) return snapshots;
+    return snapshots.filter((snap) => !snap.paused || liveClients.has(snap.name) || liveClientsStarting.has(snap.name));
   }
 
   /** Repeated on every refresh because a frame may still be loading; only the visible one runs it. */
@@ -12887,8 +12902,11 @@
     liveClients.forEach((client, name) => {
       const state = controlStates.get(name);
       if (!state) return;
-      if (!state.paused) {
-        if (Date.now() - client.at > 15000) liveClientRelease(name);
+      if (!state.paused && !state.stopped) {
+        if (Date.now() - client.at > 15000) {
+          liveClientRelease(name);
+          showDashboardNotice(`${name}'s scripts were started, so the manual client was closed.`);
+        }
         return;
       }
       if (liveClientFrame(name)) return;
@@ -12975,12 +12993,13 @@
       liveClientsStarting.add(name);
       operationsRequestLiveRender();
       try {
+        const state = controlStates.get(name), before = state?.stopped ? "stopped" : state?.paused ? "paused" : "running";
         const url = characterClientUrl(name, findCharacterNameElement(name));
-        if (!controlStates.get(name)?.paused) {
+        if (before !== "paused") {
           await characterControlRequest(name, "pause");
         }
         closeCharacterWindow(findCharacterWindow(name));
-        liveClients.set(name, { url, at: Date.now() });
+        liveClients.set(name, { url, before, at: Date.now() });
         liveClientsSave();
       } catch (error) {
         if (error.auth) markCharacterControlsViewOnly();
@@ -13215,7 +13234,7 @@
     document.body.classList.add("caracal-live-layout");
     document.body.classList.remove("caracal-detailed-layout");
     document.documentElement.dataset.caracalLiveTheme = operationsLiveTheme;
-    if (snapshots.some((snap) => !snap.paused)) snapshots = snapshots.filter((snap) => !snap.paused);
+    snapshots = liveListed(snapshots);
     snapshots.forEach((snap) => liveSeen.set(snap.name, { snap, at: Date.now() }));
     const away = Array.from(liveSeen.values()).filter(({ snap, at }) => Date.now() - at < 60000 && !liveSwitchedOff(snap.name) && !snapshots.some((s) => s.name === snap.name));
     snapshots = snapshots.concat(away.map(({ snap }) => snap));
@@ -13622,8 +13641,10 @@
       const giveBack = operationsMake("button", "clive-view-btn is-active", "Return to CaracAL+");
       giveBack.type = "button";
       giveBack.dataset.characterName = selected.name;
-      giveBack.title = `Close ${selected.name}'s client and resume its scripts`;
-      giveBack.addEventListener("click", () => toggleCharacter(selected.name, giveBack));
+      const before = liveClients.get(selected.name).before;
+      if (before === "paused" || before === "stopped") giveBack.textContent = "Close client";
+      giveBack.title = before === "paused" || before === "stopped" ? `Close ${selected.name}'s client; ${selected.name} stays ${before}` : `Close ${selected.name}'s client and resume its scripts`;
+      giveBack.addEventListener("click", () => liveClientReturn(selected.name, giveBack));
       bottomBar.append(reload, giveBack);
     } else if (selected) {
       const fullStatus = String(selected.status || "Idle");
@@ -14702,7 +14723,7 @@
           : (manual ? `Return ${s.name} to CaracAL+` : `Manual control ${s.name}`);
         manualBtn.setAttribute("aria-label", manualBtn.title);
         manualBtn.addEventListener("click", () => {
-          if (manual) return void toggleCharacter(s.name, manualBtn);
+          if (manual) return void liveClientReturn(s.name, manualBtn);
           operationsLiveControlsModalOpen = false;
           void liveClientOpen(s.name);
         });
@@ -14715,8 +14736,8 @@
 
       const activeNames = new Set(snapshots.map((s) => s.name));
       const allControlStates = Array.from(controlStates.values());
-      const combatUsed = allControlStates.filter((c) => !c.isMerchant && (c.running || (c.enabled && !c.paused && !c.stopped))).length;
-      const merchantUsed = allControlStates.filter((c) => c.isMerchant && (c.running || (c.enabled && !c.paused && !c.stopped))).length;
+      const combatUsed = allControlStates.filter((c) => !c.isMerchant && (liveClients.has(c.name) || c.running || (c.enabled && !c.paused && !c.stopped))).length;
+      const merchantUsed = allControlStates.filter((c) => c.isMerchant && (liveClients.has(c.name) || c.running || (c.enabled && !c.paused && !c.stopped))).length;
       const inactiveChars = allControlStates
         .filter((c) => !activeNames.has(c.name))
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -14790,9 +14811,22 @@
           settingsBtn.title = operationsViewOnly ? `${c.name} Settings · Sign in required` : `Open ${c.name} Settings`;
           settingsBtn.setAttribute("aria-label", settingsBtn.title);
           settingsBtn.addEventListener("click", () => { closeCtrl(); openSettingsPanel(c.name); });
+          const manualFull = c.isMerchant ? merchantUsed >= 1 : combatUsed >= 3;
+          const manualBtn = operationsMake("button", "clive-ctrl-tile", "🎮");
+          manualBtn.type = "button";
+          manualBtn.disabled = operationsViewOnly || manualFull;
+          manualBtn.style.cssText = `padding:4px 8px;min-width:30px;justify-content:center;${manualFull ? "opacity:0.4;cursor:not-allowed;" : ""}`;
+          manualBtn.title = operationsViewOnly ? `Manual control ${c.name} · Sign in required`
+            : manualFull ? `The game allows 3 fighters and 1 merchant at a time. Pause or stop a ${c.isMerchant ? "merchant" : "fighter"} first.`
+              : `Manual control ${c.name}`;
+          manualBtn.setAttribute("aria-label", manualBtn.title);
+          manualBtn.addEventListener("click", () => {
+            operationsLiveControlsModalOpen = false;
+            void liveClientOpen(c.name);
+          });
           const classBtn = makeClassSettingsButton(c.name, c.ctype, Boolean(c.storage));
-          if (classBtn) btns.append(classBtn, settingsBtn, startBtn);
-          else btns.append(settingsBtn, startBtn);
+          if (classBtn) btns.append(manualBtn, classBtn, settingsBtn, startBtn);
+          else btns.append(manualBtn, settingsBtn, startBtn);
           row.append(meta, btns);
           inactiveGrid.appendChild(row);
         });
@@ -16391,7 +16425,8 @@
   }
 
   function characterClientUrl(name, nameElement) {
-    const realm = characterRealm(nameElement);
+    const known = /^(US|EU|ASIA)(.+)$/.exec(controlStates.get(name)?.realm || "");
+    const realm = known ? { region: known[1], server: known[2] } : characterRealm(nameElement);
     const pathname = "/character/" +
         encodeURIComponent(name) +
         "/in/" +
