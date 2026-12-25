@@ -265,7 +265,7 @@ function courierTripNeeded() {
     if (now() < mrt.nextCourierAt) return false;
     return requests.some(function (request) {
         return courierActionableRequest(request) && !courierRequestBlocked(request) &&
-            (!courierCapacityBlocked() || courierHasDelivery(request)) && (!!request.courier.trigger ||
+            (!courierCapacityBlocked() || courierHasDelivery(request)) && (!!request.courier.trigger || courierTomeNeed(request) > 0 ||
             !!courierValidGearRequest(request) ||
             (mrt.courierPendingPickups[request.name] && request.courier.pickupCount > 0) ||
             mrt.courierReturnQueue.some(function (entry) {
