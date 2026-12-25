@@ -381,6 +381,7 @@ function ownState() {
 
             enabled: CONFIG.courierEnabled || nearlyFull,
             pickupExclusionsVersion: 1,
+            travelBroomLevel: typeof travelBroomBestLevel === "function" ? travelBroomBestLevel() : null,
             available: (setupComplete || nearlyFull) && !maintenanceActive &&
                 !scriptPaused && !character.rip,
             trigger: needsPotions || vitalityNeed > 0 || nearlyFull,

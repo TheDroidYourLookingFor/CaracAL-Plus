@@ -141,6 +141,13 @@ function isUpgradeForMember(memberState, itemOrName, itemLvl) {
         !memberState.courier.autoEquipUpgrades) return null;
     var item = typeof itemOrName === "string" ? { name: itemOrName, level: itemLvl || 0 } : itemOrName;
     if (!item) return null;
+    if (item.name === "broom" && memberState.ctype === "priest" && memberState.courier &&
+        Number.isFinite(memberState.courier.travelBroomLevel)) {
+        var plannedBroom = memberState.equipment.travelBroom;
+        var currentBroomLevel = Math.max(memberState.courier.travelBroomLevel,
+            plannedBroom && plannedBroom.name === "broom" ? itemLevel(plannedBroom) : -1);
+        return itemLevel(item) > currentBroomLevel ? "travelBroom" : null;
+    }
     var smartSlot = smartUpgradeItem(item) && smartUpgradeSlot(memberState, item);
     if (smartSlot) return smartSlot;
     if (!merchantEquipmentDeliveryAllowed(item)) return null;
@@ -433,7 +440,7 @@ function queueReturnDeliveries() {
         var item = character.items[i];
         if (isProtectedMerchantItem(item) && !merchantUpgradePolicyActive(item)) continue;
         if (typeof statScrollHolds === "function" && statScrollHolds(item)) continue;
-        var finished = merchantEquipmentDeliveryAllowed(item);
+        var finished = merchantEquipmentDeliveryAllowed(item) || !!item && item.name === "broom";
         if (!finished && !smartUpgradeItem(item)) continue;
         var def = G.items[item.name];
         if (!def || (!def.upgrade && !def.compound) || reservedForReturn(item)) continue;

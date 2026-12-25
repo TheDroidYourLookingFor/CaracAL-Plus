@@ -426,6 +426,7 @@ function trioHuntTravelWaypoint(destination) {
 
 var TRIO_TOWN_TRIP_PX = 600;
 var trioTownTripBlockedUntil = 0;
+var trioTownTripFailures = 0;
 var trioHurriedTrip = null;
 
 /** Let the planner compare Town with walking when the spawn saves more than a cast and a small margin. */
@@ -531,6 +532,7 @@ function startSmartTravel(destination, force, huntTransition) {
                 recordTrioTravelFailure(result);
                 return;
             }
+            trioTownTripFailures = 0;
             if (waypoint) {
                 lastTravelAt = 0;
                 lastTravelDestination = null;
@@ -546,7 +548,9 @@ function startSmartTravel(destination, force, huntTransition) {
         trioHurriedTrip = null;
         travelPromise = null;
         if (withTown && !walkingTo) {
-            trioTownTripBlockedUntil = now() + 15000;
+            trioTownTripFailures = characterIsUnderAttack() ? 3 : trioTownTripFailures + 1;
+            trioTownTripBlockedUntil = now() + (trioTownTripFailures < 3 ? 500 : 15000);
+            if (trioTownTripFailures >= 3) trioTownTripFailures = 0;
             lastTravelAt = 0;
             lastTravelDestination = null;
             return;
@@ -959,6 +963,7 @@ function travelToTeamOrMonsters(knownLeader) {
     if (movementIsBusy()) return;
 
     if (travelPromise) return;
+    if (typeof monsterHuntChoosingNext === "function" && monsterHuntChoosingNext()) return;
     var travelType = selectedMonster;
     var plannedDestination = regroupTravelPlan && regroupTravelPlan.phase === "travel" &&
         regroupTravelPlan.destination ? regroupTravelPlan.destination : null;

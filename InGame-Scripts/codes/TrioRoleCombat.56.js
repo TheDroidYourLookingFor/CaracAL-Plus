@@ -1020,7 +1020,7 @@ function mageStaffs() {
     return best;
 }
 
-/** The staff the Mage does not wear now, and the offhand he put away for a two-handed one. Nobody may take or sell them. */
+/** The staff the Mage does not wear now, the Priest's travel broom / combat weapon, and the Warrior's swap weapons. Nobody may take or sell them. */
 function trioKeepsSpare(item) {
     if (role === "warrior" && item && (CONFIG.warriorSwap || warriorGearState)) {
         if ([CONFIG.farmMain, CONFIG.farmOff, CONFIG.bossMain, CONFIG.bossOff].includes(item.name)) return true;
@@ -1028,6 +1028,14 @@ function trioKeepsSpare(item) {
         var type = warriorWeaponType(item);
         if ((CONFIG.swapCleave && ["axe", "scythe"].includes(type)) || (CONFIG.swapStomp && type === "basher") ||
             (CONFIG.swapSugar && ["candycanesword", "ololipop"].includes(item.name))) return true;
+    }
+    if (travelBroomSupported() && item) {
+        if (item.name === "broom" && !item.l && !item.b) {
+            var bestBroom = travelBroomBestIndex();
+            if (bestBroom >= 0 && character.items[bestBroom] === item) return true;
+        }
+        var storedWeapon = get(TRAVEL_BROOM_WEAPON_KEY);
+        if (storedWeapon && travelBroomMatches(item, storedWeapon)) return true;
     }
     if (role !== "mage" || !item) return false;
     var staffs = mageStaffs();
@@ -1091,6 +1099,123 @@ async function mageStaffTick() {
 }
 
 if (role === "mage") trioInterval(mageStaffTick, 500);
+
+var TRAVEL_BROOM_WEAPON_KEY = alStorageKey(character.name, "Trio", "travelBroomWeapon");
+var travelBroomBusy = false;
+var travelBroomNextAt = 0;
+
+/** True when this character is a Priest whose class can wield a staff (broom) in mainhand for travel. */
+function travelBroomSupported() {
+    var cls = G.classes && G.classes[character.ctype];
+    return role === "priest" && !!(cls && cls.mainhand && cls.mainhand.staff);
+}
+
+function travelBroomHeld() {
+    return !!(character.slots && character.slots.mainhand && character.slots.mainhand.name === "broom");
+}
+
+function travelBroomMatches(item, spec) {
+    return !!item && !!spec && item.name === spec.name && itemLevel(item) === spec.level &&
+        (item.stat_type || null) === (spec.stat_type || null) && (item.p || null) === (spec.p || null);
+}
+
+/** Bag slot of the highest-level non-locked broom, or -1. */
+function travelBroomBestIndex() {
+    var best = -1;
+    (character.items || []).forEach(function (item, index) {
+        if (!item || item.name !== "broom" || item.l || item.b) return;
+        if (best === -1 || itemLevel(item) > itemLevel(character.items[best])) best = index;
+    });
+    return best;
+}
+
+/** Highest broom level worn or in the bag (-1 if none, null if not applicable to this class). */
+function travelBroomBestLevel() {
+    if (!travelBroomSupported()) return null;
+    var best = travelBroomHeld() ? itemLevel(character.slots.mainhand) : -1;
+    var bag = travelBroomBestIndex();
+    if (bag >= 0) best = Math.max(best, itemLevel(character.items[bag]));
+    return best;
+}
+
+/** Bag slot of the saved combat weapon, or the best non-broom mainhand weapon in the bag as a fallback. */
+function travelBroomFindCombatWeapon() {
+    var stored = get(TRAVEL_BROOM_WEAPON_KEY);
+    var items = character.items || [];
+    if (stored) {
+        for (var i = 0; i < items.length; i++) {
+            if (items[i] && !items[i].l && !items[i].b && travelBroomMatches(items[i], stored)) return i;
+        }
+    }
+    var cls = G.classes && G.classes[character.ctype];
+    var best = -1, bestScore = -Infinity;
+    for (var j = 0; j < items.length; j++) {
+        var item = items[j], def = item && G.items && G.items[item.name];
+        if (!item || !def || item.l || item.b || item.name === "broom" || def.type !== "weapon") continue;
+        if (def.level && character.level < def.level) continue;
+        if (!(cls && cls.mainhand && cls.mainhand[def.wtype])) continue;
+        var level = itemLevel(item), up = def.upgrade || {};
+        var score = (def.attack || 0) + (up.attack || 0) * level + level * 2;
+        if (score > bestScore) { best = j; bestScore = score; }
+    }
+    return best;
+}
+
+/** True while the Priest is actively traveling outside a cave and nobody nearby needs a heal. */
+function travelBroomWantsBroom() {
+    if (!travelBroomSupported() || character.cave) return false;
+    var traveling = Boolean((typeof smart !== "undefined" && smart.moving) || travelPromise);
+    if (!traveling) return false;
+    if (ratio(character.hp, character.max_hp) < 0.85) return false;
+    if (visibleTeammates().some(function (mate) { return !mate.rip && ratio(mate.hp, mate.max_hp) < 0.85; })) return false;
+    return true;
+}
+
+/** Swaps the Priest's mainhand to a broom while traveling and back to her combat weapon on arrival or heal need. */
+async function travelBroomTick() {
+    if (!travelBroomSupported() || travelBroomBusy || now() < travelBroomNextAt || character.rip || scriptPaused ||
+        !setupComplete || maintenanceActive || alIsStopped() || courierTransferActive || courierEquipmentActive ||
+        safeCraftPreviewActive || (safeCraftState.pending && !safeCraftState.pending.unresolved) ||
+        (character.q && (character.q.upgrade || character.q.compound))) return;
+    var wantBroom = travelBroomWantsBroom();
+    var held = travelBroomHeld();
+    if (wantBroom === held) return;
+    var targetIndex = wantBroom ? travelBroomBestIndex() : travelBroomFindCombatWeapon();
+    if (targetIndex < 0) return;
+    travelBroomBusy = true;
+    travelBroomNextAt = now() + 500;
+    try {
+        var targetItem = character.items[targetIndex];
+        if (!targetItem) return;
+        if (wantBroom) {
+            var worn = character.slots && character.slots.mainhand;
+            if (worn && worn.name !== "broom") {
+                set(TRAVEL_BROOM_WEAPON_KEY, {
+                    name: worn.name,
+                    level: itemLevel(worn),
+                    stat_type: worn.stat_type || null,
+                    p: worn.p || null
+                });
+            }
+        }
+        var result = await equip(targetIndex, "mainhand");
+        if (result && result.failed) throw result;
+        if (wantBroom) {
+            trioActivity("gear", "Priest equipped +" + itemLevel(targetItem) + " Broom for travel.", "info");
+        } else {
+            set(TRAVEL_BROOM_WEAPON_KEY, null);
+            trioActivity("gear", "Priest switched back to " + ((G.items[targetItem.name] || {}).name || targetItem.name) +
+                " +" + itemLevel(targetItem) + ".", "info");
+        }
+    } catch (error) {
+        travelBroomNextAt = now() + 5000;
+        trioActivity("gear", "Priest travel broom swap skipped: " + (error && (error.reason || error.message) || "equip failed"), "warning");
+    } finally {
+        travelBroomBusy = false;
+    }
+}
+
+if (travelBroomSupported()) trioInterval(travelBroomTick, 350);
 
 var mageStepAt = 0;
 var mageStepAngle = null;
@@ -1340,6 +1465,7 @@ function reviveTarget() {
 }
 
 function priestCombat(target) {
+    if (travelBroomHeld() && !travelBroomWantsBroom()) travelBroomTick();
     var fallen = reviveTarget();
     if (fallen) {
 

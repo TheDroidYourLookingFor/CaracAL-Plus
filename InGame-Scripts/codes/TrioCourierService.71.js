@@ -101,6 +101,9 @@ function courierUpgradeSlot(item) {
         (definition.level && character.level < definition.level)) return null;
     var equipment = { ctype: character.ctype, level: character.level, equipment: character.slots };
     var slots = courierEquipmentSlotsForItem(item);
+    if (typeof travelBroomSupported === "function" && travelBroomSupported() && travelBroomHeld()) {
+        slots = slots.filter(function (slot) { return slot !== "mainhand"; });
+    }
     var best = courierSameItemSlot(item, equipment, slots);
     var bestCurrentScore = Infinity;
     var candidateScore = courierEquipmentScore(item);

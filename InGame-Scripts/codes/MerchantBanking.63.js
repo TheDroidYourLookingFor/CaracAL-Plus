@@ -338,6 +338,7 @@ async function doBank(forCourierSpace) {
         merchantOperationCheckpoint(operationOwner);
     }
     merchantOperationCheckpoint(operationOwner);
+    await merchantRetrieveTravelBrooms(operationOwner);
     merchantBankCountsRefresh();
     if (stored && !bankFull) { bankSpaceState.retryAt = 0; saveMerchantBankSpaceState(); }
     if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
@@ -352,6 +353,52 @@ async function doBank(forCourierSpace) {
     if (outcome === "no-op") summary = "Banking found no eligible items or excess gold.";
     merchantRecordBankOutcome(outcome, { message: summary }, "banking");
     return stored;
+}
+
+/** Pulls a spare broom out of the bank for any Priest in the team who does not have one yet. */
+async function merchantRetrieveTravelBrooms(operationOwner) {
+    if (!MERCHANT_CONFIG.courier.enabled || !character.bank || freeSlots() < 2) return 0;
+    var needed = MERCHANT_TEAM.filter(function (name) {
+        var state = readCourierRequest(name);
+        if (!courierServiceableRequest(state) || state.ctype !== "priest" || !state.courier ||
+            !Number.isFinite(state.courier.travelBroomLevel) || state.courier.travelBroomLevel >= 0) return false;
+        return !mrt.courierReturnQueue.some(function (entry) {
+            return entry.member === name && entry.itemName === "broom";
+        });
+    }).length;
+    if (!needed) return 0;
+    var spareInBag = character.items.filter(function (item) {
+        return item && item.name === "broom" && !item.l && !item.b && !isProtectedMerchantItem(item) && !reservedForReturn(item);
+    }).length;
+    needed = Math.max(0, needed - spareInBag);
+    var retrieved = 0;
+    while (needed > 0 && freeSlots() >= 2) {
+        var best = null;
+        var packs = Object.keys(character.bank).filter(function (pack) {
+            return /^items\d+$/.test(pack) && Array.isArray(character.bank[pack]) &&
+                (!bank_packs[pack] || bank_packs[pack][0] === character.map);
+        });
+        packs.forEach(function (pack) {
+            character.bank[pack].forEach(function (item, index) {
+                if (!item || item.name !== "broom" || item.l || item.b) return;
+                if (!best || itemLevel(item) > best.level) best = { pack: pack, index: index, level: itemLevel(item) };
+            });
+        });
+        if (!best) break;
+        var before = merchantTotalItemQuantity("broom");
+        setMerchantStep("Taking +" + best.level + " broom out of the bank for Priest");
+        await merchantAwait("Bank retrieve broom", bank_retrieve(best.pack, best.index), operationOwner);
+        for (var until = now() + 2500; merchantTotalItemQuantity("broom") <= before && now() < until;) {
+            await merchantOperationAwait(sleep(100), operationOwner);
+        }
+        if (merchantTotalItemQuantity("broom") <= before) break;
+        invalidateInventoryCaches();
+        retrieved++;
+        needed--;
+    }
+    if (retrieved && typeof queueReturnDeliveries === "function") queueReturnDeliveries();
+    if (retrieved) merchantActivity("courier", "Took " + retrieved + " broom(s) from the bank for the Priest.", "info");
+    return retrieved;
 }
 
 /**
