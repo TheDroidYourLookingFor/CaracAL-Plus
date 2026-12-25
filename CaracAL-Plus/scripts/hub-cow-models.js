@@ -407,6 +407,7 @@ function installCowModels() {
   let enabled = false;
   const cowSheets = new Map();
   let stockUpdate = null;
+  let stockCosmetics = null;
   let waitTimer = null;
 
   function mirrorGrid(grid) {
@@ -494,11 +495,22 @@ function installCowModels() {
     return list;
   }
 
+  function isKeptCowEquipment(cid, child) {
+    if (!child) return false;
+    if (cid.startsWith("wea")) return true;
+    return child.stype === "hat" || child.stype === "a_hat" || child.stype === "wings" || child.stype === "s_wings";
+  }
+
   function restoreCharacter(sprite) {
     if (!sprite || !sprite._caracalCow) return;
     if (sprite.cxc) {
       for (const child of Object.values(sprite.cxc)) {
-        if (child) child.renderable = true;
+        if (!child) continue;
+        child.renderable = true;
+        if (child._caracalCowHatShift) {
+          child.y -= child._caracalCowHatShift;
+          delete child._caracalCowHatShift;
+        }
       }
     }
     delete sprite._caracalCow;
@@ -507,6 +519,9 @@ function installCowModels() {
       const i = Number.isInteger(sprite.i) ? sprite.i : 1;
       const j = Number.isInteger(sprite.j) ? sprite.j : 0;
       try { window.set_texture(sprite, i, j); } catch (_) {}
+    }
+    if (typeof window.cosmetics_logic === "function") {
+      try { window.cosmetics_logic(sprite); } catch (_) {}
     }
   }
 
@@ -518,14 +533,32 @@ function installCowModels() {
     }
     const sheet = buildCowTextures(sprite.ctype);
     if (!sheet) return;
-    if (sprite.cxc) {
-      for (const child of Object.values(sprite.cxc)) {
-        if (child) child.renderable = false;
-      }
-    }
     const i = Math.max(0, Math.min(2, Number.isInteger(sprite.i) ? sprite.i : 1));
     const j = Math.max(0, Math.min(3, Number.isInteger(sprite.j) ? sprite.j : 0));
-    sprite.texture = sheet[i][j];
+    const cowTexture = sheet[i][j];
+    const PIXI = window.PIXI;
+    let hasCopy = false;
+    if (sprite.cxc) {
+      for (const [cid, child] of Object.entries(sprite.cxc)) {
+        if (!child) continue;
+        if (child.stype === "copy") {
+          hasCopy = true;
+          child.renderable = true;
+          child.texture = cowTexture;
+          continue;
+        }
+        if (isKeptCowEquipment(cid, child)) {
+          child.renderable = true;
+          if ((child.stype === "hat" || child.stype === "a_hat") && !child._caracalCowHatShift) {
+            child.y = (Number(child.y) || 0) + 4;
+            child._caracalCowHatShift = 4;
+          }
+          continue;
+        }
+        child.renderable = false;
+      }
+    }
+    sprite.texture = hasCopy && PIXI && PIXI.Texture && PIXI.Texture.EMPTY ? PIXI.Texture.EMPTY : cowTexture;
     sprite._caracalCow = normalizeRole(sprite.ctype);
   }
 
@@ -535,11 +568,28 @@ function installCowModels() {
     return result;
   }
 
+  function wrappedCosmeticsLogic(sprite) {
+    if (sprite && sprite.cxc) {
+      for (const child of Object.values(sprite.cxc)) {
+        if (child && child._caracalCowHatShift) {
+          delete child._caracalCowHatShift;
+        }
+      }
+    }
+    const result = stockCosmetics.apply(this, arguments);
+    if (enabled && sprite && sprite.type === "character") applyCow(sprite);
+    return result;
+  }
+
   function ensureHook() {
     if (typeof window.update_sprite !== "function" || !window.PIXI) return false;
     if (window.update_sprite !== wrappedUpdateSprite) {
       stockUpdate = window.update_sprite;
       window.update_sprite = wrappedUpdateSprite;
+    }
+    if (typeof window.cosmetics_logic === "function" && window.cosmetics_logic !== wrappedCosmeticsLogic) {
+      stockCosmetics = window.cosmetics_logic;
+      window.cosmetics_logic = wrappedCosmeticsLogic;
     }
     allCharacters().forEach(applyCow);
     return true;
@@ -554,6 +604,10 @@ function installCowModels() {
     if (stockUpdate && window.update_sprite === wrappedUpdateSprite) {
       window.update_sprite = stockUpdate;
       stockUpdate = null;
+    }
+    if (stockCosmetics && window.cosmetics_logic === wrappedCosmeticsLogic) {
+      window.cosmetics_logic = stockCosmetics;
+      stockCosmetics = null;
     }
     allCharacters().forEach(restoreCharacter);
   }

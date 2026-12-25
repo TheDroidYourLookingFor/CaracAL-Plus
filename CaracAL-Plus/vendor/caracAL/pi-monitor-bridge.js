@@ -10696,53 +10696,80 @@
     ".........................",
   ];
 
-  /** Draws a crisp class-specific pixel-art cow portrait for Live cards and the Character panel. */
-  function renderCowPortrait(portrait, role, size) {
+  /** Draws a crisp class-specific pixel-art cow portrait with equipped weapons, wings, and hat for Live cards and the Character panel. */
+  function renderCowPortrait(portrait, role, size, snap, spriteState) {
     const key = COW_PORTRAIT_CLASSES[String(role || "").toLowerCase()] ? String(role).toLowerCase() : "default";
     const style = COW_PORTRAIT_CLASSES[key];
     const palette = Object.assign({}, COW_PORTRAIT_BASE, style.palette);
-    const mirror = size?.j === 2;
-    const side = size?.j === 1 || size?.j === 2;
+    const dir = Number(size?.j) || 0;
+    const mirror = dir === 2;
+    const side = dir === 1 || dir === 2;
     const grid = side
       ? (mirror ? COW_PORTRAIT_LEFT.map((row) => row.split("").reverse().join("")) : COW_PORTRAIT_LEFT)
       : COW_PORTRAIT_DOWN;
     const overlay = side ? style.left : style.down;
-    const cw = 27;
-    const ch = 28;
-    const canvas = document.createElement("canvas");
-    canvas.width = cw;
-    canvas.height = ch;
-    const ctx = canvas.getContext("2d");
-    ctx.imageSmoothingEnabled = false;
-    const ox = 1;
-    const oy = 4;
-    for (let y = 0; y < grid.length; y += 1) {
-      const line = grid[y];
-      for (let x = 0; x < line.length; x += 1) {
-        const color = palette[line[x]];
-        if (!color) continue;
-        ctx.fillStyle = color;
-        ctx.fillRect(ox + x, oy + y, 1, 1);
-      }
-    }
-    for (const [x0, y0, pixels] of overlay) {
-      for (let k = 0; k < pixels.length; k += 1) {
-        const color = palette[pixels[k]];
-        if (!color) continue;
-        const px = mirror ? 24 - (x0 + k) : x0 + k;
-        ctx.fillStyle = color;
-        ctx.fillRect(ox + px, oy + y0 + 1, 1, 1);
-      }
-    }
+    const cw = 36;
+    const ch = 34;
     const maxW = Math.max(24, Number(size?.width) || 46);
     const maxH = Math.max(24, Number(size?.height) || 46);
     const fit = Math.min(maxW / cw, maxH / ch, Number(size?.scale) || 2.5);
+    const drawScale = Math.max(1, Math.round(fit * 2));
+    const canvas = document.createElement("canvas");
+    canvas.width = cw * drawScale;
+    canvas.height = ch * drawScale;
+    const ctx = canvas.getContext("2d");
+    const eq = snap?.equipment && typeof snap.equipment === "object" ? snap.equipment : {};
+    const cx = spriteState?.cx && typeof spriteState.cx === "object" ? spriteState.cx : {};
+    const redraw = () => {
+      if (!canvas.isConnected || operationsLiveTheme !== "cows") return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = false;
+      const sx = Math.round(canvas.width / 2);
+      const bottomY = Math.round((ch - 2) * drawScale);
+      const ox = Math.floor((cw - 25) / 2);
+      const oy = 7;
+      if (cx.wings || cx.back) {
+        opsLiveDrawSpriteLayer(ctx, cx.wings || cx.back, sx, bottomY, drawScale, dir, redraw);
+      }
+      if (eq.offhand?.name) {
+        const hx = side ? sx + (mirror ? -7 : 7) * drawScale : sx + 10 * drawScale;
+        const hy = bottomY - 9 * drawScale;
+        opsLiveDrawHeldWeapon(ctx, eq.offhand, hx, hy, Math.round(13 * drawScale), side ? (mirror ? 0.35 : -0.35) : 0.25, redraw);
+      }
+      for (let y = 0; y < grid.length; y += 1) {
+        const line = grid[y];
+        for (let x = 0; x < line.length; x += 1) {
+          const color = palette[line[x]];
+          if (!color) continue;
+          ctx.fillStyle = color;
+          ctx.fillRect((ox + x) * drawScale, (oy + y) * drawScale, drawScale, drawScale);
+        }
+      }
+      for (const [x0, y0, pixels] of overlay) {
+        for (let k = 0; k < pixels.length; k += 1) {
+          const color = palette[pixels[k]];
+          if (!color) continue;
+          const px = mirror ? 24 - (x0 + k) : x0 + k;
+          ctx.fillStyle = color;
+          ctx.fillRect((ox + px) * drawScale, (oy + y0 + 1) * drawScale, drawScale, drawScale);
+        }
+      }
+      if (cx.hat) {
+        opsLiveDrawSpriteLayer(ctx, cx.hat, sx, bottomY - 12 * drawScale, drawScale, dir, redraw);
+      }
+      if (eq.mainhand?.name) {
+        const hx = side ? sx + (mirror ? 8 : -8) * drawScale : sx - 10 * drawScale;
+        const hy = bottomY - 9 * drawScale;
+        opsLiveDrawHeldWeapon(ctx, eq.mainhand, hx, hy, Math.round(14 * drawScale), side ? (mirror ? -0.35 : 0.35) : -0.25, redraw);
+      }
+    };
     canvas.style.width = `${Math.round(cw * fit)}px`;
     canvas.style.height = `${Math.round(ch * fit)}px`;
     canvas.style.imageRendering = "pixelated";
     canvas.style.display = "block";
     canvas.style.margin = "auto";
     portrait.replaceChildren(canvas);
+    redraw();
   }
 
   const liveAvatars = new Map();
@@ -10757,14 +10784,22 @@
   }
   function opsLiveAvatarNode(snap, size, cls) {
     const spriteState = snap.spriteState || readTileSprite(snap.box);
-    return liveKeptAvatar(`${cls}:${snap.name}`, [spriteState, snap.role || "", size], () => liveAvatarMake(snap, size, cls, spriteState));
+    const eqKey = operationsLiveTheme === "cows"
+      ? [snap?.equipment?.mainhand?.name || "", snap?.equipment?.offhand?.name || ""]
+      : null;
+    return liveKeptAvatar(`${cls}:${snap.name}`, [spriteState, snap.role || "", eqKey, size], () => liveAvatarMake(snap, size, cls, spriteState));
   }
   function liveAvatarMake(snap, size, cls, spriteState) {
     const wrap = operationsMake("div", cls);
     const portrait = operationsMake("div", "caracal-party-portrait");
     if (operationsLiveTheme === "cows") {
-      renderCowPortrait(portrait, snap?.role || spriteState?.ctype, size);
+      renderCowPortrait(portrait, snap?.role || spriteState?.ctype, size, snap, spriteState);
       wrap.appendChild(portrait);
+      ensureSpriteRenderer().then(() => {
+        if (portrait.isConnected && operationsLiveTheme === "cows") {
+          renderCowPortrait(portrait, snap?.role || spriteState?.ctype, size, snap, spriteState);
+        }
+      }).catch(() => {});
       return wrap;
     }
     renderTileSprite(snap.box, portrait, spriteState, size);
