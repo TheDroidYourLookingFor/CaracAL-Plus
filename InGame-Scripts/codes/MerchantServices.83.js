@@ -511,8 +511,16 @@ function holidayExchangeStock(itemName) {
 var HOLIDAY_BOXES = { xbox: "exchange", witchparcel: "witch" };
 var HOLIDAY_BOX_BATCH = { witchparcel: 10 };
 
+var GEAR_BOXES = { weaponbox: "exchange", armorbox: "exchange" };
+
 /** What is turned in where. Boxes open at Xyn at any time of the year, one by one; the rest only during the season and in batches. */
-function holidayItems() { return Object.assign({}, MERCHANT_CONFIG.holidayExchange.items, HOLIDAY_BOXES); }
+function holidayItems() { return Object.assign({}, MERCHANT_CONFIG.holidayExchange.items, HOLIDAY_BOXES, GEAR_BOXES); }
+
+/** Weapon and Armor Boxes have a checkbox each in the Merchant's settings, apart from the switch for the holiday turn-ins. */
+function exchangeAllowed(name) {
+    if (GEAR_BOXES[name]) return !!(MERCHANT_CONFIG.openBoxes && MERCHANT_CONFIG.openBoxes[name] === true);
+    return MERCHANT_CONFIG.holidayExchange.enabled === true && holidaySeasonFor(name);
+}
 
 function holidaySeasonFor(name) {
     var events = typeof server !== "undefined" && server.status || parent && parent.S;
@@ -527,7 +535,7 @@ function holidayReserve(name) {
 
 function holidayJobAllowed(job) {
     var config = MERCHANT_CONFIG.holidayExchange;
-    return !!(config && config.enabled && holidaySeasonFor(job.name) && !character.rip && holidayItems()[job.name] === job.npc && G.items[job.name] && G.items[job.name].e === job.cost &&
+    return !!(config && exchangeAllowed(job.name) && !character.rip && holidayItems()[job.name] === job.npc && G.items[job.name] && G.items[job.name].e === job.cost &&
         freeSlots() > MERCHANT_CONFIG.bank.minimumFreeSlots && !(character.q && character.q.exchange) &&
         !mrt.forceCourier && !courierTripNeeded() && !threatNearby());
 }
@@ -541,12 +549,12 @@ function holidayExchangeSlot(job) {
 
 function nextHolidayExchange() {
     var config = MERCHANT_CONFIG.holidayExchange;
-    if (!config || !config.enabled) return null;
-    var items = holidayItems(), names = Object.keys(items).filter(holidaySeasonFor);
+    if (!config) return null;
+    var items = holidayItems(), names = Object.keys(items).filter(exchangeAllowed);
     for (var i = 0; i < names.length; i++) {
         var definition = G.items[names[i]];
         if (!definition || !Number.isSafeInteger(definition.e) || definition.e <= 0) continue;
-        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * (HOLIDAY_BOXES[names[i]] ? HOLIDAY_BOX_BATCH[names[i]] || 1 : config.minimumExchanges)) continue;
+        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * (HOLIDAY_BOXES[names[i]] || GEAR_BOXES[names[i]] ? HOLIDAY_BOX_BATCH[names[i]] || 1 : config.minimumExchanges)) continue;
         var location = find_npc(items[names[i]]);
         if (location) return { name: names[i], cost: definition.e, npc: items[names[i]], location: location };
     }

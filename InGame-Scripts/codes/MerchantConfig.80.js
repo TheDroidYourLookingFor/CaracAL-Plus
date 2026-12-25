@@ -218,6 +218,8 @@ var MERCHANT_CONFIG = {
         minimumExchanges: 20
     },
 
+    openBoxes: { weaponbox: false, armorbox: false },
+
     marketParcel: {
         enabled: true,
         checkEveryMs: 60 * 1000,
