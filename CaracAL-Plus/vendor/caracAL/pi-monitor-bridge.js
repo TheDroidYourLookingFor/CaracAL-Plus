@@ -12429,16 +12429,51 @@
   const caveClock = (ms) => `${Math.floor(Math.max(0, ms) / 60000)}:${String(Math.floor(Math.max(0, ms) / 1000) % 60).padStart(2, "0")}`;
   const caveItems = (items) => Object.entries(items || {}).map(([id, count]) => `${count}× ${window.G?.items?.[id]?.name || id}`).join(", ") || "none yet";
 
-  function caveMap(status) {
+  const caveFloors = new Map();
+  let caveFloorsAt = 0;
+
+  /** The drawing of a cave floor. Only the game clients of the Live view have it, so they are asked until one answers. */
+  function caveFloor(key) {
+    if (caveFloors.has(key)) return cavePaintFloor(caveFloors.get(key));
+    document.querySelectorAll(".clive-hub-frame").forEach((frame) => {
+      try { frame.contentWindow?.postMessage({ type: "caracal-zone-map", key }, new URL(frame.src).origin); } catch (_) {}
+    });
+    return null;
+  }
+  window.addEventListener("message", (event) => {
+    if (event.data?.type !== "caracal-zone-map" || caveFloors.has(event.data.key)) return;
+    if (!Array.from(document.querySelectorAll(".clive-hub-frame")).some((frame) => frame.contentWindow === event.source)) return;
+    caveFloors.clear();
+    caveFloors.set(event.data.key, { geometry: event.data.geometry });
+    caveFloorsAt += 1;
+  });
+
+  /** Draws the floor at half size once its tile pictures are loaded. */
+  function cavePaintFloor(floor) {
+    if (floor.canvas) return floor;
+    const { tiles, placements, groups, min_x: left, min_y: top, max_x: right, max_y: bottom } = floor.geometry;
+    const sets = [...new Set(tiles.map((tile) => tile[0]))].filter((name) => window.G?.tilesets?.[name]?.file);
+    if (!sets.length || sets.map((name) => opsLiveLoadTileset(name, () => { caveFloorsAt += 1; })).some((image) => !image)) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.min(4096, (right - left) / 2);
+    canvas.height = Math.min(4096, (bottom - top) / 2);
+    const ctx = canvas.getContext("2d");
+    const draw = (entry) => opsLiveDrawTile(ctx, tiles, entry, (x) => (x - left) / 2, (y) => (y - top) / 2, .5, canvas.width, canvas.height, () => {});
+    (placements || []).forEach(draw);
+    (groups || []).forEach((layer) => Array.isArray(layer) && layer.forEach(draw));
+    return Object.assign(floor, { canvas, left, top, width: canvas.width * 2, height: canvas.height * 2 });
+  }
+
+  function caveMap(status, floor) {
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
     const spots = [...status.rooms, ...status.doors, ...status.team];
     if (!spots.length) return svg;
     const xs = spots.map((spot) => spot.x), ys = spots.map((spot) => spot.y);
     const pad = 260;
-    const left = Math.min(...xs) - pad, top = Math.min(...ys) - pad;
-    const width = Math.max(...xs) - left + pad, height = Math.max(...ys) - top + pad;
-    const unit = Math.max(width / 600, height / 230);
+    const left = floor ? floor.left : Math.min(...xs) - pad, top = floor ? floor.top : Math.min(...ys) - pad;
+    const width = floor ? floor.width : Math.max(...xs) - left + pad, height = floor ? floor.height : Math.max(...ys) - top + pad;
+    const unit = floor ? width / 600 : Math.max(width / 600, height / 230);
     svg.setAttribute("viewBox", `${left} ${top} ${width} ${height}`);
     const add = (tag, attributes, text) => {
       const node = document.createElementNS(ns, tag);
@@ -12446,7 +12481,16 @@
       if (text) node.textContent = text;
       svg.append(node);
     };
-    const label = (spot, text, fill) => add("text", { x: spot.x, y: spot.y - 11 * unit, fill, "font-size": 10 * unit, "text-anchor": "middle" }, text);
+    if (floor) {
+      svg.style.height = "auto";
+      const picture = document.createElementNS(ns, "foreignObject");
+      Object.entries({ x: left, y: top, width, height }).forEach(([key, value]) => picture.setAttribute(key, value));
+      Object.assign(floor.canvas.style, { display: "block", width: `${width}px`, height: `${height}px`, filter: "brightness(.75)" });
+      picture.append(floor.canvas);
+      svg.append(picture);
+    }
+    const label = (spot, text, fill) => add("text", { x: spot.x, y: spot.y - 11 * unit, fill, "font-size": 10 * unit, "text-anchor": "middle",
+      stroke: "#0c0f13", "stroke-width": 3 * unit, "paint-order": "stroke" }, text);
     const lead = status.team.find((mate) => /War/i.test(mate.name)) || status.team[0];
     const goal = status.rooms.find((room) => room.id === status.goal && !room.done);
     if (lead && goal) add("line", { x1: lead.x, y1: lead.y, x2: goal.x, y2: goal.y, stroke: "#d7ff3e", "stroke-width": unit, "stroke-dasharray": `${4 * unit}` });
@@ -12502,7 +12546,8 @@
       const status = run?.status;
       if (timeNode && status) timeNode.textContent = caveClock(status.ends - Date.now());
       const past = operationsStoredValue(operationsStorageSnapshot?.entries?.cstore_droid_trio_cave_history_v1);
-      const key = JSON.stringify([run?.phase, run?.at, past?.[0]?.at]);
+      const floor = status ? caveFloor(`zone_${run.run}_${status.floor}`) : null;
+      const key = JSON.stringify([run?.phase, run?.at, past?.[0]?.at, caveFloorsAt, Boolean(floor)]);
       if (key === shown) return;
       shown = key;
       const scroll = body.scrollTop;
@@ -12530,7 +12575,7 @@
         fact("Cave gold", Number(status.gold).toLocaleString());
         fact("Warrior deaths", String(status.deaths));
         fact("Items", caveItems(status.items));
-        parts.push(facts, caveMap(status));
+        parts.push(facts, caveMap(status, floor));
         title(`Rooms on this floor: ${status.rooms.filter((room) => room.done).length} of ${status.rooms.length} done`);
         const rooms = operationsMake("div", "clive-cave-rooms");
         status.rooms.forEach((room) => {

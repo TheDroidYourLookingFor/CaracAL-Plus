@@ -39,6 +39,8 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
     let unansweredAt = 0;
     let snapshot = [];
     let snapshotBytes = 0;
+    let floor = [];
+    let arriving = [];
     let heartbeat;
     let timeout;
     let ended = false;
@@ -105,6 +107,15 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
       if (map) home = { x: last.x, y: last.y };
     }
 
+    /** The game sends the drawing of a cave floor once, in pieces; a viewer who comes later gets the last complete one from here. */
+    function keepFloor(packet) {
+      let piece;
+      try { piece = JSON.parse(packet.slice(2))[1]; } catch { return; }
+      if (piece?.index === 0) arriving = [];
+      arriving.push(packet);
+      if (arriving.length === piece?.count) floor = arriving;
+    }
+
     function stop() {
       if (ended) return;
       ended = true;
@@ -165,6 +176,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
               homeTimer = setInterval(followCharacter, 200);
             }
           } else {
+            if (mapName(snapshot[0]).startsWith("zone_")) for (const piece of floor) viewer.send(piece);
             for (const frame of snapshot) viewer.send(frame);
           }
         }
@@ -194,6 +206,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         else if (packet.startsWith('42["welcome"')) handshake.set("welcome", packet);
       }
       if (!binary && follows) trackCharacter(packet);
+      if (!binary && packet.startsWith('42["map_chunk"')) keepFloor(packet);
       const protocol = !binary && (packet === "2" || packet.startsWith('42["map_chunk"') || packet.startsWith("0") ||
         packet.startsWith("40") || packet.startsWith('42["welcome"'));
       if (!binary && (packet.startsWith('42["new_map"') || packet.startsWith('42["entities"') ||

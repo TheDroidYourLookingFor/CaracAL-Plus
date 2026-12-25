@@ -358,6 +358,15 @@ function installHubNameplates() {
   });
 }
 
+/** Runs inside every Hub view: hands the dashboard the drawing of a cave floor, which only a game client receives. */
+function installHubZoneMap() {
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent || event.data?.type !== "caracal-zone-map" || !/^zone_[a-f0-9]+_\d+$/.test(event.data.key)) return;
+    const geometry = window.G?.geometry?.[event.data.key];
+    if (geometry?.tiles?.length) event.source.postMessage({ type: "caracal-zone-map", key: event.data.key, geometry }, event.origin);
+  });
+}
+
 /**
  * Steers the camera of a watched character. It rests while he moves about near the middle, as in a
  * fight. Once he leaves, it speeds up gently, travels along with him, and slows down where he stays.
@@ -560,7 +569,7 @@ function injectHubMinimapStyle(html, remotePath) {
   } catch (_) {}
   if (!minimap || html.includes('id="pi-hub-minimap-mode"')) return html;
   if (fullview) html = html.replace("</head>", `<script>(${installHubNameplates.toString()})();</script></head>`);
-  html = html.replace("</head>", `<script>(${installHubFollow.toString()})();</script></head>`);
+  html = html.replace("</head>", `<script>(${installHubFollow.toString()})();(${installHubZoneMap.toString()})();</script></head>`);
   if (!fullview) {
     html = html.replace(/(\bscale\s*=\s*['"])(\d+)(['"])/, (_match, prefix, value, quote) =>
       `${prefix}${Math.max(1, Math.floor(Number(value) * 0.8))}${quote}`,
