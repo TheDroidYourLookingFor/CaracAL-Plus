@@ -7547,7 +7547,7 @@
       #caracal-calendar .ec-next {display:flex;gap:10px;align-items:center;border:1px solid var(--tone);background:color-mix(in srgb,var(--tone) 14%,transparent);border-radius:999px;padding:4px 14px 4px 6px;font-size:13px}
       #caracal-calendar .ec-next b {font-family:ui-monospace,monospace;color:var(--tone)}
       #caracal-calendar .ec-scroll {overflow:auto;overscroll-behavior:contain;padding:4px 14px 10px}
-      #caracal-calendar .ec-grid {display:grid;gap:6px;min-width:860px;grid-template-columns:62px repeat(var(--days),minmax(0,1fr))}
+      #caracal-calendar .ec-grid {display:grid;gap:6px;min-width:1000px;grid-template-columns:62px repeat(var(--days),minmax(0,1fr))}
       #caracal-calendar .ec-day {position:sticky;top:0;z-index:2;text-align:center;padding:7px 4px;border-radius:10px;background:#152236;color:#a9bbd2;font-size:11px;text-transform:uppercase;letter-spacing:1.2px}
       #caracal-calendar .ec-day b {display:block;font-size:20px;line-height:1.1;color:#ecf5ff;letter-spacing:0}
       #caracal-calendar .ec-day.is-today {background:linear-gradient(180deg,#2f6fb3,#1d4672);color:#dcecff}
