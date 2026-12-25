@@ -642,7 +642,7 @@ function monsterHuntAbandon(tracked, reason, keepMode) {
             sn: holding.sn,
             startedAt: holding.startedAt,
             lastCount: holding.c,
-            retryAt: /^(no kills|at the current pace)/.test(reason) ? timestamp + 180000 : undefined,
+            retryAt: /^(no kills|none was there|at the current pace)/.test(reason) ? timestamp + 180000 : undefined,
             expiresAt: timestamp + holding.ms + 60000
         });
     });
