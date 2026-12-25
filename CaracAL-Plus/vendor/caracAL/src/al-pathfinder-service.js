@@ -144,6 +144,8 @@ function computeSmartPlot(from, to, options, G) {
   return plot && plot.some(step => step.transport) ? stopAtDoorReach(plot, { map: String(from.map), x: Number(from.x), y: Number(from.y) }, G) : plot;
 }
 
+const LOCKED_MAPS = ["bank_b", "bank_u"];
+
 const START_STEPS = [2, 5, 9, 14, 20].flatMap(far => [[0, 1], [0, -1], [1, 0], [-1, 0], [.7, .7], [.7, -.7], [-.7, .7], [-.7, -.7]].map(([x, y]) => [x * far, y * far]));
 
 /**
@@ -211,6 +213,7 @@ function planSmartPlot(from, to, options, G) {
   if (options && Array.isArray(options.avoidMaps) && options.avoidMaps.length) {
     opts.avoidMaps = options.avoidMaps;
   }
+  if (G.maps.bank_b && !LOCKED_MAPS.includes(mapFrom) && !LOCKED_MAPS.includes(mapTo)) opts.avoidMaps = (opts.avoidMaps || []).concat(LOCKED_MAPS);
   try {
     if (Array.isArray(options?.keys)) opts.keys = options.keys.filter(key => typeof key === "string");
     if (typeof from.in === "string" && from.in) opts.fromInstance = from.in;

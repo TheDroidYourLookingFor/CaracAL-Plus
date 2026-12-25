@@ -696,7 +696,7 @@ function hasProductionRule(item) {
 }
 
 function shouldKeep(item, forCourierSpace) {
-    if (!item || item.l || item.b || item.name === "xptome" || courierHoldsBooster(item)) return true;
+    if (!item || item.l || item.b || item.name === "xptome" || courierHoldsBooster(item) || reservedForReturn(item)) return true;
     if (typeof statScrollHolds === "function" && statScrollHolds(item)) return true;
     if (typeof upgradeGoalHolds === "function" && upgradeGoalHolds(item)) return true;
     if (typeof courierRequestedGearItem === "function" && courierRequestedGearItem(item)) return true;
