@@ -44,7 +44,11 @@ var MONSTER_HUNT_SEARCH_SECONDS = 45;
 
 var MONSTER_HUNT_KILL_OVERHEAD_SECONDS = 1.5;
 
-var MONSTER_HUNT_CROSS_MAP_SECONDS = 150;
+var MONSTER_HUNT_CROSS_MAP_SECONDS = 75;
+
+var MONSTER_HUNT_BANK_MARGIN_MS = 5 * 60 * 1000;
+
+var MONSTER_HUNT_DEADLY_MS = 24 * 60 * 60 * 1000;
 
 var MONSTER_HUNT_MAX_RESPAWN_SECONDS = 600;
 
@@ -65,7 +69,8 @@ function monsterHuntLoadState() {
     var abandoned = saved && Array.isArray(saved.abandoned) ? saved.abandoned.filter(function (entry) {
         return entry && entry.name && entry.type;
     }).slice(0, 12) : [];
-    return { version: 2, stats: stats, handled: handled, abandoned: abandoned, updatedAt: 0 };
+    var deadly = saved && saved.deadly && typeof saved.deadly === "object" ? saved.deadly : {};
+    return { version: 2, stats: stats, handled: handled, abandoned: abandoned, deadly: deadly, updatedAt: 0 };
 }
 
 var monsterHuntState = monsterHuntLoadState();
@@ -324,6 +329,11 @@ function monsterHuntApproachDaisy(startedAt, limitMs) {
     }
     var daisy = monsterHuntDaisy();
     set_message("Heading to Daisy (Monster Hunt)");
-    if (!movementIsBusy()) startSmartTravel(daisy);
+    var fresh = monsterHuntRuntime.daisyTripAt !== startedAt;
+    if (fresh) {
+        monsterHuntRuntime.daisyTripAt = startedAt;
+        cancelSmartTravel();
+    }
+    if (!movementIsBusy()) startSmartTravel(daisy, fresh);
     return "traveling";
 }

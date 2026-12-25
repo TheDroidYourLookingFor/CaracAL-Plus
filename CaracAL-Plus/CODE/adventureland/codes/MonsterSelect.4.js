@@ -425,6 +425,13 @@ function applyMonsterMode(nextMode, options) {
     var nextAutoGoal = requestedAutoGoal === null ? autoTargetGoal : normalizeAutoTargetGoal(requestedAutoGoal);
     if (selectsAuto) nextMode = "auto";
     else if (!isManualMonsterChoice(nextMode)) return false;
+    if (typeof monsterHuntHoldsTarget === "function" && monsterHuntHoldsTarget(nextMode, options)) {
+        if (nextMode === "auto") {
+            autoTargetGoal = nextAutoGoal;
+            set(AUTO_TARGET_GOAL_KEY, autoTargetGoal);
+        }
+        return true;
+    }
     if (!options.deathProtection) clearDeathProtectionPending();
     if (nextMode === monsterMode && (nextMode !== "auto" || nextAutoGoal === autoTargetGoal)) {
         if (pendingMonsterModeChange) {

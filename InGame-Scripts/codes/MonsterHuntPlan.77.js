@@ -24,13 +24,35 @@ function monsterHuntTraitProblem(monster) {
     return null;
 }
 
-function monsterHuntPlanningMonster(type) {
+/**
+ * The level of the monster Daisy picked, read back from the number she asks for: she divides a fixed amount of work by its HP, and
+ * a level adds half the base HP. Null at her maximum of 500, where the number says nothing.
+ */
+function monsterHuntLevel(hunt) {
+    var base = G.monsters[hunt.type] || {};
+    if (!(hunt.c > 0) || hunt.c >= 500 || !(base.hp > 0)) return null;
+    var spawns = 0;
+    for (var mapName in G.maps) {
+        var map = G.maps[mapName];
+        if (!map || map.irregular) continue;
+        (map.monsters || []).forEach(function (pack) { if (pack && pack.type === hunt.type) spawns += pack.count || 0; });
+    }
+    var hp = 1200000 * Math.max(1, spawns) / hunt.c / ((Number(base.respawn) || 0) + 0.25);
+    return Math.max(1, Math.min(30, Math.round((hp / base.hp - 1) * 2 + 1)));
+}
+
+function monsterHuntPlanningMonster(type, level) {
     var monster = monsterPlanningStats(type);
     if (!monster) return null;
     var padded = Object.assign({}, monster);
-    padded.hp = Math.max(1, (monster.hp || 1) * MONSTER_HUNT_HEADROOM);
+    var base = G.monsters[type];
+    if (level) {
+        padded.hp = base.hp * (1 + (level - 1) / 2);
+        padded.attack = (base.attack || 0) * (1 + (level > 1 ? Math.min(level, 12) * (monsterHuntSpawnSlots(type).grow ? 0.05 : 0.125) : 0));
+    }
+    padded.hp = Math.max(1, (padded.hp || 1) * MONSTER_HUNT_HEADROOM);
     padded.max_hp = padded.hp;
-    padded.attack = (monster.attack || 0) * MONSTER_HUNT_HEADROOM;
+    padded.attack = (padded.attack || 0) * MONSTER_HUNT_HEADROOM;
     return padded;
 }
 
@@ -73,10 +95,10 @@ function monsterHuntIdealStates() {
     };
 }
 
-/** How many monsters of this type respawn in the pack the Trio will actually hunt at. */
+/** The pack the Trio will actually hunt at: { count, grow }. A growing one refills at once while a third of it is dead. */
 function monsterHuntSpawnSlots(type, destination) {
-    var largest = 0;
-    var local = 0;
+    var largest = null;
+    var local = null;
     for (var mapName in G.maps) {
         var map = G.maps[mapName];
         if (!map || map.ignore || map.instance || map.pvp || map.event) continue;
@@ -92,14 +114,15 @@ function monsterHuntSpawnSlots(type, destination) {
             } else {
                 return;
             }
-            largest = Math.max(largest, pack.count);
+            if (!largest || pack.count > largest.count) largest = pack;
             if (destination && destination.map === mapName &&
                 Math.abs(destination.x - x) < 1 && Math.abs(destination.y - y) < 1) {
-                local = Math.max(local, pack.count);
+                if (!local || pack.count > local.count) local = pack;
             }
         });
     }
-    return Math.max(1, local || largest || 1);
+    var chosen = local || largest;
+    return { count: Math.max(1, chosen ? chosen.count : 1), grow: !!(chosen && chosen.grow) };
 }
 
 function monsterHuntTravelSeconds(from, to) {
@@ -113,16 +136,18 @@ function monsterHuntEstimate(hunt, monster, states, destination) {
     var base = G.monsters[hunt.type] || {};
     var observed = observedKillSeconds(hunt.type);
     var killSeconds = observed ? observed * MONSTER_HUNT_HEADROOM : estimatedKillSeconds(monster, states);
+    var level = monsterHuntLevel(hunt);
+    if (level > 1) killSeconds = estimatedKillSeconds(monsterHuntPlanningMonster(hunt.type, (level + 1) / 2), states);
     var perKill = killSeconds + MONSTER_HUNT_KILL_OVERHEAD_SECONDS;
     var respawn = Math.max(0, Number(base.respawn) || 0);
     var slots = monsterHuntSpawnSlots(hunt.type, destination);
-    var spawnRate = 0.7 * slots / (respawn + 0.25 + killSeconds);
+    var spawnRate = slots.grow && slots.count >= 3 ? Infinity : 0.7 * slots.count / (respawn + 0.25 + killSeconds);
     var rate = Math.max(0.0001, Math.min(1 / perKill, spawnRate));
     var killTotalSeconds = hunt.c / rate;
     var oneWay = monsterHuntTravelSeconds(monsterHuntDaisy(), destination);
     return {
         killSeconds: killSeconds,
-        slots: slots,
+        slots: slots.count,
         killsPerMinute: rate * 60,
         travelSeconds: oneWay * 2,
         totalSeconds: oneWay * 2 + MONSTER_HUNT_SEARCH_SECONDS + killTotalSeconds
@@ -141,9 +166,6 @@ function monsterHuntAssess(hunt) {
     if (bossInterruptState) {
         return { ok: false, transient: true, reason: "a boss interrupt is in progress" };
     }
-    if (monsterMode !== "auto") {
-        return { ok: false, transient: false, reason: "a manual hunt target is selected" };
-    }
     var serverName = monsterHuntServerName();
     if (hunt.sn && serverName && hunt.sn !== serverName) {
         return { ok: false, transient: false, reason: "the hunt belongs to another server (" + hunt.sn + ")" };
@@ -159,6 +181,9 @@ function monsterHuntAssess(hunt) {
     if (!isManualMonsterChoice(hunt.type)) {
         return { ok: false, transient: false, reason: "it is not a huntable type (special, cooperative, immune or no known spawn)" };
     }
+    if (now() - (monsterHuntState.deadly[hunt.type] || 0) < MONSTER_HUNT_DEADLY_MS) {
+        return { ok: false, transient: false, reason: "somebody died to it in the last 24 hours" };
+    }
     var trait = monsterHuntTraitProblem(base);
     if (trait) return { ok: false, transient: false, reason: trait };
     var destination = findTrainingDestination(hunt.type);
@@ -167,7 +192,7 @@ function monsterHuntAssess(hunt) {
     var ideal = monsterHuntIdealStates();
     if (!ideal.states) return { ok: false, transient: true, reason: ideal.reason };
 
-    var monster = monsterHuntPlanningMonster(hunt.type);
+    var monster = monsterHuntPlanningMonster(hunt.type, monsterHuntLevel(hunt));
     if (!monster) return { ok: false, transient: false, reason: "no combat data" };
     if (!survivableCombat(monster, ideal.states, true)) {
         return { ok: false, transient: false, reason: "the Trio cannot fight it safely (damage, evasion or reflection)" };
@@ -190,17 +215,18 @@ function monsterHuntAssess(hunt) {
 function monsterHuntRestoreMode(tracked) {
     if (!tracked || !tracked.modeOwned) return;
     tracked.modeOwned = false;
-    if (!monsterHuntEnabled()) {
-        var disabledRestoreTarget = tracked.previousSelected;
-        if (monsterMode === tracked.type && disabledRestoreTarget &&
-            isManualMonsterChoice(disabledRestoreTarget)) {
-            applyMonsterMode(disabledRestoreTarget, { skipRegroup: true });
-            trioActivity("targeting", "Monster Hunts are off; resuming " +
-                monsterHuntMonsterName(disabledRestoreTarget) + " in manual mode.", "info");
+    var previous = tracked.previousSelected;
+    var chosen = tracked.previousMode && tracked.previousMode !== "auto" ? tracked.previousMode : null;
+    if (chosen && isManualMonsterChoice(chosen)) {
+        if (monsterMode === tracked.type) {
+            applyMonsterMode(chosen, { skipRegroup: true });
+            trioActivity("targeting", "Monster Hunt: back to " + monsterHuntMonsterName(chosen) + ".", "info");
+        } else if (bossInterruptState && bossInterruptState.previousMode === tracked.type) {
+            bossInterruptState.previousMode = chosen;
+            bossInterruptState.previousSelectedMonster = chosen;
         }
         return;
     }
-    var previous = tracked.previousSelected;
     if (monsterMode === tracked.type) {
         var restored = applyMonsterMode("auto", {
             skipRegroup: true,
@@ -390,9 +416,6 @@ function monsterHuntNoteJudgements(evaluated, best) {
 function monsterHuntChoose() {
     var groups = monsterHuntGroups();
     if (!groups.length) return { groups: groups, evaluated: [], best: null };
-    if (monsterMode !== "auto") {
-        return { groups: groups, evaluated: [], best: null, blocked: true, reason: "a manual hunt target is selected" };
-    }
     var evaluated = [];
     for (var i = 0; i < groups.length; i++) {
         var group = groups[i];
@@ -419,7 +442,7 @@ function monsterHuntFinishTracked(outcome) {
     var name = monsterHuntMonsterName(tracked.type);
     if (outcome === "completed") {
         monsterHuntLog("Hunt target reached: " + name + " is done for " + monsterHuntNameList(tracked.holders) +
-            ". Heading to Daisy to turn it in.", "success", "green");
+            ".", "success", "green");
     } else if (outcome === "gone") {
         monsterHuntState.stats.expired++;
         monsterHuntLog("The " + name + " hunt ran out of time before it was finished.", "warning", "orange");
@@ -462,7 +485,9 @@ function monsterHuntAbandon(tracked, reason, keepMode) {
 function monsterHuntActivate(entry, optionCount) {
     var group = entry.group;
     var timestamp = now();
-    var previousSelected = selectedMonster;
+    var queued = pendingMonsterModeChange;
+    var previousMode = queued ? (/^auto/.test(queued.mode) ? "auto" : queued.mode) : monsterMode;
+    var previousSelected = queued && (queued.options.preserveSelectedMonster || previousMode !== "auto" && previousMode) || selectedMonster;
     if (!applyMonsterMode(group.type, { skipRegroup: true })) {
         monsterHuntLog("The " + monsterHuntMonsterName(group.type) + " hunt target could not be selected; leaving it.",
             "warning", "orange");
@@ -486,6 +511,7 @@ function monsterHuntActivate(entry, optionCount) {
         deathsAtStart: monsterHuntDeaths(),
         modeOwned: true,
         previousSelected: previousSelected,
+        previousMode: previousMode,
         completedAt: 0
     };
     monsterHuntRuntime.goneSince = 0;
@@ -497,6 +523,19 @@ function monsterHuntActivate(entry, optionCount) {
         (others > 0 ? " The other " + (others === 1 ? "hunt is" : others + " hunts are") + " left for later." : ""),
         "success", "green");
     monsterHuntPublishNow();
+    return true;
+}
+
+/** A target picked by hand during a hunt is kept for the time between hunts. True when it was noted here. */
+function monsterHuntHoldsTarget(mode, options) {
+    var tracked = monsterHuntState.handled;
+    if (!tracked || !tracked.modeOwned || !monsterHuntEnabled() || bossInterruptState || mode === tracked.type ||
+        options.skipRegroup || options.interrupt || options.deathProtection) return false;
+    tracked.previousMode = mode;
+    if (mode !== "auto") tracked.previousSelected = mode;
+    monsterHuntSave(true);
+    monsterHuntLog((mode === "auto" ? "Auto" : monsterHuntMonsterName(mode)) +
+        " is the target between Monster Hunts now. Switch the hunts off to go there at once.", "info", "cyan");
     return true;
 }
 
@@ -528,8 +567,17 @@ function monsterHuntWatch(tracked) {
         tracked.lastProgressAt = timestamp;
         return;
     }
+    if (pendingMonsterModeChange && pendingMonsterModeChange.mode === tracked.type) {
+        tracked.lastProgressAt = timestamp;
+        return;
+    }
+    if (monsterHuntDeaths() > tracked.deathsAtStart) {
+        monsterHuntState.deadly[tracked.type] = timestamp;
+        monsterHuntAbandon(tracked, "the Warrior died");
+        return;
+    }
     if (monsterMode !== tracked.type) {
-        monsterHuntAbandon(tracked, "the hunt target was changed by hand", true);
+        monsterHuntAbandon(tracked, "the hunt target was changed", true);
         return;
     }
     if (count < tracked.lastCount) {
@@ -542,10 +590,6 @@ function monsterHuntWatch(tracked) {
         monsterHuntSave(false);
     }
 
-    if (monsterHuntDeaths() > tracked.deathsAtStart) {
-        monsterHuntAbandon(tracked, "the Warrior died");
-        return;
-    }
     var serverName = monsterHuntServerName();
     var hunted = active[0];
     if (hunted.sn && serverName && hunted.sn !== serverName) {
@@ -570,6 +614,34 @@ function monsterHuntWatch(tracked) {
             }
         }
     }
+}
+
+/**
+ * The pack to stand at while a hunt is on: monsters that take long to come back are fought pack by pack on their map, moving on once
+ * one has been empty for a few seconds. Null when one pack is all there is or it refills quickly.
+ */
+function monsterHuntPack(type) {
+    if (!monsterHuntSearchesSpawn() || monsterMode !== type) return null;
+    var base = findTrainingDestination(type);
+    var definition = G.monsters[type] || {};
+    if (!base || !((definition.respawn || 0) >= 20)) return null;
+    var packs = (G.maps[base.map].monsters || []).filter(function (pack) {
+        return pack.type === type && pack.count && pack.boundary && !pack.grow;
+    }).map(function (pack) {
+        return { map: base.map, x: (pack.boundary[0] + pack.boundary[2]) / 2, y: (pack.boundary[1] + pack.boundary[3]) / 2 };
+    });
+    if (packs.length < 2) return null;
+    var place = monsterHuntRuntime.pack;
+    if (!place || place.type !== type) place = monsterHuntRuntime.pack = { type: type, index: 0, emptySince: 0, seenAt: 0 };
+    var here = packs[place.index % packs.length];
+    if (character.map !== here.map || distance(character, here) > 200) place.emptySince = 0;
+    else if (!place.emptySince || now() - place.seenAt > 2000) place.emptySince = now();
+    else if (now() - place.emptySince > 3000) {
+        place.index = (place.index + 1) % packs.length;
+        place.emptySince = 0;
+    }
+    place.seenAt = now();
+    return packs[place.index % packs.length];
 }
 
 /**

@@ -30,8 +30,7 @@ function monsterHuntVisitBlockedReason() {
  * A visit that is only a turn-in does not need the Trio gathered yet: everybody meets at Daisy anyway.
  */
 function monsterHuntRequestBlockedReason(ignoreFormation) {
-    if (monsterMode !== "auto") return "not in Auto mode";
-    if (!autoSelectionInitialized) return "no Auto target chosen yet";
+    if (monsterMode === "auto" && !autoSelectionInitialized) return "no Auto target chosen yet";
     if (!ignoreFormation &&
         combatFormationStates().length < TEAM.length) {
         return "the Trio is not formed";
@@ -53,6 +52,23 @@ function monsterHuntEndVisit(cooldownMs) {
     monsterHuntPublishNow();
 }
 
+/**
+ * True while another held hunt can be finished first: one trip to Daisy then pays for several. A finished hunt is only worth its
+ * token until its own clock runs out, so five minutes stay in reserve.
+ */
+function monsterHuntNextOneFirst() {
+    var runtime = monsterHuntRuntime;
+    if (now() - (runtime.nextFirstAt || 0) >= 5000) {
+        runtime.nextFirstAt = now();
+        var best = monsterHuntChoose().best;
+        runtime.nextFirst = !!best && monsterHuntTeamHoldings(true).every(function (holding) {
+            return holding.c > 0 || holding.ms - best.verdict.estimate.totalSeconds * 1000 > MONSTER_HUNT_BANK_MARGIN_MS;
+        });
+        if (runtime.nextFirst) runtime.nextEvalAt = 0;
+    }
+    return runtime.nextFirst;
+}
+
 function monsterHuntMaybeStartVisit(wants) {
     var runtime = monsterHuntRuntime;
     var timestamp = now();
@@ -64,6 +80,7 @@ function monsterHuntMaybeStartVisit(wants) {
         requestBlock = monsterHuntRequestBlockedReason(hasTurnin);
         if (!hasTurnin && requestBlock) blocked = requestBlock;
     }
+    if (!blocked && monsterHuntNextOneFirst()) blocked = "another hunt comes first";
     runtime.blockedReason = blocked || "";
     if (blocked) {
         runtime.wantSince = 0;
@@ -123,7 +140,6 @@ function monsterHuntDriveVisit() {
         monsterHuntEndVisit(0);
         return false;
     }
-    if (visit.requests && monsterMode !== "auto") visit.requests = false;
 
     var limit = visit.purpose === "turnin" ? MONSTER_HUNT_TURNIN_TIMEOUT_MS : MONSTER_HUNT_TRIP_TIMEOUT_MS;
     var approach = monsterHuntApproachDaisy(visit.startedAt, limit);
@@ -186,8 +202,8 @@ function monsterHuntMaybeEvaluate() {
     var timestamp = now();
     if (timestamp < runtime.nextEvalAt) return;
     runtime.nextEvalAt = timestamp + 10000;
-    if (bossInterruptState || monsterMode !== "auto" || !setupComplete || maintenanceActive ||
-        scriptPaused || character.rip || !autoSelectionInitialized) return;
+    if (bossInterruptState || !setupComplete || maintenanceActive || scriptPaused || character.rip ||
+        monsterMode === "auto" && !autoSelectionInitialized) return;
     var choice = monsterHuntChoose();
     if (choice.transient || choice.blocked) return;
     runtime.nextEvalAt = timestamp + MONSTER_HUNT_EVAL_INTERVAL_MS;

@@ -909,7 +909,8 @@ function travelToTeamOrMonsters() {
     var plannedDestination = regroupTravelPlan && regroupTravelPlan.phase === "travel" &&
         regroupTravelPlan.destination ? regroupTravelPlan.destination : null;
     var staticBossDestination = plannedDestination ? null : trioStaticBossDestination(selectedMonster);
-    var dest = plannedDestination || staticBossDestination || findTrainingDestination(selectedMonster);
+    var dest = plannedDestination || staticBossDestination ||
+        (typeof monsterHuntPack === "function" && monsterHuntPack(selectedMonster)) || findTrainingDestination(selectedMonster);
     if (!dest && bossWatchFallbackType()) {
         travelType = bossWatchFallbackType();
         staticBossDestination = trioStaticBossDestination(travelType);
@@ -988,13 +989,15 @@ function findTrainingDestination(monsterType) {
                 locations.push({
                     map: mapName,
                     x: (pack.boundary[0] + pack.boundary[2]) / 2,
-                    y: (pack.boundary[1] + pack.boundary[3]) / 2
+                    y: (pack.boundary[1] + pack.boundary[3]) / 2,
+                    count: pack.count || 0
                 });
             } else if (pack.position) {
                 locations.push({
                     map: mapName,
                     x: pack.position[0],
-                    y: pack.position[1]
+                    y: pack.position[1],
+                    count: pack.count || 0
                 });
             }
         });
@@ -1008,7 +1011,7 @@ function findTrainingDestination(monsterType) {
         if (a.map === character.map && b.map === character.map) {
             return distance(character, a) - distance(character, b);
         }
-        return a.map < b.map ? -1 : 1;
+        return a.map === b.map ? b.count - a.count : a.map < b.map ? -1 : 1;
     });
 
     var result = locations.length ? locations[0] : null;
