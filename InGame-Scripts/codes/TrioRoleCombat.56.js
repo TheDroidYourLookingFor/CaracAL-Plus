@@ -577,6 +577,32 @@ if (role === "warrior") {
     trioInterval(warriorGearTick, 125);
 }
 
+/** How far the rest of this map's route is walked: up to the next door, Town cast or the end. */
+function trioWalkLeft() {
+    var x = character.real_x, y = character.real_y, left = 0, steps = smart.plot || [];
+    if (character.moving) {
+        left = Math.hypot(character.going_x - x, character.going_y - y);
+        x = character.going_x; y = character.going_y;
+    }
+    for (var i = 0; i < steps.length && !steps[i].transport && !steps[i].town; i++) {
+        left += Math.hypot(steps[i].x - x, steps[i].y - y);
+        x = steps[i].x; y = steps[i].y;
+    }
+    return left;
+}
+
+/** War Cry makes everybody near faster for a few seconds: on the road it is called when all walk together and still have a way to go. */
+function trioTravelWarcry() {
+    if (!CONFIG.enableWarcry || character.rip || scriptPaused || !setupComplete || alIsStopped() || character.cave || !smart.moving || !smart.found ||
+        trioTownCasting() || is_transporting(character) || character.s && character.s.warcry || TEAM.length < 2) return;
+    var mates = visibleTeammates();
+    if (mates.length < TEAM.length || !partyWithinRange(500) || !mates.every(function (mate) { return mate.moving && !(mate.c && mate.c.town); })) return;
+    if (trioWalkLeft() < 400) return;
+    castRoleCombatSkill("warcry", null, warriorManaFloor());
+}
+
+if (role === "warrior") trioInterval(trioTravelWarcry, 400);
+
 /** What damage skills leave the Warrior: enough for Hard Shell. In the long run they cost what the potions give, with or without it. */
 function warriorManaFloor() {
     var shell = G.skills.hardshell;
