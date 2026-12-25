@@ -752,6 +752,11 @@ function mainLoop() {
             trioLogWait(autoHoldReason);
             return;
         }
+        if (trioLeads && respawnHolding) {
+            if (smart.moving || is_moving(character)) holdTrioPosition();
+            set_message("Waiting for respawns");
+            return;
+        }
         travelToTeamOrMonsters(leader);
         return;
     }

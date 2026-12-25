@@ -39,6 +39,26 @@ function followerTargetMatchesWarrior(target) {
         leader.targetId === target.id && monsterIsSafeToClaim(target, target.mtype));
 }
 
+var respawnSpot = null;
+var respawnHolding = false;
+
+/**
+ * Where monsters come back within seconds, walking to the next pack costs more than waiting: once the last one near the Warrior
+ * is dead he stays as long as the way to the next would take, at most a little over the respawn time.
+ */
+function leaderWaitsForRespawn(target) {
+    var respawn = Number((G.monsters[selectedMonster] || {}).respawn);
+    if (!trioLeads || bossInterruptState || !(respawn > 0 && respawn <= 10)) return false;
+    var away = target ? distance(character, target) : Infinity;
+    if (target && (target.mtype !== selectedMonster || target.target && isCurrentPartyMember(target.target) || away <= 170)) {
+        respawnSpot = { type: selectedMonster, map: character.map, x: character.x, y: character.y, at: now() };
+        return false;
+    }
+    if (!respawnSpot || respawnSpot.type !== selectedMonster || respawnSpot.map !== character.map ||
+        Math.hypot(character.x - respawnSpot.x, character.y - respawnSpot.y) > 200) return false;
+    return now() - respawnSpot.at < Math.min(away / (character.speed || 70), respawn * 1.5 + 2) * 1000;
+}
+
 function findCombatTarget() {
     var timestamp = now();
 
@@ -59,6 +79,8 @@ function findCombatTarget() {
         _combatTargetCache = null;
     }
     var result = findCombatTargetUncached();
+    respawnHolding = leaderWaitsForRespawn(result);
+    if (respawnHolding) result = null;
     _combatTargetCacheKey = combatTargetCacheKey();
     _combatTargetCacheAt = now();
     _combatTargetCache = result;
