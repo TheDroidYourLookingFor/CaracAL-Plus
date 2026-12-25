@@ -1,5 +1,4 @@
 const DEFAULT_IGNORE_MAPS = [
-  "abtesting",
   "cgallery",
   "cyberland",
   "d2",
@@ -204,7 +203,7 @@ function planSmartPlot(from, to, options, G) {
   if (options && Number.isFinite(Number(options.speed)) && Number(options.speed) > 0) {
     opts.speed = Number(options.speed);
   }
-  if (options && options.useTown === false) {
+  if (options && options.useTown === false || G.maps[mapFrom]?.event) {
     opts.avoidTown = true;
   }
   if (options && options.getWithin !== undefined && Number.isFinite(Number(options.getWithin)) && Number(options.getWithin) >= 0) {
