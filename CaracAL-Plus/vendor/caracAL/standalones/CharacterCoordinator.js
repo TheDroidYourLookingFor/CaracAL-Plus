@@ -3268,7 +3268,8 @@ function read_trio_map_details(map_id) {
         if (!script && !typescript) {
           throw new Error("Configured lifecycle target has no CODE");
         }
-        const reused = self && !request.character && control_locks.get(targetName) === operation &&
+        const reused = self && !request.character && !request.recycleVisit &&
+          control_locks.get(targetName) === operation &&
           sourceProcess.tryPontyHop?.(patch);
         if (!reused) await softkill_block(target);
         if (self && control_locks.get(targetName) !== operation) {

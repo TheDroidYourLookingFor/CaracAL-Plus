@@ -1269,8 +1269,15 @@ async function make_game(proc_args, reusedVisit = false) {
 
   extensions.deploy = function (char_name, realm, script_file, game_version) {
     if (session.signal.aborted) return;
+    let recycleVisit = false;
+    if (proc_args.pontyVisit && !char_name && realm) {
+      const peakKiB = process.resourceUsage().maxRSS;
+      recycleVisit = peakKiB >= 216 * 1024;
+      console.info("Ponty worker peak KiB", peakKiB, "recycle", recycleVisit);
+    }
     process.send({
       type: "deploy",
+      ...(recycleVisit && { recycleVisit }),
       ...(char_name && { character: char_name }),
       ...(realm && { realm }),
       ...(script_file && { script: script_file }),
