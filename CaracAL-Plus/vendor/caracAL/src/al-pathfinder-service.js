@@ -213,7 +213,10 @@ function planSmartPlot(from, to, options, G) {
   if (options && Array.isArray(options.avoidMaps) && options.avoidMaps.length) {
     opts.avoidMaps = options.avoidMaps;
   }
-  if (G.maps.bank_b && !LOCKED_MAPS.includes(mapFrom) && !LOCKED_MAPS.includes(mapTo)) opts.avoidMaps = (opts.avoidMaps || []).concat(LOCKED_MAPS);
+  if (G.maps.bank_b && mapFrom !== "bank_u" && mapTo !== "bank_u") {
+    const locked = LOCKED_MAPS.filter(name => name !== mapFrom && name !== mapTo);
+    if (locked.length) opts.avoidMaps = (opts.avoidMaps || []).concat(locked);
+  }
   try {
     if (Array.isArray(options?.keys)) opts.keys = options.keys.filter(key => typeof key === "string");
     if (typeof from.in === "string" && from.in) opts.fromInstance = from.in;

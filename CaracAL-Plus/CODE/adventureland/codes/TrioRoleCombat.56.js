@@ -1057,7 +1057,7 @@ function mageWantsBlast(blast) {
 }
 
 async function mageStaffTick() {
-    if (mageStaffBusy || now() < mageStaffNextAt || character.rip || scriptPaused || !setupComplete || maintenanceActive || alIsStopped() ||
+    if (mageStaffBusy || trioTownCasting() || now() < mageStaffNextAt || character.rip || scriptPaused || !setupComplete || maintenanceActive || alIsStopped() ||
         courierTransferActive || courierEquipmentActive || safeCraftPreviewActive || (safeCraftState.pending && !safeCraftState.pending.unresolved) ||
         (character.q && (character.q.upgrade || character.q.compound))) return;
     var staffs = mageStaffs();
@@ -1173,7 +1173,7 @@ function travelBroomWantsBroom() {
 
 /** Swaps the Priest's mainhand to a broom while traveling and back to her combat weapon on arrival or heal need. */
 async function travelBroomTick() {
-    if (!travelBroomSupported() || travelBroomBusy || now() < travelBroomNextAt || character.rip || scriptPaused ||
+    if (!travelBroomSupported() || travelBroomBusy || typeof trioTownCasting === "function" && trioTownCasting() || now() < travelBroomNextAt || character.rip || scriptPaused ||
         !setupComplete || maintenanceActive || alIsStopped() || courierTransferActive || courierEquipmentActive ||
         safeCraftPreviewActive || (safeCraftState.pending && !safeCraftState.pending.unresolved) ||
         (character.q && (character.q.upgrade || character.q.compound))) return;
@@ -1567,6 +1567,7 @@ function priestCombat(target) {
 }
 
 function healWithoutInspecting(patient, combatTarget) {
+    if (trioTownCasting() && ratio(patient.hp, patient.max_hp) >= 0.5) return false;
 
     var result = performCombatAction("heal", function () { return heal(patient); });
     var targetToRestore = combatTarget && !combatTarget.dead ? combatTarget : null;

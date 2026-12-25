@@ -258,7 +258,8 @@ function merchantRefillSkill(vital) {
 
 /** Refills whichever of HP and MP is lower. HP comes first in an emergency and for a courier under attack. */
 function usePotions(hpFirst) {
-    if (character.rip || merchantTownCastBusy || merchantPotionCastBusy) return;
+    if (character.rip || merchantTownCastBusy || merchantPotionCastBusy ||
+        character.c && character.c.town && character.hp > character.max_hp * MERCHANT_CONFIG.emergencyHpBelow) return;
     var hp = ratio(character.hp, character.max_hp), hpSkill = merchantRefillSkill("hp"), mpSkill = merchantRefillSkill("mp");
     var skill = hpSkill && (!mpSkill || hpFirst || hp <= MERCHANT_CONFIG.emergencyHpBelow ||
         hp <= ratio(character.mp, character.max_mp)) ? hpSkill : mpSkill;

@@ -304,6 +304,7 @@ function trioPotionChoice(hpRatio, mpRatio) {
 function drinkPotion() {
     if (character.rip || trioRecoveryActionInFlight.use_hp || trioRecoveryActionInFlight.use_mp) return false;
     var hpRatio = ratio(character.hp, character.max_hp), mpRatio = ratio(character.mp, character.max_mp);
+    if (hpRatio >= CONFIG.retreatBelow && typeof trioTownCasting === "function" && trioTownCasting()) return false;
     var skill = trioPotionChoice(hpRatio, mpRatio);
     if (!skill || is_on_cooldown(skill)) return false;
     var potion = potionMeasurement(skill);
@@ -316,6 +317,7 @@ function drinkPotion() {
 
 function usePotions() {
 
+    if (typeof trioTownCasting === "function" && trioTownCasting()) return drinkPotion();
     if (typeof useVitalityElixirIfNeeded === "function") useVitalityElixirIfNeeded();
     if (typeof useTrioBoosters === "function") useTrioBoosters();
     if (character.rip) return false;
