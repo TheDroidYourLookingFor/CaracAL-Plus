@@ -182,7 +182,9 @@ CaracAL+ uses ALPathfinder 0.8.0 for headless movement and falls back to the gam
 
 On the main map, the Trio lets the planner compare Town with a clear walking route when teleporting would save enough distance to cover the cast. The Trio keeps walking under attack and can reconsider Town once clear.
 
-### Character latency
+### Character latency and pathfinding
+
+Open **Ping** to see pathfinding counts for each character. Plans counts route searches. Rejected counts routes that failed collision or waypoint checks before use. Lost counts steps the game refused during travel. Stalls counts six seconds without meaningful movement on a planned route. Native fallbacks counts searches handed to the game's built-in planner. Recovered counts trips that resumed moving after a problem, including a map change or at least 12 units of movement. Counts reset when the character runner restarts.
 
 The two-minute summary keeps rolling loop readings across server changes, including readings while connecting. It shows how many reports arrived and the age of the last one. Connection gaps contribute no samples. Ping history resets on each switch.
 

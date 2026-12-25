@@ -17146,7 +17146,7 @@
     const table = style(document.createElement("div"), { display: "grid", gap: "5px" });
     const heading = style(document.createElement("div"), { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" });
     const label = style(document.createElement("strong"), { color: "#f0c766" });
-    label.textContent = "Character latency";
+    label.textContent = "Character latency and pathfinding";
     const updated = style(document.createElement("span"), { fontSize: "12px", color: "#aaa" });
     updated.textContent = "Reading…";
     heading.append(label, updated);
@@ -17173,6 +17173,17 @@
             " · peak " + serverLatencyValue(row.recentPeakMs) + " · last " + Math.floor(row.lastLoopAgeMs / 1000) + "s ago";
           history.title = "Includes rolling 10-second readings across server changes. Gaps are excluded.";
           card.append(history);
+        }
+        if (row.paths) {
+          const paths = style(document.createElement("div"), {
+            gridColumn: "1 / -1", order: "2", fontSize: "12px", lineHeight: "1.5", color: "#c0cee2",
+          });
+          const p = row.paths;
+          paths.textContent = "Paths this session · Plans " + p.plans + " · Rejected " + p.rejected +
+            " · Lost " + p.lost + " · Stalls " + p.stalls + " · Native fallbacks " + p.fallbacks +
+            " · Recovered " + p.recovered;
+          paths.title = "Counts reset when the game runner restarts. A fallback uses the game's built-in pathfinder.";
+          card.append(paths);
         }
         card.append(who);
         for (const [title, key, warn, high] of [

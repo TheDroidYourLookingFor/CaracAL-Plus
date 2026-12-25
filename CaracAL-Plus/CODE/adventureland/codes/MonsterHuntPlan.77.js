@@ -412,12 +412,12 @@ function monsterHuntTeamWants() {
     return wants;
 }
 
+/** A hunt given up over its pace or a stall is judged once more after three minutes: whatever held the Trio up may be over. */
 function monsterHuntIsAbandoned(holding) {
-    var list = monsterHuntState.abandoned;
-    for (var i = 0; i < list.length; i++) {
-        if (list[i].name === holding.name && monsterHuntSameHunt(list[i], holding)) return true;
-    }
-    return false;
+    var entries = monsterHuntState.abandoned.filter(function (entry) {
+        return entry.name === holding.name && monsterHuntSameHunt(entry, holding);
+    });
+    return entries.length > 1 || entries.length === 1 && !(entries[0].retryAt <= now());
 }
 
 function monsterHuntPruneMemory(holdings) {
@@ -504,9 +504,19 @@ function monsterHuntNoteJudgements(evaluated, best) {
     monsterHuntSave(false);
 }
 
+/** The hunt that would run out while the best one is fought, if it can go first and the best one still be finished after it. */
+function monsterHuntUrgent(evaluated, best) {
+    var needed = function (entry) { return entry.verdict.estimate.totalSeconds * 1000; };
+    return evaluated.filter(function (entry) {
+        if (entry === best || !entry.verdict.ok) return false;
+        var both = needed(entry) + needed(best) + MONSTER_HUNT_RETURN_MARGIN_MS;
+        return entry.group.ms < both && best.group.ms > both;
+    }).sort(function (a, b) { return a.group.ms - b.group.ms; })[0] || null;
+}
+
 /**
  * Assesses every held hunt and picks the best one: the most tokens per minute among the hunts the Trio
- * can safely finish in time.  Returns {groups, evaluated, best, transient, blocked, reason}.
+ * can safely finish in time, but first the one that would run out meanwhile.  Returns {groups, evaluated, best, transient, blocked, reason}.
  */
 function monsterHuntChoose() {
     var groups = monsterHuntGroups();
@@ -526,6 +536,7 @@ function monsterHuntChoose() {
         entry.score = entry.group.holders.length / Math.max(30, entry.verdict.estimate.totalSeconds);
         if (!best || entry.score > best.score) best = entry;
     });
+    best = best && monsterHuntUrgent(evaluated, best) || best;
     monsterHuntNoteJudgements(evaluated, best);
     return { groups: groups, evaluated: evaluated, best: best };
 }
@@ -561,6 +572,7 @@ function monsterHuntAbandon(tracked, reason, keepMode) {
             sn: holding.sn,
             startedAt: holding.startedAt,
             lastCount: holding.c,
+            retryAt: /^(no kills|at the current pace)/.test(reason) ? timestamp + 180000 : undefined,
             expiresAt: timestamp + holding.ms + 60000
         });
     });

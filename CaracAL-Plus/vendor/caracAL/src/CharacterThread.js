@@ -1212,6 +1212,21 @@ function await_login_turn() {
 }
 const release_login_turn = () => process.send({ type: "login_turn_release" }, () => {});
 
+/** Copy only the current runner's numeric counters into the once-per-second diagnostic sample. */
+function reportPathfinding(sample, runner) {
+  try {
+    const counters = runner?.__caracalPathStats;
+    if (!counters) return;
+    const paths = {};
+    for (const key of ["plans", "rejected", "lost", "stalls", "fallbacks", "recovered"]) {
+      const count = counters[key];
+      if (!Number.isSafeInteger(count) || count < 0) return;
+      paths[key] = count;
+    }
+    sample.paths = paths;
+  } catch (_) {}
+}
+
 async function make_game(proc_args, reusedVisit = false) {
   const game_sources = game_files
     .get_game_files()
@@ -1501,6 +1516,7 @@ async function make_game(proc_args, reusedVisit = false) {
         if (process.connected === false) return;
         bindSpectatorSocket();
         const sample = latency.tick();
+        if (sample) reportPathfinding(sample, extensions.runner);
         const ch = game_context.character;
         if (!ch || !ch.name) {
           if (sample) process.send({ type: "pi_latency", latency: { ...sample, loading: true } }, () => {});

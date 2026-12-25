@@ -1,3 +1,78 @@
+/** Runs inside the character's runner. One position and one failed step survive route resets. */
+function createPathGuard() {
+  const stats = globalThis.__caracalPathStats ||= { plans: 0, rejected: 0, lost: 0, stalls: 0, fallbacks: 0, recovered: 0 };
+  let map, instance, x, y, since, failed, failures = 0, retryAt = 0, pending = false, active = false;
+  function observe(now) {
+    if (map !== character.map || instance !== character.in ||
+        Math.hypot(character.real_x - x, character.real_y - y) >= 12) {
+      if (pending && active) stats.recovered++;
+      map = character.map;
+      instance = character.in;
+      x = character.real_x;
+      y = character.real_y;
+      since = now;
+      failed = null;
+      pending = false;
+      failures = retryAt = 0;
+    }
+  }
+  function fail(step, stalled) {
+    const now = Date.now();
+    observe(now);
+    if (stalled) stats.stalls++;
+    else stats.lost++;
+    failed = step;
+    pending = true;
+    since = now;
+    failures++;
+    smart.plot = [];
+    smart.searching = smart.found = smart.try_exact_spot = false;
+    if (failures >= 3) {
+      retryAt = now + 2500;
+      smart.moving = false;
+      smart.on_done(false, "failed");
+    }
+  }
+  return {
+    stats, fail,
+    begin() {
+      const now = Date.now();
+      observe(now);
+      if (!active) since = now;
+      active = true;
+      stats.plans++;
+      return failures < 2;
+    },
+    blocked(step) {
+      return failed && step.map === failed.map && Math.hypot(step.x - failed.x, step.y - failed.y) < 1;
+    },
+    rejected() { stats.rejected++; pending = true; },
+    tick() {
+      const now = Date.now();
+      if (!smart.moving) {
+        active = pending = false;
+        since = now;
+        return false;
+      }
+      observe(now);
+      if (now < retryAt) return true;
+      if (retryAt) { retryAt = 0; failures = 0; }
+      if (smart.town || character.c && character.c.town || is_transporting(character) ||
+          character.rip || !can_walk(character)) {
+        since = now;
+        return true;
+      }
+      if (!active || !smart.found) {
+        since = now;
+        return false;
+      }
+      if (now - since < 6000) return false;
+      fail(smart.plot[0], true);
+      return true;
+    }
+  };
+}
+
 /**
  * Keep the game's route queue, edge rules and movement executor intact.
  * When CaracAL+ injects __caracalALPathfind (Rust/WASM ALPathfinder), try it
@@ -26,7 +101,8 @@ function optimizeRunnerPathfinding(source) {
     if (bfsMatch) {
       const indent = bfsMatch[1];
       const absIdx = startIdx + bfsMatch.index;
-      const alpfHook = `${indent}if (typeof __caracalALPathfind === "function") {
+      const alpfHook = `${indent}var _guard = globalThis.__caracalPathGuard || (globalThis.__caracalPathGuard = (${createPathGuard.toString().replace(/\n/g, "\n\t")})());
+${indent}if (_guard.begin() && typeof __caracalALPathfind === "function") {
 ${indent}\ttry {
 ${indent}\t\tvar _alpfFrom = function (x, y) { return __caracalALPathfind(
 ${indent}\t\t\t{ map: character.map, in: character.in, x: x, y: y },
@@ -35,15 +111,24 @@ ${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, routeMaps: sma
 ${indent}\t\t); };
 ${indent}\t\tvar _alpfWalks = function (x, y, step) { return step.town || step.transport || step.map !== character.map ||
 ${indent}\t\t\tcan_move({ map: character.map, x: x, y: y, going_x: step.x, going_y: step.y, base: character.base }); };
+${indent}\t\tvar _alpfValid = function (x, y, steps) {
+${indent}\t\t\tfor (var step of steps) {
+${indent}\t\t\t\tif (step.town || step.transport) break;
+${indent}\t\t\t\tif (step.map !== character.map || _guard.blocked(step) || !_alpfWalks(x, y, step)) return false;
+${indent}\t\t\t\tx = step.x; y = step.y;
+${indent}\t\t\t}
+${indent}\t\t\treturn true;
+${indent}\t\t};
 ${indent}\t\tvar _alpfPlot = _alpfFrom(character.real_x, character.real_y);
-${indent}\t\tif (_alpfPlot && _alpfPlot.length && !_alpfWalks(character.real_x, character.real_y, _alpfPlot[0])) {
+${indent}\t\tif (_alpfPlot && _alpfPlot.length && !_alpfValid(character.real_x, character.real_y, _alpfPlot)) {
+${indent}\t\t\t_guard.rejected();
 ${indent}\t\t\tvar _alpfNear = [[0, 6], [0, -6], [6, 0], [-6, 0], [6, 6], [-6, 6], [6, -6], [-6, -6], [0, 14], [0, -14], [14, 0], [-14, 0]];
 ${indent}\t\t\t_alpfPlot = null;
 ${indent}\t\t\tfor (var _alpfI = 0; _alpfI < _alpfNear.length && !_alpfPlot; _alpfI++) {
 ${indent}\t\t\t\tvar _alpfStep = { map: character.map, x: character.real_x + _alpfNear[_alpfI][0], y: character.real_y + _alpfNear[_alpfI][1] };
 ${indent}\t\t\t\tif (!_alpfWalks(character.real_x, character.real_y, _alpfStep)) continue;
 ${indent}\t\t\t\tvar _alpfRest = _alpfFrom(_alpfStep.x, _alpfStep.y);
-${indent}\t\t\t\tif (_alpfRest && _alpfRest.length && _alpfWalks(_alpfStep.x, _alpfStep.y, _alpfRest[0])) _alpfPlot = [_alpfStep].concat(_alpfRest);
+${indent}\t\t\t\tif (_alpfRest && _alpfRest.length && _alpfValid(_alpfStep.x, _alpfStep.y, _alpfRest)) _alpfPlot = [_alpfStep].concat(_alpfRest);
 ${indent}\t\t\t}
 ${indent}\t\t}
 ${indent}\t\tif (_alpfPlot && _alpfPlot.length) {
@@ -61,11 +146,19 @@ ${indent}\t\t\treturn;
 ${indent}\t\t}
 ${indent}\t} catch (_alpfErr) {}
 ${indent}}
+${indent}_guard.stats.fallbacks++;
 ${indent}bfs();`;
       out = out.slice(0, absIdx) + alpfHook + out.slice(absIdx + bfsMatch[0].length);
     }
   }
-  return out;
+  const lost = /game_log\(parent\.phrase\("code\.path_lost"\), "#CF5B5B"\);\s*(?:smart\.plot = \[\];\s*smart\.flags = \{\};\s*smart\.searching = smart\.found = false;|smart_move\(\{ map: smart\.map, x: smart\.x, y: smart\.y \}, smart\.on_done\);)/;
+  if (!out.includes("var _guard = globalThis.__caracalPathGuard") || !lost.test(out)) return out;
+  return out.replace("function smart_move_logic() {", `globalThis.__caracalPathStats = { plans: 0, rejected: 0, lost: 0, stalls: 0, fallbacks: 0, recovered: 0 };
+function smart_move_logic() {
+    if (globalThis.__caracalPathGuard && globalThis.__caracalPathGuard.tick()) return;`)
+    .replace("((smart.try_exact_spot && !smart.plot.length) || can_move_to(current.x, current.y))",
+      "can_move_to(current.x, current.y)")
+    .replace(lost, `globalThis.__caracalPathGuard.fail(current, false);`);
 }
 
 module.exports = { optimizeRunnerPathfinding };
