@@ -28,6 +28,7 @@ function caracalTimestamp() {
 }
 
 function caracalFinite(value) {
+    if (typeof value === "number") return Number.isFinite(value) ? value : null;
     if (value === null || value === undefined || typeof value === "boolean" ||
         typeof value !== "number" && typeof value !== "string" || typeof value === "string" && !value.trim()) return null;
     var number = Number(value);
@@ -609,7 +610,7 @@ function caracalAggregateHistory(memberRecords) {
     var result = { gold: [], xp: [], dps: [], kills: [] };
     var names = Object.keys(memberRecords || {});
     var bySeries = function (seriesName) {
-        var points = {};
+        var points = new Map();
         names.forEach(function (name) {
             var series = memberRecords[name] && memberRecords[name].history && memberRecords[name].history[seriesName];
             if (!Array.isArray(series)) return;
@@ -617,10 +618,10 @@ function caracalAggregateHistory(memberRecords) {
                 if (!Array.isArray(point) || point.length < 2) return;
                 var at = caracalFinite(point[0]);
                 var value = caracalFinite(point[1]);
-                if (at !== null && value !== null) points[at] = (points[at] || 0) + value;
+                if (at !== null && value !== null) points.set(at, (points.get(at) || 0) + value);
             });
         });
-        return Object.keys(points).map(function (at) { return [Number(at), points[at]]; }).sort(function (a, b) { return a[0] - b[0]; }).slice(-CARACAL_HISTORY_MAX_SAMPLES);
+        return Array.from(points.entries()).sort(function (a, b) { return a[0] - b[0]; }).slice(-CARACAL_HISTORY_MAX_SAMPLES);
     };
     ["gold", "xp", "dps", "kills"].forEach(function (name) { result[name] = bySeries(name); });
     return result;
@@ -1791,12 +1792,7 @@ function caracalV2LootRecord(trio) {
     var observedMonthly = caracalUpdateMonthlyLedger(trio, at);
     var directMonthly = caracalFarmMonthlyAggregate(trio, at,
         observedMonthly && observedMonthly.observedSince);
-    var events = [];
-    if (trio && trio.members) Object.keys(trio.members).forEach(function (name) {
-        var member = trio.members[name];
-        if (!member || !member.included || !member.metrics || !member.metrics.history) return;
-        events = caracalV2MergeItemEvents(events, member.metrics.history.items, at);
-    });
+    var events = trio && trio.history && Array.isArray(trio.history.items) ? trio.history.items : [];
     return {
         schema: "CaracAL.Loot.v2",
         version: CARACAL_PLUS_SCHEMA_VERSION,
@@ -2236,8 +2232,7 @@ function caracalPublishV2() {
     caracalInstallLootCapture();
     var dashboard = caracalV2DashboardRecord(null);
     var metrics = caracalV2MetricsRecord(name, dashboard);
-    dashboard = caracalV2DashboardRecord(metrics);
-    metrics = caracalV2MetricsRecord(name, dashboard);
+    dashboard.economy.goldPerHour = caracalFinite(metrics.goldPerHour);
 
     caracalPublishIfValid(caracalV2Key(name, "Dashboard.v2"), dashboard);
     caracalPublishIfValid(caracalV2Key(name, "Metrics.v2"), metrics);
@@ -2304,9 +2299,8 @@ function caracalPublishAll() {
     try {
         var name = caracalCharacterName();
         if (!name) return;
-        var metrics = caracalMetricsRecord(name, null);
-        var dashboard = caracalDashboardRecord(metrics);
-        metrics = caracalMetricsRecord(name, dashboard);
+        var dashboard = caracalDashboardRecord(null);
+        var metrics = caracalMetricsRecord(name, dashboard);
         dashboard = caracalDashboardRecord(metrics);
 
         caracalPublishIfValid(caracalKey(name, "Dashboard.v1"), dashboard);

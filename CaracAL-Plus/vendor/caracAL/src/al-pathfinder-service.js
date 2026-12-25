@@ -50,6 +50,15 @@ function ensurePrepared(G) {
   }
 }
 
+/** Prepare static geometry before login, skipping short-lived Ponty visits. */
+function warmPathfinder(G, storage, name) {
+  try {
+    const sweep = JSON.parse(storage?.getItem(name + ".MerchantPontyServerCycle.state") || "null");
+    if (["checking", "switching"].includes(sweep?.phase) && Date.now() - sweep.startedAt < 1800000) return false;
+  } catch (_) {}
+  return Boolean(ensurePrepared(G));
+}
+
 function convertNodesToSmartPlot(nodes) {
   if (!Array.isArray(nodes) || !nodes.length) return null;
   const plot = [];
@@ -137,6 +146,7 @@ function getPathfinderStatus() {
 }
 
 module.exports = {
+  warmPathfinder,
   DEFAULT_IGNORE_MAPS,
   convertNodesToSmartPlot,
   computeSmartPlot,

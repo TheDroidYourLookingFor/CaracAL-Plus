@@ -176,10 +176,14 @@ Cleave requires an axe or scythe and two safe targets. Stomp requires a Basher a
 
 ### Pathfinding
 
+The headless runner prepares map geometry before login so the first trip can use it immediately. Short Ponty visits skip this step when the sweep is active. Routes can still initialize the planner on demand.
+
 CaracAL+ uses ALPathfinder 0.8.0 for headless movement and falls back to the game’s search when a route cannot be followed. Run the start script after updating to refresh the installed packages.
 
 On the main map, the Trio lets the planner compare Town with a clear walking route when teleporting would save enough distance to cover the cast. The Trio keeps walking under attack and can reconsider Town once clear.
 
 ### Character latency
+
+The two-minute summary keeps rolling loop readings across server changes, including readings while connecting. It shows how many reports arrived and the age of the last one. Connection gaps contribute no samples. Ping history resets on each switch.
 
 Open Ping in the control panel or click the server and ping on a Live party card. Each running character shows the latest game round trip, average over the last 40 replies, and jitter (mean absolute change between successive replies). Loop avg and Loop peak measure how late the character process ran its 125 ms spectator timer over the last ten seconds. High loop delay can indicate local processing stalls. The separate server list measures TCP latency. The panel refreshes character readings every two seconds while visible.

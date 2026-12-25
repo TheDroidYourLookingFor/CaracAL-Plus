@@ -16405,9 +16405,16 @@
         const name = document.createElement("strong");
         name.textContent = row.name;
         const age = style(document.createElement("div"), { fontSize: "11px", color: row.stale ? "#ffadad" : "#aab4c4" });
-        age.textContent = row.stale ? "Stale · waiting for data" : !row.count ? "Waiting for ping" :
+        age.textContent = row.offline ? "Disconnected · last reading" : row.loading ? "Connecting" : row.stale ? "Stale · waiting for data" : !row.count ? "Waiting for ping" :
           row.count + (row.count === 1 ? " reply" : " replies") + " · " + Math.floor(row.ageMs / 1000) + "s ago";
         who.append(name, age);
+        if (row.reports) {
+          const history = style(document.createElement("div"), { gridColumn: "1 / -1", order: "1", fontSize: "11px", color: "#aab4c4" });
+          history.textContent = "2 min · " + row.reports + " loop reports · avg " + serverLatencyValue(row.recentLoopMs) +
+            " · peak " + serverLatencyValue(row.recentPeakMs) + " · last " + Math.floor(row.lastLoopAgeMs / 1000) + "s ago";
+          history.title = "Includes rolling 10-second readings across server changes. Gaps are excluded.";
+          card.append(history);
+        }
         card.append(who);
         for (const [title, key, warn, high] of [
           ["Current", "pingMs", 100, 250], ["Average", "averageMs", 100, 250], ["Jitter", "jitterMs", 20, 60],

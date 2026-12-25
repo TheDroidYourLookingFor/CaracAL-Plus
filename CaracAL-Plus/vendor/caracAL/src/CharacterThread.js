@@ -1344,6 +1344,10 @@ async function make_game(proc_args) {
         break;
     }
   });
+  const warmStart = performance.now();
+  if (require("./al-pathfinder-service").warmPathfinder(game_context.G, game_context._localStorage, proc_args.cname)) {
+    console.info("ALPathfinder ready before login in " + Math.round(performance.now() - warmStart) + " ms");
+  }
   await await_login_turn();
   vm.runInContext("the_game()", game_context);
   game_context.socket?.once("start", release_login_turn);
@@ -1361,7 +1365,7 @@ async function make_game(proc_args) {
   try {
     const { readBossTimers } = require("./boss-timers");
     const frameInterval = 125;
-    const latency = require("./character-latency").characterLatency(frameInterval);
+    const latency = require("./character-latency").characterLatency(frameInterval, performance.now());
     let nextTimersAt = 0;
     const gearChange = require("./live-gear").gearWatch();
     const { goldEvent } = require("./GoldLedger");
@@ -1426,8 +1430,12 @@ async function make_game(proc_args) {
       try {
         if (process.connected === false) return;
         bindSpectatorSocket();
+        const sample = latency.tick();
         const ch = game_context.character;
-        if (!ch || !ch.name) return;
+        if (!ch || !ch.name) {
+          if (sample) process.send({ type: "pi_latency", latency: { ...sample, loading: true } }, () => {});
+          return;
+        }
         if (Date.now() >= nextTimersAt) {
           nextTimersAt = Date.now() + 5000;
           try {
@@ -1502,7 +1510,7 @@ async function make_game(proc_args) {
         const events = spectatorEvents.splice(0, spectatorEvents.length);
         process.send({
           type: "pi_spectator_frame",
-          latency: latency.tick(),
+          latency: sample,
           gear: gearChange(ch, game_context.G),
           frame: { at: Date.now(), self, entities: ents, events },
         }, () => {});

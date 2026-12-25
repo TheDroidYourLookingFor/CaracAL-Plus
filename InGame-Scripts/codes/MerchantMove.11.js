@@ -214,7 +214,12 @@ function checkMerchantEmergency() {
     if (now() < mrt.nextEscapeAt) return true;
     mrt.nextEscapeAt = now() + 1000;
     if (smart.moving) Promise.resolve(stop("smart")).catch(function () {});
-    merchantActivity("safety", "Threat detected; interrupting work to escape.", "warning");
+    var threatName = threat.name || threat.mtype || "a monster";
+    if (mrt.lastThreatName !== threatName || now() - (mrt.lastThreatNoticeAt || 0) >= 15000) {
+        mrt.lastThreatName = threatName;
+        mrt.lastThreatNoticeAt = now();
+        merchantActivity("safety", "Threat: " + threatName + " at " + Math.round(distance(character, threat)) + " px; interrupting work to escape.", "warning");
+    }
     var escapeOwner = merchantSafetyOwner();
     var escapePromise = Promise.resolve().then(function () { return escapeDanger(threat, escapeOwner); })
         .catch(function (error) { if (merchantSafetyOwned(escapeOwner)) logError("Emergency escape", error, "safety"); })
@@ -281,6 +286,24 @@ var _merchantThreatCacheMap = null;
 
 var MERCHANT_THREAT_CACHE_MS = 1000;
 
+/**
+ * The nearest monster after the Merchant that matters, or null. One that needs more than 3 s to reach him does not count, and
+ * neither do ones that together could not bring him to the emergency HP within 20 s, like an Arctic Bee.
+ */
+function merchantFindThreat() {
+    var nearest = null, nearestAt = Infinity, damage = 0;
+    for (var id in parent.entities) {
+        var monster = parent.entities[id];
+        if (!monster || monster.type !== "monster" || monster.dead || monster.visible === false || monster.target !== character.name) continue;
+        var kind = G.monsters[monster.mtype] || {}, away = distance(character, monster);
+        if (away > (monster.range || kind.range || 0) + 3 * Math.max(monster.speed || 0, kind.charge || 0) + 50) continue;
+        var attack = monster.attack || kind.attack, frequency = monster.frequency || kind.frequency;
+        damage += attack > 0 ? attack * (frequency || 1) : Infinity;
+        if (away < nearestAt) { nearest = monster; nearestAt = away; }
+    }
+    return damage * 20 < character.hp - character.max_hp * MERCHANT_CONFIG.emergencyHpBelow ? null : nearest;
+}
+
 function threatNearby() {
 
     var timestamp = now();
@@ -288,7 +311,7 @@ function threatNearby() {
         timestamp - _merchantThreatCacheAt < MERCHANT_THREAT_CACHE_MS) {
         return _merchantThreatCache;
     }
-    _merchantThreatCache = get_nearest_monster({ target: character });
+    _merchantThreatCache = merchantFindThreat();
     _merchantThreatCacheAt = timestamp;
     _merchantThreatCacheMap = character.map;
     return _merchantThreatCache;
