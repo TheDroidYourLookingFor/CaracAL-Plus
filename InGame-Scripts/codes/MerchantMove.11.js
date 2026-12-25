@@ -533,7 +533,7 @@ async function merchantGo(destination, options) {
         }
 
         merchantCheckpoint();
-        if (!options || (!options.mluckPatrolSeen && !options.arrivalCheck && options.townShortcut !== false)) await merchantTownFirst(destination);
+        if (!options || (!options.mluckPatrolSeen && (!options.arrivalCheck || options.stopInReach) && options.townShortcut !== false)) await merchantTownFirst(destination);
         merchantCheckpoint();
 
         var patrolSeen = (options && options.mluckPatrolSeen) || {};
@@ -545,6 +545,7 @@ async function merchantGo(destination, options) {
             can_move_to(Number(destination.x), Number(destination.y));
         var movePromise = Promise.resolve(directRoute ?
             move(Number(destination.x), Number(destination.y)) : smart_move(destination));
+        movePromise.catch(function () { });
         var routeCacheKey = options && options.cacheSmartRoute;
         var reusedSmartRoute = !directRoute && merchantReuseSmartRoute(routeCacheKey, destination);
         var stopRouteWatch = directRoute || reusedSmartRoute ? null : merchantWatchSmartRoute(routeCacheKey, destination);
@@ -560,7 +561,10 @@ async function merchantGo(destination, options) {
                     var arrival = null;
                     try { arrival = options.arrivalCheck(); } catch (_) { arrival = null; }
                     if (arrival) {
-                        try { if (smart.moving) stop("smart"); } catch (_) { }
+                        try {
+                            if (smart.moving) stop("smart");
+                            else if (options.stopInReach && is_moving(character) && !is_transporting(character)) stop("move");
+                        } catch (_) { }
                         resolve(arrival);
                         return;
                     }
@@ -646,7 +650,7 @@ async function merchantGo(destination, options) {
 }
 
 /**
- * Uses an NPC: walks there with merchantGo only when the merchant is not already within the server's interaction range of it
+ * Uses an NPC: walks towards it with merchantGo, and only until it is in reach, when the merchant is not already within the server's interaction range of it
  * (alNpcReady in Shared.1). destination is find_npc(npcId); npcId picks the range for that NPC.
  */
 async function merchantGoNpc(destination, npcId, options) {
@@ -659,7 +663,12 @@ async function merchantGoNpc(destination, npcId, options) {
             return { success: true, inRange: true };
         }
     }
-    return merchantGo(destination, options);
+    if (typeof alNpcInRange !== "function") return merchantGo(destination, options);
+    var result = await merchantGo(destination, Object.assign({ stopInReach: true, arrivalCheck: function () {
+        return alNpcInRange(destination, npcId) && { success: true, inRange: true };
+    } }, options));
+    await alNpcReady(destination, npcId);
+    return result;
 }
 
 async function waitForMerchantTownSkill() {

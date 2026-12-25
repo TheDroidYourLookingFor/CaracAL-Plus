@@ -3507,12 +3507,12 @@
         display: flex; justify-content: space-between; gap: 10px;
         font-size: 10px; font-weight: 600;
       }
-      body.caracal-live-layout .clive-modal-backdrop[data-modal="tracker"] {
+      body.caracal-live-layout .clive-modal-backdrop:is([data-modal="tracker"], [data-modal="ledger"]) {
         display: block;
         background: transparent;
         pointer-events: none;
       }
-      body.caracal-live-layout .clive-modal-backdrop[data-modal="tracker"] .clive-modal {
+      body.caracal-live-layout .clive-modal-backdrop:is([data-modal="tracker"], [data-modal="ledger"]) .clive-modal {
         position: fixed;
         top: 6vh;
         left: 50%;
@@ -3528,7 +3528,7 @@
         pointer-events: auto;
         box-shadow: 0 12px 42px rgba(0, 0, 0, .72);
       }
-      body.caracal-live-layout .clive-modal-backdrop[data-modal="tracker"] .clive-panel-head {
+      body.caracal-live-layout .clive-modal-backdrop:is([data-modal="tracker"], [data-modal="ledger"]) .clive-panel-head {
         cursor: move;
         user-select: none;
       }
