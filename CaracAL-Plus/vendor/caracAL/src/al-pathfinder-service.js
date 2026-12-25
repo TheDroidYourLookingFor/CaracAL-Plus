@@ -130,7 +130,30 @@ function computeSmartPlot(from, to, options, G) {
     }
     lastPrepareError = null;
     const raw = pf.getPath(mapFrom, xFrom, yFrom, mapTo, xTo, yTo, opts);
-    return convertNodesToSmartPlot(raw);
+    if (raw?.length) return convertNodesToSmartPlot(raw);
+    if (mapFrom === mapTo || mapFrom.startsWith("zone_") || mapTo.startsWith("zone_") ||
+        (from.in && from.in !== mapFrom) || (to.in && to.in !== mapTo)) return null;
+    const spawn = G.maps[mapFrom]?.spawns?.[0];
+    if (options?.useTown === true && Number.isFinite(spawn?.[0]) && Number.isFinite(spawn[1]) &&
+        Math.hypot(xFrom - spawn[0], yFrom - spawn[1]) > 20) {
+      const route = convertNodesToSmartPlot(pf.getPath(mapFrom, spawn[0], spawn[1], mapTo, xTo, yTo,
+        { ...opts, avoidTown: true }));
+      if (route?.length && route.at(-1).map === mapTo) {
+        route.unshift({ map: mapFrom, x: spawn[0], y: spawn[1], town: true });
+        return route;
+      }
+    }
+    if (typeof options?.canStep !== "function") return null;
+    for (const [dx, dy] of [[-6, 6], [6, 6], [-6, -6], [6, -6], [0, 10], [0, -10], [10, 0], [-10, 0]]) {
+      const x = Math.round(xFrom + dx), y = Math.round(yFrom + dy);
+      if (!options.canStep(x, y)) continue;
+      const route = convertNodesToSmartPlot(pf.getPath(mapFrom, x, y, mapTo, xTo, yTo, opts));
+      if (route?.length && route.at(-1).map === mapTo) {
+        route.unshift({ map: mapFrom, x, y });
+        return route;
+      }
+    }
+    return null;
   } catch (err) {
     lastPrepareError = err;
     return null;

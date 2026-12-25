@@ -668,7 +668,10 @@ function sweepWeakMonsters() {
     if (!multiTargetSkillsAllowed() || parent.is_pvp ||
         (G.maps[character.map] && G.maps[character.map].pvp)) return false;
     var leader = freshWarriorState();
-    if (!leader || leader.rip || !leader.readyForParty || combatFormationStates().length < trioQuorum("minimumCombatMembers")) return false;
+    if (!leader || leader.rip || !leader.readyForParty ||
+        (!trioLeads && ((leader.map && leader.map !== character.map) ||
+            (leader.destination && leader.destination.map && leader.destination.map !== character.map))) ||
+        combatFormationStates().length < trioQuorum("minimumCombatMembers")) return false;
     var mpRatio = ratio(character.mp, character.max_mp);
     if (role === "ranger" && mpRatio > 0.30) {
         var volleys = [["5shot", 5, 4], ["3shot", 3, 2]];

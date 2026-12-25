@@ -643,7 +643,7 @@ function trioRouteFollowerToWarriorTarget(position) {
                 Math.hypot(smartX - position.x, smartY - position.y) >=
                     TRIO_FOLLOWER_RETARGET_PX;
         }
-        if (!pathChanged) return "traveling";
+        if (!pathChanged || (smart.moving && smart.map === position.map && position.map !== character.map)) return "traveling";
         if (smart.moving && !smart.found &&
             smart.map === position.map) {
             return "traveling";
@@ -733,15 +733,18 @@ function rangerEscapeStep(entity, dx, dy) {
     var reach = ((G.skills.heal || {}).range || healer.range || 0) * 0.9;
     var best = null;
     var bestScore = -Infinity;
+    var currentGap = Math.hypot(character.x - entity.x, character.y - entity.y);
     for (var angle of [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2]) {
+        var cosine = Math.cos(angle), sine = Math.sin(angle);
+        var stepX = dx * cosine - dy * sine, stepY = dy * cosine + dx * sine;
         for (var step of [80, 40]) {
-            var x = character.x + step * (dx * Math.cos(angle) - dy * Math.sin(angle));
-            var y = character.y + step * (dy * Math.cos(angle) + dx * Math.sin(angle));
+            var x = character.x + step * stepX;
+            var y = character.y + step * stepY;
             var fromLeader = Math.hypot(x - leader.x, y - leader.y);
             if (!(fromLeader <= CONFIG.followDistance && Math.hypot(x - healer.x, y - healer.y) <= reach)) continue;
             var clearance = Math.hypot(x - entity.x, y - entity.y);
             var score = clearance - fromLeader * 0.2;
-            if (score > bestScore && clearance > Math.hypot(character.x - entity.x, character.y - entity.y) &&
+            if (score > bestScore && clearance > currentGap &&
                 can_move_to(x, y)) {
                 best = { x: x, y: y };
                 bestScore = score;
@@ -787,10 +790,10 @@ function trioFollowHoppingEvent() {
     return true;
 }
 
-function travelToTeamOrMonsters() {
+function travelToTeamOrMonsters(knownLeader) {
     if (trioReplanHurriedTrip()) return;
     if (!trioLeads) {
-        var leader = freshWarriorState();
+        var leader = knownLeader === undefined ? freshWarriorState() : knownLeader;
         if (!leader || leader.rip || leader.scriptPaused || !leader.map ||
             !isFinite(Number(leader.x)) || !isFinite(Number(leader.y))) {
             holdTrioPosition();
@@ -880,7 +883,7 @@ function travelToTeamOrMonsters() {
                     Math.hypot(smartX - destination.x, smartY - destination.y) >=
                         TRIO_FOLLOWER_RETARGET_PX;
             }
-            if (!pathChanged) {
+            if (!pathChanged || (smart.moving && smart.map === destination.map && destination.map !== character.map)) {
                 set_message("Following Warrior toward " + destination.map);
                 return;
             }

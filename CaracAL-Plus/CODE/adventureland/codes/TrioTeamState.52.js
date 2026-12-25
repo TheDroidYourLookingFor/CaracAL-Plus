@@ -271,7 +271,22 @@ function ownState() {
         cachedStateInventoryAt = stateTime;
     }
     var courierItems = cachedStateCourierItems;
-    var vitalityNeed = vitalityElixirRestockNeeded();
+    var primary = configuredVitalityElixirName(), fallback = configuredVitalityFallbackElixirName();
+    var hpCount = 0, mpCount = 0, primaryCount = 0, fallbackCount = 0, tomes = 0;
+    var items = character.items;
+    for (var i = 0; i < items.length; i++) {
+        var item = items[i];
+        if (!item) continue;
+        var qty = item.q || 1;
+        if (item.name === "hpot0") hpCount += qty;
+        if (item.name === "mpot0") mpCount += qty;
+        if (item.name === primary) primaryCount += qty;
+        if (fallback && item.name === fallback) fallbackCount += qty;
+        if (item.name === "xptome") tomes += qty;
+    }
+    var vitalityNeed = vitalityElixirRestockNeeded(Math.max(0, primaryCount) + Math.max(0, fallbackCount));
+    var needsPotions = potionMaintenanceNeeded(hpCount, mpCount);
+    var nearlyFull = inventoryNearlyFull();
     var targetSnapshot = currentTargetSnapshot();
     var ownHome = typeof homeServerSyncOwnHome === "function" ? homeServerSyncOwnHome() : {
         key: character.home || null,
@@ -304,11 +319,11 @@ function ownState() {
         range: character.range || 0,
         mp_cost: character.mp_cost || 0,
         rip: !!character.rip,
-        hpPotionCount: quantity("hpot0"),
-        mpPotionCount: quantity("mpot0"),
-        vitalityElixirCount: quantity(configuredVitalityElixirName()),
-        vitalityElixirFallbackName: configuredVitalityFallbackElixirName(),
-        vitalityElixirFallbackCount: configuredVitalityFallbackElixirName() ? quantity(configuredVitalityFallbackElixirName()) : 0,
+        hpPotionCount: hpCount,
+        mpPotionCount: mpCount,
+        vitalityElixirCount: primaryCount,
+        vitalityElixirFallbackName: fallback,
+        vitalityElixirFallbackCount: fallbackCount,
         frequency: character.frequency || 1,
         armor: character.armor || 0,
         resistance: character.resistance || 0,
@@ -362,29 +377,29 @@ function ownState() {
         town: !!(character.c && character.c.town),
         courier: {
 
-            enabled: CONFIG.courierEnabled || inventoryNearlyFull(),
+            enabled: CONFIG.courierEnabled || nearlyFull,
             pickupExclusionsVersion: 1,
-            available: (setupComplete || inventoryNearlyFull()) && !maintenanceActive &&
+            available: (setupComplete || nearlyFull) && !maintenanceActive &&
                 !scriptPaused && !character.rip,
-            trigger: potionMaintenanceNeeded() || vitalityNeed > 0 || inventoryNearlyFull(),
-            potionTrigger: potionMaintenanceNeeded(),
-            hpNeeded: courierPotionNeed("hpot0"),
-            mpNeeded: courierPotionNeed("mpot0"),
-            vitalityElixirName: configuredVitalityElixirName(),
-            vitalityElixirCount: quantity(configuredVitalityElixirName()),
-            vitalityElixirFallbackName: configuredVitalityFallbackElixirName(),
-            vitalityElixirFallbackCount: configuredVitalityFallbackElixirName() ? quantity(configuredVitalityFallbackElixirName()) : 0,
+            trigger: needsPotions || vitalityNeed > 0 || nearlyFull,
+            potionTrigger: needsPotions,
+            hpNeeded: courierPotionNeed("hpot0", needsPotions, hpCount),
+            mpNeeded: courierPotionNeed("mpot0", needsPotions, mpCount),
+            vitalityElixirName: primary,
+            vitalityElixirCount: primaryCount,
+            vitalityElixirFallbackName: fallback,
+            vitalityElixirFallbackCount: fallbackCount,
             vitalityElixirRestockAt: Math.max(0, Math.floor(CONFIG.vitalityElixirRestockAt || 0)),
             vitalityElixirTarget: Math.max(
                 Math.max(0, Math.floor(CONFIG.vitalityElixirRestockAt || 0)),
                 Math.floor(CONFIG.vitalityElixirTarget || 0)
             ),
             boostersMissing: trioBoostersMissing(),
-            tomeCount: quantity("xptome"),
+            tomeCount: tomes,
             tomeTarget: CONFIG.useTomes ? Math.max(0, Math.floor(CONFIG.xpTomeTarget || 0)) : 0,
             vitalityElixirTrigger: vitalityNeed > 0,
             vitalityElixirNeed: vitalityNeed,
-            critical: criticallyLowOnPotions(),
+            critical: criticallyLowOnPotions(hpCount, mpCount),
             pickupCount: courierItems.length,
             pickupItems: courierItems,
             gearEquipped: sessionCourierEquips,
@@ -400,8 +415,8 @@ function ownState() {
         equipment: cachedStateEquipment,
 
         destination: trioLeads && setupComplete && !maintenanceActive &&
-            !scriptPaused && !character.rip && !is_transporting(character) &&
-            !(character.c && character.c.town) ? (function () {
+            !scriptPaused && !character.rip && (coordinatedHuntDestination ||
+            (!is_transporting(character) && !(character.c && character.c.town))) ? (function () {
                 var destination = coordinatedHuntDestination || (smart.moving ? {
                     map: smart.map,
                     x: smart.x,

@@ -272,8 +272,8 @@ function vitalityElixirBuffActive() {
     return !Number.isFinite(expires) || expires > Date.now();
 }
 
-function vitalityElixirRestockNeeded() {
-    var count = vitalityElixirHeld();
+function vitalityElixirRestockNeeded(count) {
+    if (count === undefined) count = vitalityElixirHeld();
     var restockAt = Math.max(0, Math.floor(CONFIG.vitalityElixirRestockAt || 0));
     var target = Math.max(restockAt, Math.floor(CONFIG.vitalityElixirTarget || 0));
     return count < restockAt ? Math.max(0, target - count) : 0;
@@ -405,25 +405,27 @@ function courierShouldReplaceTownTrip() {
     return true;
 }
 
-function potionMaintenanceNeeded() {
+function potionMaintenanceNeeded(hp, mp) {
     var target = Math.max(0, Math.floor(CONFIG.potionTarget || 0));
     var tolerance = Math.max(500, Math.floor(CONFIG.courierTopOffTolerance || 0));
-    var hp = quantity("hpot0"), mp = quantity("mpot0");
+    if (hp === undefined) hp = quantity("hpot0");
+    if (mp === undefined) mp = quantity("mpot0");
     return (hp <= CONFIG.potionRestockAt && Math.max(0, target - hp) >= tolerance) ||
         (mp <= CONFIG.potionRestockAt && Math.max(0, target - mp) >= tolerance);
 }
 
-function courierPotionNeed(itemName) {
-    if (!potionMaintenanceNeeded()) return 0;
+function courierPotionNeed(itemName, triggered, held) {
+    if (!(triggered === undefined ? potionMaintenanceNeeded() : triggered)) return 0;
     var target = Math.max(0, Math.floor(CONFIG.potionTarget || 0));
     var tolerance = Math.max(500, Math.floor(CONFIG.courierTopOffTolerance || 0));
-    var missing = Math.max(0, target - quantity(itemName));
+    var missing = Math.max(0, target - (held === undefined ? quantity(itemName) : held));
     return missing >= tolerance ? missing : 0;
 }
 
-function criticallyLowOnPotions() {
+function criticallyLowOnPotions(hp, mp) {
     var critical = Math.max(trioHasMerchant() ? 0 : 200, CONFIG.courierCriticalPotionCount || 0);
-    return quantity("hpot0") <= critical || quantity("mpot0") <= critical;
+    return (hp === undefined ? quantity("hpot0") : hp) <= critical ||
+        (mp === undefined ? quantity("mpot0") : mp) <= critical;
 }
 
 function inventoryNearlyFull() {

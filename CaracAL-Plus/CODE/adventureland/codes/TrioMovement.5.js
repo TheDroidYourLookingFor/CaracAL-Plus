@@ -93,8 +93,9 @@ function trioLeaderMovementHandoff(leader) {
         trioLeaderHandoffSignature !== signature;
     trioLeaderHandoffSignature = signature;
     var goal = leader.destination;
-    var onCourse = !!(travelPromise && goal && lastTravelDestination === goal.map + "|" + Number(goal.x) + "|" + Number(goal.y));
-    if (mapChanged && !onCourse) {
+    var onCourse = !!(travelPromise && goal && (lastTravelDestination === goal.map + "|" + Number(goal.x) + "|" + Number(goal.y) ||
+        (smart.moving && smart.map === goal.map && goal.map !== character.map)));
+    if (mapChanged && !onCourse && !is_transporting(character) && !(character.c && character.c.town)) {
         lastTravelDestination = null;
         if (typeof holdTrioPosition === "function") holdTrioPosition();
         else if (typeof cancelSmartTravel === "function") cancelSmartTravel();
@@ -121,7 +122,7 @@ function trioLeaderMovementHandoff(leader) {
         if (smartPathSearching) {
             if (!trioLeaderHandoffSearchAt) trioLeaderHandoffSearchAt = timestamp;
             var searchDuration = timestamp - trioLeaderHandoffSearchAt;
-            if (searchDuration >= retryWindow * 2 && !trioLeaderHandoffSearchLogged) {
+            if (smart.map === character.map && searchDuration >= retryWindow * 2 && !trioLeaderHandoffSearchLogged) {
                 trioLeaderHandoffSearchLogged = true;
                 trioActivity("movement", "Smart path search to " + smart.map + " (" +
                     Math.round(Number(smart.x) || 0) + ", " + Math.round(Number(smart.y) || 0) +
@@ -153,8 +154,9 @@ function trioLeaderMovementHandoff(leader) {
         !is_moving(character) && !is_transporting(character);
     var smartPathStillSearching = typeof smart !== "undefined" && smart && smart.moving &&
         !smart.found;
+    var searchLimit = smartPathStillSearching && smart.map && smart.map !== character.map && !trioCaveUnderway() ? retryWindow * 2 : TRIO_PATH_SEARCH_MAX_MS;
     var pathSearchExpired = smartPathStillSearching && trioLeaderHandoffSearchAt > 0 &&
-        timestamp - trioLeaderHandoffSearchAt >= TRIO_PATH_SEARCH_MAX_MS;
+        timestamp - trioLeaderHandoffSearchAt >= searchLimit && timestamp - trioLeaderHandoffProgressAt >= retryWindow * 2;
     var routeBlocked = routeActive && !is_transporting(character) &&
         (pathSearchExpired || (!smartPathStillSearching && trioLeaderHandoffProgressAt > 0 &&
             timestamp - trioLeaderHandoffProgressAt >= retryWindow * 2));
@@ -174,7 +176,7 @@ function trioLeaderMovementHandoff(leader) {
             trioLeaderHandoffLogAt = timestamp;
             trioActivity("movement", pathSearchExpired ?
                 "Smart path search to " + smart.map + " exceeded " +
-                    Math.round(TRIO_PATH_SEARCH_MAX_MS / 1000) + "s; releasing it for a bounded retry." :
+                    Math.round(searchLimit / 1000) + "s; releasing it for a bounded retry." :
                 "Follower made no progress after route planning; releasing the route for a bounded retry.", "warning");
         }
     }
@@ -749,7 +751,7 @@ function mainLoop() {
             trioLogWait(autoHoldReason);
             return;
         }
-        travelToTeamOrMonsters();
+        travelToTeamOrMonsters(leader);
         return;
     }
 
@@ -767,7 +769,7 @@ function mainLoop() {
         return;
     }
     if (!trioLeads) {
-        var sharedWarrior = freshWarriorState();
+        var sharedWarrior = leader;
         var sharedTargetPosition = trioFreshWarriorTargetPosition(sharedWarrior);
         setPrivateCombatTarget(target);
         if (!sharedTargetPosition || sharedTargetPosition.id !== target.id) {
