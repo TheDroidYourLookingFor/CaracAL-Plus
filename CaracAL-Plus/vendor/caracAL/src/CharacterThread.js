@@ -144,6 +144,11 @@ async function ev_files(locations, context, is_current = null) {
         );
       }
     }
+    if (path.basename(location) === "game.js") {
+      const optimized = require("./headless-map").optimizeHeadlessMap(text);
+      if (optimized !== text) console.info("Headless map tile optimization enabled");
+      text = optimized;
+    }
     if (path.basename(location) === "game.js" && text.includes("reindeer_")) {
       text = [
         'if (typeof reindeer_rescue_monster !== "function") { var reindeer_rescue_monster = function () { return false; }; }',

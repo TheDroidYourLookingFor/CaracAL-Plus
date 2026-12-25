@@ -398,7 +398,8 @@ function alRegisterDurableStateKeys() {
     });
 }
 
-function alDurableStateContainsSecretKey(value, depth, seen) {
+/** Only the two Loot.v2 item maps can hold these numeric game currency counts. */
+function alDurableStateContainsSecretKey(value, depth, seen, lootPath) {
     if (depth > 8) return true;
     if (!value || typeof value !== "object") return false;
     seen = seen || [];
@@ -406,11 +407,16 @@ function alDurableStateContainsSecretKey(value, depth, seen) {
     seen.push(value);
     var keys = Object.keys(value);
     for (var i = 0; i < keys.length; i++) {
+        var key = keys[i];
+        if (lootPath === "counts" && /^(?:funtoken|pvptoken|monstertoken|friendtoken)$/.test(key) &&
+            Number.isSafeInteger(value[key]) && value[key] >= 0) continue;
         if (/(?:password|passwd|secret|token|credential|cookie|authorization|access[_-]?key|api[_-]?key|private[_-]?key|refresh[_-]?token|session[_-]?id)/i.test(keys[i])) {
             seen.pop();
             return true;
         }
-        if (alDurableStateContainsSecretKey(value[keys[i]], depth + 1, seen)) {
+        var childPath = lootPath === "root" && (key === "monthly" || key === "totals") ? "summary" :
+            lootPath === "summary" && key === "items" ? "counts" : null;
+        if (alDurableStateContainsSecretKey(value[key], depth + 1, seen, childPath)) {
             seen.pop();
             return true;
         }
@@ -423,7 +429,7 @@ function alDurableStatePayload(key, value) {
     var expected = AL_DURABLE_STATE_RECORDS[key];
     if (!expected || !value || typeof value !== "object" || Array.isArray(value)) return null;
     if (value.schema !== expected.schema || Number(value.version) !== expected.version) return null;
-    if (alDurableStateContainsSecretKey(value, 0, [])) return null;
+    if (alDurableStateContainsSecretKey(value, 0, [], key === "CaracAL.Loot.v2" ? "root" : null)) return null;
     var serialized;
     try { serialized = JSON.stringify(value); } catch (_) { return null; }
     if (typeof serialized !== "string" || serialized.length > AL_DURABLE_STATE_MAX_BYTES) return null;
