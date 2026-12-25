@@ -149,7 +149,7 @@ ${indent}\ttry {
 ${indent}\t\tvar _alpfFrom = function (x, y) { return __caracalALPathfind(
 ${indent}\t\t\t{ map: character.map, in: character.in, x: x, y: y },
 ${indent}\t\t\t{ map: smart.map, in: smart.in, x: smart.x, y: smart.y },
-${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, routeMaps: smart.flags && smart.flags.trioRoute, getWithin: smart.edge, canStep: typeof can_move_to === "function" ? can_move_to : null, keys: (character.items || []).filter(Boolean).map(function (item) { return item.name; }) }
+${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, routeMaps: smart.flags && smart.flags.trioRoute, getWithin: smart.edge, canLeave: true, canStep: typeof can_move_to === "function" ? can_move_to : null, keys: (character.items || []).filter(Boolean).map(function (item) { return item.name; }) }
 ${indent}\t\t); };
 ${indent}\t\tvar _alpfWalks = function (x, y, step) { return step.town || step.transport || step.map !== character.map ||
 ${indent}\t\t\tcan_move({ map: character.map, x: x, y: y, going_x: step.x, going_y: step.y, base: character.base }); };
@@ -193,6 +193,10 @@ ${indent}bfs();`;
       out = out.slice(0, absIdx) + alpfHook + out.slice(absIdx + bfsMatch[0].length);
     }
   }
+  const door = /parent\.push_deferred\("transport"\);\s*parent\.socket\.emit\("transport", \{ to: current\.map, s: current\.s \}\);/;
+  if (door.test(out)) out = out.replace(door, code => `if (current.leave) { parent.push_deferred("leave"); parent.socket.emit("leave"); }
+\t\t\telse { ${code} }`);
+  else out = out.replace("canLeave: true", "canLeave: false");
   const lost = /game_log\(parent\.phrase\("code\.path_lost"\), "#CF5B5B"\);\s*(?:smart\.plot = \[\];\s*smart\.flags = \{\};\s*smart\.searching = smart\.found = false;|smart_move\(\{ map: smart\.map, x: smart\.x, y: smart\.y \}, smart\.on_done\);)/;
   if (!out.includes("var _guard = globalThis.__caracalPathGuard") || !lost.test(out)) return out;
   out = out.replace(/(if \(smart\.moving && \(result\.failed \|\| result\.success === false\)\) \{)(\s*)(smart\.moving = false;)/,

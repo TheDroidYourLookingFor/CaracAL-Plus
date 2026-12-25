@@ -1,6 +1,5 @@
 const DEFAULT_IGNORE_MAPS = [
   "cgallery",
-  "cyberland",
   "d2",
   "d_e",
   "duelland",
@@ -111,18 +110,26 @@ function warmPathfinder(G, storage, name) {
   return Boolean(ensurePrepared(G));
 }
 
-function convertNodesToSmartPlot(nodes) {
+const LEAVE_MAPS = ["cyberland", "jail"];
+
+/** The planner's route as steps of the game's own route queue. A "leave" step is only possible on LEAVE_MAPS. */
+function convertNodesToSmartPlot(nodes, startMap) {
   if (!Array.isArray(nodes) || !nodes.length) return null;
   const plot = [];
+  let map = startMap;
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
     if (!n || typeof n.map !== "string" || !Number.isFinite(n.x) || !Number.isFinite(n.y)) continue;
     if (i === 0 && n.method === "move") {
+      map = n.map;
       plot.push({ map: n.map, x: n.x, y: n.y });
       continue;
     }
-    if (n.method === "leave" || n.method === "enter") return null;
-    if (n.method === "town") {
+    if (n.method === "enter" || n.method === "leave" && !LEAVE_MAPS.includes(map)) return null;
+    map = n.map;
+    if (n.method === "leave") {
+      plot.push({ map: n.map, x: n.x, y: n.y, transport: true, leave: true });
+    } else if (n.method === "town") {
       plot.push({ map: n.map, x: n.x, y: n.y, town: true });
     } else if (n.method === "door" || n.method === "transport") {
       const step = { map: n.map, x: n.x, y: n.y, transport: true };
@@ -135,7 +142,29 @@ function convertNodesToSmartPlot(nodes) {
   return plot.length ? plot : null;
 }
 
+/** Seconds a route takes: walking, 3.2 for a Town cast, a third of a second for each change of map. */
+function routeSeconds(plot, from, speed) {
+  let at = from, seconds = 0;
+  for (const step of plot) {
+    seconds += step.town ? 3.2 : step.transport ? .35 : Math.hypot(step.x - at.x, step.y - at.y) / speed;
+    at = step;
+  }
+  return seconds;
+}
+
+/**
+ * The fastest route. Through Cyberland one gets to the middle of the first town without a Town cast, which is only planned for a caller
+ * that can send the "leave" command (canLeave), and only taken when it saves time.
+ */
 function computeSmartPlot(from, to, options, G) {
+  const plot = computeRoute(from, to, options, G);
+  if (!plot || !plot.some(step => step.leave) || LEAVE_MAPS.includes(String(from.map))) return plot;
+  const other = computeRoute(from, to, { ...options, canLeave: false }, G);
+  const speed = Number(options?.speed) || 50;
+  return other && routeSeconds(other, from, speed) <= routeSeconds(plot, from, speed) ? other : plot;
+}
+
+function computeRoute(from, to, options, G) {
   const [goal, settings] = standableGoal(to, options, G);
   const start = standableStart(from, options, G) || from;
   const plot = planSmartPlot(start, goal, settings, G) || planNearSmartPlot(start, goal, settings, G);
@@ -216,6 +245,11 @@ function planSmartPlot(from, to, options, G) {
     const locked = LOCKED_MAPS.filter(name => name !== mapFrom && name !== mapTo);
     if (locked.length) opts.avoidMaps = (opts.avoidMaps || []).concat(locked);
   }
+  if (G.maps.cyberland && !options?.canLeave && mapFrom !== "cyberland" && mapTo !== "cyberland") opts.avoidMaps = (opts.avoidMaps || []).concat("cyberland");
+  const convert = nodes => {
+    const plot = convertNodesToSmartPlot(nodes, mapFrom);
+    return plot && !options?.canLeave && plot.some(step => step.leave) ? null : plot;
+  };
   try {
     if (Array.isArray(options?.keys)) opts.keys = options.keys.filter(key => typeof key === "string");
     if (typeof from.in === "string" && from.in) opts.fromInstance = from.in;
@@ -238,7 +272,7 @@ function planSmartPlot(from, to, options, G) {
     lastPrepareError = null;
     const raw = pf.getPath(mapFrom, xFrom, yFrom, mapTo, xTo, yTo, opts);
     if (raw?.length) {
-      const plot = convertNodesToSmartPlot(raw);
+      const plot = convert(raw);
       const maps = options?.routeMaps;
       if (!plot || !Array.isArray(maps) || maps.length > 12 || maps[0] !== mapFrom ||
           maps.at(-1) !== mapTo || maps.some(m => typeof m !== "string" || m.startsWith("zone_"))) return plot;
@@ -250,7 +284,7 @@ function planSmartPlot(from, to, options, G) {
       try {
         const avoidMaps = Object.keys(G.maps).filter(m => !maps.includes(m));
         if (opts.avoidMaps) avoidMaps.push(...opts.avoidMaps);
-        const shared = convertNodesToSmartPlot(pf.getPath(mapFrom, xFrom, yFrom, mapTo, xTo, yTo, { ...opts, avoidMaps }));
+        const shared = convert(pf.getPath(mapFrom, xFrom, yFrom, mapTo, xTo, yTo, { ...opts, avoidMaps }));
         if (matches(shared)) return shared;
       } catch (err) {
         lastPrepareError = err;
@@ -262,7 +296,7 @@ function planSmartPlot(from, to, options, G) {
     const spawn = G.maps[mapFrom]?.spawns?.[0];
     if (options?.useTown === true && Number.isFinite(spawn?.[0]) && Number.isFinite(spawn[1]) &&
         Math.hypot(xFrom - spawn[0], yFrom - spawn[1]) > 20) {
-      const route = convertNodesToSmartPlot(pf.getPath(mapFrom, spawn[0], spawn[1], mapTo, xTo, yTo,
+      const route = convert(pf.getPath(mapFrom, spawn[0], spawn[1], mapTo, xTo, yTo,
         { ...opts, avoidTown: true }));
       if (route?.length && route.at(-1).map === mapTo) {
         route.unshift({ map: mapFrom, x: spawn[0], y: spawn[1], town: true });
@@ -273,7 +307,7 @@ function planSmartPlot(from, to, options, G) {
     for (const [dx, dy] of [[-6, 6], [6, 6], [-6, -6], [6, -6], [0, 10], [0, -10], [10, 0], [-10, 0]]) {
       const x = Math.round(xFrom + dx), y = Math.round(yFrom + dy);
       if (!options.canStep(x, y)) continue;
-      const route = convertNodesToSmartPlot(pf.getPath(mapFrom, x, y, mapTo, xTo, yTo, opts));
+      const route = convert(pf.getPath(mapFrom, x, y, mapTo, xTo, yTo, opts));
       if (route?.length && route.at(-1).map === mapTo) {
         route.unshift({ map: mapFrom, x, y });
         return route;
