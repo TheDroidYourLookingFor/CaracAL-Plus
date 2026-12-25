@@ -1211,7 +1211,7 @@ function await_login_turn() {
 }
 const release_login_turn = () => process.send({ type: "login_turn_release" }, () => {});
 
-async function make_game(proc_args) {
+async function make_game(proc_args, reusedVisit = false) {
   const game_sources = game_files
     .get_game_files()
     .map((f) => game_files.locate_game_file(f, proc_args.version))
@@ -1367,7 +1367,8 @@ async function make_game(proc_args) {
         try {
           if (!extensions.runner_lifecycle?.active() || !extensions.runner || !game_context.socket?.connected)
             throw new Error("No active Ponty session");
-          vm.runInContext('if (typeof on_destroy === "function") on_destroy()', extensions.runner);
+          const retiringRunner = extensions.runner;
+          vm.runInContext('if (typeof on_destroy === "function") on_destroy()', retiringRunner);
           extensions.runner_lifecycle.dispose();
           session.abort();
           process.off("message", gameMessage);
@@ -1376,6 +1377,8 @@ async function make_game(proc_args) {
           game_context.socket.removeAllListeners();
           game_context.socket.disconnect();
           closeWindow();
+          retiringRunner.G = null;
+          game_context.G = null;
           console.info("Ponty cleanup", process.listenerCount("message"), "listeners, RSS MiB", Math.round(process.memoryUsage().rss / 1048576));
           setImmediate(startPontyVisit, { ...proc_args, realm_addr: m.realm_addr,
             realm_port: m.realm_port, realm_path: m.realm_path });
@@ -1409,6 +1412,7 @@ async function make_game(proc_args) {
   await await_login_turn();
   vm.runInContext("the_game()", game_context);
   game_context.socket?.once("start", release_login_turn);
+  if (reusedVisit) void collectRetiredVisit();
   const reload_timeout = 14;
   const reload_task = setTimeout(
     function () {
@@ -1577,7 +1581,8 @@ async function make_game(proc_args) {
   } catch (_) {}
   return game_context;
 }
-async function startPontyVisit(args) {
+/** Collect closed windows while the next socket handshake is in flight. */
+async function collectRetiredVisit() {
   try {
     const sample = await require("./ponty-visit").collectVisit();
     if (sample) console.info("Ponty collection", sample.ms, "ms, freed MiB", sample.freedMiB,
@@ -1585,7 +1590,10 @@ async function startPontyVisit(args) {
   } catch (error) {
     console.warn("Ponty collection skipped", error);
   }
-  try { await make_game(args); }
+}
+
+async function startPontyVisit(args) {
+  try { await make_game(args, true); }
   catch (error) {
     console.warn("Ponty restart failed", error);
     process.exit(1);
