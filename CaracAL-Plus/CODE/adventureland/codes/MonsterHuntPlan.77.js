@@ -760,6 +760,7 @@ function monsterHuntPack(type) {
     packs = monsterHuntNearPacks(packs);
     var place = monsterHuntRuntime.pack;
     if (!place || place.type !== type) place = monsterHuntRuntime.pack = { type: type, index: 0, emptySince: 0, seenAt: 0 };
+    place.packs = packs;
     var here = packs[place.index % packs.length];
     if (character.map !== here.map || distance(character, here) > 200) place.emptySince = 0;
     else if (!place.emptySince || now() - place.seenAt > 2000) place.emptySince = now();
@@ -770,6 +771,15 @@ function monsterHuntPack(type) {
     }
     place.seenAt = now();
     return packs[place.index % packs.length];
+}
+
+/** True for hunted monsters at a pack across the map that is left out: seen from here, but not worth the way. */
+function monsterHuntOutOfTheWay(monster) {
+    var place = monsterHuntRuntime.pack;
+    if (!place || !place.packs || place.type !== monster.mtype || !monsterHuntSearchesSpawn()) return false;
+    return place.packs[0].map === character.map && place.packs.every(function (pack) {
+        return Math.hypot(monster.x - pack.x, monster.y - pack.y) > MONSTER_HUNT_NEAR_PACK_PX - 50;
+    });
 }
 
 /**

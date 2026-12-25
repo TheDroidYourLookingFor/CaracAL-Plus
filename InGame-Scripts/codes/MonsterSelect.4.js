@@ -1263,7 +1263,7 @@ function monsterIsAttackable(monster, requireReady) {
     if (monster && trioSeasonalHold(monster)) return false;
     if (!monster || monster.type !== "monster" || !monster.id || monster.dead ||
         monster.visible === false || !(monster.hp > 0) ||
-        !character.cave && !trioInGooBrawl() && !currentCombatType(monster.mtype)) return false;
+        !character.cave && !trioInGooBrawl() && monster !== clearingBystander && !currentCombatType(monster.mtype)) return false;
     if (typeof get_entity !== "function") return false;
     var liveMonster = get_entity(monster.id);
     if (!liveMonster || liveMonster !== monster || liveMonster.dead ||
@@ -1320,6 +1320,7 @@ function monsterIsSafeToClaim(monster, expectedType) {
         }
     }
 
+    if (typeof monsterHuntOutOfTheWay === "function" && monsterHuntOutOfTheWay(monster)) return false;
     if (typeof monsterHuntTargetIsSafe === "function" && !monsterHuntTargetIsSafe(monster, liveMonster)) return false;
     if (manualTargetCanEngage(monster, states)) return true;
 

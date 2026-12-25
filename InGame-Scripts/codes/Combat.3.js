@@ -76,7 +76,7 @@ function followerCanAttackWarriorTarget(target) {
 
 /** The Warrior's target, or with multi-target on, also what the party already holds and what dies at once. */
 function followerMayHit(target, name) {
-    if (character.cave || trioInArena() || trioInGooBrawl()) return true;
+    if (character.cave || trioInArena() || trioInGooBrawl() || target && target === clearingBystander) return true;
     if (Array.isArray(target)) {
         return target.length > 0 && target.every(function (entry) { return followerMayHit(entry, name); });
     }

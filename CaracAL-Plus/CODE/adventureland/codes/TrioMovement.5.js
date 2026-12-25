@@ -725,6 +725,7 @@ function mainLoop() {
         arrivalHoldLogged = false;
     }
 
+    if (!target || !is_in_range(target)) clearBystanders(target);
     if (!target) {
         clearFollowerCombatTarget();
         maybeDowngradeMissingTarget();

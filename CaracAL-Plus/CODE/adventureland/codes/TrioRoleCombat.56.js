@@ -660,6 +660,33 @@ function looseAndDying(entity, multiplier) {
         !trioSeasonalHold(entity) && currentCombatType(entity.mtype) && !entity.target && dyingToOneShot(entity, multiplier);
 }
 
+/** A weak monster of any kind that dies in a few hits and hardly hurts. */
+function harmlessBystander(entity) {
+    var definition = G.monsters[entity.mtype] || {};
+    return !definition.cooperative && !definition.special && (entity.attack || definition.attack || 0) * (entity.frequency || definition.frequency || 1) < character.max_hp * 0.01 &&
+        (entity.hp || 0) <= (character.attack || 0) * 4;
+}
+
+var clearingBystander = null;
+
+/** Single hits on what stands in reach while the hunted monster is not: first what bites one of ours, and while there is no target at all also what does not. */
+function clearBystanders(target) {
+    if (character.c && character.c.town || is_transporting(character)) return false;
+    var best = null, bestScore = Infinity, entities = trioVisibleEntities();
+    for (var i = 0; i < entities.length; i++) {
+        var entity = entities[i];
+        if (!entity || entity.type !== "monster" || entity.dead || !entity.visible || trioSeasonalHold(entity) ||
+            (CONFIG.neverAttackMonsterTypes || []).indexOf(entity.mtype) !== -1 || !harmlessBystander(entity)) continue;
+        var bites = !!entity.target && isCurrentPartyMember(entity.target);
+        if (!bites && (target || entity.target) || !trioMayFight(entity) || !can_attack(entity)) continue;
+        var score = distance(character, entity) + (bites ? 0 : 10000);
+        if (score < bestScore) { best = entity; bestScore = score; }
+    }
+    if (!best) return false;
+    clearingBystander = best;
+    try { return performCombatAction("attack", function () { return attack(best); }, 0, best); } finally { clearingBystander = null; }
+}
+
 /**
  * Followers have nothing to do while the Warrior has no target for them, so with multi-target on they shoot
  * what the party already holds and clear the ones around them that die at once.
