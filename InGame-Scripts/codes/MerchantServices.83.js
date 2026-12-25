@@ -467,7 +467,7 @@ async function runMarketParcelServices() {
         var candidate = marketParcelExchangeCandidate();
         if (!candidate) break;
         if (character.q && character.q.exchange) break;
-        await useExchangeBoost();
+        await readyExchangeBoost();
         merchantCheckpoint();
         var before = merchantInventorySnapshot();
         var result = await Promise.resolve(exchange(candidate.index));
@@ -497,6 +497,16 @@ function holidayExchangeStock(itemName) {
     return stock;
 }
 
+var HOLIDAY_BOXES = { xbox: "exchange" };
+
+/** What is turned in where. Boxes open at Xyn at any time of the year, one by one; the rest only during the season and in batches. */
+function holidayItems() { return Object.assign({}, MERCHANT_CONFIG.holidayExchange.items, HOLIDAY_BOXES); }
+
+function holidaySeasonFor(name) {
+    var events = typeof server !== "undefined" && server.status || parent && parent.S;
+    return !!HOLIDAY_BOXES[name] || !!(events && events.holidayseason);
+}
+
 function holidayReserve(name) {
     var reserves = MERCHANT_CONFIG.holidayExchange.reserves || {};
     var amount = reserves[name] === undefined ? 0 : reserves[name];
@@ -505,9 +515,7 @@ function holidayReserve(name) {
 
 function holidayJobAllowed(job) {
     var config = MERCHANT_CONFIG.holidayExchange;
-    var events = typeof server !== "undefined" && server.status || parent && parent.S;
-    return !!(config && config.enabled && events && events.holidayseason && !character.rip &&
-        config.items && config.items[job.name] === job.npc && G.items[job.name] && G.items[job.name].e === job.cost &&
+    return !!(config && config.enabled && holidaySeasonFor(job.name) && !character.rip && holidayItems()[job.name] === job.npc && G.items[job.name] && G.items[job.name].e === job.cost &&
         freeSlots() > MERCHANT_CONFIG.bank.minimumFreeSlots && !(character.q && character.q.exchange) &&
         !mrt.forceCourier && !courierTripNeeded() && !threatNearby());
 }
@@ -521,15 +529,14 @@ function holidayExchangeSlot(job) {
 
 function nextHolidayExchange() {
     var config = MERCHANT_CONFIG.holidayExchange;
-    var events = typeof server !== "undefined" && server.status || parent && parent.S;
-    if (!config || !config.enabled || !events || !events.holidayseason) return null;
-    var names = Object.keys(config.items || {});
+    if (!config || !config.enabled) return null;
+    var items = holidayItems(), names = Object.keys(items).filter(holidaySeasonFor);
     for (var i = 0; i < names.length; i++) {
         var definition = G.items[names[i]];
         if (!definition || !Number.isSafeInteger(definition.e) || definition.e <= 0) continue;
-        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * config.minimumExchanges) continue;
-        var location = find_npc(config.items[names[i]]);
-        if (location) return { name: names[i], cost: definition.e, npc: config.items[names[i]], location: location };
+        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * (HOLIDAY_BOXES[names[i]] ? 1 : config.minimumExchanges)) continue;
+        var location = find_npc(items[names[i]]);
+        if (location) return { name: names[i], cost: definition.e, npc: items[names[i]], location: location };
     }
     return null;
 }
@@ -652,7 +659,7 @@ async function runRareGiftServices() {
     while (exchanged < maxPerRun && freeSlots() >= 1) {
         var candidate = rareGiftExchangeCandidate();
         if (!candidate || (character.q && character.q.exchange)) break;
-        await useExchangeBoost();
+        await readyExchangeBoost();
         merchantCheckpoint();
         var before = merchantInventorySnapshot();
         var result = await Promise.resolve(exchange(candidate.index));
@@ -706,7 +713,7 @@ async function runSeasonalServices() {
     }
     await merchantGoNpc(dest, MERCHANT_CONFIG.seasonal.merrit.npcId || "merrit");
     merchantCheckpoint();
-    await useExchangeBoost();
+    await readyExchangeBoost();
     merchantCheckpoint();
     var before = merchantInventorySnapshot();
     var result = await Promise.resolve(exchange(candidate.index));
@@ -899,7 +906,7 @@ async function openAnniversaryReward(name) {
     if (!character.items[slot] || character.items[slot].l || (character.q && character.q.exchange)) {
         throw new Error(name + " is locked or an exchange is already active");
     }
-    await useExchangeBoost();
+    await readyExchangeBoost();
     merchantCheckpoint();
     var before = merchantInventorySnapshot();
     var result = await Promise.resolve(exchange(slot));

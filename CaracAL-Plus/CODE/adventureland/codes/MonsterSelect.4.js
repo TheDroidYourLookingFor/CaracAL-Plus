@@ -607,13 +607,16 @@ function trioRaidBossAlmostDead(boss) {
  * hit ends the Town cast, so without this the Trio could stand there for two minutes without a single attack.
  */
 function trioRaidMustLeave(boss, leaving) {
-    if (trioRaidBossAlmostDead(boss)) return false;
+    if (trioRaidBossAlmostDead(boss) || trioRaidIsTrap(boss.mtype)) return false;
     var limit = trioRaidLeaveHp(boss), onMe = boss.target === character.name && !(character.slots && character.slots.orb &&
         character.slots.orb.name === "jacko" && skillReady("scare"));
     return character.hp < (onMe ? Math.max(limit, 0.75 * character.max_hp) : limit) + (leaving ? 0.1 * character.max_hp : 0);
 }
 
-/** True while this member is on his way out or recovering; nothing else may move him or attack then. */
+/**
+ * True while this member is on his way out or recovering; nothing else may move him or attack then. Where Town cannot finish, he
+ * waits and the Priest heals until the others have killed the boss.
+ */
 function trioRaidRestTick(leader) {
     if (character.rip || trioCaveUnderway()) return false;
     var type = trioLeads ? bossInterruptState && bossInterruptState.type : leader && leader.bossInterruptActive;
@@ -640,6 +643,15 @@ function trioRaidRestTick(leader) {
         trioActivity("combat", "Staying at " + (G.monsters[type].name || type) + ": no need to leave any more.", "info");
     }
     if (!rest && !stray) return false;
+    if (boss && trioRaidIsTrap(boss.mtype)) {
+        set_message("Waiting for the boss to die");
+        holdTrioPosition();
+        if (role === "priest") {
+            trioCombatPlan = { id: null, at: now() };
+            priestCombat(null);
+        }
+        return true;
+    }
     if (boss) {
         set_message("Leaving the boss");
         if (is_transporting(character)) return true;
@@ -764,6 +776,7 @@ function trioEventAboutToAppear(type) {
 
 function watchTrioLiveEvents(types) {
     types.forEach(function (type) {
+        if (TRIO_RAID_BOSS_TYPES.indexOf(type) !== -1) trioWatchRaidHp(type);
         var up = !!trioLiveEvent(type), spawn = trioEventSpawnAt(type);
         if (up && !trioEventAppearedAt[type] && spawn && spawn <= now() + 2000 && now() - spawn < 1800000) trioEventAppearedAt[type] = spawn;
         if (!up) trioEventAppearedAt[type] = null;

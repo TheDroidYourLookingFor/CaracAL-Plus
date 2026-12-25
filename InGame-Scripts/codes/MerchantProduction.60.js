@@ -190,7 +190,7 @@ async function doExchange(job) {
     merchantCheckpoint();
     await merchantGoNpc(dest, job.definition.quest || "exchange");
     merchantCheckpoint();
-    await useExchangeBoost();
+    await readyExchangeBoost();
     merchantCheckpoint();
     await merchantAwait("Exchange", exchange(job.index));
 }

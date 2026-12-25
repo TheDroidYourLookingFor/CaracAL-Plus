@@ -700,12 +700,40 @@ function trioChasesHoppingEvent() {
     return !!(bossInterruptState && bossInterruptState.event && TRIO_HOPPING_EVENT_TYPES.indexOf(bossInterruptState.type) !== -1);
 }
 
-/** A raid boss is joined once others hold it and have it going. */
+var TRIO_RAID_FINISH_MS = 30000;
+var trioRaidSamples = {};
+
+/**
+ * True for a boss nobody can get away from: the Ice Golem's frostballs reach every corner of its closed island, and each hit ends
+ * the Town cast, which needs three seconds.
+ */
+function trioRaidIsTrap(monsterType) {
+    var definition = G.monsters[monsterType];
+    return !!(definition && definition.abilities && definition.abilities.multi_freeze);
+}
+
+/** Notes the HP a raid boss has on this server, to see how fast the others bring it down. */
+function trioWatchRaidHp(monsterType) {
+    var status = parent.S && parent.S[monsterType], seen = trioRaidSamples[monsterType] || [];
+    if (!status || !status.live || !(status.hp > 0) || seen.length && status.hp > seen[seen.length - 1].hp) seen = [];
+    if (status && status.live && status.hp > 0 && (!seen.length || now() - seen[seen.length - 1].at >= 1000)) seen.push({ at: now(), hp: status.hp });
+    trioRaidSamples[monsterType] = seen.filter(function (sample) { return now() - sample.at <= 60000; });
+}
+
+/** Milliseconds until a raid boss is dead at the pace of the last minute; Infinity before 15 seconds have been watched. */
+function trioRaidMsToDeath(monsterType) {
+    var seen = trioRaidSamples[monsterType] || [], first = seen[0], last = seen[seen.length - 1];
+    if (!first || last.at - first.at < 15000 || last.hp >= first.hp) return Infinity;
+    return last.hp / ((first.hp - last.hp) / (last.at - first.at)) - (now() - last.at);
+}
+
+/** A raid boss is joined once others hold it and have it going, one without a way out only for the finish. */
 function trioRaidUnderway(monsterType) {
     if (TRIO_RAID_BOSS_TYPES.indexOf(monsterType) === -1) return true;
     var status = parent.S && parent.S[monsterType];
     return !!(status && status.live && status.target && !isCurrentPartyMember(status.target) &&
-        status.max_hp > 0 && status.hp < status.max_hp * 0.97);
+        status.max_hp > 0 && status.hp < status.max_hp * 0.97 &&
+        (!trioRaidIsTrap(monsterType) || trioRaidMsToDeath(monsterType) <= TRIO_RAID_FINISH_MS));
 }
 
 function trioStaticBossDestination(monsterType) {
