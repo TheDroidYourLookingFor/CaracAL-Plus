@@ -3,6 +3,8 @@
 const REPLAY_LIMIT = 2 * 1024 * 1024;
 const HOME_IDLE_MS = 25000;
 const HOME_MIN_MS = 800;
+const HOME_LOST_MS = 250;
+const HOME_LOST_TRIES = 12;
 const HOME_DISTANCE = 280;
 const HOME_ANSWER_MS = 15000;
 
@@ -36,6 +38,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
     let last = null;
     let homeAt = 0;
     let homeWanted = false;
+    let lostTries = 0;
     let unansweredAt = 0;
     let snapshot = [];
     let snapshotBytes = 0;
@@ -65,7 +68,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
     function followCharacter() {
       if (unansweredAt && now() - unansweredAt > HOME_ANSWER_MS) return stop();
       const waited = now() - homeAt;
-      if (waited < HOME_MIN_MS) return;
+      if (waited < (homeWanted ? HOME_LOST_MS : HOME_MIN_MS)) return;
       const at = characterPosition();
       const away = at && home ? Math.hypot(at.x - home.x, at.y - home.y) : 0;
       if (homeWanted || away > HOME_DISTANCE || waited >= HOME_IDLE_MS) goHome();
@@ -90,7 +93,8 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         if (data.id === watched && !data.invis) {
           last = null;
           homeWanted = true;
-          if (now() - homeAt >= HOME_MIN_MS) goHome();
+          lostTries = 0;
+          if (now() - homeAt >= HOME_LOST_MS) goHome();
         }
         return;
       }
@@ -101,7 +105,11 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
       }
       const list = (map ? data.entities?.players : data.players) || [];
       const player = list.find((entry) => entry && entry.id === watched);
-      if (!player) return;
+      if (!player) {
+        if (map && lostTries++ < HOME_LOST_TRIES) homeWanted = true;
+        return;
+      }
+      lostTries = 0;
       last = { ...last, ...characterPosition(), ...player, at: now() };
       for (const field of player["~"] || []) delete last[field];
       if (map) home = { x: last.x, y: last.y };
