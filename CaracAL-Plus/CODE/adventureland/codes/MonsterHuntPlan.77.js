@@ -647,6 +647,15 @@ function monsterHuntHoldsTarget(mode, options) {
     return true;
 }
 
+/** Drops the hunt as soon as the Warrior dies in it, before the way back from town begins. True when there was one. */
+function monsterHuntDroppedByDeath() {
+    var tracked = monsterHuntState.handled;
+    if (!trioLeads || !tracked || monsterMode !== tracked.type) return false;
+    monsterHuntState.deadly[tracked.type] = now();
+    monsterHuntAbandon(tracked, "the Warrior died");
+    return true;
+}
+
 /** Time spent away from the hunt (an event, a boss, the cave, a restart) counts neither as minutes without a kill nor in the pace. */
 function monsterHuntSkipAway(tracked, timestamp) {
     var away = timestamp - (tracked.watchedAt || timestamp);

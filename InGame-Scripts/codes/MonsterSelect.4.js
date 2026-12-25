@@ -92,6 +92,8 @@ function recordTrioDeathForProtection() {
         return;
     }
 
+    if (typeof monsterHuntDroppedByDeath === "function" && monsterHuntDroppedByDeath()) return;
+
     var target = selectedMonster || "unknown";
     var mode = deathProtectionModeAtDeath();
     var sameTarget = deathProtectionState.target === target && deathProtectionState.mode === mode;
@@ -1286,6 +1288,24 @@ function monsterIsAttackable(monster, requireReady) {
     globalThis.__trioAttackPreflightInstalled = true;
 })();
 
+var leaderReach = {};
+
+/** False for a monster behind walls that the leader cannot get at. Asked at most every three seconds per monster. */
+function leaderCanReach(monster) {
+    if (!trioLeads || character.cave || typeof __caracalALPathfind !== "function" || is_in_range(monster) || can_move_to(monster.x, monster.y)) return true;
+    var known = leaderReach[monster.id], timestamp = now();
+    if (known && timestamp - known.at < 3000) return known.reached;
+    if (Object.keys(leaderReach).length > 40) leaderReach = {};
+    var reached = true;
+    try {
+        reached = !!__caracalALPathfind({ map: character.map, in: character.in, x: character.real_x, y: character.real_y },
+            { map: character.map, in: character.in, x: monster.x, y: monster.y },
+            { speed: character.speed, useTown: false, exact: true, getWithin: Math.max(20, (character.range || 0) * 0.8) });
+    } catch (_) { }
+    leaderReach[monster.id] = { at: timestamp, reached: reached };
+    return reached;
+}
+
 function monsterIsSafeToClaim(monster, expectedType) {
     if (!monsterIsAttackable(monster, false)) return false;
     expectedType = expectedType || selectedMonster;
@@ -1304,6 +1324,7 @@ function monsterIsSafeToClaim(monster, expectedType) {
     var membersRequired = trioQuorum("minimumCombatMembers");
 
     if (states.length < membersRequired) return false;
+    if (typeof leaderCanReach === "function" && !leaderCanReach(monster)) return false;
     if (monster.target && isCurrentPartyMember(monster.target)) return true;
 
     if (!monster.target && CONFIG.healer && isTeammate(CONFIG.healer) &&

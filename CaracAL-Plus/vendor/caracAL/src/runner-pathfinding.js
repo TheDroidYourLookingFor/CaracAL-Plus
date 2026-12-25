@@ -167,7 +167,8 @@ ${indent}\t\tif (_alpfPlot && _alpfPlot.length) {
 ${indent}\t\t\tsmart.plot = _alpfPlot;
 ${indent}\t\t\t// Like the native search, finish on the exact spot instead of within smart.edge of it.
 ${indent}\t\t\tvar _alpfLast = _alpfPlot[_alpfPlot.length - 1];
-${indent}\t\t\tif (_alpfLast.map === smart.map && (_alpfLast.x !== smart.x || _alpfLast.y !== smart.y)) {
+${indent}\t\t\tif (_alpfLast.map === smart.map && (_alpfLast.x !== smart.x || _alpfLast.y !== smart.y) &&
+${indent}\t\t\t\tcan_move({ map: smart.map, x: _alpfLast.x, y: _alpfLast.y, going_x: smart.x, going_y: smart.y, base: character.base })) {
 ${indent}\t\t\t\tsmart.try_exact_spot = true;
 ${indent}\t\t\t\tsmart.plot.push({ map: smart.map, x: smart.x, y: smart.y });
 ${indent}\t\t\t}

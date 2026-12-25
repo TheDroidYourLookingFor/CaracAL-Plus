@@ -19,6 +19,8 @@ let pathfinderModule = null;
 let loadAttempted = false;
 let preparedG = null;
 const zones = new Map();
+const wallCounts = new Map();
+const DOOR_REACH = 100;
 let lastPrepareError = null;
 
 function loadPathfinder() {
@@ -41,6 +43,10 @@ function ensurePrepared(G) {
     preparedG = null;
     zones.clear();
     pf.prepare(G, DEFAULT_IGNORE_MAPS);
+    wallCounts.clear();
+    for (const name of Object.keys(G.maps)) {
+      if (!DEFAULT_IGNORE_MAPS.includes(name) && !name.startsWith("zone_")) wallCounts.set(name, wallCount(G.geometry[name]));
+    }
     preparedG = G;
     lastPrepareError = null;
     return pf;
@@ -48,6 +54,53 @@ function ensurePrepared(G) {
     lastPrepareError = err;
     return null;
   }
+}
+
+const wallCount = (geometry) => (geometry?.x_lines?.length || 0) + (geometry?.y_lines?.length || 0);
+
+/** The game adds the walls of its scenery to the maps after they were loaded here: such a map is loaded again. */
+function refreshWalls(pf, G) {
+  for (const [name, count] of wallCounts) {
+    const now = wallCount(G.geometry[name]);
+    if (now === count) continue;
+    wallCounts.set(name, now);
+    pf.prepareMap(G, name);
+  }
+}
+
+/**
+ * The server opens a door from 112 px, the planner walks up to 40: the walk ends at the first point from which the door can be used.
+ * The distance is measured like on the server, from the size of the door placed at its spawn.
+ */
+function stopAtDoorReach(plot, from, G) {
+  const result = [];
+  let start = from;
+  let walk = [];
+  for (const step of plot) {
+    if (!step.transport && !step.town) { walk.push(step); continue; }
+    const map = G.maps[start.map];
+    const doors = step.transport ? (map?.doors || []).filter(door => door[4] === step.map && (door[5] || 0) === (step.s || 0) && map.spawns?.[door[6]]) : [];
+    const reached = (x, y) => doors.some(door => {
+      const [doorX, doorY] = map.spawns[door[6]];
+      return Math.hypot(Math.max(Math.abs(x - doorX) - door[2] / 2, 0), Math.max(doorY - door[3] - y, y - doorY, 0)) <= DOOR_REACH;
+    });
+    let at = start;
+    if (doors.length && reached(at.x, at.y)) walk = [];
+    for (let i = 0; doors.length && i < walk.length; i++) {
+      const length = Math.hypot(walk[i].x - at.x, walk[i].y - at.y);
+      let gone = 0;
+      while (gone < length && !reached(at.x + (walk[i].x - at.x) * gone / length, at.y + (walk[i].y - at.y) * gone / length)) gone += 4;
+      if (gone < length) {
+        walk = walk.slice(0, i).concat({ map: start.map, x: at.x + (walk[i].x - at.x) * gone / length, y: at.y + (walk[i].y - at.y) * gone / length });
+        break;
+      }
+      at = walk[i];
+    }
+    result.push(...walk, step);
+    walk = [];
+    start = step;
+  }
+  return result.concat(walk);
 }
 
 /** Prepare static geometry before login, skipping short-lived Ponty visits. */
@@ -84,9 +137,23 @@ function convertNodesToSmartPlot(nodes) {
 }
 
 function computeSmartPlot(from, to, options, G) {
+  const plot = planSmartPlot(from, to, options, G) || planNearSmartPlot(from, to, options, G);
+  return plot && plot.some(step => step.transport) ? stopAtDoorReach(plot, { map: String(from.map), x: Number(from.x), y: Number(from.y) }, G) : plot;
+}
+
+/** When nobody can stand on the goal itself: the way to the nearest spot where one can, instead of a long native search. */
+function planNearSmartPlot(from, to, options, G) {
+  if (options?.exact || lastPrepareError || !preparedG || String(to?.map || "").startsWith("zone_")) return null;
+  const spot = loadPathfinder().findClosestWalkable?.(String(to.map), Number(to.x), Number(to.y), 150);
+  if (!spot || spot.x === to.x && spot.y === to.y) return null;
+  return planSmartPlot(from, { ...to, x: spot.x, y: spot.y }, options, G);
+}
+
+function planSmartPlot(from, to, options, G) {
   if (!from || !to) return null;
   const pf = ensurePrepared(G);
   if (!pf) return null;
+  refreshWalls(pf, G);
   const mapFrom = String(from.map || "");
   const mapTo = String(to.map || "");
   const xFrom = Number(from.x);
