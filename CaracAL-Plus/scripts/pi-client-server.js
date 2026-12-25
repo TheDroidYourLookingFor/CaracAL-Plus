@@ -10,6 +10,7 @@ const { URL } = require("node:url");
 const pi_auth = require("./pi-auth");
 const site_config = require("./site-config");
 const { installBattleText } = require("./hub-battle-text");
+const { installCowModels } = require("./hub-cow-models");
 
 const ROOT = path.resolve(__dirname, "..");
 const { WebSocket, WebSocketServer } = require(path.join(
@@ -1164,6 +1165,14 @@ function injectBattleText(html, remotePath) {
   return html.replace(/<\/head>/i, (tag) => `<script id="pi-battle-text">(${installBattleText.toString()})();</script>` + tag);
 }
 
+/** Hub views in Live and playable clients listen for the Live "Cows" player model swap. */
+function injectCowModels(html, remotePath) {
+  const url = new URL(remotePath, REMOTE_ORIGIN);
+  if (url.searchParams.get("pi_fullview") !== "1" && !url.pathname.startsWith("/character/")) return html;
+  if (html.includes('id="pi-cow-models"')) return html;
+  return html.replace(/<\/head>/i, (tag) => `<script id="pi-cow-models">(${installCowModels.toString()})();</script>` + tag);
+}
+
 /** The game page never reconnects by itself: a Hub view that lost its connection loads itself again. */
 function recoverHubView() {
   let waits = 0;
@@ -1282,6 +1291,7 @@ async function proxyRemote(
     html = injectHubMinimapStyle(html, remotePath);
     html = disableNightLighting(html);
     html = injectBattleText(html, remotePath);
+    html = injectCowModels(html, remotePath);
     html = injectPiLayoutStyle(html);
     responseBody = Buffer.from(html, "utf8");
   }
@@ -1471,6 +1481,7 @@ async function serveCharacterClient(req, res, characterName) {
       `character_to_load=${JSON.stringify(characterName)}`,
     );
     html = injectPiClientScripts(html, await getPiStorageSeed());
+    html = injectCowModels(html, `/character/${encodeURIComponent(characterName)}`);
     html = injectPiLayoutStyle(html);
     const body = Buffer.from(html, "utf8");
     res.writeHead(200, {

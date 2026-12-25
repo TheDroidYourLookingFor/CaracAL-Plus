@@ -2515,7 +2515,7 @@
         height: 100%;
         background: linear-gradient(90deg, #2794ee 0%, #52beff 100%);
       }
-      html:is([data-caracal-live-theme="default"], [data-caracal-live-theme="moo"]) body.caracal-live-layout {
+      html:is([data-caracal-live-theme="default"], [data-caracal-live-theme="cows"], [data-caracal-live-theme="moo"]) body.caracal-live-layout {
         & .clive-party-list:not(.is-gear-mode) { max-width: min(386px, 100%); }
         & .clive-pcard-info { max-width: 320px; }
         & .clive-pcard-head, & .clive-pcard-bottom-row, & .clive-skew-bar.hp {
@@ -12204,6 +12204,16 @@
     frame.contentWindow?.postMessage({ type: "caracal-battle-text", enabled, focus, samples, options: liveUi.text, colors: mooColors }, new URL(frame.src).origin);
   }
 
+  /** Syncs the Live "Cows" player model swap to a Hub or playable client frame. */
+  function liveCowModelsSync(frame, active) {
+    const enabled = active && operationsLiveTheme === "cows";
+    if (!enabled && frame.dataset.cowModels !== "1") return;
+    frame.dataset.cowModels = enabled ? "1" : "0";
+    try {
+      frame.contentWindow?.postMessage({ type: "caracal-cow-models", enabled }, new URL(frame.src).origin);
+    } catch (_) {}
+  }
+
   function liveUiChanged(samples = false) {
     opsWriteStorage(LIVE_UI_KEY, JSON.stringify(liveUi));
     liveUiApply();
@@ -12513,12 +12523,18 @@
       frame.title = `Adventure Land client for ${name}`;
       frame.allow = "autoplay; fullscreen";
       frame.dataset.characterName = name;
+      frame.addEventListener("load", () => {
+        if (!frame.isConnected) return;
+        liveCowModelsSync(frame, frame.classList.contains("is-active"));
+      });
       frame.src = client.url;
       stack.appendChild(frame);
     });
     document.querySelectorAll("#caracal-live-clients iframe").forEach((frame) => {
-      frame.classList.toggle("is-active", frame.dataset.characterName === selectedName);
-      liveBattleTextSync(frame, frame.dataset.characterName === selectedName, selectedName);
+      const active = frame.dataset.characterName === selectedName;
+      frame.classList.toggle("is-active", active);
+      liveBattleTextSync(frame, active, selectedName);
+      liveCowModelsSync(frame, active);
     });
     document.body.classList.toggle("caracal-live-client", Boolean(liveClientFrame(selectedName)));
   }
@@ -12833,7 +12849,7 @@
       return node;
     }
     function barTrack(fill) {
-      if (operationsLiveTheme !== "default" && operationsLiveTheme !== "moo") return fill;
+      if (operationsLiveTheme !== "default" && operationsLiveTheme !== "cows" && operationsLiveTheme !== "moo") return fill;
       const track = operationsMake("div", "clive-tapered-track");
       track.appendChild(fill);
       return track;
@@ -12871,6 +12887,7 @@
           try {
             frame.contentWindow?.postMessage({ type: "caracal-hub-active", active: isNowActive }, new URL(frame.src).origin);
           } catch (_) {}
+          liveCowModelsSync(frame, isNowActive);
           scheduleNextWarm();
         });
         frame.src = hubUrl.toString();
@@ -12907,6 +12924,7 @@
           frame.contentWindow?.postMessage({ type: "caracal-moo", party, colors: mooColors }, new URL(frame.src).origin);
         }
         liveBattleTextSync(frame, active, selected.name);
+        liveCowModelsSync(frame, active);
       });
       if (operationsLiveHubLoadedChars.has(selected.name)) {
         scheduleNextWarm();
@@ -13198,7 +13216,7 @@
     bottomBar.appendChild(authBtn);
     const themeSel = operationsMake("select", "clive-theme-select");
     themeSel.title = "Select Live theme";
-    [["default", "Default"], ["moo", "Moo"], ["zzz", "ZZZ"], ["night", "Night"]].forEach(([v, l]) => {
+    [["default", "Default"], ["cows", "Cows"], ["moo", "Moo"], ["zzz", "ZZZ"], ["night", "Night"]].forEach(([v, l]) => {
       const opt = operationsMake("option", "", l);
       opt.value = v;
       if (v === operationsLiveTheme) opt.selected = true;
@@ -13208,6 +13226,9 @@
       operationsLiveTheme = themeSel.value;
       opsWriteStorage(LIVE_THEME_KEY, operationsLiveTheme);
       document.documentElement.dataset.caracalLiveTheme = operationsLiveTheme;
+      document.querySelectorAll(".clive-hub-frame, #caracal-live-clients iframe").forEach((frame) => {
+        liveCowModelsSync(frame, frame.classList.contains("is-active"));
+      });
       operationsRequestLiveRender();
     });
     bottomBar.appendChild(themeSel);
