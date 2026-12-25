@@ -6,7 +6,8 @@
  * All time ranges are computed in ONE pass over the samples (it used to be one
  * full pass per range, which blocked the coordinator for ~10 s per refresh).
  */
-function monitorStatsSummaries(store, sinces) {
+function* summarySteps(store, sinces) {
+  let processed = 0;
   const starts = sinces.map(since => (Number.isFinite(since) ? since : 0));
   const allSamples = Array.isArray(store?.samples) ? store.samples : [];
   const legacyExcluded = allSamples.some(sample => sample.version !== 2);
@@ -24,6 +25,7 @@ function monitorStatsSummaries(store, sinces) {
   const previous = new Map();
   const known = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
   for (const { sample, time } of parsed) {
+    if (++processed % 16 === 0) yield;
     const month = String(sample.at).slice(0, 7);
     for (const state of states) {
       state.inRange = time >= state.since;
@@ -74,14 +76,16 @@ function monitorStatsSummaries(store, sinces) {
           totals.damage += delta;
         }
       }
-      const checkpoint = { ...last, ...character, itemsPartial: last?.itemsPartial || Object.keys(itemCounts).length >= 60,
-        itemCounts: { ...(last?.itemCounts || {}), ...itemCounts }, damage: { ...(last?.damage || {}), ...(character.damage || {}) } };
-      for (const field of ["goldEarned", "goldBanked", "xpGained", "kills"]) if (!known(character[field])) checkpoint[field] = last?.[field];
-      for (const [name, entry] of damageEntries) {
-        checkpoint.damage[name] = { ...last?.damage?.[name], ...entry };
-        if (!known(entry?.damage)) checkpoint.damage[name].damage = last?.damage?.[name]?.damage;
+      const checkpoint = last || { itemCounts: Object.create(null), damage: Object.create(null) };
+      checkpoint.itemsPartial ||= itemAmounts.length >= 60;
+      for (const [name] of itemAmounts) checkpoint.itemCounts[name] = itemCounts[name];
+      for (const field of ["goldEarned", "goldBanked", "kills"]) {
+        if (known(character[field])) checkpoint[field] = character[field];
       }
-      previous.set(key, checkpoint);
+      for (const [name, entry] of damageEntries) {
+        if (known(entry?.damage)) checkpoint.damage[name] = entry;
+      }
+      if (!last) previous.set(key, checkpoint);
     }
   }
   const samples = allSamples.map(sample => ({ at: sample.at, bankGold: sample.bankGold, accountGold: sample.accountGold }));
@@ -191,18 +195,28 @@ function thinSamples(samples, limit, now = Date.now()) {
     || slot(samples[index + 1]) !== slot(sample)).slice(-(limit + 1500));
 }
 
+function finishSteps(steps) {
+  let step;
+  do { step = steps.next(); } while (!step.done);
+  return step.value;
+}
+
+function monitorStatsSummaries(store, sinces) {
+  return finishSteps(summarySteps(store, sinces));
+}
+
 function monitorStatsSummary(store, since = 0) {
   return monitorStatsSummaries(store, [since])[0];
 }
 
-function monitorStatsResponse(store, { now = Date.now(), monthStart } = {}) {
+function* responseSteps(store, { now = Date.now(), monthStart } = {}) {
   const date = new Date(now);
   const month = Number.isFinite(monthStart) && monthStart <= now && now - monthStart <= 32 * 86400000
     ? monthStart : new Date(date.getFullYear(), date.getMonth(), 1).getTime();
   const starts = { day: now - 86400000, week: now - 7 * 86400000, month,
     year: now - 365 * 86400000, all: 0 };
   const ranges = Object.keys(starts);
-  const results = monitorStatsSummaries(store, ranges.map(range => starts[range]));
+  const results = yield* summarySteps(store, ranges.map(range => starts[range]));
   const historyTotalsByRange = {};
   ranges.forEach((range, index) => { historyTotalsByRange[range] = results[index].totals; });
   const projection = results[results.length - 1];
@@ -212,4 +226,22 @@ function monitorStatsResponse(store, { now = Date.now(), monthStart } = {}) {
     breakdowns: rangeBreakdowns(store?.samples, now) };
 }
 
-module.exports = { monitorStatsSummary, monitorStatsSummaries, monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, rangeBreakdowns, thinSamples };
+function monitorStatsResponse(store, options) {
+  return finishSteps(responseSteps(store, options));
+}
+
+/** Keep the coordinator available for IPC while reducing historical counters. */
+async function monitorStatsResponseAsync(store, options) {
+  const steps = responseSteps(store, options);
+  let deadline = performance.now() + 5;
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (performance.now() >= deadline) {
+      await new Promise(setImmediate);
+      deadline = performance.now() + 5;
+    }
+  }
+}
+
+module.exports = { monitorStatsResponseAsync, monitorStatsSummary, monitorStatsSummaries, monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, rangeBreakdowns, thinSamples };

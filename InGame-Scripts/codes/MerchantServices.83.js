@@ -305,13 +305,15 @@ async function doPonty(options) {
         mrt.lastPontyCheck = now();
     }
 
-    if (typeof merchantDonationRefreshRate === "function") await merchantDonationRefreshRate();
+    var overlapQuote = !!options.force && (options.source === "sweep" || options.source === "sweep (manual)") &&
+        typeof merchantDonationRefreshRate === "function";
+    if (!overlapQuote && typeof merchantDonationRefreshRate === "function") await merchantDonationRefreshRate();
     var run = {
         at: Date.now(), server: merchantPontyServerLabel(), source: options.source || "auto", outcome: "ok", reason: "",
         listings: 0, wanted: [], bought: [], failed: [], unaffordable: [], skipped: [], inventoryFull: false, bank: null, goldBefore: character.gold
     };
     try {
-        return await merchantPontyRun(run);
+        return await merchantPontyRun(run, overlapQuote);
     } catch (error) {
         run.outcome = error && error.merchantInterrupted ? "interrupted" : "error";
         run.reason = String(errMsg(error));
@@ -328,7 +330,14 @@ async function doPonty(options) {
     }
 }
 
-async function merchantPontyRun(run) {
+/** Settle both reads before buying or switching, even if one request fails. */
+async function merchantPontySweepStock() {
+    var results = await Promise.allSettled([merchantDonationRefreshRate(), merchantPontyReadStock()]);
+    for (var result of results) if (result.status === "rejected") throw result.reason;
+    return results[1].value;
+}
+
+async function merchantPontyRun(run, overlapQuote) {
     var configuredItems = MERCHANT_CONFIG.ponty && Array.isArray(MERCHANT_CONFIG.ponty.items) ?
         MERCHANT_CONFIG.ponty.items : [];
     if (!configuredItems.length) {
@@ -353,8 +362,10 @@ async function merchantPontyRun(run) {
     var scan = null;
     if (typeof alNpcInRange === "function" && alNpcInRange(pontyNpc, "secondhands")) {
         merchantCheckpoint();
-        scan = await merchantPontyReadStock();
+        scan = overlapQuote ? await merchantPontySweepStock() : await merchantPontyReadStock();
         if (scan && scan.wanted.length) scan = null;
+    } else if (overlapQuote) {
+        await merchantDonationRefreshRate();
     }
     if (!scan) {
         await merchantGoNpc(pontyNpc, "secondhands");

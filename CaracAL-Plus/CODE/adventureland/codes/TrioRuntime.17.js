@@ -48,9 +48,22 @@ function merchantRuntimeClearFallbackTimers() {
     try { parent[merchantRuntimeFallbackTimerKey] = []; } catch (_) { }
 }
 
+/** Only advance the first normal scheduler tick on arrival at a fresh away stop. */
+function merchantPontyArrival() {
+    if (!merchantRuntimeHeadless || typeof merchantPontyServerCycleRead !== "function") return false;
+    var state = merchantPontyServerCycleRead();
+    if (!state || state.phase !== "switching" || !Number.isInteger(state.index) || state.index < 1) return false;
+    var age = now() - state.commandedAt;
+    var here = merchantPontyServerCycleCurrentServer();
+    return age >= 0 && age <= 30000 && !!here &&
+        merchantPontyServerCycleSameServer(here, state.target) &&
+        merchantPontyServerCycleSameServer(here, state.servers[state.index]) &&
+        !merchantPontyServerCycleSameServer(here, state.home);
+}
+
 function merchantRuntimeTimeoutLoop(fn, ms, label) {
     var handle = { kind: "timeout", id: null, cancelled: false };
-    var schedule = function () {
+    var schedule = function (delay) {
         if (handle.cancelled) return;
         var timerApi = typeof setTimeout === "function" ? setTimeout :
             (typeof parent !== "undefined" && parent && typeof parent.setTimeout === "function" ?
@@ -64,10 +77,10 @@ function merchantRuntimeTimeoutLoop(fn, ms, label) {
                     logError(label || "Merchant scheduler", error, "system");
                 }
             }
-            schedule();
-        }, ms);
+            schedule(ms);
+        }, delay);
     };
-    schedule();
+    schedule(fn === mainLoop && merchantPontyArrival() ? 0 : ms);
     try { parent[merchantRuntimeFallbackTimerKey].push(handle); } catch (_) { }
     return handle;
 }

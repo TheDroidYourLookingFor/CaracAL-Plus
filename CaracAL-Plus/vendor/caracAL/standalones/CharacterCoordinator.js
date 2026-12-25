@@ -82,7 +82,7 @@ const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTre
 const { start_market_feed, fetch_merchants, fetch_reported } = require("../src/MarketFeed");
 const { createStorageAlts } = require("../src/storage-alts");
 const { createProfileReader } = require("../src/account-characters");
-const { monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, thinSamples } = require("../src/MonitorStatsSummary");
+const { monitorStatsResponseAsync: monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, thinSamples } = require("../src/MonitorStatsSummary");
 const monitorStatsResponseCache = new Map();
 const PROTECTED_SYNC_KEY = /^(?:CaracAL\.MarketTrends\.v1|[^.]+\.MerchantConfigUI\.(?:settings|lootRules)|cstore_droid_merchant_v[23]_settings_v1|cstore_droid_merchant_v3_loot_rules_v1_.+|[^.]+\.(?:Trio\.(?:sessionOptions|monsterHuntOptions)|Combat\.(?:monsterMode|autoTargetGoal|selectedMonster|interruptBossTypes|trainingStats|targetPerformance|monsterObservations|trainingGearSignature|autoPeakTarget))|cstore_droid_(?:monster_mode_v1|auto_target_goal_v1|selected_monster_v3|trio_interrupt_bosses_v1|training_stats_v3|target_performance_v1|monster_observations_v1|training_gear_signature_v1|auto_peak_target_v1))$/;
 const {
@@ -2013,13 +2013,14 @@ function install_monitor_wrapper(
         }
         return res.json({ ok: true, ...goldLedger.read(Number(req.query.ledger) || 0) });
       }
-      const store = await read_monitor_stats_store();
+      const store = { ...await read_monitor_stats_store() };
       if (req.query.summary === "1") {
         const now = Date.now();
         const monthStart = Number(req.query.monthStart);
         const key = JSON.stringify([store.updatedAt, Math.floor(now / 300000), monthStart]);
-        const cached = monitorStatsResponseCache.get(key);
-        if (cached) {
+        const existing = monitorStatsResponseCache.get(key);
+        if (existing) {
+          const cached = await existing;
           if (typeof res.set === "function") {
             res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
           }
@@ -2028,50 +2029,60 @@ function install_monitor_wrapper(
           }
           return res.json(cached);
         }
-        const projection = monitorStatsResponse(store, { now, monthStart });
-        const charSeries = {};
-        const allSamples = Array.isArray(store.samples) ? store.samples : [];
-        const cutoff7d = now - 7 * 86400000;
-        const cutoff24h = now - 24 * 3600000;
-        const cutoff6h = now - 6 * 3600000;
-        const cutoff90m = now - 90 * 60000;
-        const recentSamples = allSamples.filter((s) => {
-          const t = Date.parse(s?.at);
-          return Number.isFinite(t) && t >= cutoff7d;
-        });
-        for (let i = 0; i < recentSamples.length; i += 1) {
-          const s = recentSamples[i];
-          const t = Date.parse(s.at);
-          const isLast = i === recentSamples.length - 1;
-          if (!isLast) {
-            if (t < cutoff24h && i % 60 !== 0) continue;
-            if (t >= cutoff24h && t < cutoff6h && i % 15 !== 0) continue;
-            if (t >= cutoff6h && t < cutoff90m && i % 5 !== 0) continue;
-          }
-          (s.characters || []).forEach((ch) => {
-            const name = ch?.name;
-            if (!name) return;
-            const xp = Number.isFinite(Number(ch.xpGained)) ? Number(ch.xpGained) : null;
-            const dEntry = ch.damage && ch.damage[name];
-            let dmg = null;
-            if (dEntry && typeof dEntry === "object") {
-              const parts = [dEntry.damage, dEntry.damageReturn, dEntry.reflect].filter((v) => typeof v === "number" && Number.isFinite(v) && v >= 0);
-              if (parts.length) dmg = parts.reduce((sum, v) => sum + v, 0);
-            } else if (typeof dEntry === "number" && Number.isFinite(dEntry)) {
-              dmg = dEntry;
-            }
-            if (xp === null && dmg === null) return;
-            if (!charSeries[name]) charSeries[name] = [];
-            charSeries[name].push([t, xp, dmg]);
+        const pending = (async () => {
+          const projection = await monitorStatsResponse({ ...store, earnings: store.earnings?.slice() }, { now, monthStart });
+          const charSeries = {};
+          const allSamples = Array.isArray(store.samples) ? store.samples : [];
+          const cutoff7d = now - 7 * 86400000;
+          const cutoff24h = now - 24 * 3600000;
+          const cutoff6h = now - 6 * 3600000;
+          const cutoff90m = now - 90 * 60000;
+          const recentSamples = allSamples.filter((s) => {
+            const t = Date.parse(s?.at);
+            return Number.isFinite(t) && t >= cutoff7d;
           });
-        }
-        const payload = { ok: true, version: store.version, updatedAt: store.updatedAt,
-          ...projection, charSeries, collector: pi_monitor_stats_collector?.state || null };
+          for (let i = 0; i < recentSamples.length; i += 1) {
+            const s = recentSamples[i];
+            const t = Date.parse(s.at);
+            const isLast = i === recentSamples.length - 1;
+            if (!isLast) {
+              if (t < cutoff24h && i % 60 !== 0) continue;
+              if (t >= cutoff24h && t < cutoff6h && i % 15 !== 0) continue;
+              if (t >= cutoff6h && t < cutoff90m && i % 5 !== 0) continue;
+            }
+            (s.characters || []).forEach((ch) => {
+              const name = ch?.name;
+              if (!name) return;
+              const xp = Number.isFinite(Number(ch.xpGained)) ? Number(ch.xpGained) : null;
+              const dEntry = ch.damage && ch.damage[name];
+              let dmg = null;
+              if (dEntry && typeof dEntry === "object") {
+                const parts = [dEntry.damage, dEntry.damageReturn, dEntry.reflect].filter((v) => typeof v === "number" && Number.isFinite(v) && v >= 0);
+                if (parts.length) dmg = parts.reduce((sum, v) => sum + v, 0);
+              } else if (typeof dEntry === "number" && Number.isFinite(dEntry)) {
+                dmg = dEntry;
+              }
+              if (xp === null && dmg === null) return;
+              if (!charSeries[name]) charSeries[name] = [];
+              charSeries[name].push([t, xp, dmg]);
+            });
+          }
+          const payload = { ok: true, version: store.version, updatedAt: store.updatedAt,
+            ...projection, charSeries, collector: pi_monitor_stats_collector?.state || null };
+
+          if (typeof res.type === "function" && typeof res.send === "function") {
+            Object.defineProperty(payload, "_json", { value: JSON.stringify(payload), enumerable: false });
+          }
+          return payload;
+        })();
         if (monitorStatsResponseCache.size >= 4) monitorStatsResponseCache.clear();
-        if (typeof res.type === "function" && typeof res.send === "function") {
-          Object.defineProperty(payload, "_json", { value: JSON.stringify(payload), enumerable: false });
+        monitorStatsResponseCache.set(key, pending);
+        let payload;
+        try { payload = await pending; }
+        catch (error) {
+          if (monitorStatsResponseCache.get(key) === pending) monitorStatsResponseCache.delete(key);
+          throw error;
         }
-        monitorStatsResponseCache.set(key, payload);
         if (typeof res.set === "function") {
           res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
         }
