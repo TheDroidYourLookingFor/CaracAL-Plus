@@ -13,12 +13,16 @@ class FileStoredKeyValues {
   #backend;
   #main_signature;
   #refactorTask;
+  #isLive;
+  #waiting = new Set();
 
   constructor(
     main_path = "garage.jsonl",
     replacer_path = "garage.new.jsonl",
     refactor_interval = 30e3,
+    is_live = () => false,
   ) {
+    this.#isLive = is_live;
     if (main_path === replacer_path) {
       throw new Error(
         `Please choose different main path and replacer path: ${main_path}`,
@@ -104,8 +108,12 @@ class FileStoredKeyValues {
     }
   }
 
+  /** Another process may have written the file. Live values that are not in it yet are kept. */
   #refreshFromDiskIfChanged() {
-    if (this.#readMainSignature() !== this.#main_signature) this.#readFromDisk(true);
+    if (this.#readMainSignature() === this.#main_signature) return;
+    const waiting = [...this.#waiting].map((key) => [key, this.#backend.get(key)]);
+    this.#readFromDisk(true);
+    for (const [key, value] of waiting) this.#backend.set(key, value);
   }
 
   #acquireLock() {
@@ -186,7 +194,7 @@ class FileStoredKeyValues {
         fs.mkdirSync(path.dirname(this.#main_path), { recursive: true });
         fs.writeFileSync(this.#main_path, "", { encoding: "utf8" });
       }
-      this.#readFromDisk(true);
+      this.#refreshFromDiskIfChanged();
       const k_v_list = [];
       for (const [key, value] of this.#backend.entries()) {
         k_v_list.push(JSON.stringify({ [key]: value }) + "\n");
@@ -202,15 +210,29 @@ class FileStoredKeyValues {
         fs.renameSync(this.#replacer_path, this.#main_path);
       }
       this.#main_signature = this.#readMainSignature();
+      this.#waiting.clear();
     });
+  }
+
+  /** Writes the live values that have only been kept in memory so far. */
+  flush() {
+    if (this.#waiting.size) this.refactor();
   }
 
   close() {
     clearInterval(this.#refactorTask);
+    this.flush();
   }
 
   /** i dont guarantee functionality if you set values that are not strings */
   set(key, value) {
+    if (this.#isLive(key)) {
+      if (this.#backend.get(key) !== value) {
+        this.#backend.set(key, value);
+        this.#waiting.add(key);
+      }
+      return this;
+    }
     return this.#withLock(() => {
       this.#refreshFromDiskIfChanged();
       if (this.#backend.get(key) !== value) {
@@ -231,6 +253,7 @@ class FileStoredKeyValues {
         encoding: "utf8",
       });
       this.#backend.delete(key);
+      this.#waiting.delete(key);
       this.#main_signature = this.#readMainSignature();
       return this;
     });
@@ -248,6 +271,7 @@ class FileStoredKeyValues {
         });
       }
       this.#backend.clear();
+      this.#waiting.clear();
       this.#main_signature = this.#readMainSignature();
       return this;
     });

@@ -104,7 +104,7 @@ var MERCHANT_CONFIG = {
         enabled: true,
         requestPrefix: "droid_trio_state_v2_",
         stateKey: "droid_merchant_courier_v1",
-        warriorStateKey: "droid_warrior_live_state_v1",
+        warriorStateKey: null,
         requestFreshMs: 15000,
         serviceRange: 350,
         rendezvousTimeoutMs: 180000,
@@ -310,7 +310,7 @@ var MERCHANT_CONFIG = {
 
 MERCHANT_CONFIG.courier.stateKey = alStorageKey(MERCHANT_CONFIG.merchant, "Trio", "courierState", MERCHANT_CONFIG.courier.stateKey);
 
-MERCHANT_CONFIG.courier.warriorStateKey = alStorageKey(MERCHANT_CONFIG.leader, "Trio", "warriorState", MERCHANT_CONFIG.courier.warriorStateKey);
+MERCHANT_CONFIG.courier.warriorStateKey = alStorageKey(MERCHANT_CONFIG.leader, "Trio", "state", MERCHANT_CONFIG.courier.requestPrefix + MERCHANT_CONFIG.leader);
 
 MERCHANT_CONFIG.statePrefix = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantEvents", "state", MERCHANT_CONFIG.statePrefix);
 

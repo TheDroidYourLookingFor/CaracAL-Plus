@@ -38,4 +38,9 @@ function loadGameData(text, context) {
   return true;
 }
 
-module.exports = { workerEnvironment, loadGameData };
+/** A bot keeps about 60 MB of data; half of Node's usual space for short-lived objects is plenty and saves its memory. */
+function workerFlags(args) {
+  return args.some((arg) => /^--max[-_]semi[-_]space[-_]size=/.test(arg)) ? args : [...args, "--max-semi-space-size=8"];
+}
+
+module.exports = { workerFlags, workerEnvironment, loadGameData };

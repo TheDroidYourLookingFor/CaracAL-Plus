@@ -375,7 +375,7 @@ function trioLeaderTanks() {
 
 var TRIO_MERCHANT_NAME = CONFIG.merchant;
 
-var WARRIOR_STATE_KEY = alStorageKey(CONFIG.leader, "Trio", "warriorState", "droid_warrior_live_state_v1");
+var WARRIOR_STATE_KEY = alStorageKey(CONFIG.leader, "Trio", "state", "droid_trio_state_v2_" + CONFIG.leader);
 
 var TEAM_STATE_LEGACY_PREFIX = "droid_trio_state_v2_";
 

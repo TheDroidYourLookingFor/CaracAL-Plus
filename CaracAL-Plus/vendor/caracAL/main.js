@@ -3,6 +3,8 @@ const ConfigUtil = require("./src/ConfigUtil");
 const StreamMultiplexer = require("./src/StreamMultiplexer");
 const fs = require("fs");
 
+process.env.MALLOC_ARENA_MAX ||= "2";
+
 async function get_webpack_started(cfg) {
   try {
     fs.rmSync("./TYPECODE.out", { recursive: true });

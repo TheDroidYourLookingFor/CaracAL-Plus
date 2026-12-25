@@ -546,10 +546,6 @@ function freshWarriorState() {
     return leaderTime === null ? null : leader;
 }
 
-function publishWarriorState(state) {
-    if (trioLeads) set(WARRIOR_STATE_KEY, state);
-}
-
 function publishOwnState(state) {
     state = state || ownState();
     rememberState(state);
@@ -559,5 +555,4 @@ function publishOwnState(state) {
     _lastPublishedStateJSON = stateJSON;
     _dashboardDirty = true;
     set(teamStateKey(character.name), state);
-    publishWarriorState(state);
 }

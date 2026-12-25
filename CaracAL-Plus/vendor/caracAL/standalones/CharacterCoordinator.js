@@ -1,6 +1,6 @@
 require("../../../scripts/load-env");
 const child_process = require("node:child_process");
-const { workerEnvironment } = require("../src/character-startup");
+const { workerEnvironment, workerFlags } = require("../src/character-startup");
 
 function create_native_control_ownership(sourceCurrent, clock = Date.now) {
   let latest = 0, activeGeneration = 0;
@@ -80,6 +80,7 @@ const { log, console, ctype_to_clid } = require("../src/LogUtils");
 const FileStoredKeyValues = require("../src/FileStoredKeyValues");
 const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTrendStorage");
 const { start_market_feed, fetch_merchants, fetch_reported } = require("../src/MarketFeed");
+const { isLiveKey, isDashboardOnlyKey, storageReaders } = require("../src/live-keys");
 const { createStorageAlts } = require("../src/storage-alts");
 const { createProfileReader } = require("../src/account-characters");
 const { monitorStatsResponseAsync: monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, thinSamples } = require("../src/MonitorStatsSummary");
@@ -270,7 +271,7 @@ async function read_monitor_stats_store() {
   return pi_monitor_stats_store;
 }
 
-const PI_MONITOR_STATS_PERSIST_MS = 10 * 60 * 1000;
+const PI_MONITOR_STATS_PERSIST_MS = 30 * 60 * 1000;
 let pi_monitor_stats_last_persist = 0;
 let pi_monitor_stats_dirty = false;
 
@@ -1454,17 +1455,19 @@ function local_storage_snapshot(local_storage, storage_mode = SHARED_STORAGE_MOD
 
 /** The Live page's share of the storage: no logs, price history or old formats, which it never reads. */
 function lite_storage_entries(entries) {
-  const lite = {};
+  const lite = {}, small_trio_metrics = lite_storage_entries.trioMetrics ||= { raw: null, text: null };
   for (const [key, value] of Object.entries(entries)) {
     if (/(?:\.|^)CaracAL\.Metrics\.v2$|activityLog$|ActivityLog\.entries$|PontyLog\.entries$|watchdogLog$|CaracAL\.MarketTrends\.v1$|Trio\.metrics(?:Data|State)$|FarmMetrics\.|Trio\.warriorState$/.test(key)) continue;
     const old = /^(.*CaracAL\.(?:Metrics|TrioMetrics|Loot|Bank|Dashboard))\.v1$/.exec(key);
     if (old && entries[old[1] + ".v2"]) continue;
     if (/(?:\.|^)CaracAL\.TrioMetrics\.v2$/.test(key)) {
+      if (small_trio_metrics.raw === value) { lite[key] = small_trio_metrics.text; continue; }
       try {
         const whole = JSON.parse(value);
         const small = Object.fromEntries(Object.entries(whole).filter(([, part]) => part === null || typeof part !== "object"));
         if (whole.killsByMonster) small.killsByMonster = whole.killsByMonster;
         lite[key] = JSON.stringify(small);
+        Object.assign(small_trio_metrics, { raw: value, text: lite[key] });
       } catch (_) { }
       continue;
     }
@@ -2597,7 +2600,14 @@ function read_trio_map_details(map_id) {
     storage_mode === SHARED_STORAGE_MODE
       ? LOCALSTORAGE_ROTA_PATH
       : configured_storage_paths.rotation,
+    60e3,
+    isLiveKey,
   );
+  const save_live_state = () => {
+    try { localStorage.flush(); } catch (error) { console.error("Could not save the live state", error); }
+  };
+  process.on("exit", save_live_state);
+  process.on("SIGUSR2", save_live_state);
 
   log.info(
     {
@@ -2863,7 +2873,7 @@ function read_trio_map_details(map_id) {
     args.pontyVisit = !!visit;
     const result = child_process.fork("./src/CharacterThread.js", [], {
       env: workerEnvironment(),
-      ...(visit && { execArgv: require("../src/ponty-visit").visitFlags(process.execArgv) }),
+      execArgv: workerFlags(visit ? require("../src/ponty-visit").visitFlags(process.execArgv) : process.execArgv),
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
 
@@ -3046,7 +3056,7 @@ function read_trio_map_details(map_id) {
             case "init":
               const catchup_data = {};
               for (let [key, value] of trg_store.entries()) {
-                catchup_data[key] = value;
+                if (m.ident !== "ls" || !isDashboardOnlyKey(key)) catchup_data[key] = value;
               }
               safe_send(char_block.instance, {
                 type: "stor",
@@ -3060,7 +3070,7 @@ function read_trio_map_details(map_id) {
               break;
           }
           if (m.op != "init") {
-            Object.values(character_manage)
+            storageReaders(m, char_name, character_manage)
               .filter((x) => x.instance)
               .forEach((block) => {
                 safe_send(block.instance, m);

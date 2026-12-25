@@ -755,7 +755,7 @@ var craftLedger = get(CRAFT_FUND_KEY) || {
     }
     MERCHANT_CONFIG.statePrefix = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantEvents", "state", "droid_merchant_state_v1");
     MERCHANT_CONFIG.courier.stateKey = alStorageKey(MERCHANT_CONFIG.merchant, "Trio", "courierState", "droid_merchant_courier_v1");
-    MERCHANT_CONFIG.courier.warriorStateKey = alStorageKey(MERCHANT_CONFIG.leader, "Trio", "warriorState", "droid_warrior_live_state_v1");
+    MERCHANT_CONFIG.courier.warriorStateKey = alStorageKey(MERCHANT_CONFIG.leader, "Trio", "state", MERCHANT_TRIO_STATE_LEGACY_PREFIX + MERCHANT_CONFIG.leader);
 })();
 
 (function enforcePotionReserveFloor() {
