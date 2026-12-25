@@ -1,7 +1,7 @@
 /** Runs inside the character's runner. One position and one failed step survive route resets. */
 function createPathGuard() {
   const stats = globalThis.__caracalPathStats ||= { plans: 0, rejected: 0, lost: 0, stalls: 0, fallbacks: 0, recovered: 0 };
-  let map, instance, x, y, since, failed, failures = 0, retryAt = 0, pending = false, active = false;
+  let map, instance, x, y, since, failed, failures = 0, townFailures = 0, retryAt = 0, pending = false, active = false;
   function observe(now) {
     if (map !== character.map || instance !== character.in ||
         Math.hypot(character.real_x - x, character.real_y - y) >= 12) {
@@ -35,6 +35,15 @@ function createPathGuard() {
   }
   return {
     stats, fail,
+    /** A Town cast that a hit or a skill ended: the route goes on with a new plan from here, without Town after the second time. */
+    townFailed() {
+      if (character.rip) return false;
+      if (++townFailures >= 2) smart.use_town = false;
+      smart.plot = [];
+      smart.searching = smart.found = smart.try_exact_spot = false;
+      since = Date.now();
+      return true;
+    },
     /** Try nearby corners with the runner's collision checks, keeping the final point and all transitions fixed. */
     repair(x, y, plot, walks) {
       let end = 0;
@@ -83,6 +92,7 @@ function createPathGuard() {
       const now = Date.now();
       if (!smart.moving) {
         active = pending = false;
+        townFailures = 0;
         since = now;
         return false;
       }
@@ -165,7 +175,6 @@ ${indent}\t\t\t}
 ${indent}\t\t}
 ${indent}\t\tif (_alpfPlot && _alpfPlot.length) {
 ${indent}\t\t\tsmart.plot = _alpfPlot;
-${indent}\t\t\t// Like the native search, finish on the exact spot instead of within smart.edge of it.
 ${indent}\t\t\tvar _alpfLast = _alpfPlot[_alpfPlot.length - 1];
 ${indent}\t\t\tif (_alpfLast.map === smart.map && (_alpfLast.x !== smart.x || _alpfLast.y !== smart.y) &&
 ${indent}\t\t\t\tcan_move({ map: smart.map, x: _alpfLast.x, y: _alpfLast.y, going_x: smart.x, going_y: smart.y, base: character.base })) {
@@ -186,6 +195,8 @@ ${indent}bfs();`;
   }
   const lost = /game_log\(parent\.phrase\("code\.path_lost"\), "#CF5B5B"\);\s*(?:smart\.plot = \[\];\s*smart\.flags = \{\};\s*smart\.searching = smart\.found = false;|smart_move\(\{ map: smart\.map, x: smart\.x, y: smart\.y \}, smart\.on_done\);)/;
   if (!out.includes("var _guard = globalThis.__caracalPathGuard") || !lost.test(out)) return out;
+  out = out.replace(/(if \(smart\.moving && \(result\.failed \|\| result\.success === false\)\) \{)(\s*)(smart\.moving = false;)/,
+    '$1$2if (result.reason !== "disconnected" && globalThis.__caracalPathGuard && globalThis.__caracalPathGuard.townFailed()) return;$2$3');
   return out.replace("function smart_move_logic() {", `globalThis.__caracalPathStats = { plans: 0, rejected: 0, lost: 0, stalls: 0, fallbacks: 0, recovered: 0 };
 function smart_move_logic() {
     if (globalThis.__caracalPathGuard && globalThis.__caracalPathGuard.tick()) return;`)

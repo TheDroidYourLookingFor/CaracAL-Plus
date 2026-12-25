@@ -66,6 +66,7 @@ async function merchantSafetyMove(destination, owner) {
         });
         var races = [Promise.resolve().then(function () {
             merchantSafetyCheckpoint(owner);
+            smart.use_town = false;
             return smart_move(destination);
         }), expired];
         if (owner.lifecycle && Array.isArray(owner.lifecycle.cleanups)) {
@@ -259,7 +260,7 @@ function merchantRefillSkill(vital) {
 /** Refills whichever of HP and MP is lower. HP comes first in an emergency and for a courier under attack. */
 function usePotions(hpFirst) {
     if (character.rip || merchantTownCastBusy || merchantPotionCastBusy ||
-        character.c && character.c.town && character.hp > character.max_hp * MERCHANT_CONFIG.emergencyHpBelow) return;
+        (character.c && character.c.town || typeof smart !== "undefined" && smart.moving && smart.town) && character.hp > character.max_hp * MERCHANT_CONFIG.emergencyHpBelow) return;
     var hp = ratio(character.hp, character.max_hp), hpSkill = merchantRefillSkill("hp"), mpSkill = merchantRefillSkill("mp");
     var skill = hpSkill && (!mpSkill || hpFirst || hp <= MERCHANT_CONFIG.emergencyHpBelow ||
         hp <= ratio(character.mp, character.max_mp)) ? hpSkill : mpSkill;
@@ -493,6 +494,12 @@ function merchantWatchSmartRoute(key, destination) {
     return stopWatching;
 }
 
+/** Lets the planner cast Town inside a route where that is faster, not on a patrol past other players or with a monster after him. */
+function merchantAllowRouteTown(options) {
+    smart.use_town = !(options && options.mluckPatrolSeen) && !character.rip && !threatNearby() &&
+        !(typeof is_on_cooldown === "function" && is_on_cooldown("use_town"));
+}
+
 async function merchantGo(destination, options) {
     if (!merchantDestinationValid(destination)) {
         merchantRecordMovementFailure(destination);
@@ -535,6 +542,7 @@ async function merchantGo(destination, options) {
             Number.isFinite(Number(destination.y)) && typeof can_move_to === "function" &&
             typeof move === "function" &&
             can_move_to(Number(destination.x), Number(destination.y));
+        if (!directRoute) merchantAllowRouteTown(options);
         var movePromise = Promise.resolve(directRoute ?
             move(Number(destination.x), Number(destination.y)) : smart_move(destination));
         movePromise.catch(function () { });
@@ -544,7 +552,7 @@ async function merchantGo(destination, options) {
         var movementTimeoutMs = Math.max(10000,
             Number(options && options.timeoutMs) || Number(MERCHANT_CONFIG.movementTimeoutMs) || 120000);
         var movementDeadline = now() + movementTimeoutMs;
-        var pathSearchDeadline = now() + 20000;
+        var searchingSince = 0;
         var arrivalTimerId = null;
         var arrivalPromise = null;
         if (options && typeof options.arrivalCheck === "function") {
@@ -554,6 +562,7 @@ async function merchantGo(destination, options) {
                     try { arrival = options.arrivalCheck(); } catch (_) { arrival = null; }
                     if (arrival) {
                         try {
+                            if (character.c && character.c.town) Promise.resolve(stop("town")).catch(function () { });
                             if (smart.moving) stop("smart");
                             else if (options.stopInReach && is_moving(character) && !is_transporting(character)) stop("move");
                         } catch (_) { }
@@ -571,7 +580,8 @@ async function merchantGo(destination, options) {
                     try { await stop(directRoute ? "move" : "smart"); } catch (_) { }
                     throw new Error("Merchant movement timed out: " + merchantDestinationText(destination));
                 }
-                if (!directRoute && !smart.found && now() >= pathSearchDeadline) {
+                searchingSince = directRoute || smart.found ? 0 : searchingSince || now();
+                if (searchingSince && now() - searchingSince >= 20000) {
                     try { await stop("smart"); } catch (_) { }
                     throw new Error("Merchant path search timed out: " + merchantDestinationText(destination));
                 }
@@ -759,6 +769,7 @@ async function merchantWalkUntilMap(mapName, label) {
     var settled = false;
     var moveError = null;
     var arrived = false;
+    merchantAllowRouteTown();
     var movePromise = Promise.resolve(smart_move({ map: mapName }));
     movePromise.then(function () { settled = true; }, function (error) { settled = true; moveError = error; });
     var haltWalk = async function () {
