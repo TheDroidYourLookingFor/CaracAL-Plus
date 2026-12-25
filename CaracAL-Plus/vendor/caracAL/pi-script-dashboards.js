@@ -510,1196 +510,88 @@
   let merchantPontyDraftLimits = { dayLimit: 0, keepGold: 0, sweepMinutes: 15 };
   let merchantPontyView = "items";
   let trioHuntSubView = "quick";
-  const GEAR_TIER_TARGETS = {
-  "mage": [
-    [
-      {
-        "name": "intearring",
-        "level": 1
-      },
-      {
-        "name": "helmet",
-        "level": 6
-      },
-      {
-        "name": "intearring",
-        "level": 1
-      },
-      {
-        "name": "intamulet",
-        "level": 2
-      },
-      {
-        "name": "firestaff",
-        "level": 5
-      },
-      {
-        "name": "coat",
-        "level": 6
-      },
-      {
-        "name": "wbook0",
-        "level": 2
-      },
-      {
-        "name": "cape",
-        "level": 4
-      },
-      {
-        "name": "intring",
-        "level": 2
-      },
-      {
-        "name": "pants",
-        "level": 6
-      },
-      {
-        "name": "intring",
-        "level": 2
-      },
-      {
-        "name": "orbg",
-        "level": 1
-      },
-      {
-        "name": "intbelt",
-        "level": 1
-      },
-      {
-        "name": "shoes",
-        "level": 6
-      },
-      {
-        "name": "gloves",
-        "level": 6
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "cearring",
-        "level": 3
-      },
-      {
-        "name": "mmhat",
-        "level": 7
-      },
-      {
-        "name": "cearring",
-        "level": 3
-      },
-      {
-        "name": "intamulet",
-        "level": 4
-      },
-      {
-        "name": "firestaff",
-        "level": 9
-      },
-      {
-        "name": "coat",
-        "level": 9
-      },
-      {
-        "name": "wbook0",
-        "level": 4
-      },
-      {
-        "name": "ecape",
-        "level": 7
-      },
-      {
-        "name": "cring",
-        "level": 3
-      },
-      {
-        "name": "pants",
-        "level": 9
-      },
-      {
-        "name": "cring",
-        "level": 3
-      },
-      {
-        "name": "jacko",
-        "level": 3
-      },
-      {
-        "name": "intbelt",
-        "level": 4
-      },
-      {
-        "name": "wingedboots",
-        "level": 8
-      },
-      {
-        "name": "supermittens",
-        "level": 5
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "cearring",
-        "level": 5
-      },
-      {
-        "name": "mmhat",
-        "level": 9
-      },
-      {
-        "name": "cearring",
-        "level": 5
-      },
-      {
-        "name": "intamulet",
-        "level": 5
-      },
-      {
-        "name": "sparkstaff",
-        "level": 9
-      },
-      {
-        "name": "tshirt9",
-        "level": 6
-      },
-      {
-        "name": "wbook1",
-        "level": 0
-      },
-      {
-        "name": "ecape",
-        "level": 9
-      },
-      {
-        "name": "zapper",
-        "level": 1
-      },
-      {
-        "name": "starkillers",
-        "level": 8
-      },
-      {
-        "name": "cring",
-        "level": 5
-      },
-      {
-        "name": "jacko",
-        "level": 5
-      },
-      {
-        "name": "intbelt",
-        "level": 5
-      },
-      {
-        "name": "wingedboots",
-        "level": 10
-      },
-      {
-        "name": "supermittens",
-        "level": 8
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ]
-  ],
-  "paladin": [
-    [
-      {
-        "name": "strearring",
-        "level": 1
-      },
-      {
-        "name": "helmet",
-        "level": 6
-      },
-      {
-        "name": "strearring",
-        "level": 1
-      },
-      {
-        "name": "stramulet",
-        "level": 2
-      },
-      {
-        "name": "mace",
-        "level": 7
-      },
-      {
-        "name": "coat",
-        "level": 6
-      },
-      {
-        "name": "wshield",
-        "level": 6
-      },
-      {
-        "name": "cape",
-        "level": 4
-      },
-      {
-        "name": "strring",
-        "level": 2
-      },
-      {
-        "name": "pants",
-        "level": 6
-      },
-      {
-        "name": "strring",
-        "level": 2
-      },
-      {
-        "name": "orbg",
-        "level": 1
-      },
-      {
-        "name": "strbelt",
-        "level": 1
-      },
-      {
-        "name": "shoes",
-        "level": 6
-      },
-      {
-        "name": "gloves",
-        "level": 6
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "cearring",
-        "level": 3
-      },
-      {
-        "name": "fury",
-        "level": 4
-      },
-      {
-        "name": "cearring",
-        "level": 3
-      },
-      {
-        "name": "northstar",
-        "level": 0
-      },
-      {
-        "name": "maceofthedead",
-        "level": 8
-      },
-      {
-        "name": "cdragon",
-        "level": 0
-      },
-      {
-        "name": "exoarm",
-        "level": 0
-      },
-      {
-        "name": "ecape",
-        "level": 7
-      },
-      {
-        "name": "cring",
-        "level": 3
-      },
-      {
-        "name": "pants",
-        "level": 9
-      },
-      {
-        "name": "suckerpunch",
-        "level": 0
-      },
-      {
-        "name": "orbofstr",
-        "level": 3
-      },
-      {
-        "name": "strbelt",
-        "level": 4
-      },
-      {
-        "name": "wingedboots",
-        "level": 8
-      },
-      {
-        "name": "supermittens",
-        "level": 5
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "cearring",
-        "level": 5
-      },
-      {
-        "name": "fury",
-        "level": 8
-      },
-      {
-        "name": "cearring",
-        "level": 5
-      },
-      {
-        "name": "mpxamulet",
-        "level": 1
-      },
-      {
-        "name": "vhammer",
-        "level": 8
-      },
-      {
-        "name": "tshirt9",
-        "level": 8
-      },
-      {
-        "name": "exoarm",
-        "level": 2
-      },
-      {
-        "name": "ecape",
-        "level": 9
-      },
-      {
-        "name": "suckerpunch",
-        "level": 2
-      },
-      {
-        "name": "pants",
-        "level": 10
-      },
-      {
-        "name": "suckerpunch",
-        "level": 2
-      },
-      {
-        "name": "orbofstr",
-        "level": 5
-      },
-      {
-        "name": "strbelt",
-        "level": 5
-      },
-      {
-        "name": "wingedboots",
-        "level": 10
-      },
-      {
-        "name": "mpxgloves",
-        "level": 6
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ]
-  ],
-  "priest": [
-    [
-      {
-        "name": "intearring",
-        "level": 1
-      },
-      {
-        "name": "wcap",
-        "level": 5
-      },
-      {
-        "name": "intearring",
-        "level": 1
-      },
-      {
-        "name": "intamulet",
-        "level": 2
-      },
-      {
-        "name": "firestaff",
-        "level": 5
-      },
-      {
-        "name": "wattire",
-        "level": 5
-      },
-      {
-        "name": "wshield",
-        "level": 5
-      },
-      {
-        "name": "cape",
-        "level": 4
-      },
-      {
-        "name": "intring",
-        "level": 2
-      },
-      {
-        "name": "wbreeches",
-        "level": 5
-      },
-      {
-        "name": "intring",
-        "level": 2
-      },
-      {
-        "name": "orbg",
-        "level": 1
-      },
-      {
-        "name": "intbelt",
-        "level": 1
-      },
-      {
-        "name": "wshoes",
-        "level": 5
-      },
-      {
-        "name": "wgloves",
-        "level": 5
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "cearring",
-        "level": 3
-      },
-      {
-        "name": "hhelmet",
-        "level": 6
-      },
-      {
-        "name": "cearring",
-        "level": 1
-      },
-      {
-        "name": "intamulet",
-        "level": 4
-      },
-      {
-        "name": "lmace",
-        "level": 6
-      },
-      {
-        "name": "harmor",
-        "level": 6
-      },
-      {
-        "name": "mshield",
-        "level": 6
-      },
-      {
-        "name": "gcape",
-        "level": 7
-      },
-      {
-        "name": "cring",
-        "level": 3
-      },
-      {
-        "name": "starkillers",
-        "level": 5
-      },
-      {
-        "name": "cring",
-        "level": 3
-      },
-      {
-        "name": "rabbitsfoot",
-        "level": 1
-      },
-      {
-        "name": "intbelt",
-        "level": 4
-      },
-      {
-        "name": "wingedboots",
-        "level": 8
-      },
-      {
-        "name": "supermittens",
-        "level": 5
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "cearring",
-        "level": 5
-      },
-      {
-        "name": "xhelmet",
-        "level": 8
-      },
-      {
-        "name": "cearring",
-        "level": 5
-      },
-      {
-        "name": "mpxamulet",
-        "level": 1
-      },
-      {
-        "name": "lmace",
-        "level": 9
-      },
-      {
-        "name": "vattire",
-        "level": 8
-      },
-      {
-        "name": "mshield",
-        "level": 9
-      },
-      {
-        "name": "bcape",
-        "level": 8
-      },
-      {
-        "name": "zapper",
-        "level": 1
-      },
-      {
-        "name": "starkillers",
-        "level": 8
-      },
-      {
-        "name": "zapper",
-        "level": 1
-      },
-      {
-        "name": "rabbitsfoot",
-        "level": 3
-      },
-      {
-        "name": "mpxbelt",
-        "level": 2
-      },
-      {
-        "name": "wingedboots",
-        "level": 10
-      },
-      {
-        "name": "mpxgloves",
-        "level": 6
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ]
-  ],
-  "ranger": [
-    [
-      {
-        "name": "dexearring",
-        "level": 1
-      },
-      {
-        "name": "helmet",
-        "level": 6
-      },
-      {
-        "name": "dexearring",
-        "level": 1
-      },
-      {
-        "name": "dexamulet",
-        "level": 2
-      },
-      {
-        "name": "firebow",
-        "level": 5
-      },
-      {
-        "name": "coat",
-        "level": 6
-      },
-      {
-        "name": "quiver",
-        "level": 5
-      },
-      {
-        "name": "cape",
-        "level": 4
-      },
-      {
-        "name": "dexring",
-        "level": 2
-      },
-      {
-        "name": "pants",
-        "level": 6
-      },
-      {
-        "name": "dexring",
-        "level": 2
-      },
-      {
-        "name": "orbg",
-        "level": 1
-      },
-      {
-        "name": "dexbelt",
-        "level": 1
-      },
-      {
-        "name": "shoes",
-        "level": 6
-      },
-      {
-        "name": "gloves",
-        "level": 6
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "dexearring",
-        "level": 4
-      },
-      {
-        "name": "fury",
-        "level": 4
-      },
-      {
-        "name": "dexearring",
-        "level": 4
-      },
-      {
-        "name": "dexamulet",
-        "level": 4
-      },
-      {
-        "name": "firebow",
-        "level": 9
-      },
-      {
-        "name": "coat",
-        "level": 9
-      },
-      {
-        "name": "t2quiver",
-        "level": 7
-      },
-      {
-        "name": "ecape",
-        "level": 7
-      },
-      {
-        "name": "cring",
-        "level": 3
-      },
-      {
-        "name": "pants",
-        "level": 9
-      },
-      {
-        "name": "suckerpunch",
-        "level": 0
-      },
-      {
-        "name": "orbofdex",
-        "level": 3
-      },
-      {
-        "name": "dexbelt",
-        "level": 4
-      },
-      {
-        "name": "wingedboots",
-        "level": 8
-      },
-      {
-        "name": "supermittens",
-        "level": 5
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "dexearring",
-        "level": 5
-      },
-      {
-        "name": "fury",
-        "level": 8
-      },
-      {
-        "name": "dexearring",
-        "level": 5
-      },
-      {
-        "name": "dexamulet",
-        "level": 5
-      },
-      {
-        "name": "firebow",
-        "level": 10
-      },
-      {
-        "name": "tshirt9",
-        "level": 4
-      },
-      {
-        "name": "alloyquiver",
-        "level": 9
-      },
-      {
-        "name": "ecape",
-        "level": 9
-      },
-      {
-        "name": "suckerpunch",
-        "level": 2
-      },
-      {
-        "name": "pants",
-        "level": 10
-      },
-      {
-        "name": "suckerpunch",
-        "level": 2
-      },
-      {
-        "name": "orbofdex",
-        "level": 5
-      },
-      {
-        "name": "dexbelt",
-        "level": 5
-      },
-      {
-        "name": "wingedboots",
-        "level": 10
-      },
-      {
-        "name": "supermittens",
-        "level": 8
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ]
-  ],
-  "rogue": [
-    [
-      {
-        "name": "dexearring",
-        "level": 1
-      },
-      {
-        "name": "helmet",
-        "level": 6
-      },
-      {
-        "name": "dexearring",
-        "level": 1
-      },
-      {
-        "name": "dexamulet",
-        "level": 2
-      },
-      {
-        "name": "cclaw",
-        "level": 6
-      },
-      {
-        "name": "coat",
-        "level": 6
-      },
-      {
-        "name": "cclaw",
-        "level": 6
-      },
-      {
-        "name": "cape",
-        "level": 4
-      },
-      {
-        "name": "dexring",
-        "level": 2
-      },
-      {
-        "name": "pants",
-        "level": 6
-      },
-      {
-        "name": "dexring",
-        "level": 2
-      },
-      {
-        "name": "orbg",
-        "level": 1
-      },
-      {
-        "name": "dexbelt",
-        "level": 1
-      },
-      {
-        "name": "shoes",
-        "level": 6
-      },
-      {
-        "name": "gloves",
-        "level": 6
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "dexearring",
-        "level": 4
-      },
-      {
-        "name": "fury",
-        "level": 4
-      },
-      {
-        "name": "dexearring",
-        "level": 4
-      },
-      {
-        "name": "amuletofm",
-        "level": 2
-      },
-      {
-        "name": "daggerofthedead",
-        "level": 9
-      },
-      {
-        "name": "coat",
-        "level": 9
-      },
-      {
-        "name": "daggerofthedead",
-        "level": 9
-      },
-      {
-        "name": "ecape",
-        "level": 7
-      },
-      {
-        "name": "cring",
-        "level": 3
-      },
-      {
-        "name": "pants",
-        "level": 9
-      },
-      {
-        "name": "suckerpunch",
-        "level": 0
-      },
-      {
-        "name": "orbofdex",
-        "level": 3
-      },
-      {
-        "name": "mbelt",
-        "level": 0
-      },
-      {
-        "name": "wingedboots",
-        "level": 8
-      },
-      {
-        "name": "supermittens",
-        "level": 5
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "dexearring",
-        "level": 5
-      },
-      {
-        "name": "fury",
-        "level": 8
-      },
-      {
-        "name": "dexearring",
-        "level": 5
-      },
-      {
-        "name": "mpxamulet",
-        "level": 1
-      },
-      {
-        "name": "vdagger",
-        "level": 8
-      },
-      {
-        "name": "tshirt9",
-        "level": 7
-      },
-      {
-        "name": "vdagger",
-        "level": 8
-      },
-      {
-        "name": "ecape",
-        "level": 9
-      },
-      {
-        "name": "suckerpunch",
-        "level": 2
-      },
-      {
-        "name": "fallen",
-        "level": 8
-      },
-      {
-        "name": "suckerpunch",
-        "level": 2
-      },
-      {
-        "name": "orbofdex",
-        "level": 5
-      },
-      {
-        "name": "mbelt",
-        "level": 0
-      },
-      {
-        "name": "wingedboots",
-        "level": 10
-      },
-      {
-        "name": "mpxgloves",
-        "level": 6
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ]
-  ],
-  "warrior": [
-    [
-      {
-        "name": "strearring",
-        "level": 1
-      },
-      {
-        "name": "helmet",
-        "level": 6
-      },
-      {
-        "name": "strearring",
-        "level": 1
-      },
-      {
-        "name": "stramulet",
-        "level": 2
-      },
-      {
-        "name": "fireblade",
-        "level": 5
-      },
-      {
-        "name": "coat",
-        "level": 6
-      },
-      {
-        "name": "blade",
-        "level": 6
-      },
-      {
-        "name": "cape",
-        "level": 4
-      },
-      {
-        "name": "strring",
-        "level": 2
-      },
-      {
-        "name": "pants",
-        "level": 6
-      },
-      {
-        "name": "strring",
-        "level": 2
-      },
-      {
-        "name": "orbg",
-        "level": 1
-      },
-      {
-        "name": "strbelt",
-        "level": 1
-      },
-      {
-        "name": "shoes",
-        "level": 6
-      },
-      {
-        "name": "gloves",
-        "level": 6
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "strearring",
-        "level": 4
-      },
-      {
-        "name": "fury",
-        "level": 4
-      },
-      {
-        "name": "cearring",
-        "level": 3
-      },
-      {
-        "name": "stramulet",
-        "level": 4
-      },
-      {
-        "name": "fireblade",
-        "level": 9
-      },
-      {
-        "name": "coat",
-        "level": 9
-      },
-      {
-        "name": "fireblade",
-        "level": 9
-      },
-      {
-        "name": "ecape",
-        "level": 7
-      },
-      {
-        "name": "strring",
-        "level": 4
-      },
-      {
-        "name": "pants",
-        "level": 9
-      },
-      {
-        "name": "suckerpunch",
-        "level": 0
-      },
-      {
-        "name": "orbofstr",
-        "level": 3
-      },
-      {
-        "name": "strbelt",
-        "level": 4
-      },
-      {
-        "name": "wingedboots",
-        "level": 8
-      },
-      {
-        "name": "supermittens",
-        "level": 5
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ],
-    [
-      {
-        "name": "cearring",
-        "level": 5
-      },
-      {
-        "name": "fury",
-        "level": 8
-      },
-      {
-        "name": "cearring",
-        "level": 5
-      },
-      {
-        "name": "stramulet",
-        "level": 5
-      },
-      {
-        "name": "vhammer",
-        "level": 8
-      },
-      {
-        "name": "tshirt9",
-        "level": 5
-      },
-      {
-        "name": "ololipop",
-        "level": 10
-      },
-      {
-        "name": "ecape",
-        "level": 9
-      },
-      {
-        "name": "suckerpunch",
-        "level": 2
-      },
-      {
-        "name": "fallen",
-        "level": 8
-      },
-      {
-        "name": "suckerpunch",
-        "level": 2
-      },
-      {
-        "name": "orbofstr",
-        "level": 5
-      },
-      {
-        "name": "strbelt",
-        "level": 5
-      },
-      {
-        "name": "wingedboots",
-        "level": 10
-      },
-      {
-        "name": "supermittens",
-        "level": 8
-      },
-      {
-        "name": "elixirvit0"
-      }
-    ]
-  ]
-};
+  /** Early, mid and end game sets: single target first, then AOE where the class has its own. "-" is an empty slot. */
+  function gearTierGuide() { return {
+    mage: {
+      tiers: [
+        ["intearring+1 helmet+6 intearring+1 intamulet+2 firestaff+5 coat+6 wbook0+2 cape+4 intring+2 pants+6 intring+2 cave_loaded_die+0 intbelt+1 shoes+6 gloves+6 pumpkinspice"],
+        ["moonshardearring+2 mmhat+7 moonshardearring+2 intamulet+4 firestaff+9 coat+9 wbook0+4 ecape+7 cring+3 starkillers+5 cring+3 cave_loaded_die+2 intbelt+4 wingedboots+9 supermittens+5 pumpkinspice",
+          "moonshardearring+2 mmhat+7 moonshardearring+2 intamulet+4 sparkstaff+7 coat+9 - ecape+7 cring+3 starkillers+5 cring+3 cave_loaded_die+2 intbelt+4 wingedboots+9 supermittens+5 pumpkinspice"],
+        ["moonshardearring+4 mmhat+9 moonshardearring+4 intamulet+5 firestaff+10 coat+10 wbook0+5 ecape+9 cring+5 starkillers+9 cring+5 cave_loaded_die+3 intbelt+5 wingedboots+10 supermittens+9 pumpkinspice"],
+      ],
+      swaps: "gstaff froststaff harbringer wblade exoarm guestbook scribeorb intearring frostfang stillwaterlens harpyecho jacko glacierseal zapper mittens tshirt9 vcape",
+      scores: [5, 8, 0, 0, 4, 8, 9, 8, 7, 5],
+    },
+    paladin: {
+      tiers: [
+        ["strearring+1 helmet+6 strearring+1 stramulet+2 mace+7 coat+6 wshield+6 cape+4 strring+2 pants+6 strring+2 cave_loaded_die+0 strbelt+1 shoes+6 gloves+6 pumpkinspice"],
+        ["cearring+3 fury+4 cearring+3 keepsakependant maceofthedead+9 cdragon cave_counterweight+7 ecape+7 emberseal+3 pants+9 emberseal+3 cave_loaded_die+2 strbelt+4 wingedboots+9 supermittens+5 pumpkinspice",
+          "cearring+3 fury+4 cearring+3 keepsakependant ololipop+9 cdragon exoarm+1 ecape+7 suckerpunch+1 pants+9 suckerpunch+1 cave_loaded_die+2 strbelt+4 wingedboots+9 supermittens+5 pumpkinspice"],
+        ["cearring+5 fury+9 cearring+5 mpxamulet+1 concordmace+9 tshirt9+5 cave_counterweight+9 ecape+9 emberseal+4 pants+10 emberseal+4 cave_loaded_die+3 strbelt+5 wingedboots+10 mpxgloves+7 pumpkinspice",
+          "cearring+5 fury+9 cearring+5 mpxamulet+1 vhammer+9 tshirt9+5 exoarm+3 ecape+7 suckerpunch+2 pants+10 suckerpunch+2 cave_loaded_die+2 strbelt+5 wingedboots+10 supermittens+9 pumpkinspice"],
+      ],
+      swaps: "mittens vcape frostfang hammer vring",
+      scores: [4, 6, 4, 0, 6, 4, 5, 2, 8, 10],
+    },
+    priest: {
+      tiers: [
+        ["intearring+1 wcap+5 intearring+1 intamulet+2 firestaff+5 wattire+5 wshield+6 cape+4 intring+2 wbreeches+5 intring+2 rabbitsfoot+0 intbelt+1 wshoes+5 wgloves+5 elixirluck"],
+        ["cearring+3 hhelmet+6 cearring+3 intamulet+4 lmace+6 harmor+6 mshield+6 gcape+7 cring+3 starkillers+5 cring+3 rabbitsfoot+2 intbelt+4 wingedboots+8 supermittens+5 elixirluck"],
+        ["cearring+5 xhelmet+8 cearring+5 mpxamulet+1 lmace+9 vattire+8 mshield+9 covemantle+8 zapper+1 starkillers+9 zapper+1 rabbitsfoot+3 sbelt+2 wingedboots+10 mpxgloves+7 elixirluck"],
+      ],
+      swaps: "djinncrown tshirt88 frankypants xpants t2intamulet t2stramulet pmace staff froststaff ringhs ringofluck glacierseal wbookhs wbook0 cave_counterweight bcape gcape mearring cloverstud stillwaterlens jacko",
+      scores: [3, 0, 10, 10, 10, 2, 8, 8, 5, 4],
+    },
+    ranger: {
+      tiers: [
+        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 firebow+5 coat+6 quiver+5 cape+4 dexring+2 pants+6 dexring+2 cave_loaded_die+0 dexbelt+1 shoes+6 gloves+6 pumpkinspice"],
+        ["dexearring+4 fury+5 dexearring+4 dexamulet+4 firebow+9 coat+9 t2quiver+7 ecape+7 suckerpunch+1 pants+9 suckerpunch+1 cave_loaded_die+2 dexbelt+4 wingedboots+9 supermittens+5 pumpkinspice",
+          "dexearring+4 fury+5 dexearring+4 dexamulet+4 pouchbow+9 coat+9 alloyquiver+7 ecape+7 suckerpunch+1 pants+9 suckerpunch+1 cave_loaded_die+2 dexbelt+4 wingedboots+9 supermittens+5 pumpkinspice"],
+        ["dexearring+5 fury+9 dexearring+5 dexamulet+5 firebow+10 coat+10 t2quiver+9 ecape+9 suckerpunch+2 pants+10 suckerpunch+2 cave_loaded_die+3 dexbelt+5 wingedboots+10 supermittens+9 pumpkinspice",
+          "dexearring+5 fury+9 dexearring+5 dexamulet+5 pouchbow+10 coat+10 alloyquiver+9 ecape+9 suckerpunch+2 pants+10 suckerpunch+2 cave_loaded_die+3 dexbelt+5 wingedboots+10 supermittens+9 pumpkinspice"],
+      ],
+      swaps: "tshirt9 vcape mpxgloves frostfang molesteeth amuletofm paleclaw canopener windbelt",
+      scores: [6, 8, 5, 3, 3, 4, 4, 10, 9, 9],
+    },
+    rogue: {
+      tiers: [
+        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 cclaw+6 coat+6 cclaw+6 cape+4 dexring+2 pants+6 dexring+2 cave_loaded_die+0 dexbelt+1 shoes+6 gloves+6 pumpkinspice"],
+        ["dexearring+4 fury+4 dexearring+4 gloampendant+2 daggerofthedead+9 coat+9 daggerofthedead+9 ecape+7 suckerpunch+1 pants+9 suckerpunch+1 cave_loaded_die+2 knifebelt wingedboots+9 supermittens+5 pumpkinspice"],
+        ["dexearring+5 fury+9 dexearring+5 mpxamulet+1 vdagger+9 tshirt9+7 vdagger+9 ecape+9 suckerpunch+2 fallen+8 suckerpunch+2 cave_loaded_die+3 knifebelt wingedboots+10 mpxgloves+7 pumpkinspice"],
+      ],
+      swaps: "duskweavehood vcape mpxbelt canopener cave_backstabber rapier snowflakes firestars molesteeth frostfang paleclaw bfangamulet",
+      scores: [10, 4, 1, 0, 5, 5, 5, 6, 8, 8],
+      note: "Only worth it with several Rogues, or one that is really well geared.",
+    },
+    warrior: {
+      tiers: [
+        ["strearring+1 helmet+6 strearring+1 stramulet+2 fireblade+5 coat+6 fireblade+5 cape+4 strring+2 pants+6 strring+2 cave_loaded_die+0 strbelt+1 shoes+6 gloves+6 pumpkinspice"],
+        ["strearring+4 fury+4 strearring+4 stramulet+4 fireblade+9 coat+9 fireblade+9 ecape+7 suckerpunch+1 pants+9 suckerpunch+1 cave_loaded_die+2 strbelt+4 wingedboots+8 supermittens+5 pumpkinspice",
+          "strearring+4 fury+4 strearring+4 stramulet+4 vhammer+7 coat+9 ololipop+9 ecape+7 suckerpunch+1 pants+9 suckerpunch+1 cave_loaded_die+2 strbelt+4 wingedboots+9 supermittens+5 pumpkinspice"],
+        ["cearring+5 fury+9 cearring+5 stramulet+5 fireblade+10 coat+10 fireblade+10 ecape+9 suckerpunch+2 fallen+8 suckerpunch+2 cave_loaded_die+3 strbelt+5 wingedboots+10 supermittens+9 pumpkinspice",
+          "cearring+5 fury+9 cearring+5 stramulet+5 vhammer+9 coat+10 ololipop+10 ecape+9 suckerpunch+2 fallen+8 suckerpunch+2 cave_loaded_die+3 strbelt+5 wingedboots+10 supermittens+9 pumpkinspice"],
+      ],
+      swaps: "bataxe cave_tunnelaxe cave_reedscythe cave_deepaxe glolipop tshirt9 tshirt7 emberseal canopener frostfang molesteeth paleclaw bfangamulet snring",
+      scores: [10, 10, 1, 0, 8, 6, 7, 3, 2, 3],
+      note: "For groups: Vampiric Hammer with a Lolipop Mace. For one target: two Fiery Blades. Great at both.",
+    },
+  }; }
+  const GEAR_TIER_GUIDE = gearTierGuide();
+  const GEAR_TIER_SCORES = ["Single target", "AOE damage", "Healing one", "Healing all", "Survival", "Mobility", "Utility", "Range", "Gear dependency", "Cost to be decent"];
+
+  /** Turns "coat+9" into { name, level }; an item without a level has none. */
+  function gearTierItem(text) {
+    if (text === "-") return null;
+    const [name, level] = text.split("+");
+    return level === undefined ? { name } : { name, level: Number(level) };
+  }
   const GEAR_TIER_CLASSES = ["mage", "paladin", "priest", "ranger", "rogue", "warrior"];
   const GEAR_TIER_CLASS_LABELS = { mage: "Mage", paladin: "Paladin", priest: "Priest", ranger: "Ranger", rogue: "Rogue", warrior: "Warrior" };
   const GEAR_TIER_CLASS_COLORS = { mage: "#BFA7FF", paladin: "#FFD36A", priest: "#8EF1FF", ranger: "#76E6A3", rogue: "#FF91C8", warrior: "#FF9B73" };
   const GEAR_TIER_SLOT_NAMES = ["Earring I", "Helmet", "Earring II", "Amulet", "Main Hand", "Chest", "Off Hand", "Cape", "Ring I", "Pants", "Ring II", "Orb", "Belt", "Shoes", "Gloves", "Elixir"];
   let gearTiersSelectedClass = "warrior";
   let gearTiersSelectedTier = 1;
+  let gearTiersAoe = false;
   const TRIO_LOG_CATEGORIES = [
     { key: "all", label: "All activity", color: "#d7d9e8" },
     { key: "targeting", label: "Targeting", color: "#51d2e1" },
@@ -3720,10 +2612,13 @@
     }
   }
   function renderGearTiers(content, panel) {
-    const className = GEAR_TIER_TARGETS[gearTiersSelectedClass] ? gearTiersSelectedClass : "warrior";
+    const className = GEAR_TIER_GUIDE[gearTiersSelectedClass] ? gearTiersSelectedClass : "warrior";
+    const guide = GEAR_TIER_GUIDE[className];
     const color = GEAR_TIER_CLASS_COLORS[className];
     const tierIndex = Math.max(0, Math.min(2, gearTiersSelectedTier - 1));
-    const targets = GEAR_TIER_TARGETS[className][tierIndex] || [];
+    const sets = guide.tiers[tierIndex];
+    const aoe = gearTiersAoe && sets.length > 1;
+    const targets = sets[aoe ? 1 : 0].split(" ").map(gearTierItem);
     const title = panel.querySelector(".pi-title");
     if (title) { title.textContent = "⚔ GEAR TIERS"; title.style.color = color; }
     panel.style.borderColor = color;
@@ -3752,15 +2647,31 @@
     const tierRow = make("div", { style: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", padding: "4px 8px 6px", borderBottom: "1px solid #25283D", background: "#0D0F1C" } }, make("span", { text: "PATH", style: { color: "#777B93", fontSize: "8px", textTransform: "uppercase", marginRight: "1px" } }));
     [1, 2, 3].forEach((tier) => {
       const active = tier === gearTiersSelectedTier;
-      const button = make("button", { type: "button", text: `TIER ${tier}`, style: { border: `1px solid ${active ? color : "#343752"}`, background: active ? `${color}22` : "#111326", color: active ? color : "#9A9EB4", borderRadius: "4px", padding: "5px 11px", cursor: "pointer", font: '10px "Courier New",monospace' } });
+      const button = make("button", { type: "button", text: ["EARLY", "MID", "END"][tier - 1], style: { border: `1px solid ${active ? color : "#343752"}`, background: active ? `${color}22` : "#111326", color: active ? color : "#9A9EB4", borderRadius: "4px", padding: "5px 11px", cursor: "pointer", font: '10px "Courier New",monospace' } });
       button.setAttribute("aria-pressed", String(active));
       button.addEventListener("click", () => { gearTiersSelectedTier = tier; renderActive(panel); });
       tierRow.append(button);
     });
+    if (sets.length > 1) {
+      tierRow.append(make("span", { text: "FOR", style: { color: "#777B93", fontSize: "8px", margin: "0 1px 0 8px" } }));
+      ["SINGLE TARGET", "AOE"].forEach((label, index) => {
+        const active = aoe === Boolean(index);
+        const button = make("button", { type: "button", text: label, style: { border: `1px solid ${active ? color : "#343752"}`, background: active ? `${color}22` : "#111326", color: active ? color : "#9A9EB4", borderRadius: "4px", padding: "5px 8px", cursor: "pointer", font: '10px "Courier New",monospace' } });
+        button.setAttribute("aria-pressed", String(active));
+        button.addEventListener("click", () => { gearTiersAoe = Boolean(index); renderActive(panel); });
+        tierRow.append(button);
+      });
+    }
     const body = make("div", { style: { padding: "6px 8px 8px" } });
+    const heading = (text) => make("div", { text, style: { margin: "8px 0 4px", color, fontSize: "11px", fontWeight: "bold" } });
     body.append(make("div", { text: GEAR_TIER_CLASS_LABELS[className], style: { marginBottom: "4px", color, fontSize: "12px", fontWeight: "bold" } }));
+    if (guide.note) body.append(make("div", { text: guide.note, style: { marginBottom: "6px", color: "#C9CCDC", fontSize: "10px", lineHeight: "1.4" } }));
     const grid = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: "4px" } });
     targets.forEach((item, index) => {
+      if (!item) {
+        grid.append(make("div", { text: `${GEAR_TIER_SLOT_NAMES[index]}: empty`, style: { display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed #343752", borderRadius: "6px", color: "#555B74", fontSize: "8px", textTransform: "uppercase" } }));
+        return;
+      }
       const itemData = gameCatalogItem(item.name);
       const card = make("button", { type: "button", title: "View item levels and acquisition sources", style: { minWidth: "0", cursor: "pointer", background: "linear-gradient(145deg,#15182A,#0D0F1C)", border: "1px solid #343752", borderTop: `2px solid ${color}`, borderRadius: "6px", padding: "4px 3px 5px", textAlign: "center", boxShadow: "inset 0 0 12px rgba(255,255,255,.025)", color: "inherit", font: "inherit", appearance: "none" } });
       card.addEventListener("click", () => { void showGearTierItemDetails(item, color, panel); });
@@ -3773,7 +2684,23 @@
       card.append(footer);
       grid.append(card);
     });
-    body.append(grid);
+    const swaps = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(66px,1fr))", gap: "4px" } });
+    guide.swaps.split(" ").forEach((name) => {
+      const itemData = gameCatalogItem(name);
+      const card = make("button", { type: "button", title: "View item levels and acquisition sources", style: { minWidth: "0", cursor: "pointer", background: "#0D0F1C", border: "1px solid #343752", borderRadius: "6px", padding: "3px 2px", color: "#C9CCDC", font: "inherit", fontSize: "8px", lineHeight: "10px", overflowWrap: "anywhere" } });
+      card.addEventListener("click", () => { void showGearTierItemDetails({ name }, color, panel); });
+      const icon = gameIcon(itemData?.skin || name, "pi-catalog-icon", { ...(itemData || {}), name });
+      Object.assign(icon.style, { width: "30px", height: "34px", margin: "0 auto", overflow: "visible" });
+      card.append(icon, make("div", { text: itemData?.name || name }));
+      swaps.append(card);
+    });
+    const scores = make("div", { style: { display: "grid", gridTemplateColumns: "auto 1fr auto", gap: "3px 8px", alignItems: "center", fontSize: "9px", color: "#C9CCDC" } });
+    guide.scores.forEach((score, index) => {
+      const bar = make("div", { style: { height: "6px", borderRadius: "3px", background: "#1B1E31", overflow: "hidden" } }, make("div", { style: { width: `${score * 10}%`, height: "100%", background: index > 7 ? "#777B93" : color } }));
+      scores.append(make("span", { text: GEAR_TIER_SCORES[index] }), bar, make("strong", { text: String(score) }));
+    });
+    body.append(grid, heading("Possible swaps"), swaps, heading("Class scores (0 to 10)"), scores,
+      make("div", { text: "From an experienced player's guide. Very general advice; the last two scores are better when low.", style: { marginTop: "8px", color: "#777B93", fontSize: "9px", lineHeight: "1.4" } }));
     content.append(classRow, tierRow, body);
   }
   function renderTrioLog(content, panel) {
