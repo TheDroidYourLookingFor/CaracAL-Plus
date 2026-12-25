@@ -173,6 +173,7 @@ function mostInjuredTeammate(inRangeOnly, teammates) {
 
 function movementIsBusy() {
 
+    if (character.c && character.c.town) return true;
     if (justCancelledTravel) return false;
     return Boolean(typeof smart !== "undefined" && smart.moving) || Boolean(travelPromise) ||
         is_moving(character) || is_transporting(character) ||
@@ -470,6 +471,12 @@ function trioReplanHurriedTrip() {
 }
 
 function startSmartTravel(destination, force, huntTransition) {
+    if (destination && character.c && character.c.town && destination.map === character.map && !character.cave &&
+        distance(character, destination) <= TRIO_TOWN_TRIP_PX && !trioTownShortcut(destination)) {
+        var ended = trioStop("town");
+        if (ended && ended.catch) ended.catch(function () {});
+        return false;
+    }
     if ((typeof alIsStopped === "function" && alIsStopped()) || !destination || travelPromise || movementIsBusy()) return false;
 
     var destinationKey = destination.map + "|" + destination.x + "|" + destination.y;
