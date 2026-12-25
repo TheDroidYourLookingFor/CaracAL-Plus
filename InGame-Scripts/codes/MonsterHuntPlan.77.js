@@ -280,7 +280,7 @@ function monsterHuntSurvivesPack(monster, count, fight) {
     return damage < fight.tank.max_hp * 0.60 + fight.healingPerSecond * fight.seconds * count;
 }
 
-/** True on every member while the Trio fights a hunt that would be too much with several at once: the multi-target switch rests then. */
+/** True on every member while the Trio fights a hunt that asks for only a few kills: the multi-target switch rests then. */
 function monsterHuntOneAtATime() {
     if (trioLeads) {
         var tracked = monsterHuntState.handled;
@@ -339,7 +339,7 @@ function monsterHuntAssess(hunt) {
     }
     var regained = fight.incomingDps * (monster.lifesteal || 0) / 100 * fight.seconds / monster.hp;
     if (regained > 0.5) return { ok: false, transient: false, reason: "it steals back more life than the Trio can take" };
-    var careful = !!destination.rage || (monster.lifesteal || 0) > 30 || !!monsterHuntState.deadly[hunt.type];
+    var careful = hunt.c <= MONSTER_HUNT_FEW_KILLS;
 
     var estimate = monsterHuntEstimate(hunt, monster, ideal.states, destination);
     if (regained > 0) {
