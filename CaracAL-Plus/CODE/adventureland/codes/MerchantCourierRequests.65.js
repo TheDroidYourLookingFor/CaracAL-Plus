@@ -112,7 +112,7 @@ function courierCapacityBlocked() {
 function courierHasDelivery(request) {
     return (courierPotionNeedForMember(request, "hpot0") > 0) ||
         (courierPotionNeedForMember(request, "mpot0") > 0) ||
-        courierVitalityElixirNeedForMember(request) > 0 ||
+        courierVitalityElixirNeedForMember(request) > 0 || courierTomeNeed(request) > 0 ||
         !!courierValidGearRequest(request) ||
         mrt.courierReturnQueue.some(function (entry) {
             var index = resolveReturnItem(entry);
@@ -138,6 +138,7 @@ function courierRequestReasons(request) {
     if (pickupCount) reasons.push(pickupCount + " pickup stack" + (pickupCount === 1 ? "" : "s"));
     if (hpNeed || mpNeed) reasons.push("potion refill " + hpNeed + " HP / " + mpNeed + " MP");
     if (elixirNeed) reasons.push("vitality elixir refill " + elixirNeed);
+    if (courierTomeNeed(request)) reasons.push("Tome of Protection");
     if (returnCount) reasons.push(returnCount + " equipment return" + (returnCount === 1 ? "" : "s"));
     if (gearRequest) reasons.push("Gear Tiers " + gearRequest.tier + " item " + gearRequest.name);
     return reasons;
@@ -180,7 +181,7 @@ function courierRequestStamp(request) {
     });
     return JSON.stringify([courierRequestRecipient(request), request.courier.pickupCount,
         pickupItems, request.courier.gearRequest || null, request.courier.freeSlots, request.courier.vitalityElixirCount,
-        request.courier.vitalityElixirNeed, request.courier.potionTrigger,
+        request.courier.vitalityElixirNeed, request.courier.tomeCount, request.courier.tomeTarget, request.courier.potionTrigger,
         request.courier.hpNeeded, request.courier.mpNeeded, request.equipment]);
 }
 
@@ -437,6 +438,18 @@ function courierPotionNeedForVisit(request, itemName) {
     var target = itemName === "hpot0" ? MERCHANT_CONFIG.courier.personalHpStock :
         MERCHANT_CONFIG.courier.personalMpStock;
     return Math.max(0, Math.floor(target || 0) - count);
+}
+
+var COURIER_TOME = "xptome";
+var courierTomeRetryAt = 0;
+
+/** Tomes of Protection this fighter lacks. A death then costs a fiftieth of the experience and uses one up. 0 while they cannot be paid for. */
+function courierTomeNeed(request) {
+    var courier = request && request.courier, price = G.items[COURIER_TOME] && Number(G.items[COURIER_TOME].g);
+    var need = courier ? Math.min(5, Math.floor(Number(courier.tomeTarget) - Number(courier.tomeCount))) : 0;
+    if (!(need > 0) || !(price > 0)) return 0;
+    if (merchantTotalItemQuantity(COURIER_TOME) >= need) return need;
+    return now() >= courierTomeRetryAt && character.gold + craftBankGold() - need * price >= MERCHANT_CONFIG.production.reserveGold ? need : 0;
 }
 
 var COURIER_VITALITY_ELIXIR_DEFAULT = "hotchocolate";

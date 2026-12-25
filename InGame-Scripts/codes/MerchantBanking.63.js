@@ -171,8 +171,7 @@ function merchantBankCraftSets(bank) {
         if (kind === "compound" && (group.bag.length >= 3 || all.length < 3)) return null;
         var items = kind === "compound" ? all.slice(0, 3) : [group.bank[0]], rule = craftRuleFor(kind, items, merchantProductionRule(items[0].name, kind));
         if (!merchantProductionJobAllowed(kind, items, rule, false)) return null;
-        var bounds = localCraftChance(kind, items, productionScrollFor(kind, items, rule), rule.offering);
-        if (bounds && bounds.lower < (rule.minChance === undefined ? 1 : rule.minChance)) return null;
+        if (craftChanceShort(kind, items, rule)) return null;
         return { key: key, kind: kind, level: itemLevel(items[0]), total: all.length,
             take: kind === "compound" ? Math.floor(all.length / 3) * 3 - group.bag.length : group.bank.length };
     }).filter(Boolean).sort(function (a, b) { return a.kind === b.kind ? b.level - a.level : a.kind === "compound" ? -1 : 1; });

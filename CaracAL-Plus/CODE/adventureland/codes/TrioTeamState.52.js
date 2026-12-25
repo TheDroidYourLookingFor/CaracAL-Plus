@@ -379,6 +379,8 @@ function ownState() {
                 Math.max(0, Math.floor(CONFIG.vitalityElixirRestockAt || 0)),
                 Math.floor(CONFIG.vitalityElixirTarget || 0)
             ),
+            tomeCount: quantity("xptome"),
+            tomeTarget: Math.max(0, Math.floor(CONFIG.xpTomeTarget || 0)),
             vitalityElixirTrigger: vitalityNeed > 0,
             vitalityElixirNeed: vitalityNeed,
             critical: criticallyLowOnPotions(),

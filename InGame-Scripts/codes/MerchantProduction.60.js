@@ -206,6 +206,8 @@ function scrollShoppingList(upgradeJobs, compoundJobs) {
         if (!it) continue;
         var sn = productionScrollFor("upgrade", [it], upgradeJobs[i].rule);
         needed[sn] = (needed[sn] || 0) + 1;
+        var extra = craftPrimlingsNeeded(it, sn, upgradeJobs[i].rule.offering, upgradeJobs[i].rule.minChance === undefined ? 1 : upgradeJobs[i].rule.minChance);
+        if (extra) needed[CRAFT_PRIMLING] += extra;
     }
     for (var i = 0; i < compoundJobs.length; i++) {
         var first = character.items[compoundJobs[i].indexes[0]];
@@ -323,6 +325,7 @@ async function runUpgradeBatch(jobs) {
 
         merchantCheckpoint();
         var preview = await evaluateCraftChance("upgrade", [itemIdx], scrollIdx, offerIdx, minChance);
+        preview = await craftStackPrimlings(itemIdx, scrollIdx, offerIdx, minChance, preview);
         if (!preview || !Number.isFinite(preview.chance) || preview.chance < minChance) {
             rememberCraftRejection("upgrade", [it], job.rule.offering, minChance, preview, scrollName);
             game_log("Skip upgrade " + job.name + " +" + job.level + ": " +

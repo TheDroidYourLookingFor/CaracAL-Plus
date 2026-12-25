@@ -441,6 +441,69 @@ function craftRuleFor(kind, items, rule) {
     return resolved;
 }
 
+/**
+ * Primlings to put on a rare piece before its next upgrade, so that the upgrade gets to `minChance`. Each one alone cannot fail and adds half
+ * a point of grace, which stays on the piece. `preview` is the server's answer for it as it is; without one the usual grace of its level counts.
+ * Null when it cannot get there, or for pieces and offerings this does not apply to.
+ */
+function craftPrimlingsNeeded(item, scrollName, offeringName, minChance, preview) {
+    if (!item || offeringName !== CRAFT_PRIMLING || !craftRareItem(item.name)) return null;
+    function chance(grace) {
+        var bounds = localCraftChance("upgrade", [Object.assign({}, item, { grace: grace })], scrollName, offeringName);
+        return bounds ? bounds.lower : 0;
+    }
+    var start = 0.2 * itemLevel(item);
+    if (preview) {
+        if (preview.chance >= minChance) return 0;
+        start = Number(preview.grace) || 0;
+        while (start < 15 && chance(start) < preview.chance - 1e-6) start += 0.05;
+    }
+    for (var count = 0; count <= 30; count++) if (chance(start + count * 0.5) >= minChance) return count;
+    return null;
+}
+
+/** True when the next upgrade stays under Min %, also with the Primlings at hand. */
+function craftChanceShort(kind, items, rule) {
+    var scroll = productionScrollFor(kind, items, rule), bounds = localCraftChance(kind, items, scroll, rule.offering);
+    var minChance = rule.minChance === undefined ? 1 : Number(rule.minChance);
+    if (!bounds || bounds.lower >= minChance) return false;
+    var extra = kind === "upgrade" ? craftPrimlingsNeeded(items[0], scroll, rule.offering, minChance) : null;
+    return extra === null || craftMaterialStock(CRAFT_PRIMLING) <= extra;
+}
+
+/** Rare gear on the upgrade list uses Primlings, so a few are kept in stock. */
+function craftPrimlingsWanted() {
+    return craftOfferingAllowed(CRAFT_PRIMLING) && MERCHANT_CONFIG.production.enabled && MERCHANT_CONFIG.production.upgradeRules.some(function (rule) {
+        return rule && G.items[rule.name] && craftRareItem(rule.name);
+    });
+}
+
+/** Puts the missing Primlings on the piece one by one and returns the new preview, or the old one when there are not enough. */
+async function craftStackPrimlings(index, scrollIndex, offeringIndex, minChance, preview) {
+    var item = character.items[index], scroll = character.items[scrollIndex], offering = character.items[offeringIndex];
+    if (!item || !scroll || !offering || !preview || !Number.isFinite(preview.chance) || preview.source === "local_bound") return preview;
+    var count = craftPrimlingsNeeded(item, scroll.name, offering.name, minChance, preview), level = itemLevel(item);
+    if (!count) return preview;
+    if (merchantTotalItemQuantity(CRAFT_PRIMLING) <= count) {
+        merchantActivity("production", item.name + " +" + level + " needs " + (count + 1) + " primlings to get over " + Math.round(minChance * 100) + "%.", "info");
+        return preview;
+    }
+    merchantActivity("production", "Putting " + count + " primling" + (count === 1 ? "" : "s") + " on " + item.name + " +" + level + " first: " +
+        (preview.chance * 100).toFixed(1) + "% is under " + Math.round(minChance * 100) + "%.", "info");
+    for (var done = 0; done < count; done++) {
+        merchantCheckpoint();
+        if (safeCraftState.pending || craftLedger.pending || itemLevel(character.items[index]) !== level) return preview;
+        var slot = findItem(CRAFT_PRIMLING, undefined, true);
+        if (slot === -1) return preview;
+        await merchantAwait("Primling", upgrade(index, null, slot));
+        await waitQueue("upgrade", 30000);
+        for (var until = now() + 2000; (!character.items[index] || character.items[index].name !== item.name) && now() < until;) await sleep(50);
+        if (!character.items[index] || character.items[index].name !== item.name) return preview;
+    }
+    if (typeof invalidateInventoryCaches === "function") invalidateInventoryCaches();
+    return await evaluateCraftChance("upgrade", [index], scrollIndex, findItem(CRAFT_PRIMLING, undefined, true), minChance);
+}
+
 /** Safety settings of the Upgrade & Compound window, and rules waiting for an offering that is neither in the bag nor known to be in the bank. */
 function craftRuleBlocked(kind, items, rule) {
     var first = items[0];
@@ -448,8 +511,7 @@ function craftRuleBlocked(kind, items, rule) {
     if (item_grade(first) > 2) return true;
     var scroll = productionScrollFor(kind, items, rule);
     if (craftIsRareScroll(scroll) && !craftRareAllowed(kind)) return true;
-    var bounds = rule.source && localCraftChance(kind, items, scroll, rule.offering);
-    if (bounds && bounds.lower < (rule.minChance === undefined ? 1 : Number(rule.minChance))) return true;
+    if (rule.source && craftChanceShort(kind, items, rule)) return true;
     if (!rule.offering) return false;
     if (!craftOfferingAllowed(rule.offering)) return true;
     if (merchantTotalItemQuantity(rule.offering) > 0) return false;

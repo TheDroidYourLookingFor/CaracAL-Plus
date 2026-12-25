@@ -91,6 +91,16 @@ function trioTracktrixSnapshot(name, timestamp) {
     return snapshot;
 }
 
+/** One monster's milestones for one stat. Milestones below the usual first tier count too. */
+function trioTracktrixAwards(definition, stat) {
+    return (Array.isArray(definition.achievements) ? definition.achievements : []).filter(function (award) {
+        return Array.isArray(award) && award[1] === "stat" && typeof award[2] === "string" && (stat ? award[2] === stat : award[0] >= TRIO_TRACKTRIX_TIERS[0]) &&
+            trioTracktrixNumber(award[0], false) && award[0] <= TRIO_TRACKTRIX_TIERS[TRIO_TRACKTRIX_TIERS.length - 1] &&
+            trioTracktrixNumber(award[3], false) && award[3] > 0;
+    }).sort(function (a, b) { return a[0] - b[0]; });
+}
+
+/** Without a chosen stat every monster goes to the next tier together. With one, the milestone that gives most of it for the time comes first. */
 function trioTracktrixChoice(states) {
     if (trioTracktrixRuntime.stopped || !trioTracktrixEnabled()) return trioTracktrixHold("Tracktrix hunt is not active");
     if (!parent || !parent.socket || parent.socket.connected !== true) return trioTracktrixHold("Waiting for the Warrior connection");
@@ -107,17 +117,12 @@ function trioTracktrixChoice(states) {
         if (!snapshot) return trioTracktrixHold("Waiting for fresh Tracktrix scores from " + names[index]);
         snapshots.push(snapshot);
     }
-    var candidates = [], safeCount = 0, unknown = false;
+    var candidates = [], safeCount = 0, unknown = false, wanted = CONFIG.tracktrixStat && CONFIG.tracktrixStat !== "any" ? CONFIG.tracktrixStat : null, byStat = [];
     Object.keys(G.monsters || {}).sort().forEach(function (type) {
         if ((CONFIG.neverAttackMonsterTypes || []).indexOf(type) !== -1) return;
         var definition = G.monsters[type];
-        var awards = (Array.isArray(definition.achievements) ? definition.achievements : []).filter(function (award) {
-            return Array.isArray(award) && award[1] === "stat" && typeof award[2] === "string" &&
-                trioTracktrixNumber(award[0], false) && award[0] >= TRIO_TRACKTRIX_TIERS[0] &&
-                award[0] <= TRIO_TRACKTRIX_TIERS[TRIO_TRACKTRIX_TIERS.length - 1] &&
-                trioTracktrixNumber(award[3], false) && award[3] > 0;
-        }).sort(function (a, b) { return a[0] - b[0]; });
-        if (!awards.length || !safeTrainingChoice(type, states)) return;
+        var awards = trioTracktrixAwards(definition, null), statAwards = wanted ? trioTracktrixAwards(definition, wanted) : [];
+        if (!awards.length && !statAwards.length || !safeTrainingChoice(type, states)) return;
         safeCount++;
         var score = 0;
         for (var i = 0; i < snapshots.length; i++) {
@@ -125,13 +130,20 @@ function trioTracktrixChoice(states) {
             if (!Object.prototype.hasOwnProperty.call(snapshots[i].scores, type) || !trioTracktrixNumber(value, false)) { unknown = true; return; }
             score = Math.max(score, value);
         }
-        var next = awards.find(function (award) { return award[0] > score; });
-        if (!next) return;
         var seconds = typeof estimatedKillSeconds === "function" ? estimatedKillSeconds(definition, states) : null;
-        candidates.push({ type: type, score: score, tier: next[0], remaining: next[0] - score,
-            seconds: trioTracktrixNumber(seconds, false) && seconds > 0 ? seconds : Math.max(1, Number(definition.hp) || 1) });
+        [[awards, candidates], [statAwards, byStat]].forEach(function (pair) {
+            var next = pair[0].find(function (award) { return award[0] > score; });
+            if (next) pair[1].push({ type: type, score: score, tier: next[0], remaining: next[0] - score, amount: next[3],
+                seconds: trioTracktrixNumber(seconds, false) && seconds > 0 ? seconds : Math.max(1, Number(definition.hp) || 1) });
+        });
     });
     if (unknown) return trioTracktrixHold("Waiting for complete authoritative monster scores");
+    if (byStat.length) {
+        byStat.sort(function (a, b) { return a.remaining * a.seconds / a.amount - b.remaining * b.seconds / b.amount || a.type.localeCompare(b.type); });
+        trioTracktrixRuntime.progress = { target: byStat[0].type, score: byStat[0].score, tier: byStat[0].tier,
+            remaining: byStat[0].remaining, ready: true, reason: "Next milestone for " + wanted, complete: false };
+        return byStat[0].type;
+    }
     if (!candidates.length) return trioTracktrixHold(safeCount ? "All safe Tracktrix stat milestones through 10M are complete" :
         "No safe monsters with Tracktrix stat milestones are available", safeCount > 0);
     candidates.sort(function (a, b) { return a.tier - b.tier || a.seconds - b.seconds || a.type.localeCompare(b.type); });

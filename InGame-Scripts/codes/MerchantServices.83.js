@@ -128,9 +128,16 @@ async function buySecondhandListing(listing) {
     throw new Error("Verified secondhand purchase API is unavailable");
 }
 
+var MERCHANT_PONTY_PRIMLINGS = 20;
+
+/** Primlings that rare gear on the upgrade list needs are bought without being ticked. */
+function merchantPontyPrimling(name) {
+    return typeof craftPrimlingsWanted === "function" && name === CRAFT_PRIMLING && craftPrimlingsWanted();
+}
+
 function merchantPontyItemSelected(name) {
     var configured = MERCHANT_CONFIG.ponty && MERCHANT_CONFIG.ponty.items;
-    return Array.isArray(configured) && configured.indexOf(name) !== -1;
+    return Array.isArray(configured) && configured.indexOf(name) !== -1 || merchantPontyPrimling(name);
 }
 
 /**
@@ -155,7 +162,8 @@ var MERCHANT_PONTY_DAY_MS = 24 * 60 * 60 * 1000;
 
 function merchantPontyLimit(name) {
     var limits = MERCHANT_CONFIG.ponty && MERCHANT_CONFIG.ponty.limits;
-    return (Array.isArray(limits) ? limits : []).find(function (limit) { return limit && limit.name === name; }) || {};
+    return (Array.isArray(limits) ? limits : []).find(function (limit) { return limit && limit.name === name; }) ||
+        (merchantPontyPrimling(name) ? { name: name, keep: MERCHANT_PONTY_PRIMLINGS } : {});
 }
 
 function merchantPontySpentRead() {

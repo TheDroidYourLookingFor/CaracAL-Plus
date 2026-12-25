@@ -413,6 +413,7 @@
       { key: "potionTarget", label: "Restock both up to", min: 0, max: 9999, step: 1, integer: true },
       { key: "vitalityElixirRestockAt", label: "Vitality elixir restock below", min: 0, max: 9999, step: 1, integer: true },
       { key: "vitalityElixirTarget", label: "Vitality elixir stock target", min: 0, max: 9999, step: 1, integer: true },
+      { key: "xpTomeTarget", label: "Tomes of Protection to carry", min: 0, max: 5, step: 1, integer: true },
       { key: "courierCriticalPotionCount", label: "Self-restock at or below", min: 0, max: 500, step: 1, integer: true },
       { key: "courierTopOffTolerance", label: "Minimum courier restock batch", min: 500, max: 5000, step: 100, integer: true, unit: "pots" },
     ]},
@@ -462,7 +463,7 @@
     healBelow: 0.90, priestHealingReserveMp: 400, allowPriestAbsorb: false,
     potionHpBelow: 0.95, potionMpBelow: 0.80, retreatBelow: 0.22,
     potionRestockAt: 1500, potionTarget: 5000,
-    vitalityElixirRestockAt: 10, vitalityElixirTarget: 10,
+    vitalityElixirRestockAt: 10, vitalityElixirTarget: 10, xpTomeTarget: 1,
     courierEnabled: true, autoEquipCourierUpgrades: true,
     courierCriticalPotionCount: 10, courierTopOffTolerance: 500,
     autoJoinWarriorServer: true, maintenanceGoldReserve: 50000,
@@ -3418,7 +3419,7 @@
       make("div", { class: "pi-form-title", text: "Hunt Target" }),
       targetField,
       make("div", { class: "pi-muted", text: "Choose Auto - Exp, Auto - Gold, Auto - Gear, Auto - Upgrade, or a manual target. The selected hunt resumes when no boss below is being auto-interrupted." }));
-    form.append(targetSection, listsDetails);
+    form.append(targetSection, trioHuntNavigationButton("achievements", "Achievements", "Permanent stats from kills: see what is missing and hunt for it"), listsDetails);
 
     const bossesSection = make("section", { class: "pi-form-section" },
       make("div", { class: "pi-form-title", text: "Auto-Interrupt Bosses" }),
@@ -3830,7 +3831,40 @@
     trioHuntSubView = view;
     const panel = openDashboard("trio-hunt-sub");
     const title = panel?.querySelector(".pi-title");
-    if (title) title.textContent = view === "bosses" ? "Boss List" : view === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[view.slice(5)] || view.slice(5)) + " Targets";
+    if (title) title.textContent = view === "achievements" ? "Achievements" : view === "bosses" ? "Boss List" : view === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[view.slice(5)] || view.slice(5)) + " Targets";
+  }
+  const TRIO_STAT_LABELS = { any: "any stat", hp: "HP", mp: "MP", str: "STR", dex: "DEX", int: "INT", vit: "VIT", for: "FOR", attack: "Attack", armor: "Armor", resistance: "Resistance", apiercing: "Armor piercing", rpiercing: "Resistance piercing",
+    luck: "Luck %", gold: "Gold %", xp: "XP %", frequency: "Attack speed", crit: "Crit", evasion: "Evasion", reflection: "Reflection", dreturn: "Damage return", lifesteal: "Lifesteal", manasteal: "Manasteal", range: "Range", speed: "Speed", output: "Damage output", courage: "Courage",
+    fzresistance: "Freeze resistance", stresistance: "Stun resistance", phresistance: "Phase resistance", pnresistance: "Poison resistance", firesistance: "Fire resistance" };
+  function trioStatLabel(stat) { return TRIO_STAT_LABELS[stat] || stat; }
+  function trioTracktrixStat() { return trioValues(stateFor(LEADER_NAME)).tracktrixStat || "any"; }
+  /** What kills have earned for good, per stat: { stat, have, max, left }. The account's best score counts for every character. Only monsters that can be hunted are listed as left. */
+  function trioAchievementStats(bestiary, scores, huntable) {
+    const stats = new Map();
+    bestiary.forEach((monster) => (monster.achievements || []).forEach(([need, kind, stat, amount]) => {
+      if (kind !== "stat") return;
+      const row = stats.get(stat) || stats.set(stat, { stat, have: 0, max: 0, left: [] }).get(stat), score = scores.get(monster.id) || 0;
+      row.max += amount;
+      if (score >= need) row.have += amount;
+      else if (huntable(monster.id)) row.left.push({ id: monster.id, name: monster.name, need, amount, kills: Math.ceil(need - score), work: (need - score) * monster.hp / amount });
+    }));
+    return Array.from(stats.values()).map((row) => ({ ...row, left: row.left.sort((a, b) => a.work - b.work) })).sort((a, b) => trioStatLabel(a.stat).localeCompare(trioStatLabel(b.stat)));
+  }
+  function renderTrioAchievements(body, panel, dataByType) {
+    const record = entry("CaracAL.Tracktrix.v1")?.value, published = Array.isArray(record?.monsters) ? record.monsters : [], spawns = trioGameData.drops?.spawns || {};
+    const scores = new Map(published.map((monster) => [monster.id, Math.max(Number(monster.score) || 0, Number(monster.maxScore) || 0)]));
+    const state = stateFor(LEADER_NAME), chosen = trioTracktrixStat(), hunting = state.monsterMode === "auto" && state.autoTargetGoal === "tracktrix";
+    const choose = async (stat) => { if (await sendTrioControl(panel, "options", { options: { ...trioSharedValues(), tracktrixStat: stat } })) await sendTrioControl(panel, "hunt", { monsterMode: "auto_tracktrix" }); };
+    body.append(make("div", { class: "pi-sub", text: "Kill milestones give permanent stats to every character on your account. HUNT sends the team after the safe monster that gives most of that stat for the time." }));
+    if (!published.length) return void body.append(make("div", { class: "pi-muted", text: "Waiting for the Merchant to publish the kill scores (he needs a Tracktrix)." }));
+    const choosable = new Set(trioMonsterChoices("auto").map((monster) => monster.type));
+    trioAchievementStats(Array.from(dataByType.values()), scores, (id) => choosable.has(id) && !!spawns[id]).forEach((row) => {
+      const active = hunting && chosen === row.stat, button = themedButton(active ? "HUNTING" : "HUNT", () => void choose(active ? "any" : row.stat), active ? "primary" : "normal");
+      button.disabled = !row.left.length; if (button.disabled) button.style.opacity = ".35"; button.title = active ? "Back to any stat" : "Hunt the milestones for " + trioStatLabel(row.stat);
+      body.append(make("div", { style: { display: "grid", gridTemplateColumns: "140px 92px 1fr auto", gap: "10px", alignItems: "center", padding: "6px 2px", borderBottom: "1px solid #24263d" } },
+        make("span", { style: { fontWeight: "bold" }, text: trioStatLabel(row.stat) }), make("span", { style: { color: row.have ? "#f0c766" : "#888" }, text: Number(row.have.toFixed(2)) + " / " + Number(row.max.toFixed(2)) }),
+        make("span", { class: "pi-muted", text: row.left.slice(0, 3).map((next) => next.name + " " + formatNumber(next.kills) + " more: +" + next.amount).join(" \u00b7 ") || "Only from bosses, events or dungeons" }), button));
+    });
   }
   function renderTrioHuntSub(content, panel) {
     const view = trioHuntSubView;
@@ -3842,7 +3876,8 @@
     body.append(actions);
     const chooseable = new Set(trioMonsterChoices(current).map((monster) => monster.type));
     const dataByType = new Map((trioGameData.bestiary || []).map((monster) => [monster.id, monster]));
-    if (view === "bosses") {
+    if (view === "achievements") renderTrioAchievements(body, panel, dataByType);
+    else if (view === "bosses") {
       (trioGameData.bossTiers || []).forEach((tier) => {
         const block = make("section", { class: "pi-boss-tier" }, make("div", { class: "pi-boss-tier-title", text: tier.label }));
         const grid = make("div", { class: "pi-hunt-target-grid" });
@@ -3923,7 +3958,7 @@
     Object.assign(button.style, { width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", textAlign: "left", padding: "7px 9px", margin: "0 0 5px", whiteSpace: "normal" });
     button.append(
       make("span", { style: { fontWeight: "bold" }, text: "AUTO - " + goal.toUpperCase() }),
-      make("span", { style: { color: active ? "#ffd98a" : "#777", textAlign: "right" }, text: active ? "ACTIVE" : descriptions[goal] }),
+      make("span", { style: { color: active ? "#ffd98a" : "#777", textAlign: "right" }, text: active ? "ACTIVE" : goal === "tracktrix" && trioTracktrixStat() !== "any" ? "Milestones that give " + trioStatLabel(trioTracktrixStat()) : descriptions[goal] }),
     );
     return button;
   }
@@ -3951,6 +3986,7 @@
     nav.append(
       trioHuntNavigationButton("bosses", "BOSS LIST", "Easy → raid tiers"),
       trioHuntNavigationButton("quick", "QUICK GEAR", "Your upgrade checklist"),
+      trioHuntNavigationButton("achievements", "ACHIEVEMENTS", "Permanent stats from kills"),
     );
     body.append(nav, make("div", { class: "pi-hunt-menu-title", text: "Gear by slot" }));
     const slots = make("div", { class: "pi-hunt-navigation pi-hunt-slots" });
@@ -4964,7 +5000,7 @@
       };
       allow("Rare Upgrade Scrolls", "Allow Rare Upgrade Scrolls where the item needs one, or where a High one is under Min % and a Rare one is not. Missing ones are bought for 1.6M each, with gold from the bank. Legendary and Ultimate scrolls are never used.", draft.policy, "allowRareScroll");
       allow("Rare Compound Scrolls", "Allow compounds that need a Rare Compound Scroll. Missing ones are bought for 9.2M each, with gold from the bank. Legendary scrolls are never used.", draft.policy, "allowRareCompoundScroll");
-      MERCHANT_OFFERINGS.forEach(([id, label]) => allow(label, label + ": may be used on upgrades and compounds. Only from the bag or bank, never bought.", draft.policy.offerings, id));
+      MERCHANT_OFFERINGS.forEach(([id, label]) => allow(label, label + ": may be used on upgrades and compounds. Taken from the bag or bank" + (id === "offeringp" ? "; a few are bought from Ponty for rare gear on the list." : ", never bought."), draft.policy.offerings, id));
       allowRow.prepend(make("span", { text: "Allow:", style: { color: "#898ca3" } }));
       body.append(allowRow);
       const rulesScroll = make("div", { class: "m3-upgrade-rules", style: { flex: "0 1 auto", maxHeight: "48%", overflowY: "auto", paddingRight: "4px", marginBottom: "8px" } });

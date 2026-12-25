@@ -258,6 +258,40 @@ async function buyCourierPotions(requests, operationOwner) {
     return plan;
 }
 
+/** Buys the Tomes of Protection the route needs, with gold from the bank when the purse is too light. */
+async function courierBuyTomes(requests, operationOwner) {
+    var missing = requests.reduce(function (sum, request) { return sum + courierTomeNeed(request); }, 0) - merchantTotalItemQuantity(COURIER_TOME);
+    if (missing <= 0) return;
+    var price = G.items[COURIER_TOME].g, reserve = Number(MERCHANT_CONFIG.production.reserveGold) || 0;
+    try {
+        var short = missing * price + reserve - character.gold;
+        if (short > 0 && MERCHANT_CONFIG.bank.enabled) {
+            setMerchantStep("Fetching gold for Tomes of Protection");
+            await merchantOperationAwait(merchantRefreshBank("courier", operationOwner), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+            short = Math.min(Math.floor(Number(character.bank && character.bank.gold) || 0), short);
+            if (short > 0) await merchantAwait("Bank withdrawal", bank_withdraw(short), operationOwner);
+            await merchantOperationAwait(sleep(500), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+        }
+        missing = Math.min(missing, Math.floor((character.gold - reserve) / price));
+        if (missing <= 0) throw new Error("not enough gold");
+        setMerchantStep("Buying " + missing + " Tomes of Protection");
+        await merchantOperationAwait(merchantGoNpc(find_npc("premium"), "premium"), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        var before = merchantTotalItemQuantity(COURIER_TOME), result = await merchantAwait("Tome purchase", buy(COURIER_TOME, missing), operationOwner);
+        if (result && (result.failed || result.success === false)) throw result;
+        for (var until = now() + 2500; merchantTotalItemQuantity(COURIER_TOME) <= before && now() < until;) await merchantOperationAwait(sleep(100), operationOwner);
+        merchantActivity("courier", "Bought " + missing + " Tome" + (missing === 1 ? "" : "s") + " of Protection for " + (missing * price).toLocaleString() + " gold.", "success");
+    } catch (error) {
+        merchantOperationCheckpoint(operationOwner);
+        if (error && error.merchantInterrupted) throw error;
+        courierTomeRetryAt = now() + 30 * 60 * 1000;
+        logError("Tome purchase", error, "courier");
+        merchantActivity("courier", "Could not buy Tomes of Protection; trying again in 30 minutes.", "warning");
+    }
+}
+
 async function sendCourierItem(receiver, itemName, amount, personalReserve, operationOwner) {
     operationOwner = operationOwner || merchantOperationOwner();
     merchantOperationCheckpoint(operationOwner);
@@ -588,6 +622,13 @@ async function serviceCourierMember(request, operationOwner) {
         }
     }
     merchantOperationCheckpoint(operationOwner);
+    var tomeSent = await merchantOperationAwait(sendCourierItem(name, COURIER_TOME, courierTomeNeed(latest), 0, operationOwner).catch(function (error) {
+        merchantOperationCheckpoint(operationOwner);
+        if (error && error.merchantInterrupted) throw error;
+        logError("Tome delivery to " + name, error, "courier"); return null;
+    }), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
+    if (tomeSent) merchantActivity("courier", "Gave " + name + " " + tomeSent + " Tome" + (tomeSent === 1 ? "" : "s") + " of Protection.", "success");
     var gearRequest = courierValidGearRequest(latest);
     var gearSent = gearRequest ? await merchantOperationAwait(sendCourierItem(name, gearRequest.name, 1, 0, operationOwner).catch(function (error) {
         merchantOperationCheckpoint(operationOwner);
@@ -624,10 +665,10 @@ async function serviceCourierMember(request, operationOwner) {
     var returnAcknowledged = !returnedItems || await merchantOperationAwait(merchantCourierWaitForHandoffAck(
         returnStateBefore, "Equipment return to " + name, operationOwner), operationOwner);
     merchantOperationCheckpoint(operationOwner);
-    var outboundAcknowledged = hpSent !== null && mpSent !== null && elixirSent !== null && gearSent !== null;
+    var outboundAcknowledged = hpSent !== null && mpSent !== null && elixirSent !== null && tomeSent !== null && gearSent !== null;
     var stateVerified = outboundAcknowledged && pickupAcknowledged && returnAcknowledged;
     var verifiedTransfers = (hpSent > 0 ? hpSent : 0) + (mpSent > 0 ? mpSent : 0) +
-        (elixirSent > 0 ? elixirSent : 0) + (gearSent > 0 ? gearSent : 0) +
+        (elixirSent > 0 ? elixirSent : 0) + (tomeSent > 0 ? tomeSent : 0) + (gearSent > 0 ? gearSent : 0) +
         (pickupAcknowledged ? pickedUp : 0) +
         (returnAcknowledged ? returnedItems : 0);
     if (!stateVerified || remainingPickupCount > 0) {
@@ -749,6 +790,8 @@ async function runCourierTrip(operationOwner) {
     merchantOperationCheckpoint(operationOwner);
     await merchantOperationAwait(courierFetchVitalityElixirs(requests, operationOwner), operationOwner);
     merchantOperationCheckpoint(operationOwner);
+    await merchantOperationAwait(courierBuyTomes(requests, operationOwner), operationOwner);
+    merchantOperationCheckpoint(operationOwner);
 
     var capacityAfterShopping = await merchantOperationAwait(prepareCourierCapacity(Math.max(
         MERCHANT_CONFIG.courier.minimumPickupFreeSlots,
@@ -762,7 +805,7 @@ async function runCourierTrip(operationOwner) {
             if (!courierServiceableRequest(current) || current.serverRegion !== server.region ||
                 current.serverId !== server.id) break;
             if (pass > 0 && !current.courier.hpNeeded && !current.courier.mpNeeded &&
-                !current.courier.vitalityElixirNeed && !courierValidGearRequest(current) &&
+                !current.courier.vitalityElixirNeed && !courierTomeNeed(current) && !courierValidGearRequest(current) &&
                 !current.courier.pickupCount) break;
             try {
 

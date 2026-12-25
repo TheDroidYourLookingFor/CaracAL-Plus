@@ -384,6 +384,12 @@ async function processCourierUpgrades() {
             var offerIdx = selection.offeringIndex;
             if (!merchantCraftSelectionCurrent(selection, "upgrade", picked.name, picked.level, picked.rule.offering)) continue;
             var preview = await evaluateCraftChance("upgrade", [itemIdx], scrollIdx, offerIdx, minChance);
+            var stacked = await craftStackPrimlings(itemIdx, scrollIdx, offerIdx, minChance, preview);
+            if (stacked !== preview) {
+                preview = stacked;
+                selection = merchantCraftSelection("upgrade", picked.name, picked.level, picked.rule.offering, minChance, picked.rule);
+                if (!selection || selection.indexes[0] !== itemIdx) continue;
+            }
             if (!preview || !Number.isFinite(preview.chance) || preview.chance < minChance) {
                 rememberCraftRejection("upgrade", [it], picked.rule.offering, minChance, preview, scrollName);
                 game_log("Skip courier upgrade " + picked.name + " +" + picked.level +

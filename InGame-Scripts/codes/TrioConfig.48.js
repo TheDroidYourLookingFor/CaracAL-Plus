@@ -93,6 +93,8 @@ var CONFIG = {
     vitalityElixirFallbackName: "elixirvit0",
     vitalityElixirRestockAt: 10,
     vitalityElixirTarget: 10,
+    xpTomeTarget: 1,
+    tracktrixStat: "any",
     merchant: alTeam().merchant,
     inviteMerchantToParty: true,
     merchantInviteRetryMs: 30000,
@@ -152,6 +154,7 @@ var SESSION_OPTION_GROUPS = [
             { key: "potionTarget", label: "Restock both up to", min: 0, max: 9999, step: 1, integer: true },
             { key: "vitalityElixirRestockAt", label: "Vitality elixir restock below", min: 0, max: 9999, step: 1, integer: true },
             { key: "vitalityElixirTarget", label: "Vitality elixir stock target", min: 0, max: 9999, step: 1, integer: true },
+            { key: "xpTomeTarget", label: "Tomes of Protection to carry", min: 0, max: 5, step: 1, integer: true },
             { key: "courierEnabled", label: "Use merchant courier", type: "boolean" },
             { key: "autoEquipCourierUpgrades", label: "Equip clear merchant upgrades", type: "boolean" },
             { key: "courierCriticalPotionCount", label: "Self-restock at or below", min: 0, max: 500, step: 1, integer: true },
@@ -274,6 +277,7 @@ function sessionOptionSnapshot() {
     eachSessionOption(function (field) {
         snapshot[field.key] = CONFIG[field.key];
     });
+    snapshot.tracktrixStat = CONFIG.tracktrixStat;
     snapshot.classOptions = JSON.parse(JSON.stringify(TRIO_CLASS_OPTIONS));
     snapshot.characterOptions = JSON.parse(JSON.stringify(TRIO_CHARACTER_OPTIONS));
     return snapshot;
@@ -297,6 +301,7 @@ function acceptSessionOptionSnapshot(snapshot, options) {
         if (value !== undefined) CONFIG[field.key] = value;
         else if (field.key === "allowPriestAbsorb") CONFIG[field.key] = false;
     });
+    CONFIG.tracktrixStat = sessionOptionValue({ type: "weapon" }, snapshot.tracktrixStat) || CONFIG.tracktrixStat;
     acceptTrioClassOptions(snapshot);
     if (!options || options.persist !== false) trioSavePersistedSessionOptions();
 }

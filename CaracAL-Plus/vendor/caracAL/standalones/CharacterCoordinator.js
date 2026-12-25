@@ -670,6 +670,7 @@ async function read_trio_game_data() {
       xp: Number(monster && monster.xp || 0),
       range: Number(monster && monster.range || 0),
        respawn: Number(monster && monster.respawn || 0),
+      achievements: copy_value(monster && monster.achievements) || [],
        skin: String(monster && monster.skin || id),
        drops: copy_value(game_data.drops?.monsters?.[id]) || [],
        definition: copy_value(monster) || {},

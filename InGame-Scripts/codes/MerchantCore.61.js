@@ -695,7 +695,7 @@ function hasProductionRule(item) {
 }
 
 function shouldKeep(item, forCourierSpace) {
-    if (!item || item.l || item.b) return true;
+    if (!item || item.l || item.b || item.name === "xptome") return true;
     if (typeof statScrollHolds === "function" && statScrollHolds(item)) return true;
     if (typeof courierRequestedGearItem === "function" && courierRequestedGearItem(item)) return true;
     if (mrt.courierSuppliesHeld && (item.name === courierVitalityElixirName() || item.name === courierVitalityFallbackName())) return true;

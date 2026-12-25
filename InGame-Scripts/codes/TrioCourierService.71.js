@@ -312,7 +312,7 @@ function isKeepItem(item) {
     if (item.l || item.b || trioKeepsSpare(item)) return true;
 
     if (isFallbackVitalityElixir(item)) return !isLegacyVitalityElixir(item);
-    return /^(hpot|mpot)/.test(item.name || "") ||
+    return /^(hpot|mpot|xptome$)/.test(item.name || "") ||
         item.name === configuredVitalityElixirName();
 }
 
