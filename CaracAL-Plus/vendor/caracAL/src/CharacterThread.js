@@ -98,6 +98,8 @@ async function ev_files(locations, context, is_current = null) {
     const resolvedLocation = resolveCodeLocation(location);
     let text = await fs.readFile(resolvedLocation, "utf8");
     if (is_current && !is_current()) return;
+    if (location.startsWith("./game_files/") && path.basename(location) === "data.js" &&
+        require("./character-startup").loadGameData(text, context)) continue;
     if (context.parent && path.basename(location) === "runner_functions.js") {
       let reportedRoute = false;
       context.__caracalALPathfind = (from, to, opts) => {
@@ -1539,6 +1541,7 @@ process.on("message", async (msg) => {
   }
 });
 
+if (process.env.NODE_COMPILE_CACHE) require("node:module").flushCompileCache?.();
 process.send({
   type: "process_ready",
 });

@@ -1,5 +1,6 @@
 require("../../../scripts/load-env");
 const child_process = require("node:child_process");
+const { workerEnvironment } = require("../src/character-startup");
 
 function create_native_control_ownership(sourceCurrent, clock = Date.now) {
   let latest = 0, activeGeneration = 0;
@@ -2786,6 +2787,7 @@ function read_trio_map_details(map_id) {
     }
 
     const result = child_process.fork("./src/CharacterThread.js", [], {
+      env: workerEnvironment(),
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
 
