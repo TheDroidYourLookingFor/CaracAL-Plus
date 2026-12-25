@@ -3547,6 +3547,7 @@
       }, make("span", { text: "Max hunt" }), maxHuntInput, make("span", { class: "pi-muted", text: "min" }));
       const tokens = leoCraftStock().get("monstertoken+0") || 0;
       const daisyBody = make("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, daisyChip, maxHuntWrap,
+        themedButton("HUNT GUIDE", () => window.caracalHuntGuide?.(dashboardWindowZIndex)),
         make("span", { class: "pi-muted", title: "In the bank and the Merchant's bags. A Network Card costs 2,000 Monster Tokens at Daisy.",
           text: `Network Card: ${tokens.toLocaleString()} of 2,000 tokens` }));
       const daisyBadgeText = (on, mins) => (on ? "ON · " + mins + "m" : "OFF");

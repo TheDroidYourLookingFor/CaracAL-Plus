@@ -70,7 +70,8 @@ function monsterHuntLoadState() {
         return entry && entry.name && entry.type;
     }).slice(0, 12) : [];
     var deadly = saved && saved.deadly && typeof saved.deadly === "object" ? saved.deadly : {};
-    return { version: 2, stats: stats, handled: handled, abandoned: abandoned, deadly: deadly, updatedAt: 0 };
+    return { version: 2, stats: stats, handled: handled, abandoned: abandoned, deadly: deadly, updatedAt: 0,
+        log: saved && Array.isArray(saved.log) ? saved.log.slice(0, 30) : [] };
 }
 
 var monsterHuntState = monsterHuntLoadState();
@@ -126,7 +127,12 @@ function monsterHuntDeaths() {
     return typeof sessionDeaths === "number" ? sessionDeaths : 0;
 }
 
+/** The Warrior keeps the last messages for the Hunt Guide of the dashboard. */
 function monsterHuntLog(message, level, gameLogColor) {
+    if (trioLeads) {
+        monsterHuntState.log = [{ at: now(), text: message, level: level || "info" }].concat(monsterHuntState.log).slice(0, 30);
+        monsterHuntSave(true);
+    }
     trioActivity("targeting", "Monster Hunt: " + message, level || "info");
     if (gameLogColor && typeof game_log === "function") game_log("Monster Hunt: " + message, gameLogColor);
 }

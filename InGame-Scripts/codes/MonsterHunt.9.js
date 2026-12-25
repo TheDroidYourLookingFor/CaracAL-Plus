@@ -396,7 +396,8 @@ function monsterHuntPublicState() {
             name: monsterHuntMonsterName(tracked.type),
             holders: tracked.holders.slice(),
             remaining: tracked.lastCount,
-            total: tracked.initialCount
+            total: tracked.initialCount,
+            since: tracked.activatedAt || 0
         } : null;
         state.options = runtime.lastChoice;
         var teamTokens = stats.tokens;

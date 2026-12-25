@@ -391,6 +391,7 @@ function caveFightTick() {
 (function caveFightLoop() {
     var wait = 500;
     try {
+        if ((character.cave || trioInArena() || trioInGooBrawl()) && !scriptPaused) drinkPotion();
         if (character.cave) { wait = 70; caveFightTick(); }
         else if (trioInArena()) { wait = 70; arenaFightTick(); }
         else if (trioInGooBrawl()) { wait = 70; brawlFightTick(); }

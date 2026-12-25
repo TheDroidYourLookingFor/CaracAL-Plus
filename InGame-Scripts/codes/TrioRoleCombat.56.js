@@ -477,7 +477,7 @@ function warriorCanSwapSkill(name) {
     var skill = G.skills[name];
     return !!skill && multiTargetSkillsAllowed() && character.level >= (skill.level || 0) && !is_on_cooldown(name) &&
         !Object.prototype.hasOwnProperty.call(pendingCombatActions, combatCooldownKey(name)) &&
-        availableCombatMp() >= skillMpCost(name) + (character.mp_cost || 0) &&
+        availableCombatMp() >= skillMpCost(name) + (name === "cleave" ? warriorManaFloor() : character.mp_cost || 0) &&
         (name === "stomp" ? CONFIG.useStomp && CONFIG.swapStomp && warriorEmergency() :
             CONFIG.useCleave && CONFIG.swapCleave && ratio(character.mp, character.max_mp) > CONFIG.cleaveMp) &&
         safeAreaSkillTargets(name).length >= (name === "stomp" ? 1 : 2);
@@ -567,21 +567,29 @@ if (role === "warrior") {
     trioInterval(warriorGearTick, 125);
 }
 
+/** What damage skills leave the Warrior: enough for Hard Shell. In the long run they cost what the potions give, with or without it. */
+function warriorManaFloor() {
+    var shell = G.skills.hardshell;
+    if (role !== "warrior" || !shell || character.level < (shell.level || 0)) return character.mp_cost || 0;
+    return Math.min(skillMpCost("hardshell"), 0.35 * character.max_mp) + (character.mp_cost || 0);
+}
+
 function warriorDamage(target) {
-    var reserve = character.mp_cost || 0;
-    if (CONFIG.enableWarcry && !(character.s && character.s.warcry) && skillReady("warcry", reserve) && partyWithinRange(600)) {
-        castRoleCombatSkill("warcry", null, reserve);
+    var reserve = character.mp_cost || 0, floor = warriorManaFloor();
+    if (CONFIG.enableWarcry && !(character.s && character.s.warcry) && skillReady("warcry", floor) && partyWithinRange(600)) {
+        castRoleCombatSkill("warcry", null, floor);
     }
     if (!multiTargetSkillsAllowed() || warriorGearBusy || warriorGearState?.restore) return;
-    if (ratio(character.mp, character.max_mp) > CONFIG.cleaveMp && skillReady("cleave", reserve) &&
-        safeAreaSkillTargets("cleave").length >= 2) castRoleCombatSkill("cleave", null, reserve);
+    if (ratio(character.mp, character.max_mp) > CONFIG.cleaveMp && skillReady("cleave", floor) &&
+        safeAreaSkillTargets("cleave").length >= 2) castRoleCombatSkill("cleave", null, floor);
     if (skillReady("stomp", reserve) && (CONFIG.warriorSwap ? warriorEmergency() && safeAreaSkillTargets("stomp").length > 0 : safeAreaSkillTargets("stomp").length >= 2)) {
         castRoleCombatSkill("stomp", null, reserve);
     }
 }
 
 function priestDamage(target) {
-    var reserve = CONFIG.priestHealingReserveMp + (character.mp_cost || 0);
+    var boss = isTrioListedBossType(target.mtype) || TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1;
+    var reserve = Math.max(CONFIG.priestHealingReserveMp, boss ? 0.4 * character.max_mp : 0) + (character.mp_cost || 0);
     if (ratio(character.mp, character.max_mp) > 0.80 && ratio(character.hp, character.max_hp) > 0.80 &&
         !character.s?.darkblessing) castRoleCombatSkill("darkblessing", null, reserve);
     if (!target.immune && !target.s?.cursed && ratio(character.mp, character.max_mp) > 0.50 &&
@@ -823,7 +831,7 @@ function gatherWarriorPack(target) {
     if (ratio(character.hp, character.max_hp) < CONFIG.minimumPullHpRatio) return false;
     var room = warriorPackLimit(target);
     if (room < 1) return false;
-    var agitate = skillReady("agitate", 100);
+    var agitate = skillReady("agitate", warriorManaFloor());
     var taunt = skillReady("taunt", 100);
     if (!agitate && !taunt) return false;
 
@@ -851,7 +859,7 @@ function gatherWarriorPack(target) {
             nearest = range;
         }
     }
-    if (agitate && worthwhile >= 2 && loose <= room && castRoleCombatSkill("agitate", undefined, 100)) return true;
+    if (agitate && worthwhile >= 2 && loose <= room && castRoleCombatSkill("agitate", undefined, warriorManaFloor())) return true;
     return !!next && castRoleCombatSkill("taunt", next, 100);
 }
 

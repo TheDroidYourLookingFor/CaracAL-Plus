@@ -283,6 +283,35 @@ function useTrioRecoverySkill(name, potion) {
     return true;
 }
 
+/**
+ * HP and MP potions share one cooldown of two seconds. Life comes first below half, except for the Priest without mana, who keeps
+ * everybody alive with it. Without a potion of the one kind the other is drunk.
+ */
+function trioPotionChoice(hpRatio, mpRatio) {
+    if (hpRatio < CONFIG.retreatBelow) return "use_hp";
+    if (role === "priest" && mpRatio < 0.20) return "use_mp";
+    if (hpRatio < 0.50) return "use_hp";
+    if (mpRatio < 0.20) return "use_mp";
+    if (hpRatio < 0.70) return "use_hp";
+    if (mpRatio < CONFIG.potionMpBelow) return "use_mp";
+    if (hpRatio < CONFIG.potionHpBelow) return "use_hp";
+    return mpRatio < 1 ? "use_mp" : null;
+}
+
+/** Called from the fast fight loops too, so the next potion follows as soon as the last one allows it. */
+function drinkPotion() {
+    if (character.rip || trioRecoveryActionInFlight.use_hp || trioRecoveryActionInFlight.use_mp) return false;
+    var hpRatio = ratio(character.hp, character.max_hp), mpRatio = ratio(character.mp, character.max_mp);
+    var skill = trioPotionChoice(hpRatio, mpRatio);
+    if (!skill || is_on_cooldown(skill)) return false;
+    var potion = potionMeasurement(skill);
+    if (!potion) {
+        skill = skill === "use_hp" ? "use_mp" : "use_hp";
+        potion = (skill === "use_hp" ? hpRatio : mpRatio) < 1 && !is_on_cooldown(skill) && potionMeasurement(skill);
+    }
+    return !!potion && useTrioRecoverySkill(skill, potion);
+}
+
 function usePotions() {
 
     if (typeof useVitalityElixirIfNeeded === "function") useVitalityElixirIfNeeded();
@@ -290,24 +319,7 @@ function usePotions() {
     if (character.rip) return false;
 
     if (trioRecoveryActionInFlight.use_hp || trioRecoveryActionInFlight.use_mp) return true;
-
-    var hpRatio = ratio(character.hp, character.max_hp);
-    var mpRatio = ratio(character.mp, character.max_mp);
-
-    var recoverySkill = null;
-    if (hpRatio < CONFIG.retreatBelow) recoverySkill = "use_hp";
-    else if (mpRatio < 0.20) recoverySkill = "use_mp";
-    else if (hpRatio < 0.70) recoverySkill = "use_hp";
-    else if (mpRatio < CONFIG.potionMpBelow) recoverySkill = "use_mp";
-    else if (hpRatio < CONFIG.potionHpBelow) recoverySkill = "use_hp";
-    else if (mpRatio < 1) recoverySkill = "use_mp";
-
-    if (!recoverySkill || is_on_cooldown(recoverySkill) ||
-        trioRecoveryActionInFlight[recoverySkill]) return false;
-
-    var potion = potionMeasurement(recoverySkill);
-    if (!potion) return false;
-    return useTrioRecoverySkill(recoverySkill, potion);
+    return drinkPotion();
 }
 
 function holdTrioDeathTravel() {
@@ -492,7 +504,10 @@ function trioCombatTick() {
 
 function trioCombatLoop() {
     trioCombatWakeTimer = null;
-    try { trioCombatTick(); }
+    try {
+        if (setupComplete && !scriptPaused && !courierTransferActive) drinkPotion();
+        trioCombatTick();
+    }
     catch (error) {
         trioCombatRestUntil = now() + 1000;
         if (typeof errlog_count === "function") errlog_count("trio combat tick failed");

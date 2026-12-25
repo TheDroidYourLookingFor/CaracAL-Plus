@@ -3087,6 +3087,14 @@
       .clive-cave-rooms > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .clive-cave-rooms .is-done { color: #7f8894; }
       .clive-cave-rooms .is-goal { color: var(--clive-accent); font-weight: 800; }
+      .clive-hunt { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid #ffffff14; }
+      .clive-hunt-icon { grid-row: span 3; display: grid; place-items: center; width: 38px; height: 40px; overflow: hidden; }
+      .clive-hunt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .clive-hunt time { color: #ffd080; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .clive-hunt small { grid-column: 2 / -1; color: #9fb0c0; font-size: 12.5px; }
+      .clive-hunt.is-now small { color: var(--clive-accent); font-weight: 700; }
+      .clive-hunt-bar { grid-column: 2 / -1; height: 7px; border-radius: 4px; overflow: hidden; background: #ffffff1c; }
+      .clive-hunt-bar i { display: block; height: 100%; background: var(--clive-accent); }
       .clive-cave-line { color: #c9d0d8; font-size: 13px; }
       .clive-cave-line time { color: #7f8894; margin-right: 8px; }
       .clive-ui-settings {
@@ -12550,6 +12558,114 @@
     return true;
   }
 
+  /** What Daisy's hunts are at, from what the three fighters publish: a sentence on what happens now, and a line for each one's hunt. */
+  function huntGuideView(states, now = Date.now()) {
+    const lead = states.find((state) => state.monsterHunt?.options !== undefined || state.monsterHunt?.pursuit !== undefined) || states[0];
+    const hunt = lead?.monsterHunt;
+    if (!hunt) return { now: "The fighters have not reported yet.", hunts: [], eta: null };
+    const { pursuit, visit } = hunt, monster = (id) => window.G?.monsters?.[id]?.name || id, farm = monster(lead.selectedMonster || "its target");
+    const boss = lead.bossInterruptActive && monster(lead.bossInterruptActive), done = pursuit ? Math.max(0, pursuit.total - pursuit.remaining) : 0;
+    const hunts = states.map((state) => {
+      const own = state.monsterHunt?.hunt;
+      if (!own) return { who: state.name, status: hunt.enabled === false ? "Hunts are switched off" : "No hunt yet; gets one at the next visit to Daisy" };
+      const judged = (hunt.options?.rows || []).find((row) => row.type === own.type && row.holders?.includes(state.name));
+      const current = pursuit?.type === own.type && pursuit.holders?.includes(state.name);
+      const total = Math.max(own.c, current ? pursuit.total : state.monsterHunt.total || 0);
+      const status = own.c <= 0 ? "Finished: goes back to Daisy for the token" : current ? "Hunting now"
+        : !judged ? "Being looked at" : judged.ok ? `${judged.best ? "Next" : "Waits its turn"}${judged.minutes ? `, about ${judged.minutes} min` : ""}` : `Left to expire: ${judged.reason}`;
+      return { who: state.name, type: own.type, name: monster(own.type), left: own.c, total, ends: own.at + own.ms, current: Boolean(current), finished: own.c <= 0, status };
+    });
+    const free = hunts.filter((entry) => entry.ends && !entry.finished).map((entry) => entry.ends);
+    let text;
+    if (hunt.enabled === false && !pursuit) text = "Monster Hunts are switched off. Tick them in the Trio Hunt window.";
+    else if (boss) text = `Paused: the Trio is at ${boss}. The hunt goes on afterwards.`;
+    else if (pursuit) text = `Hunting ${pursuit.name}: ${done} of ${pursuit.total} done.`;
+    else if (visit) text = visit.arrived ? "At Daisy: turning in and choosing the next hunt." : visit.purpose === "turnin" ? "Taking the finished hunts to Daisy." : "On the way to Daisy for new hunts.";
+    else if (free.length === states.length) text = `None of the held hunts can be done, so the Trio farms ${farm} until one runs out.`;
+    else text = hunt.blocked ? `Farming ${farm}; the visit to Daisy waits: ${hunt.blocked}.` : `Farming ${farm}; Daisy is next.`;
+    const elapsed = pursuit?.since ? now - pursuit.since : 0;
+    return { now: text, hunts, paused: Boolean(boss),
+      eta: pursuit && !boss && done >= 3 && elapsed > 30000 ? now + elapsed / done * pursuit.remaining : null,
+      next: !pursuit && !visit && !boss && hunt.enabled !== false && free.length === states.length ? Math.min(...free) : null };
+  }
+
+  /** Monster Tokens in the bank and all bags. */
+  function huntTokens() {
+    const entries = operationsStorageSnapshot?.entries, bank = operationsStoredObject(entries, "CaracAL.Bank.v2");
+    const slots = [...(bank?.tabs || []).flatMap((tab) => tab.slots || []), ...[MERCHANT_NAME, ...(window.CARACAL_TEAM?.members || [])].flatMap((name) => operationsStoredObject(entries, `${name}.CaracAL.Dashboard.v2`)?.inventory?.slots || [])];
+    return slots.reduce((sum, item) => sum + (item?.name === "monstertoken" ? Number(item.q ?? item.quantity) || 1 : 0), 0);
+  }
+
+  /** For the button in the Trio Hunt window. */
+  window.caracalHuntGuide = (above) => {
+    document.getElementById("caracal-hunt-guide")?.remove();
+    huntGuideOpen();
+    document.getElementById("caracal-hunt-guide").style.zIndex = String((Number(above) || 70) + 1);
+  };
+
+  function huntGuideOpen() {
+    const panel = operationsMake("section", "clive-ui-settings clive-cave-guide");
+    panel.id = "caracal-hunt-guide";
+    const head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), body = operationsMake("div", "clive-ui-body");
+    close.type = "button";
+    close.title = "Close";
+    close.addEventListener("click", () => panel.remove());
+    head.append(operationsMake("strong", "", "Daisy's Monster Hunts"), close);
+    panel.append(head, body);
+    document.body.append(panel);
+    resizableWindow(panel, head, "caracal-window-hunt-guide");
+    let shown = "", clocks = [];
+    const fill = () => {
+      if (!panel.isConnected) { clearInterval(timer); return; }
+      const entries = operationsStorageSnapshot?.entries, team = window.CARACAL_TEAM?.members || [];
+      const states = team.map((name) => operationsStoredObject(entries, `${name}.Trio.state`)).filter((state) => state?.monsterHunt && Date.now() - state.updatedAt < 120000);
+      const saved = operationsStoredObject(entries, `${LEADER_NAME}.Trio.monsterHunt`), view = huntGuideView(states), tokens = huntTokens();
+      const key = JSON.stringify([view.now, view.hunts.map((entry) => ({ ...entry, ends: Math.round(entry.ends / 5000) })), saved?.log?.[0]?.at, saved?.stats, tokens, Boolean(view.eta), Boolean(view.next)]);
+      if (key !== shown) {
+        shown = key;
+        clocks = [];
+        const scroll = body.scrollTop, parts = [operationsMake("div", "clive-ui-title", view.now)], facts = operationsMake("div", "clive-cave-facts");
+        const fact = (name, value) => {
+          const node = operationsMake("span", "", `${name} `);
+          node.append(operationsMake("b", "", value));
+          facts.append(node);
+          return node.lastChild;
+        };
+        if (view.eta) clocks.push([fact("Done in about", ""), () => huntGuideView(states).eta]);
+        if (view.next) clocks.push([fact("New hunt in", ""), () => view.next]);
+        fact("Monster Tokens", `${tokens.toLocaleString()} of 2,000 for a Network Card`);
+        if (saved?.stats) fact("Hunts", `${saved.stats.completed} done, ${saved.stats.skipped} left alone`);
+        parts.push(facts);
+        for (const entry of view.hunts) {
+          const row = operationsMake("div", `clive-hunt${entry.current ? " is-now" : ""}`), icon = operationsMake("span", "clive-hunt-icon"), time = operationsMake("time", "");
+          if (entry.type) operationsRenderTrackerIcon(icon, entry.type);
+          row.append(icon, operationsMake("b", "", entry.type ? `${entry.who}: ${entry.finished ? entry.name : `${entry.left} × ${entry.name}`}` : entry.who), time);
+          if (entry.current && entry.total > 0) {
+            const bar = operationsMake("span", "clive-hunt-bar"), part = operationsMake("i");
+            part.style.width = `${100 * (entry.total - entry.left) / entry.total}%`;
+            bar.append(part);
+            row.append(bar);
+          }
+          row.append(operationsMake("small", "", entry.status));
+          if (entry.ends) clocks.push([time, () => entry.ends]);
+          parts.push(row);
+        }
+        parts.push(operationsMake("div", "clive-ui-title", "What happened"));
+        if (!saved?.log?.length) parts.push(operationsMake("div", "clive-cave-line", "Nothing to report yet."));
+        for (const entry of saved?.log || []) {
+          const row = operationsMake("div", "clive-cave-line");
+          row.append(operationsMake("time", "", liveLogClock.format(new Date(entry.at))), document.createTextNode(entry.text));
+          parts.push(row);
+        }
+        body.replaceChildren(...parts);
+        body.scrollTop = scroll;
+      }
+      for (const [node, at] of clocks) node.textContent = caveClock((at() || Date.now()) - Date.now());
+    };
+    const timer = setInterval(fill, 1000);
+    fill();
+  }
+
   function caveGuideOpen() {
     const open = document.getElementById("caracal-cave-guide");
     if (open) { open.remove(); return; }
@@ -16453,7 +16569,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-133";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-134";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
