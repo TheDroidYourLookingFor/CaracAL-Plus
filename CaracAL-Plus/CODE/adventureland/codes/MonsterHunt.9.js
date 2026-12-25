@@ -96,7 +96,7 @@ function monsterHuntMaybeStartVisit(wants) {
     if (!runtime.wantSince) runtime.wantSince = timestamp;
     var target = typeof get_targeted_monster === "function" ? get_targeted_monster() : null;
     var fighting = characterIsUnderAttack() || (target && !target.dead);
-    if (fighting && !urgent && timestamp - runtime.wantSince < MONSTER_HUNT_FIGHT_PATIENCE_MS) return false;
+    if (fighting && !urgent && timestamp - runtime.wantSince < (hasTurnin ? MONSTER_HUNT_TURNIN_PATIENCE_MS : MONSTER_HUNT_FIGHT_PATIENCE_MS)) return false;
     runtime.wantSince = 0;
 
     runtime.visit = {
@@ -200,6 +200,11 @@ function monsterHuntDriveVisit() {
 function monsterHuntMaybeEvaluate() {
     var runtime = monsterHuntRuntime;
     var timestamp = now();
+    var held = monsterHuntTeamHoldings(true).filter(function (holding) { return holding.c > 0; }).map(function (holding) {
+        return holding.name + ":" + holding.type;
+    }).sort().join();
+    if (held && held !== runtime.heldSeen) runtime.nextEvalAt = 0;
+    runtime.heldSeen = held;
     if (timestamp < runtime.nextEvalAt) return;
     runtime.nextEvalAt = timestamp + 10000;
     if (bossInterruptState || !setupComplete || maintenanceActive || scriptPaused || character.rip ||
