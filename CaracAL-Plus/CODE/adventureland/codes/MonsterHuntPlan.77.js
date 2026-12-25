@@ -739,7 +739,7 @@ function monsterHuntSkipAway(tracked, timestamp) {
 
 /** True for a moment after a hunt ended: the next hunt or the way to Daisy is about to be chosen, so nobody sets off for the old target. */
 function monsterHuntChoosingNext() {
-    return trioLeads && monsterHuntEnabled() && now() - (monsterHuntRuntime.finishedAt || 0) < 3000;
+    return trioLeads && monsterHuntEnabled() && now() - (monsterHuntRuntime.finishedAt || 0) < (monsterHuntRuntime.wantSince ? 15000 : 3000);
 }
 
 /** Runs each tick while the Trio is fighting a hunt. */
