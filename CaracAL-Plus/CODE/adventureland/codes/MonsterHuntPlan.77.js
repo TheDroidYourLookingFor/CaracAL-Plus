@@ -272,14 +272,6 @@ function monsterHuntRagePack(type) {
     return best;
 }
 
-/** Whether the tank outlives a pack that attacks as one while it is killed one by one. */
-function monsterHuntSurvivesPack(monster, count, fight) {
-    var pure = monster.damage_type === "pure";
-    var dps = pure ? (monster.attack || 0) * (monster.frequency || 1) : fight.incomingDps;
-    var damage = dps * fight.seconds * count * (count + 1) / 2;
-    return damage < fight.tank.max_hp * 0.60 + fight.healingPerSecond * fight.seconds * count;
-}
-
 /** True on every member while the Trio fights a hunt that asks for only a few kills: the multi-target switch rests then. */
 function monsterHuntOneAtATime() {
     if (trioLeads) {
@@ -334,9 +326,6 @@ function monsterHuntAssess(hunt) {
         return { ok: false, transient: false, reason: "the Trio cannot fight it safely (damage, evasion or reflection)" };
     }
     var fight = combatProjection(monster, ideal.states);
-    if (destination.rage && !monsterHuntSurvivesPack(monster, destination.count, fight)) {
-        return { ok: false, transient: false, reason: "all " + destination.count + " attack at once there, more than the Trio survives" };
-    }
     var regained = fight.incomingDps * (monster.lifesteal || 0) / 100 * fight.seconds / monster.hp;
     if (regained > 0.5) return { ok: false, transient: false, reason: "it steals back more life than the Trio can take" };
     var careful = hunt.c <= MONSTER_HUNT_FEW_KILLS;
