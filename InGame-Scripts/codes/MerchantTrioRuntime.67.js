@@ -576,6 +576,7 @@ function merchantProcessCaracALSettingsApplyRequest() {
     try {
         if (request.action === "resetDefaults" && panel === "configuration") {
             MERCHANT_CONFIG = cloneMerchantV3(MERCHANT_V3_DEFAULTS);
+            merchantOwnStorageKeys();
             if (typeof mrt !== "undefined" && mrt) mrt.rejectedCrafts = {};
             saveMerchantV3Settings();
             ok = true;
@@ -585,6 +586,7 @@ function merchantProcessCaracALSettingsApplyRequest() {
             var settings = saved && saved.settings && typeof saved.settings === "object" ? saved.settings : null;
             if (!settings) throw new Error("Saved Merchant settings are unavailable.");
             MERCHANT_CONFIG = mergeMerchantV3(MERCHANT_V3_DEFAULTS, settings);
+            merchantOwnStorageKeys();
             var savedLoot = get(MERCHANT_V3_LOOT_SETTINGS_KEY);
             var savedLootRules = savedLoot && savedLoot.rules;
             if (!savedLootRules || typeof savedLootRules !== "object" || Array.isArray(savedLootRules)) {

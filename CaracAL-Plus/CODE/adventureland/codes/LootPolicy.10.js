@@ -733,6 +733,13 @@ var craftLedger = get(CRAFT_FUND_KEY) || {
     });
 })();
 
+/** Saved settings can hold storage names of an older version: the current ones are put back whenever settings are taken over. */
+function merchantOwnStorageKeys() {
+    MERCHANT_CONFIG.statePrefix = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantEvents", "state", "droid_merchant_state_v1");
+    MERCHANT_CONFIG.courier.stateKey = alStorageKey(MERCHANT_CONFIG.merchant, "Trio", "courierState", "droid_merchant_courier_v1");
+    MERCHANT_CONFIG.courier.warriorStateKey = alStorageKey(MERCHANT_CONFIG.leader, "Trio", "state", MERCHANT_TRIO_STATE_LEGACY_PREFIX + MERCHANT_CONFIG.leader);
+}
+
 (function restoreMerchantV3Settings() {
     var saved;
     try { saved = get(MERCHANT_V3_SETTINGS_KEY); } catch (_) { saved = null; }
@@ -753,9 +760,7 @@ var craftLedger = get(CRAFT_FUND_KEY) || {
     if ((migratedPotionReserve || removedPickupThreshold) && typeof saveMerchantV3Settings === "function") {
         try { saveMerchantV3Settings(); } catch (_) { }
     }
-    MERCHANT_CONFIG.statePrefix = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantEvents", "state", "droid_merchant_state_v1");
-    MERCHANT_CONFIG.courier.stateKey = alStorageKey(MERCHANT_CONFIG.merchant, "Trio", "courierState", "droid_merchant_courier_v1");
-    MERCHANT_CONFIG.courier.warriorStateKey = alStorageKey(MERCHANT_CONFIG.leader, "Trio", "state", MERCHANT_TRIO_STATE_LEGACY_PREFIX + MERCHANT_CONFIG.leader);
+    merchantOwnStorageKeys();
 })();
 
 (function enforcePotionReserveFloor() {
