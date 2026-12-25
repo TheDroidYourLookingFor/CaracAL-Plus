@@ -222,6 +222,7 @@ function monsterHuntWarriorStep() {
         monsterHuntWatch(tracked);
         return false;
     }
+    monsterHuntReturnHome();
     if (runtime.visit) return monsterHuntDriveVisit();
     if (!monsterHuntEnabled()) {
         runtime.blockedReason = "disabled";

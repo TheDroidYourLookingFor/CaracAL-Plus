@@ -86,6 +86,7 @@ function monsterHuntLoadState() {
     }).slice(0, 200) : [];
     var startedAt = saved && Number.isFinite(saved.startedAt) && saved.startedAt > 0 ? saved.startedAt : 0;
     return { version: 5, stats: stats, handled: handled, abandoned: abandoned, deadly: deadly,
+        returning: saved && saved.returning && saved.returning.from ? saved.returning : null,
         turnins: turnins, history: history, startedAt: startedAt, updatedAt: 0,
         log: saved && Array.isArray(saved.log) ? saved.log.slice(0, 30) : [] };
 }

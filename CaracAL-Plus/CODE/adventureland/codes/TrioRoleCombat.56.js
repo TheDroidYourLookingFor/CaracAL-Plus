@@ -1464,6 +1464,12 @@ function reviveTarget() {
     return null;
 }
 
+/** True for a mate out of heal range whom nothing attacks while the Priest is on a route: they meet at its end, chasing him only breaks it off again and again. */
+function trioPatientTravels(patient) {
+    return Boolean(travelPromise || typeof smart !== "undefined" && smart.moving) && ratio(patient.hp, patient.max_hp) >= 0.4 &&
+        !tickThreatEntities().some(function (entity) { return entity.target === patient.name; });
+}
+
 function priestCombat(target) {
     if (travelBroomHeld() && !travelBroomWantsBroom()) travelBroomTick();
     var fallen = reviveTarget();
@@ -1506,7 +1512,7 @@ function priestCombat(target) {
             return;
         }
 
-        if (!is_in_range(patient, "heal")) {
+        if (!is_in_range(patient, "heal") && !trioPatientTravels(patient)) {
             moveToward(patient, Math.max(40, character.range * 0.75), true);
             return;
         }

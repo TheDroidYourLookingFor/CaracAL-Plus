@@ -364,6 +364,7 @@ function monsterHuntRestoreMode(tracked) {
     tracked.modeOwned = false;
     var previous = tracked.previousSelected;
     var chosen = tracked.previousMode && tracked.previousMode !== "auto" ? tracked.previousMode : null;
+    monsterHuntState.returning = { from: tracked.type, mode: chosen || "auto", selected: previous || null };
     if (chosen && isManualMonsterChoice(chosen)) {
         if (monsterMode === tracked.type) {
             applyMonsterMode(chosen, { skipRegroup: true });
@@ -666,6 +667,11 @@ function monsterHuntActivate(entry, optionCount) {
     var queued = pendingMonsterModeChange;
     var previousMode = queued ? (/^auto/.test(queued.mode) ? "auto" : queued.mode) : monsterMode;
     var previousSelected = queued && (queued.options.preserveSelectedMonster || previousMode !== "auto" && previousMode) || selectedMonster;
+    var returning = monsterHuntState.returning;
+    if (returning && previousMode === returning.from) {
+        previousMode = returning.mode;
+        previousSelected = returning.selected || previousSelected;
+    }
     if (!applyMonsterMode(group.type, { skipRegroup: true })) {
         monsterHuntLog("The " + monsterHuntMonsterName(group.type) + " hunt target could not be selected; leaving it.",
             "warning", "orange");
@@ -740,6 +746,17 @@ function monsterHuntSkipAway(tracked, timestamp) {
 /** True for a moment after a hunt ended: the next hunt or the way to Daisy is about to be chosen, so nobody sets off for the old target. */
 function monsterHuntChoosingNext() {
     return trioLeads && monsterHuntEnabled() && now() - (monsterHuntRuntime.finishedAt || 0) < (monsterHuntRuntime.wantSince ? 15000 : 3000);
+}
+
+/** The way back to the user's own target can wait for a fight and is lost in a restart: it is done once nothing is left to wait for. */
+function monsterHuntReturnHome() {
+    var returning = monsterHuntState.returning;
+    if (!returning || pendingMonsterModeChange || bossInterruptState) return;
+    monsterHuntState.returning = null;
+    if (monsterMode === returning.from && returning.mode !== returning.from) {
+        applyMonsterMode(returning.mode, { skipRegroup: true, preserveSelectedMonster: returning.mode === "auto" && returning.selected || undefined });
+    }
+    monsterHuntSave(true);
 }
 
 /** Runs each tick while the Trio is fighting a hunt. */
