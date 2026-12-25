@@ -145,6 +145,7 @@ async function ev_files(locations, context, is_current = null) {
         );
       }
     }
+    if (location.startsWith("./game_files/")) text = require("./headless-map").optimizeHeadlessDraw(path.basename(location), text);
     if (path.basename(location) === "game.js") {
       const optimized = require("./headless-map").optimizeHeadlessMap(text);
       if (optimized !== text) console.info("Headless map tile optimization enabled");

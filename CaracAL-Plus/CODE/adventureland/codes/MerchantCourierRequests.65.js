@@ -51,10 +51,21 @@ function courierStripProtectedPickups(state) {
     return state;
 }
 
-/** Both storage readers already parse fresh JSON. Only the pickup filter needs a writable courier record. */
+var courierRequestsSeen = {};
+
+/** A character's published request, parsed again only when its text has changed. Callers get a copy. */
+function storedCourierRequest(name) {
+    var key = courierRequestKey(name), storage = alStorageArea(), raw = null, seen = courierRequestsSeen[name];
+    try { raw = storage && storage.getItem(key); } catch (_) { }
+    if (!raw) return get(key);
+    if (!seen || seen.raw !== raw) seen = courierRequestsSeen[name] = { raw: raw, state: get(key) };
+    return seen.state;
+}
+
+/** Only the pickup filter needs a writable courier record. */
 function readCourierRequest(name) {
     if (typeof name !== "string" || MERCHANT_TEAM.indexOf(name) === -1) return null;
-    var state = get(courierRequestKey(name));
+    var state = storedCourierRequest(name);
     var observedAt = now();
     if (!state || state.name !== name || !courierRequestRecipient(state) || !state.courier ||
         typeof state.updatedAt !== "number" || !Number.isFinite(state.updatedAt) ||

@@ -461,7 +461,7 @@ function generate_minimap(game_context) {
   var png = new PNG({
     width: mmap_w,
     height: mmap_h,
-    filterType: -1,
+    filterType: 0,
   });
   const i_data = png.data;
   function fill_rect(x1, y1, x2, y2, col) {

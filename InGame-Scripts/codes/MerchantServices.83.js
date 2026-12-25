@@ -556,7 +556,7 @@ function nextHolidayExchange() {
 function holidayExchangeNeeded() {
     var config = MERCHANT_CONFIG.holidayExchange;
     return !!config && now() - mrt.lastHolidayExchangeAt >= config.checkEveryMs &&
-        freeSlots() > MERCHANT_CONFIG.bank.minimumFreeSlots && !!nextHolidayExchange();
+        freeSlots() > MERCHANT_CONFIG.bank.minimumFreeSlots && cachedResult("holidayExchangeWaiting", 3000, function () { return !!nextHolidayExchange(); });
 }
 
 /**

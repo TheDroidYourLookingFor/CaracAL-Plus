@@ -665,8 +665,33 @@ function witchRound() {
     return round && round.live && Date.now() < round.end ? round : null;
 }
 
+var transportWatch = { socket: null, refusedAt: 0, askedAt: 0 };
+
+/**
+ * When a door refuses twice in a row while he stands still, the server has him somewhere else than this client: it missed a stop, and
+ * the way on starts with the door, so nothing would ever correct that. A step on the spot makes the server send the true position.
+ */
+function noteRefusedTransport(data) {
+    var reason = data && (data.response || data.reason) || data, at = Date.now();
+    if (reason !== "transport_cant_reach") return;
+    var again = at - transportWatch.refusedAt < 3000;
+    transportWatch.refusedAt = at;
+    if (!again || character.moving || at - transportWatch.askedAt < 1000) return;
+    transportWatch.askedAt = at;
+    var request = move(character.real_x, character.real_y);
+    if (request && request.catch) request.catch(function () {});
+}
+
+function watchRefusedTransport() {
+    var socket = parent && parent.socket;
+    if (!socket || socket === transportWatch.socket || typeof socket.on !== "function") return;
+    transportWatch.socket = socket;
+    socket.on("game_response", noteRefusedTransport);
+}
+
 /** Shares with the other characters where Kane walks and, during the Witch's Cipher, what is in this bag for her. */
 function noteEventSightings() {
+    watchRefusedTransport();
     if (typeof character === "undefined" || !character || !character.items) return;
     var kane = parent.entities && parent.entities.$Kane;
     if (kane) set(KANE_SPOT_KEY, { at: Date.now(), realm: server.region + server.id, map: character.map, x: Math.round(kane.x), y: Math.round(kane.y) });

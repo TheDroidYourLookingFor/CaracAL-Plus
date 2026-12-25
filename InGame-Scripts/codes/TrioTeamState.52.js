@@ -510,6 +510,17 @@ function freshTeamStates() {
     return states;
 }
 
+var warriorStateSeen = null;
+
+/** The Warrior's published state, or null while it is still the text that was read last time: most calls come between two of his updates. */
+function newWarriorState(known) {
+    var storage = alStorageArea(), raw = null;
+    try { raw = storage && storage.getItem(WARRIOR_STATE_KEY); } catch (_) { }
+    if (known && raw && raw === warriorStateSeen) return null;
+    warriorStateSeen = raw;
+    return get(WARRIOR_STATE_KEY);
+}
+
 function freshWarriorState() {
     var timestamp = now();
     function heartbeatTime(state) {
@@ -522,7 +533,7 @@ function freshWarriorState() {
 
     var leader = teamState[CONFIG.leader];
     var leaderTime = heartbeatTime(leader);
-    var storedLeader = get(WARRIOR_STATE_KEY);
+    var storedLeader = newWarriorState(leaderTime !== null);
     var storedTime = heartbeatTime(storedLeader);
     if (storedTime !== null && (leaderTime === null || storedTime > leaderTime)) {
         leader = storedLeader;

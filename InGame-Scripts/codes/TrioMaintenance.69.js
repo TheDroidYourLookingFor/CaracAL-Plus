@@ -408,10 +408,9 @@ function courierShouldReplaceTownTrip() {
 function potionMaintenanceNeeded() {
     var target = Math.max(0, Math.floor(CONFIG.potionTarget || 0));
     var tolerance = Math.max(500, Math.floor(CONFIG.courierTopOffTolerance || 0));
-    var hpMissing = Math.max(0, target - quantity("hpot0"));
-    var mpMissing = Math.max(0, target - quantity("mpot0"));
-    return (quantity("hpot0") <= CONFIG.potionRestockAt && hpMissing >= tolerance) ||
-        (quantity("mpot0") <= CONFIG.potionRestockAt && mpMissing >= tolerance);
+    var hp = quantity("hpot0"), mp = quantity("mpot0");
+    return (hp <= CONFIG.potionRestockAt && Math.max(0, target - hp) >= tolerance) ||
+        (mp <= CONFIG.potionRestockAt && Math.max(0, target - mp) >= tolerance);
 }
 
 function courierPotionNeed(itemName) {
