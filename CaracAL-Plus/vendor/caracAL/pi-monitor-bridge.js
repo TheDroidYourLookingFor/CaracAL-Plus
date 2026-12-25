@@ -16715,6 +16715,31 @@
     return input;
   }
 
+  async function storageTagRequest(body) {
+    const response = await fetch(body ? "/pi-account/storage" : "/pi-account/characters", body
+      ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), cache: "no-store" } : { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok) throw new Error(payload.error || "The storage tag could not be read or saved");
+    return payload.characters || [];
+  }
+
+  /** The checkbox that tags a character as bank storage, the same tag as in the Characters window. `change()` is null while nothing is to be saved. */
+  function settingsStorageTag(name) {
+    const input = settingsCheckbox(false);
+    input.disabled = true;
+    const row = settingsRow("Bank storage", input, "Reading...");
+    const note = row.lastElementChild;
+    let saved = null;
+    void storageTagRequest().then((list) => {
+      const character = list.find((entry) => entry.name === name);
+      if (!character) throw new Error("This character is not on your account.");
+      saved = input.checked = character.tagged === true;
+      input.disabled = !saved && !!character.problem;
+      note.textContent = input.disabled ? "Not possible: " + character.problem + "." : "Only stores items for the Merchant. It can't be started to play while this is on.";
+    }).catch((error) => { note.textContent = error.message; });
+    return { row, input, change: () => (saved === null || input.checked === saved ? null : { op: input.checked ? "tag" : "untag", name }) };
+  }
+
   function settingsRow(label, control, note = "") {
     const row = style(document.createElement("label"), {
       display: "grid",
@@ -16818,6 +16843,11 @@
         return;
       }
       if (pendingSave) return;
+      const storageChange = characterInputs.storage.change();
+      if (storageChange?.op === "tag" && characterInputs.enabled.checked) {
+        settingsStatus(panel, "A bank storage character can't also be enabled. Turn one of the two off.", true);
+        return;
+      }
       const characterPatch = {
         realm: characterInputs.realm.value,
         enabled: characterInputs.enabled.checked,
@@ -16844,6 +16874,7 @@
       saveFailed = false;
       const saveTask = (async () => {
         try {
+        if (storageChange?.op === "untag") await storageTagRequest(storageChange);
         const characterResponse = await fetch(
           "/pi-settings/character/" + encodeURIComponent(characterName),
           {
@@ -16857,6 +16888,7 @@
         if (!characterResponse.ok || !characterPayload.ok) {
           throw new Error(characterPayload.error || "The character settings were not accepted");
         }
+        if (storageChange?.op === "tag") await storageTagRequest(storageChange);
         let globalPayload = {};
         if (!characterOnly) {
           const globalResponse = await fetch("/pi-settings/global", {
@@ -16957,10 +16989,12 @@
       const version = settingsTextInput(values.version);
       const script = settingsCodeSelect(codePaths, values.script);
       const typescript = settingsTextInput(values.typescript);
-      characterInputs = { realm, enabled, version, script, typescript };
+      const storage = settingsStorageTag(name);
+      characterInputs = { realm, enabled, version, script, typescript, storage };
       characterFields.append(
         settingsRow("Realm", realm, "Example: SR_USIII"),
         settingsRow("Enabled", enabled, "Controls whether CaracAL starts this character."),
+        storage.row,
         settingsRow("Client version", version, "0 means the latest cached game client."),
         settingsRow("JavaScript CODE path", script, "Select a synchronized .js file relative to the server's CODE directory."),
         settingsRow("TypeScript path", typescript, "Relative to TYPECODE.out; setting one code path clears the other."),
