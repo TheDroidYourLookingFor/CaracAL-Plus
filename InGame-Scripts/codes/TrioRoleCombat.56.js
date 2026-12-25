@@ -670,9 +670,18 @@ function sweepWeakMonsters() {
             if (pack.length >= volleys[i][2] && castRoleCombatSkill(volleys[i][0], pack)) return true;
         }
     }
-    var weak = trioVisibleEntities().filter(function (entity) {
-        return (approvedExtraTarget(entity) || looseAndDying(entity, 1)) && can_attack(entity);
-    }).sort(function (a, b) { return !!b.target - !!a.target || distance(character, a) - distance(character, b); })[0];
+    var weak = null, nearest = Infinity;
+    var entities = trioVisibleEntities();
+    for (var j = 0; j < entities.length; j++) {
+        var entity = entities[j];
+        if (!entity || (weak && weak.target && !entity.target)) continue;
+        if (!(approvedExtraTarget(entity) || looseAndDying(entity, 1)) || !can_attack(entity)) continue;
+        var range = distance(character, entity);
+        if (!weak || (entity.target && !weak.target) || range < nearest) {
+            weak = entity;
+            nearest = range;
+        }
+    }
     return !!weak && performCombatAction("attack", function () { return attack(weak); }, 0, weak);
 }
 
@@ -812,26 +821,38 @@ function gatherWarriorPack(target) {
     if (!multiTargetSkillsAllowed() || isTrioListedBossType(target.mtype) || riskyPull(target)) return false;
     if (parent.is_pvp || (G.maps[character.map] && G.maps[character.map].pvp)) return false;
     if (ratio(character.hp, character.max_hp) < CONFIG.minimumPullHpRatio) return false;
-    var held = 0;
-    var loose = [];
-    var unwanted = false;
-    trioVisibleEntities().forEach(function (entity) {
-        if (!entity || entity.type !== "monster" || entity.dead || !entity.visible) return;
-        if (entity.target === character.name) { held++; return; }
-        if (distance(character, entity) > G.skills.agitate.range + 30) return;
-        if (entity.target && !isCurrentPartyMember(entity.target)) return;
-        if (!currentCombatType(entity.mtype)) unwanted = true;
-        else loose.push(entity);
-    });
-    var room = warriorPackLimit(target) - held;
-    var worthwhile = loose.filter(function (entity) { return !dyingToOneShot(entity, 1); });
-    if (room < 1 || !worthwhile.length) return false;
-    if (!unwanted && worthwhile.length >= 2 && loose.length <= room && skillReady("agitate", 100) &&
-        castRoleCombatSkill("agitate")) return true;
-    var next = worthwhile.filter(function (entity) {
-        return entity.id !== target.id && is_in_range(entity, "taunt");
-    }).sort(function (a, b) { return distance(character, a) - distance(character, b); })[0];
-    return !!next && skillReady("taunt", 100) && castRoleCombatSkill("taunt", next);
+    var room = warriorPackLimit(target);
+    if (room < 1) return false;
+    var agitate = skillReady("agitate", 100);
+    var taunt = skillReady("taunt", 100);
+    if (!agitate && !taunt) return false;
+
+    var loose = 0, worthwhile = 0, next = null, nearest = Infinity;
+    var entities = trioVisibleEntities();
+    for (var i = 0; i < entities.length; i++) {
+        var entity = entities[i];
+        if (!entity || entity.type !== "monster" || entity.dead || !entity.visible) continue;
+        if (entity.target === character.name) {
+            if (--room < 1) return false;
+            continue;
+        }
+        if (entity.target && !isCurrentPartyMember(entity.target)) continue;
+        var range = distance(character, entity);
+        if (range > G.skills.agitate.range + 30) continue;
+        if (!currentCombatType(entity.mtype)) {
+            agitate = false;
+            continue;
+        }
+        loose++;
+        if (dyingToOneShot(entity, 1)) continue;
+        worthwhile++;
+        if (taunt && entity.id !== target.id && (!next || range < nearest) && is_in_range(entity, "taunt")) {
+            next = entity;
+            nearest = range;
+        }
+    }
+    if (agitate && worthwhile >= 2 && loose <= room && castRoleCombatSkill("agitate", undefined, 100)) return true;
+    return !!next && castRoleCombatSkill("taunt", next, 100);
 }
 
 function safeAreaSkillTargets(skillName) {

@@ -39,34 +39,30 @@ function bestMluckTarget(includeStrangers) {
     var best = null;
     var bestRemaining = Infinity;
 
-    var candidates = [character];
-    merchantTrioActiveTeam().forEach(function (name) {
-        var p = get_player(name);
-        if (p) candidates.push(p);
-    });
-
-    if (includeStrangers || MERCHANT_CONFIG.mluck.mluckStrangers) {
-
-        var entities = merchantVisibleEntities();
-        for (var i = 0; i < entities.length; i++) {
-            var ent = entities[i];
-            if (ent.type === "character" && !ent.npc && !ent.rip &&
-                candidates.indexOf(ent) === -1) {
-                candidates.push(ent);
-            }
-        }
-    }
-
-    candidates.forEach(function (player) {
-
-        if (!merchantMluckTargetReady(player, true)) return;
+    function consider(player) {
+        if (!merchantMluckTargetReady(player, true)) return false;
         var buff = player.s && player.s.mluck;
         var remaining = buff ? Math.max(0, Number(buff.ms) || 0) : 0;
-        if (!best || remaining < bestRemaining) {
+        if (remaining < bestRemaining || !best) {
             best = player;
             bestRemaining = remaining;
         }
-    });
+        return remaining === 0;
+    }
+
+    if (consider(character)) return best;
+    var team = merchantTrioActiveTeam();
+    for (var i = 0; i < team.length; i++) {
+        var player = get_player(team[i]);
+        if (player && consider(player)) return best;
+    }
+    if (includeStrangers || MERCHANT_CONFIG.mluck.mluckStrangers) {
+        var entities = merchantVisibleEntities();
+        for (var j = 0; j < entities.length; j++) {
+            var ent = entities[j];
+            if (ent.type === "character" && !ent.npc && !ent.rip && consider(ent)) break;
+        }
+    }
     return best;
 }
 
@@ -86,6 +82,7 @@ function bestMluckVisitorTarget(includeTeam, ignoreExistingBuff, skipTravelSeen)
         if (!best || remaining < bestRemaining) {
             best = player;
             bestRemaining = remaining;
+            if (!remaining) break;
         }
     }
     return best;
@@ -99,9 +96,10 @@ function recordMluckCast(target) {
 
 async function castMluck(includeStrangers) {
     if (MERCHANT_CONFIG.mluck.enabled === false) return false;
+    if (!skillOk("mluck")) return false;
     var target = bestMluckTarget(includeStrangers === true);
 
-    if (!target || !skillOk("mluck")) return false;
+    if (!target) return false;
 
     return await castMluckOnTarget(target, true);
 }
@@ -142,6 +140,7 @@ function merchantMluckPatrolTargets(seen) {
 
 async function castMluckOnPatrolTargets(seen) {
     if (merchantMluckCastBusy || MERCHANT_CONFIG.mluck.enabled === false) return 0;
+    if (!skillOk("mluck")) return 0;
     var targets = merchantMluckPatrolTargets(seen);
     if (!targets.length) return 0;
     merchantMluckCastBusy = true;
@@ -167,8 +166,9 @@ async function castMluckOnPatrolTargets(seen) {
 function merchantOpportunisticMluck() {
     if (mrt.mluckPatrolActive || merchantMluckCastBusy || MERCHANT_CONFIG.mluck.enabled === false || character.rip) return;
 
+    if (!skillOk("mluck")) return;
     var target = bestMluckTarget(true);
-    if (!target || !skillOk("mluck")) return;
+    if (!target) return;
 
     merchantMluckCastBusy = true;
     Promise.resolve(castMluckOnTarget(target, true)).then(function () {
