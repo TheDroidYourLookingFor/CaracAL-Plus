@@ -137,8 +137,20 @@ function convertNodesToSmartPlot(nodes) {
 }
 
 function computeSmartPlot(from, to, options, G) {
-  const plot = planSmartPlot(from, to, options, G) || planNearSmartPlot(from, to, options, G);
+  const [goal, settings] = standableGoal(to, options, G);
+  const plot = planSmartPlot(from, goal, settings, G) || planNearSmartPlot(from, goal, settings, G);
   return plot && plot.some(step => step.transport) ? stopAtDoorReach(plot, { map: String(from.map), x: Number(from.x), y: Number(from.y) }, G) : plot;
+}
+
+/** A goal so close to a wall that the body does not fit is replaced by the closest spot where it does, and the way ends exactly there. */
+function standableGoal(to, options, G) {
+  const pf = to && !options?.exact && ensurePrepared(G);
+  if (!pf || !pf.isWalkable) return [to, options];
+  const map = String(to.map), x = Number(to.x), y = Number(to.y);
+  refreshWalls(pf, G);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || pf.isWalkable(map, x, y)) return [to, options];
+  const spot = pf.findClosestWalkable(map, x, y, 20);
+  return spot ? [{ ...to, x: spot.x, y: spot.y }, { ...options, getWithin: undefined }] : [to, options];
 }
 
 /** When nobody can stand on the goal itself: the way to the nearest spot where one can, instead of a long native search. */
@@ -170,7 +182,7 @@ function planSmartPlot(from, to, options, G) {
   if (options && options.useTown === false) {
     opts.avoidTown = true;
   }
-  if (options && Number.isFinite(Number(options.getWithin)) && Number(options.getWithin) >= 0) {
+  if (options && options.getWithin !== undefined && Number.isFinite(Number(options.getWithin)) && Number(options.getWithin) >= 0) {
     opts.getWithin = Number(options.getWithin);
   }
   if (options && Array.isArray(options.avoidMaps) && options.avoidMaps.length) {
