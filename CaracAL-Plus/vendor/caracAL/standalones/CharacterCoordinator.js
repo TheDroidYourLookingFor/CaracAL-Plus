@@ -2008,6 +2008,9 @@ function install_monitor_wrapper(
     try {
       if (req.query.ledger !== undefined) {
         res.setHeader("Cache-Control", "no-store");
+        if (goldLedger.outdated()) {
+          try { await read_trio_game_data(); goldLedger.refine(trio_game_data_source); } catch (error) { console.warn("Ledger: %s", error.message); }
+        }
         return res.json({ ok: true, ...goldLedger.read(Number(req.query.ledger) || 0) });
       }
       const store = await read_monitor_stats_store();

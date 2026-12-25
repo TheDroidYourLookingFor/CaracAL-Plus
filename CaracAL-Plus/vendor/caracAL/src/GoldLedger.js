@@ -6,18 +6,30 @@ const path = require("node:path");
 const LIMIT = 40000;
 const LOOT = "Loot Gold";
 
-/** What a vendor purchase is filed under. */
-function buyCategory(name, G) {
-  const type = G?.items?.[name]?.type;
-  if (type === "uscroll" || type === "cscroll" || type === "offering") return "Scrolls & Upgrades";
-  if (type === "pot" || type === "elixir") return "Potions & Supplies";
-  return "Vendor Purchases";
+const JOBS = { "Lucky slot search": "Lucky Slot Search", "Upgrade goal": "Upgrade Goal", "Leo crafting": "Leo Crafting" };
+const GROUPS = {
+  "Weapons": ["weapon", "shield", "quiver", "source", "misc_offhand"],
+  "Armor": ["helmet", "chest", "pants", "gloves", "shoes", "cape"],
+  "Jewelry": ["ring", "earring", "amulet", "belt", "orb"],
+  "Upgrade Scrolls": ["uscroll"], "Compound Scrolls": ["cscroll"], "Stat Scrolls": ["pscroll"], "Offerings": ["offering"],
+  "Potions": ["pot"], "Elixirs": ["elixir"], "Tomes of Protection": ["tome"], "Boosters": ["booster"],
+  "Tools & Stands": ["tool", "stand", "computer", "tracker", "licence"], "Cosmetics": ["cosmetics"],
+  "Materials": ["material", "quest", "gem", "box", "token", "misc", "throw"],
+};
+const GROUP_OF = Object.fromEntries(Object.entries(GROUPS).flatMap(([group, types]) => types.map((type) => [type, group])));
+const OLD = new Set(["Vendor Purchases", "Vendor Sales", "Scrolls & Upgrades", "Potions & Supplies"]);
+const LOCKSMITH = new Set(["locksmith_unsealed", "locksmith_unlocked", "locksmith_locked", "locksmith_sealed"]);
+
+/** What a trade with a vendor is filed under: the job it was made for, else the kind of item. */
+function vendorCategory(name, G, sold, job) {
+  const group = GROUP_OF[G?.items?.[name]?.type] || "Other Items";
+  return JOBS[job] || (sold ? group + " Sold" : group);
 }
 
 /** Turns one message of the game server into a movement of gold, or null. `partner` is the other player, if there is one. */
 function goldEvent(kind, data, game) {
   const { character, G } = game;
-  if (!character || !data || typeof data !== "object") return null;
+  if (!character || !data || (typeof data !== "object" && kind !== "game_response")) return null;
   const entry = (income, category, gold, item, more) => Number.isFinite(gold) && gold > 0
     ? { income, category, gold: Math.round(gold), item: item?.name || null, level: Number(item?.level) || 0, q: Number(item?.q) || 1, ...more } : null;
   if (kind === "chest_opened") return entry(true, LOOT, data.gold);
@@ -31,13 +43,21 @@ function goldEvent(kind, data, game) {
     if ((data.type !== "+$p" && data.type !== "+$f") || data.name !== character.name || typeof game.calculate_item_value !== "function") return null;
     return entry(false, "Ponty Purchases", game.calculate_item_value(data.item) * (G?.items?.[data.item?.name]?.cash ? 3 : 2) * (data.item?.q || 1), data.item);
   }
-  const response = String(data.response || "");
-  if (response === "buy_success") return entry(false, buyCategory(data.name, G), data.cost, data);
-  if (response === "gold_received" && (data.item || data.place === "sell")) return entry(true, "Vendor Sales", data.gold, data.item);
-  if (response === "gold_received") return entry(true, data.name ? "From Players" : "Other Income", data.gold, null, { partner: data.name });
+  if (kind === "game_log") {
+    return data.phrase === "server.game_log.received_gold" && data.color === "gold" ? entry(true, "Exchange Rewards", Number(String(data.phrase_args?.amount).replace(/,/g, ""))) : null;
+  }
+  const response = String(data.response || (typeof data === "string" ? data : "")), job = game.caracalGoldJob;
+  if (LOCKSMITH.has(response)) return entry(false, "Locksmith", 250000);
+  if (response === "buy_success") return entry(false, vendorCategory(data.name, G, false, job), data.cost, data);
+  if (response === "gold_received" && (data.item || data.place === "sell")) return entry(true, vendorCategory(data.item?.name, G, true, job), data.gold, data.item);
+  if (response === "gold_received") return entry(true, data.name ? "From Players" : "Alchemy", data.gold, null, { partner: data.name });
   if (response === "gold_sent") return entry(false, "Sent to Players", data.gold, null, { partner: data.name });
   if (response === "mail_item_taken") return entry(true, "Mail", data.gold);
-  if (response === "craft") return entry(false, "Crafting & Fees", G?.craft?.[data.name]?.cost, { name: data.name });
+  if (response === "craft") return entry(false, JOBS[job] || "Crafting Fees", G?.craft?.[data.name]?.cost, { name: data.name });
+  if (response === "dismantle") return entry(false, "Dismantling Fees", G?.dismantle?.[data.name]?.cost, { name: data.name });
+  if (response === "scrollsmith_success") return entry(false, "Scrollsmith", data.gold);
+  if (response === "bank_new_pack") return entry(false, "Bank Space", data.gold);
+  if (data.place === "item_title" && data.changed) return entry(false, "Title Fees", data.cost);
   if (response.startsWith("donate_") && Number.isFinite(data.xprate)) return entry(false, "Donations", data.gold);
   return null;
 }
@@ -89,6 +109,19 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
     if (clock() - savedAt >= saveEvery) try { save(); } catch (error) { savedAt = clock(); console.warn("gold ledger was not saved: %s", error.message); }
   }
 
+  /** True while lines from before the finer categories are left. */
+  function outdated() { return load().some((row) => OLD.has(row.category)); }
+
+  /** Files old lines under today's categories. Helmets, and the scrolls bought next to them, were the lucky slot search. */
+  function refine(G) {
+    const old = load().filter((row) => OLD.has(row.category)), helmets = old.filter((row) => row.item === "helmet" && row.category === "Vendor Purchases");
+    for (const row of old) {
+      const search = row.item === "helmet" || row.item === "scroll0" && row.q >= 100 && helmets.some((other) => other.name === row.name && row.at >= other.at - 600000 && row.at <= other.last + 600000);
+      row.category = vendorCategory(row.item, G, row.income, search && helmets.length ? "Lucky slot search" : "");
+    }
+    if (old.length) changed();
+  }
+
   /** Totals of everything since a time, and its newest lines. */
   function read(since = 0, limit = 1000) {
     const found = load().filter((row) => row.last >= since);
@@ -100,10 +133,10 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
       if (row.category === LOOT) own.loot += row.gold;
       else own.net += row.income ? row.gold : -row.gold;
     }
-    return { recordedFrom: rows[0]?.at || null, count: found.length, ...sum, rows: found.sort((a, b) => b.last - a.last).slice(0, limit) };
+    return { recordedFrom: rows[0]?.at || null, count: found.length, jobs: Object.values(JOBS), ...sum, rows: found.sort((a, b) => b.last - a.last).slice(0, limit) };
   }
 
-  return { add, read, save };
+  return { add, outdated, read, refine, save };
 }
 
 module.exports = { goldEvent, createGoldLedger };

@@ -998,6 +998,7 @@ function startAction(label, fn, options) {
     mrt.busy = true;
     mrt.phase = label;
     mrt.action = label;
+    if (typeof parent !== "undefined") parent.caracalGoldJob = label;
     mrt.actionStartedAt = now();
     _dashboardDirty = true;
     setMerchantStep("Starting " + label.toLowerCase());
@@ -1005,6 +1006,7 @@ function startAction(label, fn, options) {
     var startedAt = now();
     var quiet = !!(options && options.quiet);
     var finishAction = function () {
+        if (typeof parent !== "undefined") parent.caracalGoldJob = "";
         mrt.busy = false;
         mrt.phase = "Idle";
         mrt.action = "Idle";

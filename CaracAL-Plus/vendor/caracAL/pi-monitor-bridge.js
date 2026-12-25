@@ -109,6 +109,7 @@
   let operationsLiveLedgerRange = opsReadStorage("caracal-live-ledger-range", "24h");
   let operationsLiveLedgerTxFilter = "all";
   let operationsLiveLedgerSearch = "";
+  let operationsLiveLedgerCategory = "";
   const operationsLiveLedger = { range: null, data: null, askedAt: 0, asking: false };
   const operationsLiveGear = new Map();
   let operationsLiveGearTimer = null;
@@ -13819,6 +13820,15 @@
               operationsMake("span", "clive-bar-name", cat),
               operationsMake("span", "", `${sign}${operationsFormatCompact(val)} (${pct}%)`),
             );
+            bar.style.cursor = "pointer";
+            bar.title = "Show these transactions";
+            bar.addEventListener("click", () => {
+              operationsLiveLedgerTab = "transactions";
+              operationsLiveLedgerTxFilter = sign === "+" ? "in" : "out";
+              operationsLiveLedgerCategory = cat;
+              operationsLiveLedgerSearch = "";
+              operationsRequestLiveRender();
+            });
             card.appendChild(bar);
           });
           return card;
@@ -13828,6 +13838,26 @@
           buildBreakdownCard("Where Gold Goes", spendByCat, "#ef4444", "-"),
         );
         mBody.appendChild(splitGrid);
+
+        const jobs = (ledger?.jobs || []).filter((job) => incomeByCat.has(job) || spendByCat.has(job));
+        if (jobs.length) {
+          const jobCard = operationsMake("div");
+          jobCard.style.cssText = "padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.7);";
+          const jobLbl = operationsMake("div", "clive-section-label", "Merchant Jobs");
+          jobLbl.style.margin = "0 0 6px";
+          jobCard.appendChild(jobLbl);
+          jobs.forEach((job) => {
+            const spent = spendByCat.get(job) || 0, back = incomeByCat.get(job) || 0, row = operationsMake("div");
+            row.style.cssText = "display:flex;justify-content:space-between;gap:8px;padding:3px 2px;font-size:11px;";
+            const net = operationsMake("strong", "", `${back >= spent ? "+" : "-"}${operationsFormatCompact(Math.abs(back - spent))}`);
+            net.style.color = back >= spent ? "#4ade80" : "#f87171";
+            const text = operationsMake("span", "", `spent ${operationsFormatCompact(spent)} · sold back ${operationsFormatCompact(back)} · net `);
+            text.appendChild(net);
+            row.append(operationsMake("span", "", job), text);
+            jobCard.appendChild(row);
+          });
+          mBody.appendChild(jobCard);
+        }
 
         const charCard = operationsMake("div");
         charCard.style.cssText = "padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.7);";
@@ -13899,6 +13929,13 @@
           });
           filterBar.appendChild(b);
         });
+        const category = operationsMake("select");
+        category.setAttribute("aria-label", "Category");
+        category.style.cssText = "padding:4px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.2);background:rgba(8,10,16,0.9);color:#f8fafc;font-size:11px;";
+        [...new Set(["", operationsLiveLedgerCategory, ...[...incomeByCat.keys(), ...spendByCat.keys()].sort()])].forEach((name) => category.appendChild(Object.assign(operationsMake("option", "", name || "All categories"), { value: name })));
+        category.value = operationsLiveLedgerCategory;
+        category.addEventListener("change", () => { operationsLiveLedgerCategory = category.value; renderTxRows(); });
+        filterBar.appendChild(category);
         const search = operationsMake("input");
         search.type = "search";
         search.placeholder = "Filter transactions...";
@@ -13913,6 +13950,7 @@
           const q = operationsLiveLedgerSearch.trim().toLowerCase();
           const filtered = allTx.filter((tx) => {
             if (operationsLiveLedgerTxFilter !== "all" && tx.direction !== operationsLiveLedgerTxFilter) return false;
+            if (operationsLiveLedgerCategory && tx.category !== operationsLiveLedgerCategory) return false;
             if (!q) return true;
             return tx.charName.toLowerCase().includes(q) || tx.category.toLowerCase().includes(q) || tx.message.toLowerCase().includes(q);
           });

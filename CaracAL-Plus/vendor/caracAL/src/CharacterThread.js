@@ -1420,7 +1420,7 @@ async function make_game(proc_args) {
       if (spectatorSocketBound || !game_context.socket || typeof game_context.socket.on !== "function") return;
       spectatorSocketBound = true;
       game_context.socket.on("disconnect", latency.reset);
-      ["game_response", "ui", "chest_opened"].forEach((kind) => game_context.socket.on(kind, (data) => {
+      ["game_response", "ui", "chest_opened", "game_log"].forEach((kind) => game_context.socket.on(kind, (data) => {
         try {
           const entry = goldEvent(kind, data, game_context);
           if (entry && process.connected !== false) process.send({ type: "pi_gold", entry }, () => {});
