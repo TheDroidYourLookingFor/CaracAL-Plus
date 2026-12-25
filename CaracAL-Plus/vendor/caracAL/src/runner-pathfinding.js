@@ -2,6 +2,8 @@
  * Keep the game's route queue, edge rules and movement executor intact.
  * When CaracAL+ injects __caracalALPathfind (Rust/WASM ALPathfinder), try it
  * first inside start_pathfinding() and fall back seamlessly to the optimized bfs().
+ * Its first step can touch a fence the character stands against, which the game refuses: then the route
+ * starts with a small step away from it, or the optimized bfs() plans it.
  */
 function optimizeRunnerPathfinding(source) {
   const goal = "if (c_dist < smart.edge) {";
@@ -26,11 +28,24 @@ function optimizeRunnerPathfinding(source) {
       const absIdx = startIdx + bfsMatch.index;
       const alpfHook = `${indent}if (typeof __caracalALPathfind === "function") {
 ${indent}\ttry {
-${indent}\t\tvar _alpfPlot = __caracalALPathfind(
-${indent}\t\t\t{ map: character.map, in: character.in, x: character.real_x, y: character.real_y },
+${indent}\t\tvar _alpfFrom = function (x, y) { return __caracalALPathfind(
+${indent}\t\t\t{ map: character.map, in: character.in, x: x, y: y },
 ${indent}\t\t\t{ map: smart.map, in: smart.in, x: smart.x, y: smart.y },
 ${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, routeMaps: smart.flags && smart.flags.trioRoute, getWithin: smart.edge, canStep: typeof can_move_to === "function" ? can_move_to : null, keys: (character.items || []).filter(Boolean).map(function (item) { return item.name; }) }
-${indent}\t\t);
+${indent}\t\t); };
+${indent}\t\tvar _alpfWalks = function (x, y, step) { return step.town || step.transport || step.map !== character.map ||
+${indent}\t\t\tcan_move({ map: character.map, x: x, y: y, going_x: step.x, going_y: step.y, base: character.base }); };
+${indent}\t\tvar _alpfPlot = _alpfFrom(character.real_x, character.real_y);
+${indent}\t\tif (_alpfPlot && _alpfPlot.length && !_alpfWalks(character.real_x, character.real_y, _alpfPlot[0])) {
+${indent}\t\t\tvar _alpfNear = [[0, 6], [0, -6], [6, 0], [-6, 0], [6, 6], [-6, 6], [6, -6], [-6, -6], [0, 14], [0, -14], [14, 0], [-14, 0]];
+${indent}\t\t\t_alpfPlot = null;
+${indent}\t\t\tfor (var _alpfI = 0; _alpfI < _alpfNear.length && !_alpfPlot; _alpfI++) {
+${indent}\t\t\t\tvar _alpfStep = { map: character.map, x: character.real_x + _alpfNear[_alpfI][0], y: character.real_y + _alpfNear[_alpfI][1] };
+${indent}\t\t\t\tif (!_alpfWalks(character.real_x, character.real_y, _alpfStep)) continue;
+${indent}\t\t\t\tvar _alpfRest = _alpfFrom(_alpfStep.x, _alpfStep.y);
+${indent}\t\t\t\tif (_alpfRest && _alpfRest.length && _alpfWalks(_alpfStep.x, _alpfStep.y, _alpfRest[0])) _alpfPlot = [_alpfStep].concat(_alpfRest);
+${indent}\t\t\t}
+${indent}\t\t}
 ${indent}\t\tif (_alpfPlot && _alpfPlot.length) {
 ${indent}\t\t\tsmart.plot = _alpfPlot;
 ${indent}\t\t\t// Like the native search, finish on the exact spot instead of within smart.edge of it.
