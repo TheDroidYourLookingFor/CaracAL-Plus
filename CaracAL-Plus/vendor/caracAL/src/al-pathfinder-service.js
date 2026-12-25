@@ -138,8 +138,31 @@ function convertNodesToSmartPlot(nodes) {
 
 function computeSmartPlot(from, to, options, G) {
   const [goal, settings] = standableGoal(to, options, G);
-  const plot = planSmartPlot(from, goal, settings, G) || planNearSmartPlot(from, goal, settings, G);
+  const start = standableStart(from, options, G) || from;
+  const plot = planSmartPlot(start, goal, settings, G) || planNearSmartPlot(start, goal, settings, G);
+  if (plot && start !== from && !plot[0].town) plot.unshift({ map: start.map, x: start.x, y: start.y });
   return plot && plot.some(step => step.transport) ? stopAtDoorReach(plot, { map: String(from.map), x: Number(from.x), y: Number(from.y) }, G) : plot;
+}
+
+const START_STEPS = [2, 5, 9, 14, 20].flatMap(far => [[0, 1], [0, -1], [1, 0], [-1, 0], [.7, .7], [.7, -.7], [-.7, .7], [-.7, -.7]].map(([x, y]) => [x * far, y * far]));
+
+/**
+ * The planner keeps a little more distance from walls than the game does, and finds no way at all for somebody who stands closer, as after
+ * a fight. He first steps to the nearest spot it knows that the game lets him walk to. Null when he stands well.
+ */
+function standableStart(from, options, G) {
+  const pf = from && ensurePrepared(G);
+  if (!pf || !pf.isWalkable) return null;
+  const map = String(from.map), x = Number(from.x), y = Number(from.y);
+  refreshWalls(pf, G);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || pf.isWalkable(map, x, y)) return null;
+  const free = (spotX, spotY) => typeof options?.canStep !== "function" || options.canStep(spotX, spotY);
+  const closest = pf.findClosestWalkable(map, x, y, 20);
+  if (closest && free(closest.x, closest.y)) return { ...from, x: closest.x, y: closest.y };
+  for (const [stepX, stepY] of START_STEPS) {
+    if (pf.isWalkable(map, x + stepX, y + stepY) && free(x + stepX, y + stepY)) return { ...from, x: x + stepX, y: y + stepY };
+  }
+  return null;
 }
 
 /** A goal so close to a wall that the body does not fit is replaced by the closest spot where it does, and the way ends exactly there. */

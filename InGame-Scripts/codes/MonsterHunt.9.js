@@ -398,6 +398,7 @@ function monsterHuntPublicState() {
             type: tracked.type,
             name: monsterHuntMonsterName(tracked.type),
             holders: tracked.holders.slice(),
+            careful: monsterHuntOneAtATime(),
             remaining: tracked.lastCount,
             total: tracked.initialCount,
             since: tracked.activatedAt || 0

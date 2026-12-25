@@ -10,8 +10,6 @@ function monsterHuntTraitProblem(monster) {
     if (monster.goldsteal || monster.escapist || monster.supporter || monster.operator ||
         monster.drop_on_hit) return "it has hard-to-model tricks";
     if (monster.hide) return "it hides from view";
-    if ((monster.lifesteal || 0) > 30) return "it steals life";
-    if ((monster.respawn || 0) > MONSTER_HUNT_MAX_RESPAWN_SECONDS) return "it is a rare spawn";
     var speed = monster.speed || 0;
     var charge = monster.charge || (
         speed >= 60 ? Math.round(speed * 1.20) :
@@ -95,6 +93,11 @@ function monsterHuntIdealStates() {
     };
 }
 
+/** Monsters that take ten minutes and more to come back: only what already stands there can be killed. */
+function monsterHuntIsRare(type) {
+    return ((G.monsters[type] || {}).respawn || 0) > MONSTER_HUNT_MAX_RESPAWN_SECONDS;
+}
+
 /** The pack the Trio will actually hunt at: { count, grow }. A growing one refills at once while a third of it is dead. */
 function monsterHuntSpawnSlots(type, destination) {
     var largest = null;
@@ -153,7 +156,7 @@ function monsterHuntMemberKillRate(state, monster, slots, healShare) {
     if (!state || state.rip || !(state.hp > 0)) return { kps: 0, targets: 1 };
     var hp = Math.max(1, Number(monster.hp) || 1);
     var freq = Math.max(0.1, Number(state.frequency) || 1);
-    var accuracy = Math.max(0.55, 1 - ((monster.evasion || 0) + (monster.avoidance || 0)) / 200);
+    var accuracy = hitChance(state, monster);
     var critChance = Math.min(1, Math.max(0, (state.crit || 0) / 100));
     var critDamage = 1 + (state.critdamage || 50) / 100;
     var critMult = 1 + critChance * (critDamage - 1);
@@ -236,7 +239,7 @@ function monsterHuntEstimate(hunt, monster, states, destination) {
         combatRate = 1 / (killSeconds + switchOverhead);
     }
     var respawn = Math.max(0, Number(base.respawn) || 0);
-    var spawnRate = slots.grow && slots.count >= 3 ? Infinity : 0.85 * slots.count / (respawn + 0.25 + killSeconds);
+    var spawnRate = monsterHuntIsRare(hunt.type) || slots.grow && slots.count >= 3 ? Infinity : 0.85 * slots.count / (respawn + 0.25 + killSeconds);
     var rate = Math.max(0.0001, Math.min(combatRate, spawnRate));
     var killTotalSeconds = hunt.c / rate;
     var oneWay = monsterHuntTravelSeconds(monsterHuntDaisy(), destination);
@@ -251,6 +254,41 @@ function monsterHuntEstimate(hunt, monster, states, destination) {
 
 function monsterHuntMinutes(seconds) {
     return Math.max(1, Math.round(seconds / 60));
+}
+
+/** The gentlest pack of monsters that all attack at once whoever steps into their area: one that never levels, then the smallest. */
+function monsterHuntRagePack(type) {
+    var best = null;
+    for (var mapName in G.maps) {
+        var map = G.maps[mapName];
+        if (!map || map.ignore || map.instance || map.pvp || map.event) continue;
+        (map.monsters || []).forEach(function (pack) {
+            if (!pack || pack.type !== type || !pack.count || !pack.boundary || !pack.rage) return;
+            var place = { map: mapName, x: (pack.boundary[0] + pack.boundary[2]) / 2, y: (pack.boundary[1] + pack.boundary[3]) / 2,
+                count: pack.count, grow: !!pack.grow, rage: true };
+            if (!best || place.grow < best.grow || place.grow === best.grow && place.count < best.count) best = place;
+        });
+    }
+    return best;
+}
+
+/** Whether the tank outlives a pack that attacks as one while it is killed one by one. */
+function monsterHuntSurvivesPack(monster, count, fight) {
+    var pure = monster.damage_type === "pure";
+    var dps = pure ? (monster.attack || 0) * (monster.frequency || 1) : fight.incomingDps;
+    var damage = dps * fight.seconds * count * (count + 1) / 2;
+    return damage < fight.tank.max_hp * 0.60 + fight.healingPerSecond * fight.seconds * count;
+}
+
+/** True on every member while the Trio fights a hunt that would be too much with several at once: the multi-target switch rests then. */
+function monsterHuntOneAtATime() {
+    if (trioLeads) {
+        var tracked = monsterHuntState.handled;
+        return !!tracked && tracked.careful === true && tracked.decision === "hunt" && tracked.modeOwned === true && monsterMode === tracked.type;
+    }
+    var leader = teamState[CONFIG.leader];
+    var pursuit = leader && leader.monsterHunt && leader.monsterHunt.pursuit;
+    return !!pursuit && pursuit.careful === true && now() - (leader.updatedAt || 0) < 15000;
 }
 
 /**
@@ -281,8 +319,11 @@ function monsterHuntAssess(hunt) {
     }
     var trait = monsterHuntTraitProblem(base);
     if (trait) return { ok: false, transient: false, reason: trait };
-    var destination = findTrainingDestination(hunt.type);
+    var destination = monsterHuntRagePack(hunt.type) || findTrainingDestination(hunt.type);
     if (!destination) return { ok: false, transient: false, reason: "no known spawn location" };
+    if (monsterHuntIsRare(hunt.type) && hunt.c > monsterHuntSpawnSlots(hunt.type, destination).count) {
+        return { ok: false, transient: false, reason: "it is a rare spawn and more are asked for than can stand there" };
+    }
 
     var ideal = monsterHuntIdealStates();
     if (!ideal.states) return { ok: false, transient: true, reason: ideal.reason };
@@ -292,8 +333,19 @@ function monsterHuntAssess(hunt) {
     if (!survivableCombat(monster, ideal.states, true)) {
         return { ok: false, transient: false, reason: "the Trio cannot fight it safely (damage, evasion or reflection)" };
     }
+    var fight = combatProjection(monster, ideal.states);
+    if (destination.rage && !monsterHuntSurvivesPack(monster, destination.count, fight)) {
+        return { ok: false, transient: false, reason: "all " + destination.count + " attack at once there, more than the Trio survives" };
+    }
+    var regained = fight.incomingDps * (monster.lifesteal || 0) / 100 * fight.seconds / monster.hp;
+    if (regained > 0.5) return { ok: false, transient: false, reason: "it steals back more life than the Trio can take" };
+    var careful = !!destination.rage || (monster.lifesteal || 0) > 30 || !!monsterHuntState.deadly[hunt.type];
 
     var estimate = monsterHuntEstimate(hunt, monster, ideal.states, destination);
+    if (regained > 0) {
+        estimate.totalSeconds += hunt.c * estimate.killSeconds * regained / (1 - regained);
+        estimate.killSeconds /= 1 - regained;
+    }
     var limitSeconds = Math.min(monsterHuntMaxMs(), hunt.ms - MONSTER_HUNT_RETURN_MARGIN_MS) / 1000;
     var detail = hunt.c + " x " + monsterHuntMonsterName(hunt.type) + " (about " +
         monsterHuntMinutes(estimate.totalSeconds) + " min, limit " + monsterHuntMinutes(limitSeconds) +
@@ -303,7 +355,7 @@ function monsterHuntAssess(hunt) {
             monsterHuntMinutes(estimate.totalSeconds) + " min but only " + monsterHuntMinutes(limitSeconds) +
             " min are usable", detail: detail };
     }
-    return { ok: true, summary: detail, estimate: estimate, destination: destination };
+    return { ok: true, summary: detail + (careful ? ", one at a time" : ""), careful: careful, estimate: estimate, destination: destination };
 }
 
 /** Mode handling */
@@ -633,6 +685,7 @@ function monsterHuntActivate(entry, optionCount) {
         progressStartedAt: 0,
         decision: "hunt",
         reason: entry.verdict.summary || "",
+        careful: entry.verdict.careful === true,
         activatedAt: timestamp,
         deathsAtStart: monsterHuntDeaths(),
         modeOwned: true,
@@ -741,6 +794,10 @@ function monsterHuntWatch(tracked) {
         monsterHuntAbandon(tracked, "the Trio left the server the hunt was started on");
         return;
     }
+    if (monsterHuntIsRare(tracked.type) && timestamp - tracked.lastProgressAt > MONSTER_HUNT_RARE_WAIT_MS) {
+        monsterHuntAbandon(tracked, "none was there; somebody else may be hunting them");
+        return;
+    }
     if (timestamp - tracked.lastProgressAt > MONSTER_HUNT_NO_PROGRESS_MS) {
         monsterHuntAbandon(tracked, "no kills counted for " +
             Math.round(MONSTER_HUNT_NO_PROGRESS_MS / 60000) + " minutes");
@@ -775,6 +832,8 @@ function monsterHuntNearPacks(packs) {
  */
 function monsterHuntPack(type) {
     if (!monsterHuntSearchesSpawn() || monsterMode !== type) return null;
+    var raging = monsterHuntRagePack(type);
+    if (raging) return raging;
     var base = findTrainingDestination(type);
     var definition = G.monsters[type] || {};
     if (!base || !((definition.respawn || 0) >= 20)) return null;

@@ -12707,22 +12707,39 @@
     }
     const multiHunts = completedHistory.filter((h) => (Number(h.holders) || 1) > 1).length;
     const grouped = new Map();
-    const bump = (type, runs, tok, ms) => {
+    const bump = (type, runs, tok, ms, count) => {
       if (!type) return;
-      const row = grouped.get(type) || { type, name: monster(type), runs: 0, tokens: 0, totalMs: 0, timedRuns: 0 };
+      const row = grouped.get(type) || { type, name: monster(type), runs: 0, tokens: 0, kills: 0, minCount: 0, maxCount: 0, totalMs: 0, timedRuns: 0, timedKills: 0, timedKillMs: 0 };
+      const c = Number(count) || 0;
       row.runs += runs;
       row.tokens += tok;
-      if (ms > 0) { row.totalMs += ms; row.timedRuns += 1; }
+      if (c > 0) {
+        row.kills += c;
+        row.minCount = row.minCount ? Math.min(row.minCount, c) : c;
+        row.maxCount = Math.max(row.maxCount, c);
+      }
+      if (ms > 0) {
+        row.totalMs += ms;
+        row.timedRuns += 1;
+        if (c > 0) {
+          row.timedKills += c;
+          row.timedKillMs += ms;
+        }
+      }
       grouped.set(type, row);
     };
     if (completedHistory.length) {
-      for (const entry of completedHistory) bump(entry.type, 1, Math.max(1, Number(entry.holders) || 1), entry.ms);
+      for (const entry of completedHistory) bump(entry.type, 1, Math.max(1, Number(entry.holders) || 1), entry.ms, entry.count);
     } else {
-      for (const entry of allTurnins) bump(entry.type, 1, 1, 0);
+      for (const entry of allTurnins) bump(entry.type, 1, 1, 0, 0);
     }
     const topMonsters = [...grouped.values()]
-      .map((row) => ({ ...row, avgMs: row.timedRuns ? row.totalMs / row.timedRuns : null }))
-      .sort((a, b) => b.tokens - a.tokens || b.runs - a.runs || a.name.localeCompare(b.name))
+      .map((row) => ({
+        ...row,
+        avgMs: row.timedRuns ? row.totalMs / row.timedRuns : null,
+        killsPerMin: row.timedKillMs > 0 ? row.timedKills / (row.timedKillMs / 60000) : null
+      }))
+      .sort((a, b) => b.tokens - a.tokens || b.kills - a.kills || b.runs - a.runs || a.name.localeCompare(b.name))
       .slice(0, 6);
     const remaining = Math.max(0, GOAL - tokens);
     const seen = Number(leaderStats.seen) || 0;
@@ -12829,7 +12846,7 @@
         ? JSON.stringify(["hunts", view.now, view.hunts.map((entry) => ({ ...entry, ends: Math.round(entry.ends / 5000) })), stats.teamCompleted, stats.skipped, tokens, Boolean(view.eta), Boolean(view.next)])
         : activeTab === "log"
           ? JSON.stringify(["log", saved?.log?.length || 0, saved?.log?.[0]?.at || 0, saved?.log?.[0]?.text || ""])
-          : JSON.stringify(["stats", tokens, stats.teamCompleted, stats.tokens1h, stats.tokens24h, stats.hunts24h, stats.sessionTokens, stats.seen, stats.skipped, stats.abandoned, stats.expired, Math.floor(now / 15000), stats.topMonsters.map((m) => [m.type, m.runs, m.tokens])]);
+          : JSON.stringify(["stats", tokens, stats.teamCompleted, stats.tokens1h, stats.tokens24h, stats.hunts24h, stats.sessionTokens, stats.seen, stats.skipped, stats.abandoned, stats.expired, Math.floor(now / 15000), stats.topMonsters.map((m) => [m.type, m.runs, m.tokens, m.kills])]);
       if (key !== shown) {
         shown = key;
         clocks = [];
@@ -12890,7 +12907,7 @@
           const rateSub = stats.tokensPerHour !== null ? huntWindowText(stats.rateWindowMs, stats.rateSource) : "Needs more data";
           addCard("Tokens / hr", stats.tokensPerHour !== null ? stats.tokensPerHour.toFixed(1) : "—", rateSub);
           addCard("Hunts / hr", stats.huntsPerHour !== null ? stats.huntsPerHour.toFixed(1) : "—", stats.huntsPerHour !== null ? `${stats.hunts24h} in 24h · ${stats.hunts1h} in 1h` : "Needs more data");
-          addCard("Avg hunt", stats.avgHuntMs ? huntDurationText(stats.avgHuntMs) : "—", stats.fastestHunt ? `Best ${huntDurationText(stats.fastestHunt.ms)} (${stats.fastestHunt.name})` : "No timed hunts yet");
+          addCard("Avg hunt", stats.avgHuntMs ? huntDurationText(stats.avgHuntMs) : "—", stats.fastestHunt ? `Best ${huntDurationText(stats.fastestHunt.ms)} (${stats.fastestHunt.count ? `${stats.fastestHunt.count} × ` : ""}${stats.fastestHunt.name})` : "No timed hunts yet");
           addCard("Last 24h", `${stats.tokens24h}`, `${stats.tokens1h} in the last hour`);
           addCard("This session", `${stats.sessionTokens}`, stats.sessionMs >= 60000 ? `${huntDurationText(stats.sessionMs)} uptime` : "Just started");
           addCard("Team total", `${stats.teamCompleted}`, stats.doneRate !== null ? `${stats.doneRate}% of ${stats.seen} seen` : "All-time turn-ins");
@@ -12930,7 +12947,14 @@
               const row = operationsMake("div", "clive-hunt-mon"), icon = operationsMake("span", "clive-hunt-icon");
               operationsRenderTrackerIcon(icon, mon.type);
               row.append(icon, operationsMake("b", "", mon.name), operationsMake("span", "clive-hunt-stat-val", `${mon.tokens} token${mon.tokens === 1 ? "" : "s"}`));
-              row.append(operationsMake("small", "", `${mon.runs} hunt${mon.runs === 1 ? "" : "s"}${mon.avgMs ? ` · avg ${huntDurationText(mon.avgMs)}` : ""}`));
+              const countText = mon.kills > 0
+                ? (mon.runs > 1 && mon.minCount !== mon.maxCount
+                  ? ` · ${mon.kills.toLocaleString()} kills (${mon.minCount}–${mon.maxCount})`
+                  : ` · ${mon.kills.toLocaleString()} kills`)
+                : "";
+              const speedText = mon.killsPerMin ? ` · ${mon.killsPerMin >= 10 ? mon.killsPerMin.toFixed(0) : mon.killsPerMin.toFixed(1)}/min` : "";
+              const timeText = mon.avgMs ? ` · ${mon.runs > 1 ? "avg " : ""}${huntDurationText(mon.avgMs)}` : "";
+              row.append(operationsMake("small", "", `${mon.runs} hunt${mon.runs === 1 ? "" : "s"}${countText}${speedText}${timeText}`));
               parts.push(row);
             }
           }

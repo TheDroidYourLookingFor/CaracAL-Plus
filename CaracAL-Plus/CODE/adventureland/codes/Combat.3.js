@@ -46,7 +46,7 @@ var FOLLOWER_HOSTILE_COMBAT_SKILLS = {
 };
 
 function multiTargetSkillsAllowed() {
-    return CONFIG.allowMultiTargetSkills === true || !!character.cave || trioInArena() || trioInGooBrawl();
+    return CONFIG.allowMultiTargetSkills === true && !(typeof monsterHuntOneAtATime === "function" && monsterHuntOneAtATime()) || !!character.cave || trioInArena() || trioInGooBrawl();
 }
 
 function skillMpCost(name) {

@@ -71,11 +71,20 @@ function defenseMultiplier(defense) {
     ));
 }
 
+function dealsMagic(state) {
+    return state.damageType === "magical" || state.ctype === "mage" || state.ctype === "priest";
+}
+
+/** As on the server: evasion dodges physical hits only, avoidance dodges everything. */
+function hitChance(state, monster) {
+    return Math.max(0.01, (dealsMagic(state) ? 1 : 1 - (monster.evasion || 0) / 100) * (1 - (monster.avoidance || 0) / 100));
+}
+
 function effectiveDps(state, monster) {
     var magical = state.damageType === "magical";
     var defense = magical ? (monster.resistance || 0) : (monster.armor || 0);
     var piercing = magical ? (state.rpiercing || 0) : (state.apiercing || 0);
-    var accuracy = Math.max(0.55, 1 - ((monster.evasion || 0) + (monster.avoidance || 0)) / 200);
+    var accuracy = hitChance(state, monster);
 
     var critChance = Math.min(1, Math.max(0, (state.crit || 0) / 100));
     var critDamage = 1 + (state.critdamage || 50) / 100;
@@ -198,7 +207,8 @@ function survivableCombat(monster, states, manualTarget) {
     if (projection.incomingDps > recovery * 1.8) return false;
     var healthBudget = Math.max(0, tank.hp - tank.max_hp * trioClassOption(tank.ctype || "warrior", "retreatBelow", tank.name)) * 0.70;
     if (projection.incomingDps * projection.seconds > healthBudget + projection.healingPerSecond * projection.seconds) return false;
-    return (monster.evasion || 0) <= 30 && (monster.avoidance || 0) <= 30 &&
+    var dodges = (monster.evasion || 0) > 30 && !(manualTarget && states.some(function (state) { return !state.rip && state.hp > 0 && dealsMagic(state); }));
+    return !dodges && (monster.avoidance || 0) <= 30 &&
         (monster.dreturn || 0) <= 100 && (monster.reflection || 0) <= 10;
 }
 
@@ -599,6 +609,22 @@ function priestDamage(target) {
     if (!(character.mp_cost > 0) || availableCombatMp() >= reserve) trioBasicStrike(target);
 }
 
+var pullingOut = { id: null, since: 0 };
+
+/** In a hunt fought one at a time the Warrior taunts from a distance and lets the monster come, away from its pack. True while he waits. */
+function pullOneOut(target) {
+    if (typeof monsterHuntOneAtATime !== "function" || !monsterHuntOneAtATime()) return false;
+    var gap = distance(character, target);
+    if (gap <= character.range + 10 || !is_in_range(target, "taunt")) return false;
+    if (pullingOut.id !== target.id) pullingOut = { id: target.id, since: now() };
+    if (now() - pullingOut.since > 5000) return false;
+    if (!target.target) {
+        if (skillReady("taunt")) castRoleCombatSkill("taunt", target);
+        return true;
+    }
+    return target.target === character.name && (target.range || (G.monsters[target.mtype] || {}).range || 0) < 100;
+}
+
 function warriorCombat(target) {
     if (target && !trioMayFight(target)) {
         setPrivateCombatTarget(null);
@@ -618,7 +644,7 @@ function warriorCombat(target) {
 
     if (!target) return;
     if (!is_in_range(target) && distance(character, target) > character.range + 50 &&
-        skillReady("charge")) {
+        !(typeof monsterHuntOneAtATime === "function" && monsterHuntOneAtATime()) && skillReady("charge")) {
 
         if (castRoleCombatSkill("charge")) return;
     }
@@ -632,6 +658,8 @@ function warriorCombat(target) {
         skillReady("hardshell") && character.level >= 60) {
         if (castRoleCombatSkill("hardshell")) return;
     }
+
+    if (pullOneOut(target)) return;
 
     gatherWarriorPack(target);
     warriorDamage(target);
