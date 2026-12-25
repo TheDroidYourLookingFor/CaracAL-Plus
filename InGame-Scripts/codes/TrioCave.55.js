@@ -1055,6 +1055,21 @@ function arenaMove(foes, allies) {
     else if (reach <= 60 || away > reach * 0.6) caveStop();
 }
 
+/**
+ * The game sends everybody home at the end, unless its clean-up fails, and the arena has no way out. Logging in again puts a
+ * character back where he joined from. It is tried every two minutes at most, also over a restart.
+ */
+function arenaLeaveAfterEnd() {
+    if (!parent.S || parent.S.abtesting) { arena.overAt = 0; return false; }
+    if (!arena.overAt) arena.overAt = now();
+    var key = "droid_trio_arena_left_" + character.name;
+    if (now() - arena.overAt < 10000 || now() - (Number(alStorageRead(key, 0)) || 0) < 120000 || typeof change_server !== "function") return false;
+    alStorageWrite(key, now());
+    trioActivity("targeting", "A/B Testing is over, but the game left us in the arena: logging in again to get out.", "warning");
+    change_server(server.region, server.id);
+    return true;
+}
+
 /** The whole time in the arena. A death there costs nothing, and whoever is in it at the end gets PvP Tokens. */
 function trioArenaInside() {
     if (!arena) {
@@ -1069,6 +1084,7 @@ function trioArenaInside() {
     if (score && character.team) arena.score = { A: score.A || 0, B: score.B || 0, team: character.team };
     if (typeof applyMerchantDashboardControl === "function") applyMerchantDashboardControl();
     if (scriptPaused) { set_message("Paused"); return; }
+    if (arenaLeaveAfterEnd()) return;
     if (character.rip) {
         if (!arena.rip) { arena.deaths++; cavePath = null; }
         arena.rip = true;
