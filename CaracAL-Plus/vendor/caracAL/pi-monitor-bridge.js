@@ -7656,8 +7656,7 @@
       ["Bestiary", "▤", "Open the client-free CaracAL bestiary", panel("bestiary", "Bestiary"), "bestiary", true],
       ["Skills", "✦", "Open the client-free Adventure Land skills catalog", panel("skills", "Skills"), "skills", true],
       ["Inspect stand", "🛒", "Show the items currently listed on the merchant stand", panel("merchant-stand", "Inspect stand"), "stand"],
-      ["View market", "⌕", "Show player stands currently visible to the merchant", panel("merchant-market", "View market"), "market"],
-      ["Market trends", "📈", "Show market price trends", panel("merchant-market-trends", "Market trends"), "market", true],
+      ["Market trends", "📈", "Show market price trends and player market", panel("merchant-market-trends", "Market trends"), "market", true],
       ["Inspect bank", "▥", "Open the server-persisted bank snapshot", panel("bank", "Inspect bank"), "bank"],
       ["Gear Tiers", "⚔", "Open Gear Tiers", panel("gear-tiers", "Gear Tiers"), "gear-tiers", true],
       ["Runtime", "🖥", "Open Trio Runtime", panel("trio-runtime", "Trio Runtime"), "runtime"],
@@ -14133,7 +14132,6 @@
         ["Market trends", "📈", true, () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
         ["Skills", "✦", true, () => operationsOpenScriptDashboard("skills", "Skills")],
         ["Tracktrix", "🐾", true, () => { operationsLiveTrackerModalOpen = true; operationsRequestLiveRender(); }],
-        ["View market", "⌕", false, () => operationsOpenScriptDashboard("merchant-market", "View market")],
       ].forEach(([label, icon, isPublic, handler]) => {
         const locked = operationsViewOnly && !isPublic;
         const tile = operationsMake("button", "clive-ctrl-tile");
