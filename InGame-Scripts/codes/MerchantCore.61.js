@@ -607,7 +607,7 @@ function reconcileReturnQueue() {
     mrt.courierReturnQueue = mrt.courierReturnQueue.filter(function (entry) {
         if (!entry || !entry.signature || MERCHANT_TEAM.indexOf(entry.member) === -1) return false;
         var delivery = { name: entry.itemName, level: entry.itemLevel };
-        if (!merchantEquipmentDeliveryAllowed(delivery) && !smartUpgradeItem(delivery)) return false;
+        if (entry.slot !== "travelBroom" && !merchantEquipmentDeliveryAllowed(delivery) && !smartUpgradeItem(delivery)) return false;
         var index = resolveReturnItem(entry, used);
 
         if (index < 0) return false;

@@ -6325,7 +6325,7 @@
     const show = (key) => merchantEventsActiveTab === "all" || merchantEventsActiveTab === key;
 
     const holidayEnabled = merchantAnniversaryCheckbox("m4-hol-enabled", h.enabled !== false, "Enable holiday turn-ins (Jayson / Santa / Faith)");
-    const holidayMinEx = make("input", { id: "m4-hol-minex", type: "number", min: "1", max: "500", step: "1", value: String(Number(h.minimumExchanges) || 20) });
+    const holidayMinEx = make("input", { id: "m4-hol-minex", type: "number", min: "10", max: "500", step: "1", value: String(Math.max(10, Number(h.minimumExchanges) || 20)) });
     const holidayEvery = make("input", { id: "m4-hol-every", type: "number", min: "1", max: "120", step: "1", value: String(Math.max(1, Math.round((Number(h.checkEveryMs) || 120000) / 60000))) });
     const holidayMaxRun = make("input", { id: "m4-hol-maxrun", type: "number", min: "1", max: "60", step: "1", value: String(Math.max(1, Math.round((Number(h.maxRunMs) || 600000) / 60000))) });
     const holidayResOrn = make("input", { id: "m4-hol-res-orn", type: "number", min: "0", step: "1", value: String(Number(h.reserves?.ornament) || 0) });
@@ -6443,7 +6443,7 @@
 
         const nextHol = nextSettings.holidayExchange;
         nextHol.enabled = holidayEnabled.querySelector("input").checked;
-        nextHol.minimumExchanges = Math.max(1, Math.min(500, Number(holidayMinEx.value) || 20));
+        nextHol.minimumExchanges = Math.max(10, Math.min(500, Number(holidayMinEx.value) || 20));
         nextHol.checkEveryMs = Math.max(1, Math.min(120, Number(holidayEvery.value) || 2)) * 60000;
         nextHol.maxRunMs = Math.max(1, Math.min(60, Number(holidayMaxRun.value) || 10)) * 60000;
         nextHol.reserves = {

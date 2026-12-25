@@ -533,11 +533,12 @@ function holidayReserve(name) {
     return Number.isSafeInteger(amount) && amount >= 0 ? amount : Infinity;
 }
 
+/** Once at the counter everything carried is turned in first: a courier trip that comes due waits, three minutes at most. */
 function holidayJobAllowed(job) {
     var config = MERCHANT_CONFIG.holidayExchange;
     return !!(config && exchangeAllowed(job.name) && !character.rip && holidayItems()[job.name] === job.npc && G.items[job.name] && G.items[job.name].e === job.cost &&
         freeSlots() > MERCHANT_CONFIG.bank.minimumFreeSlots && !(character.q && character.q.exchange) &&
-        !mrt.forceCourier && !courierTripNeeded() && !threatNearby());
+        (job.arrivedAt && now() - job.arrivedAt < 180000 || !mrt.forceCourier && !courierTripNeeded()) && !threatNearby());
 }
 
 function holidayExchangeSlot(job) {
@@ -547,6 +548,9 @@ function holidayExchangeSlot(job) {
     });
 }
 
+/** Turn-ins that make a trip worth it; never fewer than ten, whatever is saved. */
+function holidayMinimum() { return Math.max(10, Number(MERCHANT_CONFIG.holidayExchange.minimumExchanges) || 20); }
+
 function nextHolidayExchange() {
     var config = MERCHANT_CONFIG.holidayExchange;
     if (!config) return null;
@@ -554,7 +558,7 @@ function nextHolidayExchange() {
     for (var i = 0; i < names.length; i++) {
         var definition = G.items[names[i]];
         if (!definition || !Number.isSafeInteger(definition.e) || definition.e <= 0) continue;
-        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * (HOLIDAY_BOXES[names[i]] || GEAR_BOXES[names[i]] ? HOLIDAY_BOX_BATCH[names[i]] || 1 : config.minimumExchanges)) continue;
+        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * (HOLIDAY_BOXES[names[i]] || GEAR_BOXES[names[i]] ? HOLIDAY_BOX_BATCH[names[i]] || 1 : holidayMinimum())) continue;
         var location = find_npc(items[names[i]]);
         if (location) return { name: names[i], cost: definition.e, npc: items[names[i]], location: location };
     }
@@ -610,7 +614,7 @@ async function runHolidayExchange() {
     if (!job || !holidayJobAllowed(job)) return false;
     if (holidayExchangeSlot(job) < 0 && MERCHANT_CONFIG.bank.enabled) {
         var wanted = {};
-        wanted[job.name] = holidayReserve(job.name) + Math.max(config.minimumExchanges, Math.ceil(config.maxRunMs / 2000)) * job.cost;
+        wanted[job.name] = holidayReserve(job.name) + Math.max(holidayMinimum(), Math.ceil(config.maxRunMs / 2000)) * job.cost;
         await merchantFetchBankItems(wanted, "banking");
         invalidateInventoryCaches();
     }
@@ -620,6 +624,7 @@ async function runHolidayExchange() {
     await merchantGoNpc(job.location, job.npc);
 
     var startedAt = now();
+    job.arrivedAt = startedAt;
     var done = 0;
     while (now() - startedAt < config.maxRunMs) {
         merchantCheckpoint();
