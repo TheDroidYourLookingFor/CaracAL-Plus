@@ -361,15 +361,11 @@ function installHubNameplates() {
  * Steers the camera of a watched character. It rests while he moves about near the middle, as in a
  * fight. Once he leaves, it speeds up gently, travels along with him, and slows down where he stays.
  * The spots the server reports are not used for the camera: they run ahead of the drawn character
- * and would tug it back and forth.
+ * and would tug it back and forth. The view is only for watching, so scrolling and dragging never move it.
  */
 function installHubFollow() {
   let camera = null;
   let previous = 0;
-  let pausedUntil = 0;
-  const pause = () => { pausedUntil = performance.now() + 4000; };
-  window.addEventListener("wheel", pause, { passive: true });
-  window.addEventListener("pointermove", (event) => { if (event.buttons) pause(); });
 
   function steer() {
     const time = performance.now();
@@ -381,10 +377,10 @@ function installHubFollow() {
     const place = window.current_map + "|" + window.current_in;
     const target = (window.entities || {})[name];
     const changed = !camera || camera.name !== name || camera.place !== place || camera.map !== map;
-    if (changed || time < pausedUntil) {
-      camera = { name, place, map, x: map.real_x, y: map.real_y, arriving: changed };
+    if (changed) {
+      camera = { name, place, map, x: map.real_x, y: map.real_y, arriving: true };
     }
-    if (time >= pausedUntil && target && !target.dead && Number.isFinite(target.real_x) && Number.isFinite(target.real_y)) {
+    if (target && !target.dead && Number.isFinite(target.real_x) && Number.isFinite(target.real_y)) {
       const { real_x: x, real_y: y } = target;
       if (camera.arriving || Math.hypot(x - camera.x, y - camera.y) > 500) {
         Object.assign(camera, { x, y, vx: 0, vy: 0, aimX: x, aimY: y, slowX: x, slowY: y, following: false, arriving: false });
