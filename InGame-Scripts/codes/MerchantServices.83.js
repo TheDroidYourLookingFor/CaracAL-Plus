@@ -1620,6 +1620,121 @@ async function runUpgradeGoal() {
     }
 }
 
+var LUCKY_HUNT_REQUEST_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "LuckySlotCalibration", "huntRequest", "droid_lucky_hunt_request_v1");
+var LUCKY_HUNT_STATUS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "LuckySlotCalibration", "hunt", "droid_lucky_hunt_v1");
+var LUCKY_HUNT_ITEM = "helmet";
+var LUCKY_HUNT_ROUND = 100;
+var luckyHuntCheckedAt = 0;
+
+function luckyHuntSave(job, step) {
+    if (step) { job.step = step; setMerchantStep(step); }
+    job.updatedAt = now();
+    set(LUCKY_HUNT_STATUS_KEY, job);
+}
+
+/** The search for the lucky slot the user started, or null. */
+function luckyHuntJob() {
+    var request = get(LUCKY_HUNT_REQUEST_KEY), job = get(LUCKY_HUNT_STATUS_KEY);
+    if (job && !job.finishedAt) {
+        if (request && request.id !== job.id) job.stopping = true;
+        return job;
+    }
+    if (!request || request.source !== "CaracAL+" || request.op === "stop" || typeof request.id !== "string" || job && job.id === request.id ||
+        now() - Number(request.requestedAt) > 10 * 60 * 1000) return null;
+    job = { id: request.id, startedAt: now(), finishedAt: 0, step: "Waiting for the Merchant to be free", spent: 0, tries: 0, retryAt: 0, bought: 0, maxGold: Math.max(0, Number(request.maxGold) || 0) };
+    set(LUCKY_HUNT_STATUS_KEY, job);
+    return job;
+}
+
+/** Runs between the other jobs, the courier first. */
+function luckyHuntNeeded() {
+    if (now() - luckyHuntCheckedAt < 1500) return false;
+    luckyHuntCheckedAt = now();
+    var job = luckyHuntJob();
+    return !!job && now() >= (job.retryAt || 0) && !mrt.forceCourier && !courierTripNeeded() && !safeCraftState.pending && !craftLedger.pending;
+}
+
+/** Buys and waits until the bag shows it. */
+async function luckyHuntBuy(name, quantity, owner) {
+    var before = upgradeGoalOwned(name), result = await merchantAwait("Buy for the lucky slot", buy(name, quantity), owner);
+    if (result && (result.failed || result.success === false)) throw result;
+    for (var until = now() + 2500; upgradeGoalOwned(name) <= before && now() < until;) await merchantOperationAwait(sleep(50), owner);
+    if (upgradeGoalOwned(name) <= before) throw new Error("The vendor did not hand over " + name);
+    invalidateInventoryCaches();
+}
+
+/**
+ * Upgrades cheap helmets from +0 to +1, which practically never fails, in the slots that are still likely, and sells them again.
+ * The rolls are counted by luckySlotObserve, like those of every other upgrade.
+ */
+async function runLuckyHunt() {
+    var job = luckyHuntJob(), owner = merchantOperationOwner(), vendor = upgradeGoalVendor(LUCKY_HUNT_ITEM), reserve = Number(MERCHANT_CONFIG.production.reserveGold) || 0, message = null;
+    if (!job) return;
+    try {
+        if (!job.stopping && character.gold - reserve < 400000 && craftBankGold() > 0 && MERCHANT_CONFIG.bank.enabled) {
+            await merchantOperationAwait(merchantRefreshBank("production", owner), owner);
+            var short = Math.min(Math.floor(Number(character.bank && character.bank.gold) || 0), 1000000 + reserve - character.gold);
+            if (short > 0) await merchantAwait("Bank withdrawal", bank_withdraw(short), owner);
+            await merchantOperationAwait(sleep(500), owner);
+        }
+        for (var turn = 0; turn < LUCKY_HUNT_ROUND && !message; turn++) {
+            merchantOperationCheckpoint(owner);
+            var request = get(LUCKY_HUNT_REQUEST_KEY), status = luckySlotStatus(), gold = character.gold;
+            if (status.found) message = "Found it: slot " + status.best + ", after " + status.total + " rolls.";
+            else if (job.stopping || !request || request.id !== job.id) message = "Stopped after " + status.total + " rolls. They are kept.";
+            else if (job.maxGold && job.spent >= job.maxGold) message = "Gold limit reached after " + status.total + " rolls. They are kept.";
+            else if (!vendor || MERCHANT_CONFIG.production.policy && MERCHANT_CONFIG.production.policy.slotMode === "off") message = "The lucky slot is switched off in Safety & Scrolls.";
+            else if (gold - reserve < 200000) message = "Not enough gold on the Merchant.";
+            else if (freeSlots() < 2) message = "Not enough free bag slots.";
+            if (message) break;
+            luckyHuntSave(job, "Looking for the lucky slot: " + status.total + " rolls");
+            var index = job.bought > 0 ? upgradeGoalSlot(LUCKY_HUNT_ITEM, 0) : -1;
+            if (index < 0) {
+                await merchantGoNpc(find_npc(vendor.id), vendor.id);
+                await luckyHuntBuy(LUCKY_HUNT_ITEM, 1, owner);
+                job.bought = 1;
+                index = upgradeGoalSlot(LUCKY_HUNT_ITEM, 0);
+            }
+            if (findItem("scroll0", undefined, true) < 0) {
+                await merchantGoNpc(find_npc("scrolls"), "scrolls");
+                await luckyHuntBuy("scroll0", 100, owner);
+            }
+            await goToCraftNpc();
+            var moved = await luckySlotPlace(index), slot = moved(index), scroll = findItem("scroll0", undefined, true);
+            var intent = captureCraftIntent("upgrade", [slot], scroll);
+            if (!intent) throw new Error("The upgrade could not be prepared");
+            var result = await submitSafeCraft(intent, function () { return upgrade(slot, scroll); });
+            if (!result || result.deferred) throw new Error("The upgrade did not start");
+            await waitQueue("upgrade", 30000);
+            invalidateInventoryCaches();
+            job.bought = 0;
+            if (result.success) {
+                await merchantGoNpc(find_npc(vendor.id), vendor.id);
+                var made = character.items[slot];
+                if (made && made.name === LUCKY_HUNT_ITEM && itemLevel(made) === 1) await merchantAwait("Sell the test piece", sell(slot, 1), owner);
+                for (var until = now() + 2500; character.items[slot] && character.items[slot].name === LUCKY_HUNT_ITEM && now() < until;) await merchantOperationAwait(sleep(50), owner);
+                invalidateInventoryCaches();
+            }
+            job.spent += Math.max(0, gold - character.gold);
+        }
+        job.tries = 0;
+        if (message) {
+            job.finishedAt = now();
+            job.message = message + " Spent " + job.spent.toLocaleString() + " gold.";
+            luckyHuntSave(job, "");
+            merchantActivity("production", "Lucky slot: " + job.message, "info");
+            return;
+        }
+        job.retryAt = now() + UPGRADE_GOAL_PAUSE_MS;
+        luckyHuntSave(job);
+    } catch (error) {
+        job.retryAt = now() + 60000;
+        if (!(error && error.merchantInterrupted) && ++job.tries >= 3) { job.finishedAt = now(); job.message = "Gave up after an error: " + errMsg(error); }
+        luckyHuntSave(job);
+        throw error;
+    }
+}
+
 var STAT_SCROLL_REQUEST_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "StatScroll", "request", "droid_stat_scroll_request_v1");
 var STAT_SCROLL_STATUS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "StatScroll", "status", "droid_stat_scroll_status_v1");
 var STAT_SCROLLS = { str: "strscroll", int: "intscroll", dex: "dexscroll", vit: "vitscroll" };

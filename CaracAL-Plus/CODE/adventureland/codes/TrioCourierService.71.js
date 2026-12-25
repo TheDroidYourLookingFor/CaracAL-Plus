@@ -310,6 +310,7 @@ function isKeepItem(item) {
         return now() - entry.receivedAt < 120000 && character.items[entry.index] === item && entry.name === item.name;
     })) return true;
     if (item.l || item.b || trioKeepsSpare(item)) return true;
+    if (G.items[item.name] && G.items[item.name].type === "booster" && (item.expires || trioBoostersWanted().length)) return true;
 
     if (isFallbackVitalityElixir(item)) return !isLegacyVitalityElixir(item);
     return /^(hpot|mpot|xptome$)/.test(item.name || "") ||

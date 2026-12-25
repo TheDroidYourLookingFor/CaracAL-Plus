@@ -279,6 +279,48 @@ function vitalityElixirRestockNeeded() {
     return count < restockAt ? Math.max(0, target - count) : 0;
 }
 
+var trioBoosterRetryAt = 0;
+
+/** The boosters switched on for this character. Both are off unless the user ticks them. */
+function trioBoostersWanted() {
+    return [CONFIG.xpBooster && "xpbooster", CONFIG.luckBooster && "luckbooster"].filter(Boolean);
+}
+
+function trioBoosterSlot(test) {
+    return character.items.findIndex(function (item) {
+        return !!item && !!G.items[item.name] && G.items[item.name].type === "booster" && test(item);
+    });
+}
+
+/** Wanted boosters that are neither held nor can be made from one that is not wanted. */
+function trioBoostersMissing() {
+    var wanted = trioBoostersWanted(), spare = character.items.filter(function (item) {
+        return item && G.items[item.name] && G.items[item.name].type === "booster" && wanted.indexOf(item.name) === -1;
+    }).length;
+    return wanted.filter(function (name) { return trioBoosterSlot(function (item) { return item.name === name; }) < 0 && spare-- <= 0; });
+}
+
+/** Turns a booster that is not wanted into one that is, and starts the 30 days of a new one. */
+function useTrioBoosters() {
+    var wanted = trioBoostersWanted();
+    if (!wanted.length || character.rip || now() < trioBoosterRetryAt || courierTransferActive || courierEquipmentActive) return false;
+    trioBoosterRetryAt = now() + 5000;
+    for (var i = 0; i < wanted.length; i++) {
+        var name = wanted[i], slot = trioBoosterSlot(function (item) { return item.name === name; });
+        var spare = slot >= 0 ? -1 : trioBoosterSlot(function (item) { return wanted.indexOf(item.name) === -1; });
+        if (spare < 0 && (slot < 0 || character.items[slot].expires)) continue;
+        Promise.resolve(spare >= 0 ? shift(spare, name) : activate(slot)).then(function (result) {
+            if (result && (result.failed || result.success === false)) throw result;
+            game_log((spare >= 0 ? "Switched to " : "Activated ") + name + ".", "green");
+        }).catch(function (error) {
+            trioBoosterRetryAt = now() + 60000;
+            game_log("Booster failed: " + (error && (error.reason || error.message) || "refused"), "orange");
+        });
+        return true;
+    }
+    return false;
+}
+
 function useVitalityElixirIfNeeded() {
     if (character.rip || vitalityElixirUseActive || now() < vitalityElixirRetryAt ||
         vitalityElixirBuffActive()) return false;

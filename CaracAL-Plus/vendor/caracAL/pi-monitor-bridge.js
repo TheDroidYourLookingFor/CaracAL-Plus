@@ -2689,6 +2689,12 @@
       body.caracal-live-layout .clive-party-list {
         display: flex; flex-direction: column; gap: 6px;
       }
+      body.caracal-live-layout .clive-joining {
+        display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 3px 6px; color: #d3d6de; font: 700 13px system-ui, sans-serif;
+        text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 0 6px #000; animation: clive-joining 1.6s ease-in-out infinite alternate;
+      }
+      body.caracal-live-layout .clive-joining-name { color: #fff; font-size: 15px; }
+      @keyframes clive-joining { to { opacity: .75; } }
       body.caracal-live-layout .clive-party-list:not(.is-gear-mode) {
         max-width: 318px;
       }
@@ -12582,6 +12588,19 @@
     return Boolean(state && (state.stopped || (state.enabled === false && !state.paused)));
   }
 
+  /** What a character who is switched on but not in the game yet is doing, or "". */
+  function liveJoining(state) {
+    if (!state || state.stopped || state.paused || state.enabled === false || state.connected !== false || liveClients.has(state.name)) return "";
+    return state.switching ? "switching to " + String(state.realm || "").replace(/^(US|EU|ASIA)(?=.)/, "$1 ") + "\u2026" : "logging in\u2026";
+  }
+
+  /** One line in the place of a card while somebody logs in or changes the server. */
+  function liveJoiningRow(name, text) {
+    const row = operationsMake("div", "clive-joining");
+    row.append(operationsMake("span", "clive-joining-name", name), operationsMake("span", "", text));
+    return row;
+  }
+
   function operationsRenderLiveDashboard(dashboard, snapshots) {
     const now = Date.now();
     if (!operationsLiveForceRender && dashboard.dataset.layoutKey?.endsWith(":live") && (now - operationsLiveLastRenderAt) < (liveUi.lowPower ? 1600 : 800)) {
@@ -12593,6 +12612,7 @@
     document.body.classList.add("caracal-live-layout");
     document.body.classList.remove("caracal-detailed-layout");
     document.documentElement.dataset.caracalLiveTheme = operationsLiveTheme;
+    if (snapshots.some((snap) => !snap.paused)) snapshots = snapshots.filter((snap) => !snap.paused);
     snapshots.forEach((snap) => liveSeen.set(snap.name, { snap, at: Date.now() }));
     const away = Array.from(liveSeen.values()).filter(({ snap, at }) => Date.now() - at < 60000 && !liveSwitchedOff(snap.name) && !snapshots.some((s) => s.name === snap.name));
     snapshots = snapshots.concat(away.map(({ snap }) => snap));
@@ -12698,7 +12718,11 @@
     const combined = new Map();
     const freshFrames = new Map([...opsSpectatorFrames].filter(([, f]) => performance.now() - f._receivedAt < 6000));
     const partyList = operationsMake("div", `clive-party-list${operationsLiveViewMode === "gear" ? " is-gear-mode" : ""}`);
+    Array.from(controlStates.values()).filter((state) => liveJoining(state) && !snapshots.some((snap) => snap.name === state.name))
+      .forEach((state) => partyList.appendChild(liveJoiningRow(state.name, liveJoining(state))));
     snapshots.forEach((snap) => {
+      const joining = liveJoining(controlStates.get(snap.name));
+      if (joining) return void partyList.appendChild(liveJoiningRow(snap.name, joining));
       const isSel = selected && snap.name === selected.name;
       const manual = liveClients.has(snap.name);
       const card = operationsMake("button", `clive-party-card${isSel ? " is-selected" : ""}${snap.alive === "No" ? " is-dead" : ""}${manual ? " is-manual" : ""}`);
@@ -15902,7 +15926,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-127";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-128";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

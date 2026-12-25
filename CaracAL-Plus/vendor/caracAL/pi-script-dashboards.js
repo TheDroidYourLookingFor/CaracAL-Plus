@@ -393,6 +393,11 @@
       { key: "potionMpBelow", label: "Use MP potion below", min: 80, max: 100, step: 1, factor: 0.01, unit: "%" },
       { key: "retreatBelow", label: "Retreat below HP", min: 1, max: 100, step: 1, factor: 0.01, unit: "%" },
     ]},
+    { title: "Tome of Protection and boosters", fields: [
+      { key: "xpTomeTarget", label: "Tomes of Protection (3.2M each)", min: 0, max: 5, step: 1, integer: true },
+      { key: "xpBooster", label: "XP Booster +20% (80M / 30 days)", type: "boolean" },
+      { key: "luckBooster", label: "Luck Booster +20% (80M / 30 days)", type: "boolean" },
+    ]},
     { title: "Party and maintenance", fields: [
       { key: "autoJoinWarriorServer", label: "Auto-join Warrior server", type: "boolean" },
       { key: "maintenanceGoldReserve", label: "Gold reserve", min: 0, max: 1000000000000, step: 1000, integer: true },
@@ -413,7 +418,6 @@
       { key: "potionTarget", label: "Restock both up to", min: 0, max: 9999, step: 1, integer: true },
       { key: "vitalityElixirRestockAt", label: "Vitality elixir restock below", min: 0, max: 9999, step: 1, integer: true },
       { key: "vitalityElixirTarget", label: "Vitality elixir stock target", min: 0, max: 9999, step: 1, integer: true },
-      { key: "xpTomeTarget", label: "Tomes of Protection to carry", min: 0, max: 5, step: 1, integer: true },
       { key: "courierCriticalPotionCount", label: "Self-restock at or below", min: 0, max: 500, step: 1, integer: true },
       { key: "courierTopOffTolerance", label: "Minimum courier restock batch", min: 500, max: 5000, step: 100, integer: true, unit: "pots" },
     ]},
@@ -466,7 +470,7 @@
     vitalityElixirRestockAt: 10, vitalityElixirTarget: 10, xpTomeTarget: 1,
     courierEnabled: true, autoEquipCourierUpgrades: true,
     courierCriticalPotionCount: 10, courierTopOffTolerance: 500,
-    autoJoinWarriorServer: true, maintenanceGoldReserve: 50000,
+    xpBooster: false, luckBooster: false, autoJoinWarriorServer: true, maintenanceGoldReserve: 50000,
     sellJunkDuringMaintenance: true, junkSellMinValue: 1,
     monsterHuntsEnabled: false, monsterHuntMaxMs: 1320000,
   };
@@ -7780,6 +7784,7 @@
   }
 
   const LUCKY_SLOT_IMPORT_KEY = MERCHANT_NAME + ".LuckySlotCalibration.lucky_slot_calibration_rolls_v2";
+  const LUCKY_HUNT_KEY = MERCHANT_NAME + ".LuckySlotCalibration.hunt";
   /** Roll counts from an export of the calibration tool, or from its raw saved data. */
   function luckySlotParse(text) {
     let data;
@@ -7820,6 +7825,18 @@
     const area = make("textarea", { placeholder: "Paste the text from Lucky Calibration, Options, Export Data", rows: 3, style: { width: "100%", boxSizing: "border-box", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "10px 'Courier New', monospace" } });
     area.addEventListener("input", () => { settingsDirty = area.value.length > 0; });
     const details = make("details", {}, make("summary", { style: { cursor: "pointer", fontSize: "11px", color: "#8ef1ff" }, text: isObject(known) ? "Replace the loaded calibration data" : "Load calibration data" }), area, themedButton("LOAD", () => load(area.value), "primary"));
+    const hunt = entry(LUCKY_HUNT_KEY)?.value;
+    if (isObject(hunt)) line(hunt.finishedAt ? "Last search: " + hunt.message : hunt.step + " \u00b7 " + formatNumber(hunt.spent) + " gold spent");
+    if (mode !== "off" && (!status?.found || isObject(hunt) && !hunt.finishedAt)) {
+      const running = isObject(hunt) && !hunt.finishedAt;
+      if (!running) line("The Merchant can look for it now: he upgrades cheap helmets to +1 and sells them again. Usually 2,500 to 6,000 rolls, 6 to 15M gold and a few hours between his other jobs. Every roll is saved, so it can be stopped at any time.");
+      section.append(make("div", { style: { margin: "6px 0" } }, themedButton(running ? "STOP THE SEARCH" : "FIND THE LUCKY SLOT", async () => {
+        try {
+          await writeEntries({ [MERCHANT_NAME + ".LuckySlotCalibration.huntRequest"]: { id: "CaracAL+:" + Date.now(), op: running ? "stop" : "start", source: "CaracAL+", requestedAt: Date.now(), maxGold: 30000000 } });
+          statusNode(panel, running ? "Told the Merchant to stop." : "Sent to the Merchant. He starts when his current job is done, and stops at 30M gold.");
+        } catch (error) { statusNode(panel, error.message || "Could not reach the Merchant.", true); }
+      }, running ? "normal" : "primary")));
+    }
     if (saved && !isObject(known)) section.append(themedButton("LOAD THE DATA FOUND IN THIS BROWSER", () => load(JSON.stringify(saved)), "primary"));
     section.append(details);
     return section;

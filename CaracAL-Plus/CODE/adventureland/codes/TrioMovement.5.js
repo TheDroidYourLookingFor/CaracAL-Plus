@@ -286,6 +286,7 @@ function useTrioRecoverySkill(name, potion) {
 function usePotions() {
 
     if (typeof useVitalityElixirIfNeeded === "function") useVitalityElixirIfNeeded();
+    if (typeof useTrioBoosters === "function") useTrioBoosters();
     if (character.rip) return false;
 
     if (trioRecoveryActionInFlight.use_hp || trioRecoveryActionInFlight.use_mp) return true;

@@ -112,7 +112,7 @@ function courierCapacityBlocked() {
 function courierHasDelivery(request) {
     return (courierPotionNeedForMember(request, "hpot0") > 0) ||
         (courierPotionNeedForMember(request, "mpot0") > 0) ||
-        courierVitalityElixirNeedForMember(request) > 0 || courierTomeNeed(request) > 0 ||
+        courierVitalityElixirNeedForMember(request) > 0 || courierPremiumNeeded(request) ||
         !!courierValidGearRequest(request) ||
         mrt.courierReturnQueue.some(function (entry) {
             var index = resolveReturnItem(entry);
@@ -138,7 +138,7 @@ function courierRequestReasons(request) {
     if (pickupCount) reasons.push(pickupCount + " pickup stack" + (pickupCount === 1 ? "" : "s"));
     if (hpNeed || mpNeed) reasons.push("potion refill " + hpNeed + " HP / " + mpNeed + " MP");
     if (elixirNeed) reasons.push("vitality elixir refill " + elixirNeed);
-    if (courierTomeNeed(request)) reasons.push("Tome of Protection");
+    Object.keys(courierPremiumNeeds(request)).forEach(function (name) { reasons.push(G.items[name].name); });
     if (returnCount) reasons.push(returnCount + " equipment return" + (returnCount === 1 ? "" : "s"));
     if (gearRequest) reasons.push("Gear Tiers " + gearRequest.tier + " item " + gearRequest.name);
     return reasons;
@@ -181,7 +181,7 @@ function courierRequestStamp(request) {
     });
     return JSON.stringify([courierRequestRecipient(request), request.courier.pickupCount,
         pickupItems, request.courier.gearRequest || null, request.courier.freeSlots, request.courier.vitalityElixirCount,
-        request.courier.vitalityElixirNeed, request.courier.tomeCount, request.courier.tomeTarget, request.courier.potionTrigger,
+        request.courier.vitalityElixirNeed, request.courier.tomeCount, request.courier.tomeTarget, request.courier.boostersMissing || null, request.courier.potionTrigger,
         request.courier.hpNeeded, request.courier.mpNeeded, request.equipment]);
 }
 
@@ -265,7 +265,7 @@ function courierTripNeeded() {
     if (now() < mrt.nextCourierAt) return false;
     return requests.some(function (request) {
         return courierActionableRequest(request) && !courierRequestBlocked(request) &&
-            (!courierCapacityBlocked() || courierHasDelivery(request)) && (!!request.courier.trigger || courierTomeNeed(request) > 0 ||
+            (!courierCapacityBlocked() || courierHasDelivery(request)) && (!!request.courier.trigger || courierPremiumNeeded(request) ||
             !!courierValidGearRequest(request) ||
             (mrt.courierPendingPickups[request.name] && request.courier.pickupCount > 0) ||
             mrt.courierReturnQueue.some(function (entry) {
@@ -451,6 +451,35 @@ function courierTomeNeed(request) {
     if (merchantTotalItemQuantity(COURIER_TOME) >= need) return need;
     return now() >= courierTomeRetryAt && character.gold + craftBankGold() - need * price >= MERCHANT_CONFIG.production.reserveGold ? need : 0;
 }
+
+var COURIER_BOOSTERS = ["xpbooster", "luckbooster"];
+var courierBoosterHeldUntil = 0;
+
+/** A booster bought for a fighter stays in the bag until it is handed over. */
+function courierHoldsBooster(item) {
+    return !item.expires && now() < courierBoosterHeldUntil && COURIER_BOOSTERS.indexOf(item.name) !== -1;
+}
+
+/** Boosters this fighter is set to carry and lacks. Those that cannot be paid for now are left out. */
+function courierBoostersNeeded(request) {
+    var missing = request && request.courier && request.courier.boostersMissing;
+    return COURIER_BOOSTERS.filter(function (name) {
+        var price = G.items[name] && Number(G.items[name].g);
+        if (!Array.isArray(missing) || missing.indexOf(name) === -1 || !(price > 0)) return false;
+        return merchantSupplyStacks(name).length > 0 || craftMaterialStock(name) > 0 ||
+            now() >= courierTomeRetryAt && character.gold + craftBankGold() - price >= MERCHANT_CONFIG.production.reserveGold;
+    });
+}
+
+/** Everything from the premium shop that this fighter lacks: { name: quantity }. */
+function courierPremiumNeeds(request) {
+    var needs = {}, tomes = courierTomeNeed(request);
+    if (tomes) needs[COURIER_TOME] = tomes;
+    courierBoostersNeeded(request).forEach(function (name) { needs[name] = 1; });
+    return needs;
+}
+
+function courierPremiumNeeded(request) { return Object.keys(courierPremiumNeeds(request)).length > 0; }
 
 var COURIER_VITALITY_ELIXIR_DEFAULT = "hotchocolate";
 

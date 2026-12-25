@@ -555,7 +555,7 @@ function merchantSupplyStacks(itemName) {
     var slots = [];
     for (var i = 0; i < character.items.length; i++) {
         var item = character.items[i];
-        if (!item || item.name !== itemName || item.l || item.b) continue;
+        if (!item || item.name !== itemName || item.l || item.b || item.expires) continue;
         slots.push(i);
     }
     slots.sort(function (a, b) { return itemQty(character.items[b]) - itemQty(character.items[a]); });
@@ -695,7 +695,7 @@ function hasProductionRule(item) {
 }
 
 function shouldKeep(item, forCourierSpace) {
-    if (!item || item.l || item.b || item.name === "xptome") return true;
+    if (!item || item.l || item.b || item.name === "xptome" || courierHoldsBooster(item)) return true;
     if (typeof statScrollHolds === "function" && statScrollHolds(item)) return true;
     if (typeof courierRequestedGearItem === "function" && courierRequestedGearItem(item)) return true;
     if (mrt.courierSuppliesHeld && (item.name === courierVitalityElixirName() || item.name === courierVitalityFallbackName())) return true;

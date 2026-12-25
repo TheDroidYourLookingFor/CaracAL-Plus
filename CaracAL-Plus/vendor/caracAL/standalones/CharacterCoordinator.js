@@ -2932,6 +2932,7 @@ function read_trio_map_details(map_id) {
           break;
         case "connected":
           char_block.connected = true;
+          char_block.switching = false;
           update_siblings_and_acc(my_acc.response);
           break;
         case "deploy":
@@ -3110,6 +3111,8 @@ function read_trio_map_details(map_id) {
       storage: Boolean(storage_alts && storage_alts.isTagged(char_name)),
       enabled: char_block.enabled !== false,
       connected: char_block.connected === true,
+      switching: char_block.switching === true && char_block.connected !== true && !stopped,
+      realm: String(char_block.realm || "").replace(/^SR_/, ""),
       running: !!char_block.instance,
       ctype: meta.ctype,
       level: meta.level,
@@ -3220,6 +3223,7 @@ function read_trio_map_details(map_id) {
           throw new Error("Automatic deployment superseded by a newer control request");
         }
         if (!self && !current()) throw new Error("Superseded lifecycle source");
+        if (patch.realm && patch.realm !== target.realm) target.switching = true;
         Object.assign(target, patch);
         target.enabled = true;
         target.paused = false;
