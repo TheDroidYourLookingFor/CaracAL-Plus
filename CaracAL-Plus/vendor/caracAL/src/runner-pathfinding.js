@@ -29,7 +29,7 @@ ${indent}\ttry {
 ${indent}\t\tvar _alpfPlot = __caracalALPathfind(
 ${indent}\t\t\t{ map: character.map, in: character.in, x: character.real_x, y: character.real_y },
 ${indent}\t\t\t{ map: smart.map, in: smart.in, x: smart.x, y: smart.y },
-${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, getWithin: smart.edge, canStep: typeof can_move_to === "function" ? can_move_to : null, keys: (character.items || []).filter(Boolean).map(function (item) { return item.name; }) }
+${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, routeMaps: smart.flags && smart.flags.trioRoute, getWithin: smart.edge, canStep: typeof can_move_to === "function" ? can_move_to : null, keys: (character.items || []).filter(Boolean).map(function (item) { return item.name; }) }
 ${indent}\t\t);
 ${indent}\t\tif (_alpfPlot && _alpfPlot.length) {
 ${indent}\t\t\tsmart.plot = _alpfPlot;

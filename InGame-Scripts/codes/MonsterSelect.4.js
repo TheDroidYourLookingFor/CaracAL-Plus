@@ -1306,6 +1306,20 @@ function monsterIsSafeToClaim(monster, expectedType) {
     if (states.length < membersRequired) return false;
     if (monster.target && isCurrentPartyMember(monster.target)) return true;
 
+    if (!monster.target && CONFIG.healer && isTeammate(CONFIG.healer) &&
+        configuredAttack > 0 && monster.mtype !== "rudolph") {
+        var tank = null, healer = null;
+        for (var i = 0; i < states.length; i++) {
+            if (states[i].name === CONFIG.leader) tank = states[i];
+            if (states[i].name === CONFIG.healer) healer = states[i];
+        }
+        if (tank && (!healer || healer.rip || healer.hp <= 0 || healer.map !== tank.map || healer.instance !== tank.instance ||
+            Math.hypot(healer.x - tank.x, healer.y - tank.y) > ((G.skills.heal && G.skills.heal.range) || healer.range || 0))) {
+            if (configuredAttack >= tank.hp * 0.15 || riskyPull(monster) ||
+                (definition.cooperative && configuredAttack * (liveMonster.frequency || 1) >= tank.hp * 0.05)) return false;
+        }
+    }
+
     if (typeof monsterHuntTargetIsSafe === "function" && !monsterHuntTargetIsSafe(monster, liveMonster)) return false;
     if (manualTargetCanEngage(monster, states)) return true;
 

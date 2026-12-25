@@ -431,6 +431,17 @@ function ownState() {
                     x: destination.x,
                     y: destination.y
                 };
+                if (smart.moving && smart.found && smart.map === destination.map &&
+                    character.map !== smart.map && Array.isArray(smart.plot) &&
+                    !is_transporting(character) && !trioCaveUnderway()) {
+                    var route = [character.map];
+                    for (var step of smart.plot) {
+                        if (!step.transport) continue;
+                        if (route.length >= 12 || route.includes(step.map) || /^zone_/.test(step.map)) break;
+                        route.push(step.map);
+                    }
+                    if (route[route.length - 1] === smart.map) snapshot.routeMaps = route;
+                }
                 if (destination.instance !== undefined) snapshot.instance = destination.instance;
                 else if (destination.in !== undefined) snapshot.instance = destination.in;
                 else if (destination.map === character.map && character.in !== undefined) {

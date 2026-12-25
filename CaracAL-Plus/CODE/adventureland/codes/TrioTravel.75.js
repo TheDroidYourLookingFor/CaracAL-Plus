@@ -430,18 +430,20 @@ function trioTripMayUseTown(destination) {
         (destination.map !== character.map || distance(character, destination) > TRIO_TOWN_TRIP_PX || trioTownShortcut(destination));
 }
 
-/** A trip that began under attack was planned without Town. Once the attackers are left behind, it is planned again with it. */
+/** A cooldown or attack at departure must not disable Town on every subsequent map. */
 function trioReplanHurriedTrip() {
     var trip = trioHurriedTrip;
-    if (!trip || now() - trip.at < 1500) return false;
-    if (!smart.moving || is_transporting(character)) {
+    if (!trip) return false;
+    if (!smart.moving || trip.attempt !== travelPromise) {
         trioHurriedTrip = null;
         return false;
     }
+    if (is_transporting(character) || smart.town || (character.c && character.c.town) ||
+        (trip.map === character.map && now() - trip.at < 1500)) return false;
     if (!trioTripMayUseTown(trip.destination)) return false;
     trioHurriedTrip = null;
     cancelSmartTravel();
-    return startSmartTravel(trip.destination, true);
+    return startSmartTravel(trip.destination, true, trip.huntTransition);
 }
 
 function startSmartTravel(destination, force, huntTransition) {
@@ -488,8 +490,10 @@ function startSmartTravel(destination, force, huntTransition) {
             trioHuntTravelWaypoint(destination) : null;
         var walkingTo = directRoute ? destination : waypoint;
         smart.use_town = withTown;
-        trioHurriedTrip = !walkingTo && !withTown && characterIsUnderAttack() ? { destination: destination, at: now() } : null;
         attempt = walkingTo ? move(Number(walkingTo.x), Number(walkingTo.y)) : smart_move(destination);
+        trioHurriedTrip = !walkingTo && !withTown && !trioCaveUnderway() &&
+            (destination.map !== character.map || characterIsUnderAttack() || trioTownShortcut(destination)) ?
+            { destination: destination, at: now(), map: character.map, attempt: attempt || true, huntTransition: huntTransition } : null;
     } catch (error) {
         recordTrioTravelFailure(error);
         return false;
@@ -499,6 +503,7 @@ function startSmartTravel(destination, force, huntTransition) {
 
     function clearAttempt(result) {
         if (travelPromise === attempt || (travelPromise === true && !attempt)) {
+            trioHurriedTrip = null;
             travelPromise = null;
             if (result && (result.failed || result.success === false)) {
                 recordTrioTravelFailure(result);
@@ -516,6 +521,7 @@ function startSmartTravel(destination, force, huntTransition) {
 
     function failAttempt(error) {
         if (travelPromise !== attempt && !(travelPromise === true && !attempt)) return;
+        trioHurriedTrip = null;
         travelPromise = null;
         if (withTown && !walkingTo) {
             trioTownTripBlockedUntil = now() + 15000;
@@ -532,6 +538,7 @@ function startSmartTravel(destination, force, huntTransition) {
 }
 
 function cancelSmartTravel() {
+    trioHurriedTrip = null;
     trioWarriorTravelGeneration++;
     var previousAttempt = travelPromise;
     travelPromise = null;
@@ -790,6 +797,26 @@ function trioFollowHoppingEvent() {
     return true;
 }
 
+/** Apply one leader corridor per trip. Keep the original goal and plan all steps locally. */
+function trioAlignRoute(leader) {
+    var goal = leader && leader.destination;
+    var maps = goal && goal.routeMaps;
+    if (!Array.isArray(maps) || maps.length < 2 || maps.length > 12 || !smart.moving ||
+        !smart.flags || smart.flags.trioRoute || smart.map !== goal.map || smart.map === character.map ||
+        maps[maps.length - 1] !== smart.map || smart.town || (character.c && character.c.town) ||
+        is_transporting(character) || trioCaveUnderway() || typeof __caracalALPathfind !== "function") return;
+    var index = maps.indexOf(character.map);
+    if (index < 0 || Math.hypot(smart.x - goal.x, smart.y - goal.y) > TRIO_FOLLOWER_RETARGET_PX) return;
+    smart.flags.trioRoute = maps.slice(index);
+    if (!smart.found || !Array.isArray(smart.plot)) return;
+    for (var step of smart.plot) {
+        if (!step.transport || step.map === maps[++index]) continue;
+        smart.plot = [];
+        smart.searching = smart.found = false;
+        break;
+    }
+}
+
 function travelToTeamOrMonsters(knownLeader) {
     if (trioReplanHurriedTrip()) return;
     if (!trioLeads) {
@@ -884,6 +911,7 @@ function travelToTeamOrMonsters(knownLeader) {
                         TRIO_FOLLOWER_RETARGET_PX;
             }
             if (!pathChanged || (smart.moving && smart.map === destination.map && destination.map !== character.map)) {
+                trioAlignRoute(leader);
                 set_message("Following Warrior toward " + destination.map);
                 return;
             }
@@ -899,6 +927,7 @@ function travelToTeamOrMonsters(knownLeader) {
         }
 
         if (startSmartTravel(destination, pathChanged, !!regroupDestination)) {
+            trioAlignRoute(leader);
             set_message("Following Warrior toward " + destination.map);
         }
         return;

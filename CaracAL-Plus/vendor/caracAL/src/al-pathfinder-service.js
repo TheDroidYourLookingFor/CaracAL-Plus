@@ -130,7 +130,26 @@ function computeSmartPlot(from, to, options, G) {
     }
     lastPrepareError = null;
     const raw = pf.getPath(mapFrom, xFrom, yFrom, mapTo, xTo, yTo, opts);
-    if (raw?.length) return convertNodesToSmartPlot(raw);
+    if (raw?.length) {
+      const plot = convertNodesToSmartPlot(raw);
+      const maps = options?.routeMaps;
+      if (!plot || !Array.isArray(maps) || maps.length > 12 || maps[0] !== mapFrom ||
+          maps.at(-1) !== mapTo || maps.some(m => typeof m !== "string" || m.startsWith("zone_"))) return plot;
+      const matches = steps => {
+        let i = 0;
+        return steps && steps.every(step => !step.transport || step.map === maps[++i]) && i === maps.length - 1;
+      };
+      if (matches(plot)) return plot;
+      try {
+        const avoidMaps = Object.keys(G.maps).filter(m => !maps.includes(m));
+        if (opts.avoidMaps) avoidMaps.push(...opts.avoidMaps);
+        const shared = convertNodesToSmartPlot(pf.getPath(mapFrom, xFrom, yFrom, mapTo, xTo, yTo, { ...opts, avoidMaps }));
+        if (matches(shared)) return shared;
+      } catch (err) {
+        lastPrepareError = err;
+      }
+      return plot;
+    }
     if (mapFrom === mapTo || mapFrom.startsWith("zone_") || mapTo.startsWith("zone_") ||
         (from.in && from.in !== mapFrom) || (to.in && to.in !== mapTo)) return null;
     const spawn = G.maps[mapFrom]?.spawns?.[0];
