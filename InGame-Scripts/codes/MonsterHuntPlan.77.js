@@ -132,17 +132,112 @@ function monsterHuntTravelSeconds(from, to) {
     return Math.hypot(from.x - to.x, from.y - to.y) / speed * 1.3 + 5;
 }
 
+/**
+ * Realistic damage multiplier against a monster using Adventure Land's doubled piercing rule
+ * (matching game damage_multiplier(defense - piercing * 2)).
+ */
+function monsterHuntMitigation(state, monster) {
+    var magical = state.damageType === "magical" || state.ctype === "mage" || state.ctype === "priest";
+    var defense = magical ? (monster.resistance || 0) : (monster.armor || 0);
+    var piercing = magical ? (state.rpiercing || 0) : (state.apiercing || 0);
+    var net = defense - piercing * 2;
+    return typeof damage_multiplier === "function" ? damage_multiplier(net) : defenseMultiplier(net);
+}
+
+/**
+ * Estimates sustained kills per second for one party member against a pack, accounting for
+ * doubled piercing, actual Priest heal share, and multi-target skills (Ranger 3shot/5shot,
+ * Warrior cleave, Mage splash) without double-counting overkill on weak mobs.
+ */
+function monsterHuntMemberKillRate(state, monster, slots, healShare) {
+    if (!state || state.rip || !(state.hp > 0)) return { kps: 0, targets: 1 };
+    var hp = Math.max(1, Number(monster.hp) || 1);
+    var freq = Math.max(0.1, Number(state.frequency) || 1);
+    var accuracy = Math.max(0.55, 1 - ((monster.evasion || 0) + (monster.avoidance || 0)) / 200);
+    var critChance = Math.min(1, Math.max(0, (state.crit || 0) / 100));
+    var critDamage = 1 + (state.critdamage || 50) / 100;
+    var critMult = 1 + critChance * (critDamage - 1);
+    var hit = Math.max(1, (Number(state.attack) || 1) * monsterHuntMitigation(state, monster) * accuracy * critMult);
+    var uptime = state.ctype === "priest" ? Math.max(0.25, 1 - healShare) : 1;
+    var aoeAllowed = CONFIG.allowMultiTargetSkills !== false && slots.count >= 2;
+    var targets = 1;
+    var swingKps = Math.min(freq, (hit * freq) / hp);
+
+    if (aoeAllowed && state.ctype === "ranger") {
+        var lvl = Number(state.level) || 0;
+        var s5 = G.skills && G.skills["5shot"];
+        var s3 = G.skills && G.skills["3shot"];
+        if (s5 && lvl >= (s5.level || 75) && slots.count >= 4) {
+            var t5 = Math.min(5, slots.count);
+            var h5 = hit * (s5.damage_multiplier || 0.5);
+            var k5 = Math.min(t5 * freq, (h5 * t5 * freq) / hp);
+            if (k5 > swingKps) { swingKps = k5; targets = t5; }
+        } else if (s3 && lvl >= (s3.level || 60) && slots.count >= 2) {
+            var t3 = Math.min(3, slots.count);
+            var h3 = hit * (s3.damage_multiplier || 0.7);
+            var k3 = Math.min(t3 * freq, (h3 * t3 * freq) / hp);
+            if (k3 > swingKps) { swingKps = k3; targets = t3; }
+        }
+    } else if (aoeAllowed && state.ctype === "mage") {
+        targets = Math.min(2, slots.count);
+        swingKps = Math.min(targets * freq, (hit * 1.25 * freq) / hp);
+    }
+
+    var totalKps = swingKps * uptime;
+    if (aoeAllowed && state.ctype === "warrior" && CONFIG.useCleave !== false) {
+        var cleave = G.skills && G.skills.cleave;
+        var cleaveLvl = (cleave && cleave.level) || 52;
+        if ((Number(state.level) || 0) >= cleaveLvl) {
+            var cleaveCd = Math.max(1, ((cleave && cleave.cooldown) || 1200) / 1000);
+            var cleaveTargets = Math.min(4, slots.count);
+            var cleaveKps = Math.min(cleaveTargets / cleaveCd, (hit * cleaveTargets / cleaveCd) / hp) * 0.75;
+            totalKps += cleaveKps;
+            targets = Math.max(targets, cleaveTargets);
+        }
+    }
+    return { kps: totalKps, targets: targets };
+}
+
+/** Computes realistic sustained party kills/sec for a hunt target and pack size. */
+function monsterHuntPartyKillRate(monster, states, slots) {
+    var projection = combatProjection(monster, states);
+    var healDps = 0;
+    states.forEach(function (state) {
+        if (state && !state.rip && state.ctype === "priest") {
+            healDps = Math.max(healDps, Math.max(0, state.heal || 0) * Math.max(0.1, state.frequency || 1));
+        }
+    });
+    var healShare = healDps > 0 ? Math.min(0.65, (projection.incomingDps || 0) / healDps) : 0;
+    var sumKps = 0;
+    var maxTargets = 1;
+    states.forEach(function (state) {
+        var part = monsterHuntMemberKillRate(state, monster, slots, healShare);
+        sumKps += part.kps;
+        if (part.targets > maxTargets) maxTargets = part.targets;
+    });
+    return { kps: Math.max(0.01, sumKps * MONSTER_HUNT_EFFICIENCY), targets: maxTargets };
+}
+
 function monsterHuntEstimate(hunt, monster, states, destination) {
     var base = G.monsters[hunt.type] || {};
-    var observed = observedKillSeconds(hunt.type);
-    var killSeconds = observed ? observed * MONSTER_HUNT_HEADROOM : estimatedKillSeconds(monster, states);
-    var level = monsterHuntLevel(hunt);
-    if (level > 1) killSeconds = estimatedKillSeconds(monsterHuntPlanningMonster(hunt.type, (level + 1) / 2), states);
-    var perKill = killSeconds + MONSTER_HUNT_KILL_OVERHEAD_SECONDS;
-    var respawn = Math.max(0, Number(base.respawn) || 0);
     var slots = monsterHuntSpawnSlots(hunt.type, destination);
-    var spawnRate = slots.grow && slots.count >= 3 ? Infinity : 0.7 * slots.count / (respawn + 0.25 + killSeconds);
-    var rate = Math.max(0.0001, Math.min(1 / perKill, spawnRate));
+    var level = monsterHuntLevel(hunt);
+    var evalMonster = level > 1 ? monsterHuntPlanningMonster(hunt.type, (level + 1) / 2) : monster;
+    var observed = observedKillSeconds(hunt.type);
+    var combatRate;
+    var killSeconds;
+    if (observed && !(level > 1)) {
+        killSeconds = observed * 1.10;
+        combatRate = 1 / Math.max(0.15, killSeconds);
+    } else {
+        var party = monsterHuntPartyKillRate(evalMonster, states, slots);
+        var switchOverhead = MONSTER_HUNT_KILL_OVERHEAD_SECONDS / Math.max(1, party.targets);
+        killSeconds = 1 / party.kps;
+        combatRate = 1 / (killSeconds + switchOverhead);
+    }
+    var respawn = Math.max(0, Number(base.respawn) || 0);
+    var spawnRate = slots.grow && slots.count >= 3 ? Infinity : 0.85 * slots.count / (respawn + 0.25 + killSeconds);
+    var rate = Math.max(0.0001, Math.min(combatRate, spawnRate));
     var killTotalSeconds = hunt.c / rate;
     var oneWay = monsterHuntTravelSeconds(monsterHuntDaisy(), destination);
     return {
