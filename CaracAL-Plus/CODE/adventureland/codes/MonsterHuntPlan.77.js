@@ -251,7 +251,12 @@ function monsterHuntEstimate(hunt, monster, states, destination) {
         combatRate = 1 / (killSeconds + switchOverhead);
     }
     var respawn = Math.max(0, Number(base.respawn) || 0);
-    var spawnRate = monsterHuntIsRare(hunt.type) || slots.grow && slots.count >= 3 ? Infinity : 0.85 * slots.count / (respawn + 0.25 + killSeconds);
+    var standing = slots.count;
+    if (respawn >= 20 && !slots.grow && destination && G.maps[destination.map]) {
+        var toured = monsterHuntSlowPacks(hunt.type, destination.map);
+        if (toured.length > 1) standing = monsterHuntNearPacks(toured, respawn).reduce(function (total, pack) { return total + pack.count; }, 0);
+    }
+    var spawnRate = monsterHuntIsRare(hunt.type) || slots.grow && slots.count >= 3 ? Infinity : 0.85 * standing / (respawn + 0.25 + killSeconds);
     var rate = Math.max(0.0001, Math.min(combatRate, spawnRate));
     var killTotalSeconds = hunt.c / rate;
     var oneWay = monsterHuntTravelSeconds(monsterHuntDaisy(), destination);
@@ -864,12 +869,37 @@ function monsterHuntWatch(tracked) {
     }
 }
 
-/** The biggest pack and those near it, when they hold at least half of the monsters: a pack far away costs more than its respawns are worth. */
-function monsterHuntNearPacks(packs) {
+/**
+ * The packs that are fought in turn. The biggest and those near it, when they hold at least half of the monsters: a pack far away costs more
+ * than its respawns are worth. All of them, near ones side by side, when the whole round is walked before the first pack is back.
+ */
+function monsterHuntNearPacks(packs, respawn) {
     var sum = function (list) { return list.reduce(function (total, pack) { return total + pack.count; }, 0); };
+    var gap = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
     var biggest = packs.slice().sort(function (a, b) { return b.count - a.count; })[0];
-    var near = packs.filter(function (pack) { return Math.hypot(pack.x - biggest.x, pack.y - biggest.y) <= MONSTER_HUNT_NEAR_PACK_PX; });
-    return sum(near) * 2 >= sum(packs) ? near : packs;
+    var near = packs.filter(function (pack) { return gap(pack, biggest) <= MONSTER_HUNT_NEAR_PACK_PX; });
+    if (sum(near) * 2 < sum(packs)) return packs;
+    if (near.length === packs.length) return near;
+    var round = [biggest], left = packs.filter(function (pack) { return pack !== biggest; });
+    while (left.length) {
+        var last = round[round.length - 1];
+        left.sort(function (a, b) { return gap(last, a) - gap(last, b); });
+        round.push(left.shift());
+    }
+    var way = round.reduce(function (total, pack, index) { return total + gap(pack, round[(index + 1) % round.length]); }, 0);
+    var seconds = way * 1.2 / (character.speed || 60) + sum(packs) * 2;
+    if (seconds > (respawn || 0)) return near;
+    round.whole = true;
+    return round;
+}
+
+/** All packs of a kind on one map that do not refill by themselves, with their middle. */
+function monsterHuntSlowPacks(type, mapName) {
+    return (G.maps[mapName].monsters || []).filter(function (pack) {
+        return pack.type === type && pack.count && pack.boundary && !pack.grow;
+    }).map(function (pack) {
+        return { map: mapName, x: (pack.boundary[0] + pack.boundary[2]) / 2, y: (pack.boundary[1] + pack.boundary[3]) / 2, count: pack.count };
+    });
 }
 
 /**
@@ -883,20 +913,15 @@ function monsterHuntPack(type) {
     var base = findTrainingDestination(type);
     var definition = G.monsters[type] || {};
     if (!base || !((definition.respawn || 0) >= 20)) return null;
-    var packs = (G.maps[base.map].monsters || []).filter(function (pack) {
-        return pack.type === type && pack.count && pack.boundary && !pack.grow;
-    }).map(function (pack) {
-        return { map: base.map, x: (pack.boundary[0] + pack.boundary[2]) / 2, y: (pack.boundary[1] + pack.boundary[3]) / 2, count: pack.count };
-    });
+    var packs = monsterHuntSlowPacks(type, base.map);
     if (packs.length < 2) return null;
-    packs = monsterHuntNearPacks(packs);
     var place = monsterHuntRuntime.pack;
     if (!place || place.type !== type) place = monsterHuntRuntime.pack = { type: type, index: 0, emptySince: 0, seenAt: 0 };
-    place.packs = packs;
+    packs = place.packs = place.packs || monsterHuntNearPacks(packs, definition.respawn);
     var here = packs[place.index % packs.length];
     if (character.map !== here.map || distance(character, here) > 200) place.emptySince = 0;
     else if (!place.emptySince || now() - place.seenAt > 2000) place.emptySince = now();
-    else if (packs.length > 1 && now() - place.emptySince > (Math.hypot(here.x - packs[(place.index + 1) % packs.length].x,
+    else if (packs.length > 1 && now() - place.emptySince > (packs.whole ? 1500 : Math.hypot(here.x - packs[(place.index + 1) % packs.length].x,
         here.y - packs[(place.index + 1) % packs.length].y) > MONSTER_HUNT_NEAR_PACK_PX ? 12000 : 5000)) {
         place.index = (place.index + 1) % packs.length;
         place.emptySince = 0;
