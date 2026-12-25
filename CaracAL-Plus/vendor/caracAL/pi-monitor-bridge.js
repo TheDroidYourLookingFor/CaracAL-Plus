@@ -12574,7 +12574,7 @@
   }
 
   /** What Daisy's hunts are at, from what the three fighters publish: a sentence on what happens now, and a line for each one's hunt. */
-  function huntGuideView(states, now = Date.now()) {
+  function huntGuideView(states, now = Date.now(), abandoned = []) {
     const lead = states.find((state) => state.monsterHunt?.options !== undefined || state.monsterHunt?.pursuit !== undefined) || states[0];
     const hunt = lead?.monsterHunt;
     if (!hunt) return { now: "The fighters have not reported yet.", hunts: [], eta: null };
@@ -12587,6 +12587,7 @@
       const current = pursuit?.type === own.type && pursuit.holders?.includes(state.name);
       const total = Math.max(own.c, current ? pursuit.total : state.monsterHunt.total || 0);
       const status = own.c <= 0 ? "Finished: goes back to Daisy for the token" : current ? "Hunting now"
+        : (abandoned || []).some((entry) => entry.name === state.name && entry.type === own.type && Math.abs(entry.expiresAt - 60000 - own.at - own.ms) < 120000) ? "Given up; runs out by itself"
         : !judged ? "Being looked at" : judged.ok ? `${judged.best ? "Next" : "Waits its turn"}${judged.minutes ? `, about ${judged.minutes} min` : ""}` : `Left to expire: ${judged.reason}`;
       return { who: state.name, type: own.type, name: monster(own.type), left: own.c, total, ends: own.at + own.ms, current: Boolean(current), finished: own.c <= 0, status };
     });
@@ -12634,7 +12635,7 @@
       if (!panel.isConnected) { clearInterval(timer); return; }
       const entries = operationsStorageSnapshot?.entries, team = window.CARACAL_TEAM?.members || [];
       const states = team.map((name) => operationsStoredObject(entries, `${name}.Trio.state`)).filter((state) => state?.monsterHunt && Date.now() - state.updatedAt < 120000);
-      const saved = operationsStoredObject(entries, `${LEADER_NAME}.Trio.monsterHunt`), view = huntGuideView(states), tokens = huntTokens();
+      const saved = operationsStoredObject(entries, `${LEADER_NAME}.Trio.monsterHunt`), view = huntGuideView(states, Date.now(), saved?.abandoned), tokens = huntTokens();
       const key = JSON.stringify([view.now, view.hunts.map((entry) => ({ ...entry, ends: Math.round(entry.ends / 5000) })), saved?.log?.[0]?.at, saved?.stats, tokens, Boolean(view.eta), Boolean(view.next)]);
       if (key !== shown) {
         shown = key;

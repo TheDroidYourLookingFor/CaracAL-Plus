@@ -598,6 +598,7 @@ function monsterHuntActivate(entry, optionCount) {
         initialCount: group.c,
         lastCount: group.c,
         lastProgressAt: timestamp,
+        watchedAt: timestamp,
         progressBase: null,
         progressStartedAt: 0,
         decision: "hunt",
@@ -634,6 +635,15 @@ function monsterHuntHoldsTarget(mode, options) {
     return true;
 }
 
+/** Time spent away from the hunt (an event, a boss, the cave, a restart) counts neither as minutes without a kill nor in the pace. */
+function monsterHuntSkipAway(tracked, timestamp) {
+    var away = timestamp - (tracked.watchedAt || timestamp);
+    tracked.watchedAt = timestamp;
+    if (away < 5000) return;
+    tracked.lastProgressAt = Math.min(timestamp, tracked.lastProgressAt + away);
+    if (tracked.progressStartedAt) tracked.progressStartedAt = Math.min(timestamp, tracked.progressStartedAt + away);
+}
+
 /** Runs each tick while the Trio is fighting a hunt. */
 function monsterHuntWatch(tracked) {
     var runtime = monsterHuntRuntime;
@@ -659,9 +669,10 @@ function monsterHuntWatch(tracked) {
     });
 
     if (bossInterruptState) {
-        tracked.lastProgressAt = timestamp;
+        tracked.deathsAtStart = monsterHuntDeaths();
         return;
     }
+    monsterHuntSkipAway(tracked, timestamp);
     if (pendingMonsterModeChange && pendingMonsterModeChange.mode === tracked.type) {
         tracked.lastProgressAt = timestamp;
         return;
