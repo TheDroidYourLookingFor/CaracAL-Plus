@@ -426,6 +426,7 @@ function queueReturnDeliveries() {
     for (var i = 0; i < character.items.length; i++) {
         var item = character.items[i];
         if (isProtectedMerchantItem(item) && !merchantUpgradePolicyActive(item)) continue;
+        if (typeof statScrollHolds === "function" && statScrollHolds(item)) continue;
         var finished = merchantEquipmentDeliveryAllowed(item);
         if (!finished && !smartUpgradeItem(item)) continue;
         var def = G.items[item.name];

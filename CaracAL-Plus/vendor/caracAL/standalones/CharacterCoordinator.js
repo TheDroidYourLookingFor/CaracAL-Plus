@@ -79,7 +79,9 @@ const { log, console, ctype_to_clid } = require("../src/LogUtils");
 
 const FileStoredKeyValues = require("../src/FileStoredKeyValues");
 const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTrendStorage");
-const { start_market_feed, fetch_merchants } = require("../src/MarketFeed");
+const { start_market_feed, fetch_merchants, fetch_reported } = require("../src/MarketFeed");
+const { createStorageAlts } = require("../src/storage-alts");
+const { createProfileReader } = require("../src/account-characters");
 const { monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, thinSamples } = require("../src/MonitorStatsSummary");
 const monitorStatsResponseCache = new Map();
 const PROTECTED_SYNC_KEY = /^(?:CaracAL\.MarketTrends\.v1|[^.]+\.MerchantConfigUI\.(?:settings|lootRules)|cstore_droid_merchant_v[23]_settings_v1|cstore_droid_merchant_v3_loot_rules_v1_.+|[^.]+\.(?:Trio\.(?:sessionOptions|monsterHuntOptions)|Combat\.(?:monsterMode|autoTargetGoal|selectedMonster|interruptBossTypes|trainingStats|targetPerformance|monsterObservations|trainingGearSignature|autoPeakTarget))|cstore_droid_(?:monster_mode_v1|auto_target_goal_v1|selected_monster_v3|trio_interrupt_bosses_v1|training_stats_v3|target_performance_v1|monster_observations_v1|training_gear_signature_v1|auto_peak_target_v1))$/;
@@ -109,6 +111,7 @@ const PI_MONITOR_SERVER_LATENCY_PATH = path.join(PI_PROJECT_ROOT, "runtime", "pi
 const PI_MONITOR_SERVER_LATENCY_LIMIT = 2880;
 const PI_MARKET_TRENDS_PATH = path.join(PI_PROJECT_ROOT, "runtime", "market-trends.json");
 let pi_market_feed = null;
+let storage_alts = null;
 const ACCOUNT_CODE_SYNC_PATH = path.join(PI_PROJECT_ROOT, "scripts", "sync-account-code.js");
 const ACCOUNT_CODE_SYNC_TIMEOUT_MS = 5 * 60 * 1000;
 let pi_monitor_activity_store = null;
@@ -759,10 +762,33 @@ async function read_trio_game_data() {
     skills,
     classes,
     bossTiers: TRIO_BOSS_TIERS,
+    drops: { maps: copy_value(game_data.drops?.maps) || {}, tables: opened_drop_tables(game_data.drops, copy_value), spawns: monster_maps(game_data.maps) },
     craft: copy_value(game_data.craft) || {},
     vendorPrices: town_vendor_prices(game_data),
   };
   return trio_game_data_cache;
+}
+
+/** The tables that a drop can open, such as a weapon box, by name. */
+function opened_drop_tables(drops, copy_value) {
+  const found = {};
+  const visit = (table) => (Array.isArray(table) ? table : []).forEach((drop) => {
+    if (!Array.isArray(drop) || drop[1] !== "open" || found[drop[2]] || !Array.isArray(drops[drop[2]])) return;
+    found[drop[2]] = copy_value(drops[drop[2]]);
+    visit(drops[drop[2]]);
+  });
+  [...Object.values(drops?.monsters || {}), ...Object.values(drops?.maps || {})].forEach(visit);
+  return found;
+}
+
+/** On which open maps each monster lives. */
+function monster_maps(maps) {
+  const found = {};
+  for (const [name, map] of Object.entries(maps || {})) {
+    if (!map || map.ignore || map.instance || map.pvp) continue;
+    for (const pack of map.monsters || []) if (pack && pack.type && pack.count !== 0) (found[pack.type] = found[pack.type] || []).includes(name) || found[pack.type].push(name);
+  }
+  return found;
 }
 
 /** What the town vendors sell for up to 100,000 gold, with the price. The Merchant buys the same for Leo's recipes. */
@@ -2378,6 +2404,33 @@ function read_trio_map_details(map_id) {
       });
     }
   });
+  const read_profile = createProfileReader(fetch_remote, () => get_account_session());
+  const account_answer = (action) => async (req, res) => {
+    try {
+      if (!storage_alts) throw new Error("The characters are not ready yet");
+      res.setHeader("Cache-Control", "no-store");
+      return res.json({ ok: true, ...await action(req) });
+    } catch (error) {
+      return res.status(error && error.statusCode || 502).json({ ok: false, error: error && error.message ? error.message : String(error) });
+    }
+  };
+  const account_characters = () => ({
+    ...storage_alts.view(),
+    characters: ((get_account_info() || {}).characters || []).map(({ name, type, level, online }) => ({ name, class: type, level, online: Number(online) > 0, tagged: storage_alts.isTagged(name), problem: storage_alts.problem(name) })),
+  });
+  wrapper.get("/pi-account/characters", account_answer(account_characters));
+  wrapper.get("/pi-account/characters/:name", account_answer(async (req) => {
+    if (!((get_account_info() || {}).characters || []).some((character) => character.name === req.params.name)) throw Object.assign(new Error("This character is not on your account"), { statusCode: 404 });
+    return { profile: await read_profile(req.params.name) };
+  }));
+  wrapper.post("/pi-account/storage", account_answer((req) => {
+    const { op, name, store, fetch } = req.body && typeof req.body === "object" ? req.body : {};
+    if (op === "tag" || op === "untag") storage_alts.tag(String(name || ""), op === "tag");
+    else if (op === "order") storage_alts.order({ name: String(name || ""), store, fetch });
+    else if (op === "cancel") storage_alts.cancel();
+    else throw Object.assign(new Error("Unknown request"), { statusCode: 400 });
+    return account_characters();
+  }));
   wrapper.get("/pi-monitor/resources", (req, res) => {
     return res.json(resource_snapshot());
   });
@@ -2561,6 +2614,7 @@ function read_trio_map_details(map_id) {
   pi_monitor_stats_collector = start_monitor_stats_collector(localStorage, character_manage);
   pi_market_feed = start_market_feed({
     fetch_chars: () => fetch_merchants(sess),
+    fetch_reported: /^(0|false|no|off)$/i.test(process.env.ALDATA_MARKET || "") ? null : fetch_reported,
     file: PI_MARKET_TRENDS_PATH,
     seed: localStorage.get(MARKET_TRENDS_KEY),
     own_names: Object.keys(character_manage),
@@ -3030,6 +3084,7 @@ function read_trio_map_details(map_id) {
   }
 
   function assert_slot_available(char_name) {
+    if (storage_alts) storage_alts.assertPlayable(char_name);
     const meta = character_account_meta(char_name);
     const usage = active_slot_usage(char_name);
     if (meta.isMerchant && usage.merchant >= MAX_MERCHANT_SLOTS) {
@@ -3051,6 +3106,7 @@ function read_trio_map_details(map_id) {
       name: char_name,
       paused: !stopped && (char_block.paused === true || char_block.enabled === false),
       stopped,
+      storage: Boolean(storage_alts && storage_alts.isTagged(char_name)),
       enabled: char_block.enabled !== false,
       connected: char_block.connected === true,
       running: !!char_block.instance,
@@ -3484,6 +3540,60 @@ function read_trio_map_details(map_id) {
     team: current_team,
     set_team,
   };
+
+  const playing = (name) => { const block = character_manage[name]; return Boolean(block && (block.instance || (block.enabled !== false && !block.paused && !block.stopped))); };
+  const team_merchant = () => JSON.parse(process.env.CARACAL_TEAM).merchant;
+  const stored_json = (key) => { try { return JSON.parse(localStorage.get(key)); } catch (_) { return null; } };
+  const share = (key, value) => {
+    localStorage.set(key, JSON.stringify(value));
+    broadcast_local_storage({ type: "stor", op: "set", ident: "ls", storage_mode, data: { [key]: JSON.stringify(value) } });
+  };
+  let swapped_out = null;
+  storage_alts = createStorageAlts(path.join(PI_PROJECT_ROOT, "runtime", "storage-alts.json"), {
+    account: () => my_acc.response.characters,
+    team: () => { const { merchant, members } = JSON.parse(process.env.CARACAL_TEAM); return [merchant, ...members]; },
+    running: playing,
+    merchantPlays: () => playing(team_merchant()),
+    ask: (id) => share(team_merchant() + ".StorageAlt.hold", { id, at: Date.now() }),
+    answered: (id) => { const ready = stored_json(team_merchant() + ".StorageAlt.ready"); return Boolean(ready && ready.id === id && Date.now() - ready.at < 10000); },
+    pauseMerchant: () => {
+      const name = team_merchant();
+      if (!playing(name)) return;
+      return with_control_lock(name, async () => {
+        swapped_out = name;
+        character_manage[name].paused = true;
+        await softkill_block(character_manage[name]);
+      });
+    },
+    restoreMerchant: () => {
+      const name = swapped_out;
+      if (!name) return;
+      return with_control_lock(name, async () => {
+        swapped_out = null;
+        character_manage[name].paused = false;
+        if (!character_manage[name].instance) start_char(name);
+      });
+    },
+    startWorker: async (name, order) => {
+      const block = character_manage[name], script = "adventureland/headless/StorageAlt.js";
+      const target = path.join(local_code_root(), "headless", "StorageAlt.js");
+      fs_regular.mkdirSync(path.dirname(target), { recursive: true });
+      fs_regular.copyFileSync(path.join(PI_PROJECT_ROOT, "scripts", "headless", "StorageAlt.js"), target);
+      share(name + ".StorageAlt.request", order);
+      Object.assign(block, { own: { script: block.script, typescript: block.typescript, realm: block.realm }, script, typescript: null, realm: character_manage[team_merchant()]?.realm || block.realm, enabled: true, paused: false, stopped: false });
+      start_char(name);
+    },
+    stopWorker: async (name) => {
+      const block = character_manage[name];
+      Object.assign(block, { enabled: false, stopped: true });
+      await softkill_block(block);
+      Object.assign(block, block.own);
+      delete block.own;
+    },
+    report: (name) => stored_json(name + ".StorageAlt.status"),
+    log: (text) => console.log(text),
+  });
+  setInterval(() => storage_alts.tick().catch((error) => console.error("Storage trip failed", error)), 2000).unref();
 
   monitor_controls = {
     list: list_character_controls,

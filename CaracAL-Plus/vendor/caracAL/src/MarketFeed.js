@@ -40,7 +40,7 @@ function normalize_stands(chars, own_names = []) {
     }
     if (!listings.length) continue;
     stands.push({ name: String(char.name), level: number(char.level) || null, afk: Boolean(char.afk), map: char.map || null,
-      x: Math.round(number(char.x) || 0), y: Math.round(number(char.y) || 0), server: server_parts(char.server), listings });
+      x: Math.round(number(char.x) || 0), y: Math.round(number(char.y) || 0), server: server_parts(char.server), ...(char.seenAt && { seenAt: char.seenAt }), listings });
   }
   return stands.sort((left, right) => left.name.localeCompare(right.name));
 }
@@ -101,6 +101,25 @@ async function fetch_merchants(session, method = "pull_merchants") {
   return info.chars;
 }
 
+const REPORTED_FRESH_MS = 60 * 60 * 1000;
+
+/** Stands that other players' scripts reported to ALData (aldata.earthiverse.ca). It covers sellers the game's own list leaves out. Nothing of ours is sent. */
+async function fetch_reported() {
+  const { default: fetch } = await import("node-fetch");
+  const response = await fetch("https://aldata.earthiverse.ca/merchants", { signal: AbortSignal.timeout(20000) });
+  if (!response.ok) throw new Error("ALData answered HTTP " + response.status);
+  const list = await response.json();
+  return Array.isArray(list) ? list : [];
+}
+
+/** Adds reported sellers that the game's list does not have, with the time they were last seen. */
+function add_reported(chars, reported, now) {
+  const known = new Set(chars.map((char) => char && char.name));
+  const extra = reported.filter((entry) => entry && entry.id && !known.has(entry.id) && now - Date.parse(entry.lastSeen) < REPORTED_FRESH_MS)
+    .map((entry) => ({ name: entry.id, map: entry.map, x: entry.x, y: entry.y, server: `${entry.serverRegion} ${entry.serverIdentifier}`, slots: entry.slots, seenAt: Date.parse(entry.lastSeen) }));
+  return chars.concat(extra);
+}
+
 function read_trends(file, seed) {
   for (const read of [() => fs.readFileSync(file, "utf8"), () => seed]) {
     try {
@@ -111,7 +130,7 @@ function read_trends(file, seed) {
   return { schema: MARKET_TRENDS_KEY, version: 2, updatedAt: 0, items: {}, listings: {} };
 }
 
-function start_market_feed({ fetch_chars, file, seed, own_names = [], log = console }) {
+function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own_names = [], log = console }) {
   const trends = read_trends(file, seed);
   let state = null;
   let running = false;
@@ -130,8 +149,9 @@ function start_market_feed({ fetch_chars, file, seed, own_names = [], log = cons
     if (running) return;
     running = true;
     try {
-      const stands = normalize_stands(await fetch_chars(), own_names);
+      const [chars, reported] = await Promise.all([fetch_chars(), fetch_reported ? fetch_reported().catch((error) => { log.warn("ALData is not available: " + error.message); return []; }) : []]);
       const now = Date.now();
+      const stands = normalize_stands(add_reported(chars, reported, now), own_names);
       record_trends(trends, stands, now);
       dirty = true;
       state = { live: true, source: "realm", updatedAt: now, visibleStandCount: stands.length, playerStands: stands };
@@ -159,4 +179,4 @@ function start_market_feed({ fetch_chars, file, seed, own_names = [], log = cons
   };
 }
 
-module.exports = { start_market_feed, fetch_merchants, normalize_stands, record_trends };
+module.exports = { start_market_feed, fetch_merchants, fetch_reported, add_reported, normalize_stands, record_trends };

@@ -208,13 +208,16 @@ var TRIO_CLASS_OPTION_FIELDS = [
     { key: "junkSellMinValue", min: 0, max: 1000000000, integer: true }
 ];
 var TRIO_CLASS_OPTIONS = {};
+var TRIO_CHARACTER_OPTIONS = Object.create(null);
 ["warrior", "priest", "ranger", "rogue", "mage"].forEach(function (ctype) {
     TRIO_CLASS_OPTIONS[ctype] = {};
     TRIO_CLASS_OPTION_FIELDS.forEach(function (field) { TRIO_CLASS_OPTIONS[ctype][field.key] = CONFIG[field.key]; });
 });
 
-/** The value one class uses, for decisions the Warrior takes about another member. */
-function trioClassOption(ctype, key) {
+/** The value a member uses, for decisions the leader takes about another one: his own when he has one, else his class's. */
+function trioClassOption(ctype, key, name) {
+    var own = name && TRIO_CHARACTER_OPTIONS[name];
+    if (own && own[key] !== undefined) return own[key];
     var options = TRIO_CLASS_OPTIONS[ctype];
     return options && options[key] !== undefined ? options[key] : CONFIG[key];
 }
@@ -229,7 +232,8 @@ function sessionOptionValue(field, value) {
     return field.integer ? Math.round(value) : value;
 }
 
-/** Records from before the split have one value for everybody; it becomes the starting value of every class. */
+/** Records from before the split have one value for everybody; it becomes the starting value of every class.
+ * A character's record holds only what differs from the class and always comes complete, so an empty one goes back to the class. */
 function acceptTrioClassOptions(snapshot) {
     var byClass = snapshot.classOptions && typeof snapshot.classOptions === "object" ? snapshot.classOptions : null;
     Object.keys(TRIO_CLASS_OPTIONS).forEach(function (ctype) {
@@ -239,8 +243,24 @@ function acceptTrioClassOptions(snapshot) {
             if (value !== undefined) TRIO_CLASS_OPTIONS[ctype][field.key] = value;
         });
     });
+    var byChar = snapshot.characterOptions && typeof snapshot.characterOptions === "object" ? snapshot.characterOptions : null;
+    if (byChar) {
+        Object.keys(byChar).forEach(function (charName) {
+            var raw = byChar[charName];
+            if (!raw || typeof raw !== "object" || !/^[A-Za-z0-9]{1,32}$/.test(charName)) return;
+            var target = TRIO_CHARACTER_OPTIONS[charName] = {};
+            TRIO_CLASS_OPTION_FIELDS.forEach(function (field) {
+                var value = sessionOptionValue(field, raw[field.key]);
+                if (value !== undefined) target[field.key] = value;
+            });
+        });
+    }
     var own = TRIO_CLASS_OPTIONS[character.ctype];
     if (own) TRIO_CLASS_OPTION_FIELDS.forEach(function (field) { CONFIG[field.key] = own[field.key]; });
+    var ownChar = TRIO_CHARACTER_OPTIONS[character.name];
+    if (ownChar) TRIO_CLASS_OPTION_FIELDS.forEach(function (field) {
+        if (ownChar[field.key] !== undefined) CONFIG[field.key] = ownChar[field.key];
+    });
 }
 
 function eachSessionOption(callback) {
@@ -255,6 +275,7 @@ function sessionOptionSnapshot() {
         snapshot[field.key] = CONFIG[field.key];
     });
     snapshot.classOptions = JSON.parse(JSON.stringify(TRIO_CLASS_OPTIONS));
+    snapshot.characterOptions = JSON.parse(JSON.stringify(TRIO_CHARACTER_OPTIONS));
     return snapshot;
 }
 

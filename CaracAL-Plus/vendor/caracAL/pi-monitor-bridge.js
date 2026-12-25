@@ -30,7 +30,7 @@
   const OPERATIONS_ACTIVITY_ENDPOINT = "/pi-monitor/activity";
   const OPERATIONS_STATS_ENDPOINT = "/pi-monitor/stats";
   const OPERATIONS_AUTH_ENDPOINT = "/pi-auth/state";
-  const OPERATIONS_PUBLIC_PANELS = ["catalog", "bestiary", "skills", "merchant-market-trends", "gear-tiers", "logs"];
+  const OPERATIONS_PUBLIC_PANELS = ["catalog", "bestiary", "drop-calculator", "skills", "merchant-market-trends", "gear-tiers", "logs"];
   const LAYOUT_MODE_STORAGE_KEY = "caracal-layout-mode";
   const DETAILED_TAB_STORAGE_KEY = "caracal-detailed-tab";
   const LIVE_SELECTED_CHAR_KEY = "caracal-live-selected-char";
@@ -288,6 +288,8 @@
     { id: "trio-runtime", label: "Trio Runtime", shortLabel: "Runtime", icon: "🖥️", group: "Trio" },
     { id: "trio-stats", label: "Trio Stats", shortLabel: "Stats", icon: "📊", group: "Trio" },
     { id: "trio-graphs", label: "Trio Graphs", shortLabel: "Graphs", icon: "📈", group: "Trio" },
+    { id: "alts", label: "Characters", shortLabel: "Characters", icon: "🧳", group: "Other" },
+    { id: "drop-calculator", label: "Drop Calculator", shortLabel: "Drops", icon: "🎲", group: "Other" },
     { id: "script-storage", label: "Script Storage", shortLabel: "Storage", icon: "🗄️", group: "Other" },
   ];
   const boundNames = new WeakSet();
@@ -7481,6 +7483,8 @@
       .map(n => String(n).padStart(2, "0")).join(":");
   }
 
+  const EVENT_NAMES = {franky:"Franky",icegolem:"Ice Golem",crabxx:"Giga Crab",goobrawl:"Goo Brawl",abtesting:"A/B Testing",witchcipher:"Witch's Cipher",horseman:"Headless Horseman",graveyard:"Graveyard"};
+
   function openBossTimers() {
     const existing = document.getElementById("caracal-boss-timers");
     if (existing) return existing.focus();
@@ -7513,12 +7517,19 @@
       #caracal-boss-timers .bt-sub,#caracal-boss-timers footer {font-size:12px;color:#a4b5cc}
       #caracal-boss-timers .bt-time {font:600 16px ui-monospace,monospace;color:#ffd080}
       #caracal-boss-timers .bt-live {color:#55e4b7;font-size:13px;font-weight:750}
+      #caracal-boss-timers .bt-day {display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #243145;align-items:baseline}
+      #caracal-boss-timers .bt-day time {width:76px;flex:none;font:600 14px ui-monospace,monospace;color:#ffd080}
+      #caracal-boss-timers .bt-day span:last-child {margin-left:auto;font-size:12px;color:#a4b5cc}
       #caracal-boss-timers footer {padding:9px 14px;border-top:1px solid #26344a}
     `;
     const header = make("header"), realms = make("select"), close = make("button", "", "×");
     realms.setAttribute("aria-label", "Realm");
     close.setAttribute("aria-label", "Close timers");
-    header.append(make("strong", "", "World boss timers"), realms, close);
+    let week = false;
+    const view = make("button", "", "7 days");
+    view.style.fontSize = "13px";
+    view.onclick = () => { week = !week; view.textContent = week ? "Timers" : "7 days"; list.scrollTop = 0; render(); };
+    header.append(make("strong", "", "World boss timers"), view, realms, close);
     const list = make("div", "bt-list"), foot = make("footer", "", "Reading the realm schedule…");
     panel.append(style, header, list, foot);
     document.body.appendChild(panel);
@@ -7553,6 +7564,24 @@
         if (node.textContent !== text) node.textContent = text;
       }
     }
+    /** The realm's published events, day by day in local time. */
+    function renderWeek(source) {
+      const events = (source.calendar || []).slice(), end = source.clock + 7 * 86400000;
+      for (const r of source.repeats || []) if (r.every > 0) for (let at = r.at; at < end; at += r.every) events.push({event: r.event, at, live: at <= source.clock});
+      events.sort((a, b) => a.at - b.at);
+      let day = "";
+      for (const e of events) {
+        const at = new Date(e.at), name = at.toLocaleDateString(undefined, {weekday:"long",month:"short",day:"numeric"});
+        if (name !== day) list.append(make("div", "bt-group", at.toDateString() === new Date().toDateString() ? "Today" : name));
+        day = name;
+        const line = make("div", "bt-day"), hours = (e.at - source.clock) / 3600000;
+        line.append(make("time", "", at.toLocaleTimeString(undefined, {hour:"numeric",minute:"2-digit"})), make("strong", "", EVENT_NAMES[e.event] || e.event),
+          make("span", e.live ? "bt-live" : "", e.live ? "LIVE" : hours < 1 ? "in " + Math.max(1, Math.round(hours * 60)) + " min" : hours < 48 ? "in " + Math.round(hours) + " h" : "in " + Math.round(hours / 24) + " days"));
+        list.append(line);
+      }
+      if (!events.length) list.append(make("div", "bt-group", "Nothing published"));
+      foot.textContent = source.realm + " · your local time. The game publishes seven days ahead; Snowman, Grinch and the like come back by respawn, see Timers.";
+    }
     function render() {
       const source = data.find(r => r.realm === realms.value);
       const scroll = list.scrollTop;
@@ -7561,6 +7590,12 @@
       clocks = [];
       if (!source) {
         foot.textContent = "Waiting for a connected realm…";
+        return;
+      }
+      if (week) {
+        renderWeek(source);
+        list.scrollTop = scroll;
+        fit();
         return;
       }
       const rows = source.bosses;
@@ -7654,6 +7689,8 @@
       ["Catalog", "▦", "Open the client-free Adventure Land equipment catalog", panel("catalog", "Catalog"), "catalog", true],
       ["Timers", "◷", "World boss timers", openBossTimers, "market", true],
       ["Bestiary", "▤", "Open the client-free CaracAL bestiary", panel("bestiary", "Bestiary"), "bestiary", true],
+      ["Drops", "🎲", "How many kills an item takes", panel("drop-calculator", "Drop Calculator"), "bestiary", true],
+      ["Characters", "🧳", "Gear and bags of all your characters, and storage characters", panel("alts", "Characters"), "storage"],
       ["Skills", "✦", "Open the client-free Adventure Land skills catalog", panel("skills", "Skills"), "skills", true],
       ["Inspect stand", "🛒", "Show the items currently listed on the merchant stand", panel("merchant-stand", "Inspect stand"), "stand"],
       ["Market trends", "📈", "Show market price trends and player market", panel("merchant-market-trends", "Market trends"), "market", true],
@@ -9972,6 +10009,8 @@
       ["Catalog", "Equipment & item catalog", () => operationsOpenScriptDashboard("catalog", "Catalog")],
       ["Timers", "World boss schedule", openBossTimers],
       ["Bestiary", "Monster stats & drops", () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
+      ["Drop calculator", "Kills and hours until an item drops", () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
+      ["Characters", "Gear and bags of all characters, storage", () => operationsOpenScriptDashboard("alts", "Characters")],
       ["Skills", "Adventure Land skills", () => operationsOpenScriptDashboard("skills", "Skills")],
       ["Market trends", "Merchant price trends", () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
       ["Gear Tiers", "Gear progression tiers", () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
@@ -13663,8 +13702,12 @@
       const recorded = ledger?.recordedFrom ? `Recorded since ${new Date(ledger.recordedFrom).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ledger ? "Nothing recorded yet" : "Loading…";
 
       const acct = operationsAccountGold(snapshots);
-      const histPts = operationsGoldBalanceHistory(snapshots, since, "accountGold") || [];
+      const balanceSince = ledger?.recordedFrom ? Math.max(since, ledger.recordedFrom) : since;
+      const histPts = operationsGoldBalanceHistory(snapshots, balanceSince, "accountGold") || [];
       const netDelta = histPts.length >= 2 ? (histPts[histPts.length - 1].value - histPts[0].value) : null;
+      const netSub = histPts.length >= 2
+        ? `${operationsFormatCompact(histPts[0].value)} → ${operationsFormatCompact(histPts[histPts.length - 1].value)} since ${new Date(histPts[0].time).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`
+        : "Need more samples";
 
       const tabRow = operationsMake("div");
       tabRow.style.cssText = "display:flex;gap:6px;";
@@ -13706,7 +13749,7 @@
       addKpi(
         `Net Change (${range})`,
         netDelta !== null ? `${netDelta >= 0 ? "+" : ""}${operationsFormatCompact(netDelta)}` : "—",
-        histPts.length >= 2 ? "From balance history" : "Need more samples",
+        netSub,
         netDelta === null ? "#94a3b8" : netDelta >= 0 ? "#4ade80" : "#f87171",
       );
       addKpi(
@@ -13909,6 +13952,37 @@
       mHead.append(operationsMake("span", "clive-panel-title", "CaracAL+ Controls & Panels"), closeBtn);
       const mBody = operationsMake("div", "clive-modal-body");
 
+      const classSettingsFor = (charName, ctype, isStorage) => {
+        if (isStorage) return { id: "alts", label: "Characters", icon: "🧳" };
+        const role = String(ctype || "").toLowerCase();
+        if (role === "merchant") {
+          const teamMerchant = String(window.CARACAL_TEAM?.merchant || "").trim();
+          if (teamMerchant && charName && charName !== teamMerchant) {
+            return { id: "alts", label: "Characters", icon: "🧳" };
+          }
+          return { id: "merchant-config", label: "Merchant Settings", icon: "🏪" };
+        }
+        return ({
+          warrior: { id: "trio-warrior-options", label: "Warrior Options", icon: "⚔️" },
+          priest: { id: "trio-priest-options", label: "Priest Options", icon: "✚" },
+          ranger: { id: "trio-ranger-options", label: "Ranger Options", icon: "🏹" },
+          rogue: { id: "trio-rogue-options", label: "Rogue Options", icon: "🗡️" },
+          mage: { id: "trio-mage-options", label: "Mage Options", icon: "🔮" },
+        })[role] || null;
+      };
+      const makeClassSettingsButton = (charName, ctype, isStorage) => {
+        const target = classSettingsFor(charName, ctype, isStorage);
+        if (!target) return null;
+        const locked = operationsViewOnly && !OPERATIONS_PUBLIC_PANELS.includes(target.id);
+        const btn = operationsMake("button", "clive-ctrl-tile", target.icon);
+        btn.type = "button";
+        btn.disabled = locked;
+        btn.style.cssText = "padding:4px 8px;min-width:30px;justify-content:center;";
+        btn.title = locked ? `${target.label} · Sign in required` : `Open ${target.label} (${charName})`;
+        btn.setAttribute("aria-label", btn.title);
+        btn.addEventListener("click", () => { closeCtrl(); operationsOpenScriptDashboard(target.id, target.label, charName); });
+        return btn;
+      };
       mBody.appendChild(operationsMake("div", "clive-section-label", operationsViewOnly ? "Character Controls (Sign in required)" : "Character Controls"));
       snapshots.forEach((s) => {
         const row = operationsMake("div", `clive-char-ctrl-row${liveCardDragged === s.name ? " is-dragged" : ""}`);
@@ -13966,7 +14040,9 @@
           operationsLiveControlsModalOpen = false;
           void liveClientOpen(s.name);
         });
-        btns.append(manualBtn, settingsBtn, toggleBtn, stopBtn);
+        const classBtn = makeClassSettingsButton(s.name, s.ctype || cState?.ctype, Boolean(cState?.storage));
+        if (classBtn) btns.append(manualBtn, classBtn, settingsBtn, toggleBtn, stopBtn);
+        else btns.append(manualBtn, settingsBtn, toggleBtn, stopBtn);
         row.append(meta, btns);
         mBody.appendChild(row);
       });
@@ -14017,9 +14093,9 @@
           );
           const btns = operationsMake("div");
           btns.style.cssText = "display:flex;gap:5px;flex-wrap:nowrap;flex-shrink:0;";
-          const slotFull = c.isMerchant ? merchantUsed >= 1 : combatUsed >= 3;
+          const slotFull = c.storage || (c.isMerchant ? merchantUsed >= 1 : combatUsed >= 3);
           const slotReason = c.isMerchant
-            ? `Merchant slot in use (${merchantUsed}/1). Stop or pause the active merchant first.`
+            ? c.storage ? "Tagged for storage in the Characters window" : `Merchant slot in use (${merchantUsed}/1). Stop or pause the active merchant first.`
             : `Combat slots full (${combatUsed}/3). Stop or pause a combat character first.`;
           const startBtn = operationsMake("button", "clive-ctrl-tile", "▶");
           startBtn.type = "button";
@@ -14048,7 +14124,9 @@
           settingsBtn.title = operationsViewOnly ? `${c.name} Settings · Sign in required` : `Open ${c.name} Settings`;
           settingsBtn.setAttribute("aria-label", settingsBtn.title);
           settingsBtn.addEventListener("click", () => { closeCtrl(); openSettingsPanel(c.name); });
-          btns.append(settingsBtn, startBtn);
+          const classBtn = makeClassSettingsButton(c.name, c.ctype, Boolean(c.storage));
+          if (classBtn) btns.append(classBtn, settingsBtn, startBtn);
+          else btns.append(settingsBtn, startBtn);
           row.append(meta, btns);
           inactiveGrid.appendChild(row);
         });
@@ -14087,32 +14165,9 @@
           return tile;
         };
         const mainItems = groupKey === "Trio" ? items.filter((d) => !TRIO_CLASS_IDS.has(d.id)) : items;
-        const classItems = groupKey === "Trio" ? items.filter((d) => TRIO_CLASS_IDS.has(d.id)) : [];
         const g = operationsMake("div", "clive-ctrl-grid");
         mainItems.forEach((d) => g.appendChild(renderTile(d)));
         mBody.appendChild(g);
-        if (classItems.length) {
-          const classWrap = operationsMake("div", "clive-ctrl-classes");
-          Object.assign(classWrap.style, {
-            marginTop: "8px",
-            marginLeft: "14px",
-            paddingLeft: "10px",
-            borderLeft: "2px solid rgba(142, 241, 255, 0.25)",
-          });
-          const classLbl = operationsMake("div", "", "Class Settings");
-          Object.assign(classLbl.style, {
-            fontSize: "9px",
-            fontWeight: "700",
-            letterSpacing: "0.7px",
-            textTransform: "uppercase",
-            color: "#898ca3",
-            marginBottom: "5px",
-          });
-          const classGrid = operationsMake("div", "clive-ctrl-grid");
-          classItems.forEach((d) => classGrid.appendChild(renderTile(d)));
-          classWrap.append(classLbl, classGrid);
-          mBody.appendChild(classWrap);
-        }
       };
 
       addDashboardGroup("Trio Dashboards", "Trio");
@@ -14126,6 +14181,8 @@
         ["Timers", "◷", true, openBossTimers],
         ["Bestiary", "▤", true, () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
         ["Catalog", "▦", true, () => operationsOpenScriptDashboard("catalog", "Catalog")],
+        ["Characters", "🧳", false, () => operationsOpenScriptDashboard("alts", "Characters")],
+        ["Drops", "🎲", true, () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
         ["Gear Tiers", "⚔", true, () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
         ["Ledger", "📒", true, () => { operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
         ["Mail", "✉", false, () => operationsOpenScriptDashboard("mail", "Mail")],
@@ -15845,7 +15902,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-122";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-126";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
@@ -16750,6 +16807,7 @@
     let saveFailed = false;
     let restartButton = null;
     let characterSelect = null;
+    const characterOnly = panel.dataset.settingsMode === "character";
 
     const form = document.createElement("form");
     form.addEventListener("submit", async (event) => {
@@ -16799,15 +16857,18 @@
         if (!characterResponse.ok || !characterPayload.ok) {
           throw new Error(characterPayload.error || "The character settings were not accepted");
         }
-        const globalResponse = await fetch("/pi-settings/global", {
-          method: "PUT",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(globalPatch),
-          cache: "no-store",
-        });
-        const globalPayload = await globalResponse.json().catch(() => ({}));
-        if (!globalResponse.ok || !globalPayload.ok) {
-          throw new Error(globalPayload.error || "The global settings were not accepted");
+        let globalPayload = {};
+        if (!characterOnly) {
+          const globalResponse = await fetch("/pi-settings/global", {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(globalPatch),
+            cache: "no-store",
+          });
+          globalPayload = await globalResponse.json().catch(() => ({}));
+          if (!globalResponse.ok || !globalPayload.ok) {
+            throw new Error(globalPayload.error || "The global settings were not accepted");
+          }
         }
         settingsSnapshot = globalPayload.settings || characterPayload.settings || snapshot;
         renderHubMinimapViews();
@@ -16838,11 +16899,13 @@
       "Character settings",
       "These are the per-character fields CaracAL reads from config.js. Saving a running character's realm, script, TypeScript path, or version restarts its headless client.",
     );
-    characterSelect = settingsSelect(
-      characters.map((entry) => entry.name),
-      selectedCharacterName,
-    );
-    characterSection.appendChild(settingsRow("Character", characterSelect));
+    if (!characterOnly) {
+      characterSelect = settingsSelect(
+        characters.map((entry) => entry.name),
+        selectedCharacterName,
+      );
+      characterSection.appendChild(settingsRow("Character", characterSelect));
+    }
     const syncRow = style(document.createElement("div"), {
       display: "flex",
       justifyContent: "flex-end",
@@ -16877,7 +16940,7 @@
     }, true);
     syncButton.title = "Refresh the character list from the game account";
     syncRow.appendChild(syncButton);
-    characterSection.appendChild(syncRow);
+    if (!characterOnly) characterSection.appendChild(syncRow);
     const characterFields = style(document.createElement("div"), { marginTop: "6px" });
     characterSection.appendChild(characterFields);
 
@@ -16903,7 +16966,7 @@
         settingsRow("TypeScript path", typescript, "Relative to TYPECODE.out; setting one code path clears the other."),
       );
     }
-    characterSelect.addEventListener("change", () => renderCharacterFields(characterSelect.value));
+    characterSelect?.addEventListener("change", () => renderCharacterFields(characterSelect.value));
     renderCharacterFields(selectedCharacterName);
 
     const globalInputs = {
@@ -17035,7 +17098,11 @@
     const saveButton = settingsPanelButton("Save settings", () => form.requestSubmit());
     const closeButton = settingsPanelButton("Close", closeSettingsPanel, true);
     actions.append(restartButton, closeButton, saveButton);
-    form.append(setupSection, characterSection, globalSection, optionalMenusSection, codeSyncSection, securityNote, actions);
+    if (characterOnly) {
+      form.append(characterSection, securityNote, actions);
+    } else {
+      form.append(setupSection, characterSection, globalSection, optionalMenusSection, codeSyncSection, securityNote, actions);
+    }
     body.appendChild(form);
   }
 
@@ -17091,6 +17158,7 @@
       boxShadow: "0 8px 32px rgba(0,0,0,.75)",
     });
     panel.id = SETTINGS_PANEL_ID;
+    panel.dataset.settingsMode = initialName ? "character" : "full";
 
     const header = style(document.createElement("div"), {
       display: "flex",
@@ -17103,7 +17171,7 @@
       color: "#f0c766",
       font: "bold 15px system-ui, sans-serif",
     });
-    title.textContent = "CaracAL settings";
+    title.textContent = initialName ? `CaracAL settings — ${initialName}` : "CaracAL settings";
     header.append(title, settingsPanelButton("Close", closeSettingsPanel, true));
     const status = style(document.createElement("div"), {
       minHeight: "16px",

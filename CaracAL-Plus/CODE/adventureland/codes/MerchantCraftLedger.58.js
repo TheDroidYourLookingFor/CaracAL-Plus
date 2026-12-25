@@ -77,6 +77,14 @@ async function fundedCraft(kind, indexes, scrollIndex, offeringIndex, intent) {
                 !merchantUpgradePolicyActive(character.items[index]);
         }))
         return { deferred: true };
+    if (kind === "upgrade" && typeof luckySlotPlace === "function") {
+        var moved = await luckySlotPlace(indexes[0]);
+        indexes = indexes.map(moved);
+        scrollIndex = moved(scrollIndex);
+        offeringIndex = offeringIndex == null ? offeringIndex : moved(offeringIndex);
+        intent = captureCraftIntent(kind, indexes, scrollIndex, offeringIndex);
+        if (!intent) return { deferred: true };
+    }
     var scroll = character.items[scrollIndex];
     var offering = offeringIndex === undefined || offeringIndex === null ? null : character.items[offeringIndex];
     if (!scroll || (offeringIndex != null && !offering)) return { deferred: true };
@@ -629,4 +637,103 @@ function craftSuppliesAvailable(item, kind, offering, rule) {
     return item && findItem(scrollName, undefined, true) !== -1 &&
         (!offering || findItem(offering, undefined, true) !== -1) &&
         !!craftFundingPlan([scrollName, offering]);
+}
+
+var LUCKY_SLOT_IMPORT_KEY = alStorageKey(character.name, "LuckySlotCalibration", "lucky_slot_calibration_rolls_v2", "droid_lucky_slot_import_v2");
+var LUCKY_SLOT_OWN_KEY = alStorageKey(character.name, "LuckySlotCalibration", "observed", "droid_lucky_slot_observed_v1");
+var LUCKY_SLOT_STATUS_KEY = alStorageKey(character.name, "LuckySlotCalibration", "status", "droid_lucky_slot_status_v1");
+var LUCKY_SLOT_COUNT = 42;
+var LUCKY_SLOT_SURE = 0.999;
+var luckySlotSocket = null, luckySlotLastRoll = "", luckySlotCheckedAt = 0;
+
+/**
+ * How likely each bag slot is the lucky one. The server improves 60% of the upgrade rolls made in that slot: 0.75% show as
+ * 0000 instead of 0.01%, and 1.48% are above 0.963 instead of 3.69%.
+ */
+function luckySlotOdds(sources) {
+    var scores = [];
+    for (var slot = 0; slot < LUCKY_SLOT_COUNT; slot++) {
+        var score = 0;
+        sources.forEach(function (rolls) {
+            var seen = rolls && rolls[slot];
+            if (!seen) return;
+            var total = Math.max(0, Number(seen.total) || 0), zero = Math.min(total, Math.max(0, Number(seen.zero) || 0));
+            var high = Math.min(total - zero, Math.max(0, Number(seen.high) || 0));
+            score += zero * Math.log(0.007486 / 0.0001) + high * Math.log(0.01476 / 0.0369) + (total - zero - high) * Math.log(0.977754 / 0.963);
+        });
+        scores.push(score);
+    }
+    var top = Math.max.apply(null, scores), weights = scores.map(function (score) { return Math.exp(score - top); });
+    var sum = weights.reduce(function (a, b) { return a + b; }, 0);
+    return weights.map(function (weight) { return weight / sum; });
+}
+
+/** What is known so far, published for the dashboard. */
+function luckySlotStatus() {
+    var sources = [get(LUCKY_SLOT_IMPORT_KEY), get(LUCKY_SLOT_OWN_KEY)], odds = luckySlotOdds(sources), best = odds.indexOf(Math.max.apply(null, odds));
+    function rolls(slot) { return sources.reduce(function (sum, source) { return sum + (Number(source && source[slot] && source[slot].total) || 0); }, 0); }
+    var total = odds.reduce(function (sum, _, slot) { return sum + rolls(slot); }, 0);
+    return { best: total ? best : null, chance: total ? odds[best] : 0, found: odds[best] >= LUCKY_SLOT_SURE && rolls(best) >= 100, total: total, odds: odds,
+        rolls: odds.map(function (_, slot) { return rolls(slot); }) };
+}
+
+/** Counts one packet of the running upgrade. The digits come one by one, the last one first, and the full roll can come twice. */
+function luckySlotObserve(data) {
+    var p = data && data.p, slot = Number(data && data.num);
+    if (!p || !Array.isArray(p.nums) || !/^scroll\d$/.test(String(p.scroll)) || !(slot >= 0 && slot < LUCKY_SLOT_COUNT)) return false;
+    if (p.nums.length < 4) { luckySlotLastRoll = ""; return false; }
+    var digits = p.nums.slice(0, 4).reverse().join(""), key = slot + ":" + digits;
+    if (!/^\d{4}$/.test(digits) || key === luckySlotLastRoll) return false;
+    luckySlotLastRoll = key;
+    var own = get(LUCKY_SLOT_OWN_KEY) || {}, seen = own[slot] || { zero: 0, high: 0, total: 0 };
+    seen.total++;
+    if (digits === "0000") seen.zero++;
+    else if (Number(digits) > 9630) seen.high++;
+    own[slot] = seen;
+    set(LUCKY_SLOT_OWN_KEY, own);
+    set(LUCKY_SLOT_STATUS_KEY, Object.assign(luckySlotStatus(), { at: now() }));
+    return true;
+}
+
+/** Listens to the game's upgrade rolls, also after a reconnect, and keeps the published numbers up to date after an import. */
+function luckySlotWatch() {
+    if (now() - luckySlotCheckedAt < 10000) return;
+    luckySlotCheckedAt = now();
+    var socket = typeof parent !== "undefined" && parent.socket;
+    if (socket && socket !== luckySlotSocket && typeof socket.on === "function") {
+        luckySlotSocket = socket;
+        socket.on("q_data", function (data) {
+            try { luckySlotObserve(data); } catch (error) { logError("Lucky slot", error); }
+        });
+    }
+    var status = luckySlotStatus(), saved = get(LUCKY_SLOT_STATUS_KEY);
+    if (!saved || saved.total !== status.total || saved.best !== status.best) set(LUCKY_SLOT_STATUS_KEY, Object.assign(status, { at: now() }));
+}
+
+/** The lucky slot once it is known, else a likely one, so that ordinary upgrades find it. */
+function luckySlotPick() {
+    if (MERCHANT_CONFIG.production.policy && MERCHANT_CONFIG.production.policy.slotMode === "off") return -1;
+    var status = luckySlotStatus();
+    if (status.found) return status.best;
+    for (var slot = 0, left = Math.random(); slot < LUCKY_SLOT_COUNT; slot++) if ((left -= status.odds[slot]) <= 0) return slot;
+    return status.best === null ? -1 : status.best;
+}
+
+/** Moves the piece to the slot to upgrade in. Returns how bag slots moved: old slot to new slot. */
+async function luckySlotPlace(index) {
+    var stay = function (slot) { return slot; }, target = -1;
+    try {
+        target = luckySlotPick();
+        var item = character.items[index], other = character.items[target];
+        if (target < 0 || target === index || target >= character.items.length || !item || other && other.name === "placeholder") return stay;
+        var wanted = craftItemIdentity(item);
+        Promise.resolve(swap(index, target)).catch(function () { });
+        for (var until = now() + 1500; craftItemIdentity(character.items[target]) !== wanted && now() < until;) await sleep(50);
+        if (typeof invalidateInventoryCaches === "function") invalidateInventoryCaches();
+        if (craftItemIdentity(character.items[target]) !== wanted) return stay;
+    } catch (error) {
+        logError("Lucky slot", error);
+        return stay;
+    }
+    return function (slot) { return slot === index ? target : slot === target ? index : slot; };
 }

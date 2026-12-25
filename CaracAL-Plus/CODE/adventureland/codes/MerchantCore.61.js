@@ -665,6 +665,7 @@ function merchantCraftReconciliationPending() {
 function isProtectedMerchantItem(item, allowUpgradeExcessSale) {
 
     if (merchantCraftReconciliationPending()) return true;
+    if (item && typeof statScrollHolds === "function" && statScrollHolds(item)) return true;
     if (item && merchantNeverSellItem(item)) return true;
     var rule = item && MERCHANT_CONFIG.lootRules && MERCHANT_CONFIG.lootRules[item.name];
     var ruleAction = merchantLootRuleAction(item);
@@ -695,6 +696,7 @@ function hasProductionRule(item) {
 
 function shouldKeep(item, forCourierSpace) {
     if (!item || item.l || item.b) return true;
+    if (typeof statScrollHolds === "function" && statScrollHolds(item)) return true;
     if (typeof courierRequestedGearItem === "function" && courierRequestedGearItem(item)) return true;
     if (mrt.courierSuppliesHeld && (item.name === courierVitalityElixirName() || item.name === courierVitalityFallbackName())) return true;
 

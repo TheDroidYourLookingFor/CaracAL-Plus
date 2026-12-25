@@ -201,7 +201,7 @@ function rogueDamageOptions() {
         rogueSkillOptionsAt = now() + 3000;
         var leader = alTeam().leader;
         var snapshot = leader && alStorageRead(alStorageKey(leader, "Trio", "sessionOptions"), null);
-        rogueSkillOptions = snapshot?.classOptions?.rogue || {};
+        rogueSkillOptions = Object.assign({}, snapshot?.classOptions?.rogue, snapshot?.characterOptions?.[character.name]);
     }
     return rogueSkillOptions;
 }

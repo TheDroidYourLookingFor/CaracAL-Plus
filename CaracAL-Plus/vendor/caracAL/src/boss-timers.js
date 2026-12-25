@@ -35,7 +35,10 @@ function readBossTimers(game, now = Date.now()) {
       maxHp: live && Number.isFinite(status.max_hp) ? status.max_hp : null
     });
   }
-  return { realm: String(schedule.realm), clock, bosses };
+  const calendar = (schedule.events || []).filter(e => timestamp(e.at) && (e.status === "live" || e.status === "scheduled" && e.at > clock))
+    .sort((a,b) => a.at - b.at).slice(0, 60).map(e => ({ event: String(e.event), at: e.at, live: e.status === "live" }));
+  const repeats = (schedule.repeats || []).filter(e => timestamp(e.at)).map(e => ({ event: String(e.event), at: e.at, every: Number(e.every) || 0 }));
+  return { realm: String(schedule.realm), clock, bosses, calendar, repeats };
 }
 
 /** Coalesce characters on the same realm. Drop stopped and stale sources. */

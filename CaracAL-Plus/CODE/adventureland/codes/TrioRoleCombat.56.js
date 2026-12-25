@@ -158,7 +158,7 @@ function combatProjection(monster, states) {
     if (tank && priest) {
         var healRange = (G.skills.heal && G.skills.heal.range) || priest.range || 0;
         var enoughMp = priest.mp >= Math.max((priest.mp_cost || 0) * CONFIG.priestMinimumHealCasts,
-            Math.min(CONFIG.priestHealingReserveMp, (priest.max_mp || 0) * trioClassOption("priest", "potionMpBelow")));
+            Math.min(CONFIG.priestHealingReserveMp, (priest.max_mp || 0) * trioClassOption("priest", "potionMpBelow", priest.name)));
         canHeal = enoughMp && priest.mp > 0 && priest.map === tank.map && priest.instance === tank.instance &&
             Math.hypot(priest.x - tank.x, priest.y - tank.y) <= healRange * 0.90;
     }
@@ -196,7 +196,7 @@ function survivableCombat(monster, states, manualTarget) {
         (!manualTarget && projection.seconds > CONFIG.maxQuickKillSeconds)) return false;
     var recovery = projection.healingPerSecond + projection.potionHps;
     if (projection.incomingDps > recovery * 1.8) return false;
-    var healthBudget = Math.max(0, tank.hp - tank.max_hp * trioClassOption(tank.ctype || "warrior", "retreatBelow")) * 0.70;
+    var healthBudget = Math.max(0, tank.hp - tank.max_hp * trioClassOption(tank.ctype || "warrior", "retreatBelow", tank.name)) * 0.70;
     if (projection.incomingDps * projection.seconds > healthBudget + projection.healingPerSecond * projection.seconds) return false;
     return (monster.evasion || 0) <= 30 && (monster.avoidance || 0) <= 30 &&
         (monster.dreturn || 0) <= 100 && (monster.reflection || 0) <= 10;

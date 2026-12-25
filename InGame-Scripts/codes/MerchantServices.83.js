@@ -1504,6 +1504,11 @@ async function upgradeGoalWork(job, path, owner) {
         if (upgradeGoalStopped(job)) return;
         var level = job.pieces[0], step = path[level], index = upgradeGoalSlot(job.name, level), scrollIndex = findItem(step.scroll, undefined, true);
         if (scrollIndex < 0) return;
+        if (typeof luckySlotPlace === "function") {
+            var moved = await luckySlotPlace(index);
+            index = moved(index);
+            scrollIndex = moved(scrollIndex);
+        }
         upgradeGoalSave(job, "Upgrading " + job.name + " +" + level + " to +" + (level + 1));
         await useProduction();
         merchantOperationCheckpoint(owner);
@@ -1605,4 +1610,233 @@ async function runUpgradeGoal() {
         upgradeGoalSave(job, "Interrupted; continues shortly");
         throw error;
     }
+}
+
+var STAT_SCROLL_REQUEST_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "StatScroll", "request", "droid_stat_scroll_request_v1");
+var STAT_SCROLL_STATUS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "StatScroll", "status", "droid_stat_scroll_status_v1");
+var STAT_SCROLLS = { str: "strscroll", int: "intscroll", dex: "dexscroll", vit: "vitscroll" };
+var STAT_SCROLL_NEEDED = [1, 10, 100, 1000, 9999];
+var statScrollCheckedAt = 0;
+
+/** The level an item is meant to reach by the upgrade list, or 0. */
+function statScrollGoal(name) {
+    return (MERCHANT_CONFIG.production.upgradeRules || []).reduce(function (level, rule) { return rule.name === name ? Math.max(level, Number(rule.maxLevel) || 0) : level; }, 0);
+}
+
+/** The order to work on, or null. Pieces he holds are always brought back first, so a new order waits for them. */
+function statScrollJob() {
+    var request = get(STAT_SCROLL_REQUEST_KEY), job = get(STAT_SCROLL_STATUS_KEY), open = job && !job.finishedAt;
+    if (open) {
+        if (request && request.id !== job.id && !job.stopping) { job.stopping = true; job.retryAt = 0; statScrollSave(job, "Stopping"); }
+        return job;
+    }
+    if (!request || request.source !== "CaracAL+" || typeof request.id !== "string" || request.op === "stop" || job && job.id === request.id ||
+        now() - Number(request.requestedAt) > 10 * 60 * 1000 || !Array.isArray(request.items)) return null;
+    job = { id: request.id, startedAt: now(), finishedAt: 0, step: "Waiting for the Merchant to be free", spent: 0, maxGold: Math.max(0, Number(request.maxGold) || 0), retryAt: 0, tries: 0,
+        items: request.items.slice(0, 12).map(function (item) {
+            return { member: String(item.member || ""), slot: String(item.slot || ""), name: String(item.name || ""), level: Number(item.level) || 0, stat: String(item.stat || ""), state: "waiting" };
+        }) };
+    job.items.forEach(function (item) {
+        var def = G.items[item.name], goal = statScrollGoal(item.name);
+        if (!def || !def.stat || !STAT_SCROLLS[item.stat] || MERCHANT_TEAM.indexOf(item.member) < 0) { item.state = "failed"; item.why = "cannot take a stat scroll"; }
+        else if (item.level < goal) { item.state = "failed"; item.why = "still below its goal of +" + goal; }
+    });
+    set(STAT_SCROLL_STATUS_KEY, job);
+    return job;
+}
+
+function statScrollSave(job, step) {
+    if (step) { job.step = step; setMerchantStep(step); }
+    job.updatedAt = now();
+    set(STAT_SCROLL_STATUS_KEY, job);
+}
+
+/** Worn gear that he has with him for a scroll. No other job may sell, bank, upgrade or give it away. */
+function statScrollHolds(item) {
+    var job = item && get(STAT_SCROLL_STATUS_KEY);
+    return !!job && !job.finishedAt && job.items.some(function (entry) { return entry.state === "held" && entry.name === item.name && entry.level === itemLevel(item); });
+}
+
+function statScrollNeeded() {
+    if (now() - statScrollCheckedAt < 1500) return false;
+    statScrollCheckedAt = now();
+    var job = statScrollJob();
+    return !!job && now() >= (job.retryAt || 0) && !mrt.forceCourier && !safeCraftState.pending && !craftLedger.pending && !trioCaveUnderway() && !courierTrioAtRaidBoss() &&
+        (job.items.some(function (item) { return item.state === "held"; }) || !courierTripNeeded());
+}
+
+function statScrollBagSlot(entry, done) {
+    return character.items.findIndex(function (item) { return item && item.name === entry.name && itemLevel(item) === entry.level && !item.l && (done === undefined || (item.stat_type === entry.stat) === done); });
+}
+
+/** How many scrolls these pieces take, by scroll. */
+function statScrollBill(items) {
+    var need = {};
+    items.forEach(function (entry) {
+        var scroll = STAT_SCROLLS[entry.stat], grade = Math.max(0, item_grade({ name: entry.name, level: entry.level }));
+        need[scroll] = (need[scroll] || 0) + STAT_SCROLL_NEEDED[Math.min(4, grade)];
+    });
+    return need;
+}
+
+/** Scrolls from the bank first, the rest from the vendor. Returns why it cannot be done, or null. */
+async function statScrollShop(job, items, owner) {
+    var need = statScrollBill(items), reserve = Number(MERCHANT_CONFIG.production.reserveGold) || 0;
+    var own = function (scroll) { return merchantTotalItemQuantity(scroll); };
+    var banked = Object.keys(need).some(function (scroll) { return own(scroll) < need[scroll] && craftMaterialStock(scroll) > own(scroll); });
+    if (banked && MERCHANT_CONFIG.bank.enabled) {
+        statScrollSave(job, "Taking stat scrolls out of the bank");
+        await merchantFetchBankItems(need, "production", owner);
+        invalidateInventoryCaches();
+    }
+    var missing = Object.keys(need).filter(function (scroll) { return own(scroll) < need[scroll]; });
+    var gold = missing.reduce(function (sum, scroll) { return sum + (need[scroll] - own(scroll)) * G.items[scroll].g; }, 0);
+    var shop = G.npcs.scrolls && G.npcs.scrolls.items || [];
+    if (missing.some(function (scroll) { return shop.indexOf(scroll) < 0; })) return "The vendor does not sell " + missing.join(", ") + " and the bank has too few";
+    if (job.spent + gold > job.maxGold) return "It would cost more than the " + job.maxGold.toLocaleString() + " gold you agreed to";
+    if (character.gold - reserve < gold && MERCHANT_CONFIG.bank.enabled) {
+        statScrollSave(job, "Fetching gold for the stat scrolls");
+        await merchantRefreshBank("production", owner);
+        var short = Math.min(Number(character.bank.gold) || 0, Math.ceil(gold + reserve - character.gold));
+        if (short > 0) {
+            await merchantAwait("Bank withdrawal", bank_withdraw(short), owner);
+            await merchantOperationAwait(sleep(500), owner);
+        }
+    }
+    if (character.gold < gold) return "Not enough gold";
+    for (var scroll of missing) {
+        var count = need[scroll] - own(scroll), before = own(scroll);
+        statScrollSave(job, "Buying " + count + " " + scroll);
+        await merchantGoNpc(find_npc("scrolls"), "scrolls");
+        var result = await merchantAwait("Buy stat scrolls", buy(scroll, count), owner);
+        if (result && (result.failed || result.success === false)) throw result;
+        for (var until = now() + 3000; own(scroll) < before + count && now() < until;) { await merchantOperationAwait(sleep(100), owner); invalidateInventoryCaches(); }
+        job.spent += Math.max(0, own(scroll) - before) * G.items[scroll].g;
+        statScrollSave(job);
+        if (own(scroll) < need[scroll]) throw new Error("The vendor did not hand over the stat scrolls");
+    }
+    return null;
+}
+
+/** Walks up to a character until items can change hands. */
+async function statScrollVisit(name, owner) {
+    for (var tries = 0; tries < 4; tries++) {
+        merchantOperationCheckpoint(owner);
+        if (merchantCourierPlayerInRange(name)) return;
+        var state = readCourierRequest(name) || get(courierRequestKey(name));
+        if (!state || !state.map || now() - state.updatedAt > 60000 || state.serverRegion !== server.region || state.serverId !== server.id) throw new Error(name + " is not on this server");
+        await merchantOperationAwait(merchantGo({ map: state.map, x: state.x, y: state.y }, { useTown: false }), owner);
+        await merchantOperationAwait(sleep(400), owner);
+    }
+    if (!merchantCourierPlayerInRange(name)) throw new Error("Could not catch up with " + name);
+}
+
+/** Asks a character to take gear off and hand it over, or to put on what was sent. Waits for the answer. */
+async function statScrollAsk(name, items, owner) {
+    var id = "stat:" + name + ":" + now();
+    window.localStorage.setItem(name + ".MerchantDeliver.equipRequest", JSON.stringify({ id: id, merchant: character.name, requestedAt: now(), items: items }));
+    for (var until = now() + 15000; now() < until;) {
+        await merchantOperationAwait(sleep(300), owner);
+        try {
+            var ack = JSON.parse(window.localStorage.getItem(name + ".MerchantDeliver.equipAck") || "null");
+            if (ack && ack.id === id) return ack.results || [];
+        } catch (_) { }
+    }
+    return [];
+}
+
+async function statScrollReturn(job, name, held, owner) {
+    statScrollSave(job, "Bringing " + held.length + " piece(s) back to " + name);
+    await statScrollVisit(name, owner);
+    for (var entry of held) {
+        var index = statScrollBagSlot(entry, true);
+        if (index < 0) index = statScrollBagSlot(entry);
+        if (index >= 0) await merchantAwait("Return scrolled gear", send_item(name, index, 1), owner);
+        await merchantOperationAwait(sleep(350), owner);
+    }
+    var results = await statScrollAsk(name, held.map(function (entry) { return { name: entry.name, level: entry.level, targetSlot: entry.slot }; }), owner);
+    invalidateInventoryCaches();
+    held.forEach(function (entry) {
+        if (statScrollBagSlot(entry) >= 0) return;
+        entry.state = entry.scrolled ? "done" : "failed";
+        if (!results.some(function (result) { return result.name === entry.name && result.slot === entry.slot && result.ok; })) entry.why = "is in the bag of " + name + ", not put on";
+    });
+    statScrollSave(job);
+}
+
+/** One character at a time: scrolls first, then fetch the gear, scroll it at the anvil and bring it straight back. */
+async function runStatScroll() {
+    var job = statScrollJob(), owner = merchantOperationOwner();
+    if (!job) return;
+    var of = function (state, name) { return job.items.filter(function (item) { return item.state === state && (!name || item.member === name); }); };
+    try {
+        for (var name of Array.from(new Set(job.items.map(function (item) { return item.member; })))) {
+            var waiting = job.stopping ? [] : of("waiting", name);
+            if (waiting.length) {
+                var reason = freeSlots() < waiting.length + 2 ? "Not enough free bag slots" : await statScrollShop(job, waiting.concat(of("held")), owner);
+                if (reason) { waiting.forEach(function (item) { item.state = "failed"; item.why = reason; }); statScrollSave(job); continue; }
+                statScrollSave(job, "Fetching gear from " + name);
+                await statScrollVisit(name, owner);
+                waiting.forEach(function (item) { item.state = "held"; });
+                statScrollSave(job);
+                await statScrollAsk(name, waiting.map(function (item) { return { take: true, name: item.name, level: item.level, targetSlot: item.slot }; }), owner);
+                await merchantOperationAwait(sleep(600), owner);
+                invalidateInventoryCaches();
+                waiting.forEach(function (item) {
+                    if (statScrollBagSlot(item) < 0) { item.state = "failed"; item.why = "was not handed over"; }
+                });
+                statScrollSave(job);
+            }
+            var open = of("held", name);
+            if (!open.length) continue;
+            var scroll = !job.stopping && job.tries < 3;
+            if (scroll && open.some(function (item) { return !item.scrolled && statScrollBagSlot(item, false) >= 0; })) await goToCraftNpc();
+            for (var entry of open) {
+                var index = statScrollBagSlot(entry, false), scrollIndex = findItem(STAT_SCROLLS[entry.stat], undefined, true);
+                if (statScrollBagSlot(entry, true) >= 0) { entry.scrolled = true; continue; }
+                if (!scroll || entry.scrolled || index < 0 || scrollIndex < 0) continue;
+                statScrollSave(job, "Adding " + entry.stat.toUpperCase() + " to " + entry.name + " +" + entry.level);
+                await merchantAwait("Stat scroll", upgrade(index, scrollIndex), owner);
+                await waitQueue("upgrade", 60000);
+                for (var until = now() + 5000; statScrollBagSlot(entry, true) < 0 && now() < until;) await merchantOperationAwait(sleep(100), owner);
+                entry.scrolled = statScrollBagSlot(entry, true) >= 0;
+                if (!entry.scrolled) entry.why = "the scroll did not take";
+                statScrollSave(job);
+            }
+            await statScrollReturn(job, name, open, owner);
+        }
+        if (job.stopping) of("waiting").forEach(function (item) { item.state = "failed"; item.why = "stopped"; });
+        job.tries = 0;
+        if (!of("held").length && !of("waiting").length) {
+            job.finishedAt = now();
+            job.message = of("done").length + " of " + job.items.length + " pieces got their stat scroll for " + job.spent.toLocaleString() + " gold.";
+            statScrollSave(job, "");
+            merchantActivity("production", job.message, "success");
+            return;
+        }
+        job.retryAt = now() + 15000;
+        statScrollSave(job, "Next try in a moment");
+    } catch (error) {
+        job.retryAt = now() + 45000;
+        if (!(error && error.merchantInterrupted) && ++job.tries >= 3) job.items.forEach(function (item) {
+            if (item.state === "waiting") item.state = "failed";
+            if (!item.scrolled && !item.why) item.why = errMsg(error);
+        });
+        if (!of("held").length && !of("waiting").length) { job.finishedAt = now(); job.message = "Gave up: " + errMsg(error); }
+        statScrollSave(job, job.finishedAt ? "" : "Interrupted; continues shortly");
+        throw error;
+    }
+}
+
+var STORAGE_TRIP_HOLD_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "StorageAlt", "hold", "droid_storage_hold_v1");
+var STORAGE_TRIP_READY_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "StorageAlt", "ready", "droid_storage_ready_v1");
+
+/** The coordinator wants to swap him for a storage character: he starts nothing new and says that he is free. */
+function storageTripWaiting() {
+    var hold = get(STORAGE_TRIP_HOLD_KEY);
+    if (!hold || !hold.id || now() - Number(hold.at) > 20000) return false;
+    var ready = get(STORAGE_TRIP_READY_KEY);
+    if (!ready || ready.id !== hold.id || now() - ready.at > 3000) set(STORAGE_TRIP_READY_KEY, { id: hold.id, at: now() });
+    setMerchantStep("Making room for a storage character");
+    return true;
 }

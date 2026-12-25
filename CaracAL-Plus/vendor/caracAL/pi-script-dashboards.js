@@ -474,7 +474,7 @@
     "merchant-ponty", "merchant-anniversary", "merchant-deliver", "merchant-craft", "trio-options", "trio-warrior-options", "trio-priest-options",
     "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-log", "trio-runtime", "script-storage",
   ]);
-  const STATIC_DASHBOARDS = new Set(["catalog", "bestiary", "gear-tiers"]);
+  const STATIC_DASHBOARDS = new Set(["catalog", "bestiary", "gear-tiers", "alts", "drop-calculator"]);
   let dashboardWindowSequence = 0;
   let dashboardWindowZIndex = 2147483000;
   let activeDashboard = null;
@@ -771,26 +771,60 @@
   }
   let merchantMarketFilter = { query: "", server: "", side: "SELL" };
   let merchantMarketLimit = 60;
-  /** The server's account-wide feed covers every realm. The merchant's own view is the fallback. */
-  async function readRealmMarket() {
-    const trends = activeDashboard === "merchant-market-trends" || !merchantMarketTrends?.listings;
-    const known = merchantMarketState?.source === "realm" && merchantMarketState.trendsView === trends ? merchantMarketState.updatedAt : 0;
-    const response = await fetch(MERCHANT_MARKET_ENDPOINT + "?since=" + known + (trends ? "&trends=1" : ""), { cache: "no-store" });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || payload.source !== "realm") return false;
-    if (!payload.unchanged) {
-      if (payload.trends) merchantMarketTrends = payload.trends;
-      delete payload.trends;
-      merchantMarketState = { ...payload, trendsView: trends };
-    }
+  let merchantMarketStandsAt = 0;
+  let merchantMarketTrendsAt = 0;
+  /** The server's account-wide feed covers every realm. Keeps live stands and trend history updated independently so neither view wipes the other. */
+  async function readRealmMarket(force = false, forDashboard = activeDashboard) {
+    const needTrends = forDashboard === "merchant-market-trends" || !merchantMarketTrends?.listings;
+    const needStands = forDashboard === "merchant-market" || !Array.isArray(merchantMarketState?.playerStands) || !merchantMarketState.playerStands.length;
+    const fetchOne = async (wantTrends) => {
+      const known = force ? 0 : (wantTrends ? merchantMarketTrendsAt : merchantMarketStandsAt);
+      const response = await fetch(MERCHANT_MARKET_ENDPOINT + "?since=" + known + (wantTrends ? "&trends=1" : ""), { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.source !== "realm") return false;
+      const stamp = Number(payload.updatedAt) || 0;
+      if (wantTrends) {
+        if (!payload.unchanged) {
+          if (payload.trends) merchantMarketTrends = payload.trends;
+          merchantMarketTrendsAt = stamp;
+        }
+        const prevStands = Array.isArray(merchantMarketState?.playerStands) ? merchantMarketState.playerStands : [];
+        merchantMarketState = {
+          ...(isObject(merchantMarketState) ? merchantMarketState : {}),
+          live: payload.live ?? merchantMarketState?.live ?? true,
+          source: "realm",
+          updatedAt: merchantMarketStandsAt || stamp || merchantMarketState?.updatedAt || 0,
+          playerStands: prevStands,
+          visibleStandCount: prevStands.length,
+        };
+      } else {
+        if (!payload.unchanged) {
+          const stands = Array.isArray(payload.playerStands) ? payload.playerStands : [];
+          merchantMarketStandsAt = stamp;
+          merchantMarketState = {
+            ...(isObject(merchantMarketState) ? merchantMarketState : {}),
+            ...payload,
+            source: "realm",
+            updatedAt: stamp,
+            playerStands: stands,
+            visibleStandCount: Number(payload.visibleStandCount ?? stands.length),
+          };
+        }
+      }
+      return true;
+    };
+    let ok = false;
+    if (needStands) ok = await fetchOne(false) || ok;
+    if (needTrends) ok = await fetchOne(true) || ok;
+    if (!ok) return false;
     const seen = entry("CaracAL.Market.v1") || entry(MERCHANT_NAME + ".CaracAL.Market.v1");
     const near = Date.now() - (marketTrendTimestamp(seen?.value?.updatedAt) || 0) < 30000 && Array.isArray(seen.value.listings) ? seen.value.listings : [];
     merchantMarketState.nearby = new Map(near.map((listing) => [listing.seller, listing.ownerId || listing.seller]));
     merchantMarketState.server = isObject(seen?.value?.server) ? seen.value.server : null;
     return true;
   }
-  async function readMerchantMarketState(force = false) {
-    if (await readRealmMarket().catch(() => false)) return merchantMarketState;
+  async function readMerchantMarketState(force = false, forDashboard = activeDashboard) {
+    if (await readRealmMarket(force, forDashboard).catch(() => false)) return merchantMarketState;
     const stored = entry("CaracAL.Market.v1") || entry(MERCHANT_NAME + ".CaracAL.Market.v1");
     if (!force && isObject(stored?.value)) {
       const value = stored.value;
@@ -1680,6 +1714,12 @@
         #${WINDOW_ID} .mk-chip.is-deal{background:rgba(111,224,141,.13);color:#7fe99c;border-color:rgba(111,224,141,.35)}
         #${WINDOW_ID} .mk-chip.is-high{background:rgba(255,126,150,.13);color:#ff94a8;border-color:rgba(255,126,150,.35)}
         #${WINDOW_ID} .mk-chip.is-none{background:#151726;color:#78809f;border-color:#252a40}
+        #${WINDOW_ID} .mk-levels{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+        #${WINDOW_ID} .mk-lvl{position:relative;min-width:30px;height:24px;padding:0 7px;background:#0b0d17;color:#8f96b2;border:1px solid #252b44;border-radius:4px;cursor:pointer;font:600 11px system-ui,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+        #${WINDOW_ID} .mk-lvl:hover{color:#e6eaf5;border-color:#4fc9da}
+        #${WINDOW_ID} .mk-lvl.is-active{background:#18414c;color:#8ef1ff;border-color:#51d2e1}
+        #${WINDOW_ID} .mk-lvl.has-data::after{content:"";position:absolute;top:2px;right:2px;width:4px;height:4px;border-radius:50%;background:#ff5fa8}
+        #${WINDOW_ID} .mk-lvl.is-live::after{background:#6fe08d}
         #${WINDOW_ID} .mk-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
         #${WINDOW_ID} .mk-fact{background:#090b14;border:1px solid #20253b;border-radius:6px;padding:7px 9px;display:flex;flex-direction:column;gap:2px;min-width:0}
         #${WINDOW_ID} .mk-fact-label{font-size:10.5px;color:#7f87a6;text-transform:uppercase;letter-spacing:.04em}
@@ -1807,6 +1847,7 @@
     const merchantDashboard = dashboardId === "merchant-dashboard";
     const merchantLog = ["merchant-log", "logs"].includes(dashboardId);
     const marketTrendWindow = dashboardId === "merchant-market-trends";
+    const playerMarketWindow = dashboardId === "merchant-market";
     const trioOptions = dashboardId === "trio-options" || dashboardId === "trio-warrior-options" || dashboardId === "trio-priest-options" || dashboardId === "trio-ranger-options" || dashboardId === "trio-rogue-options" || dashboardId === "trio-mage-options";
     const trioHunt = dashboardId === "trio-hunt";
     const trioHuntMenu = dashboardId === "trio-hunt-menu";
@@ -1836,8 +1877,8 @@
       merchantConfig ? "min(560px, calc(100vw - 30px))" : merchantLoot ? "min(430px, calc(100vw - 30px))" :
       merchantPonty ? "min(680px, calc(100vw - 30px))" : dashboardId === "merchant-route" ? "min(640px, calc(100vw - 30px))" : merchantUpgrade ? "min(760px, calc(100vw - 30px))" :
       merchantAnniversary ? "min(740px, calc(100vw - 30px))" : merchantDeliver ? "min(680px, calc(100vw - 30px))" : merchantLog ? "min(650px, calc(100vw - 30px))" :
-      marketTrendWindow ? "min(1200px, calc(100vw - 30px))" : merchant ? "min(500px, calc(100vw - 30px))" : native ? (wide ? "min(900px, calc(100vw - 30px))" : trioDashboard ? "min(590px, calc(100vw - 30px))" : "min(500px, calc(100vw - 30px))") : "min(900px, calc(100vw - 24px))";
-    const height = gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || trioDashboard ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
+      marketTrendWindow ? "min(1200px, calc(100vw - 30px))" : playerMarketWindow ? "min(680px, calc(100vw - 30px))" : merchant ? "min(500px, calc(100vw - 30px))" : native ? (wide ? "min(900px, calc(100vw - 30px))" : trioDashboard ? "min(590px, calc(100vw - 30px))" : "min(500px, calc(100vw - 30px))") : "min(900px, calc(100vw - 24px))";
+    const height = gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : playerMarketWindow ? "min(76vh, calc(100vh - 60px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || trioDashboard ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
       merchantConfig || merchantAnniversary || merchantDeliver || dashboardId === "merchant-route" ? "min(82vh, calc(100vh - 110px))" :
       merchantLoot || merchantPonty || merchantUpgrade ? "min(78vh, calc(100vh - 110px))" :
       merchantLog ? "min(480px, calc(100vh - 110px))" : merchant ? "min(820px, calc(100vh - 110px))" :
@@ -1846,7 +1887,7 @@
     Object.assign(panel.style, { position: "fixed", left: native ? "35px" : "clamp(12px, 18vw, 260px)", top: native ? "95px" : "70px", width, height,
       maxHeight: gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "75vh" : marketTrendWindow ? "calc(100vh - 30px)" : merchantPonty ? "calc(100vh - 30px)" : trioRuntime ? "min(70vh, calc(100vh - 40px))" : trioDashboard ? "80vh" : trioGraphs ? "calc(100vh - 50px)" : (trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioStats) ? "min(82vh, calc(100vh - 30px))" : "",
       maxWidth: gearTiers ? "calc(100vw - 16px)" : merchantPonty || trioInventory || trioLog ? "calc(100vw - 30px)" : "", minWidth: gearTiers || trioLog ? "0" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt || trioHuntMenu ? "min(460px, calc(100vw - 30px))" : trioInventory ? "min(830px, calc(100vw - 30px))" : marketTrendWindow || merchantPonty ? "min(390px, calc(100vw - 30px))" : "390px",
-      minHeight: gearTiers || trioLog || trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || trioDashboard ? "0" : trioGraphs ? "min(360px, calc(100vh - 50px))" : merchantPonty ? "min(300px, calc(100vh - 30px))" : "320px", resize: native && !merchantPonty ? "none" : "both", overflow: "hidden", zIndex: String(dashboardWindowZIndex) });
+      minHeight: gearTiers || trioLog || trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || trioDashboard ? "0" : trioGraphs ? "min(360px, calc(100vh - 50px))" : merchantPonty ? "min(300px, calc(100vh - 30px))" : "320px", resize: native && !merchantPonty && !marketTrendWindow && !playerMarketWindow ? "none" : "both", overflow: "hidden", zIndex: String(dashboardWindowZIndex) });
     if (trioOptions) { panel.style.left = "40px"; panel.style.top = "95px"; }
     if (trioHunt) { panel.style.left = "auto"; panel.style.right = "40px"; panel.style.top = "95px"; }
     if (trioHuntSub) { panel.style.left = "auto"; panel.style.right = "70px"; panel.style.top = "120px"; }
@@ -1917,7 +1958,7 @@
   function persistLayout(panel) { const dashboardId = panel?.dataset?.piDashboardId; const layoutKey = LAYOUT_KEY + ":" + dashboardId + (dashboardId === "merchant-market-trends" ? ":v2" : ""); if (panel?.isConnected && !["trio-options", "trio-hunt", "trio-hunt-menu", "trio-dashboard"].includes(dashboardId)) window.localStorage.setItem(layoutKey, JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight })); }
    function stopRefresh(panel) { if (!panel) return; const timer = refreshTimers.get(panel); if (timer) window.clearInterval(timer); refreshTimers.delete(panel); }
     function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (settingsDirty) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
-   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "merchant-stand") await readMerchantStandState(); if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
+   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "merchant-stand") await readMerchantStandState(); if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
   function section(title, className = "pi-section") { return make("section", { class: className }, make("div", { class: "pi-section-title", text: title })); }
   function metric(title, value, detail = "") { return make("div", { class: "pi-metric" }, make("div", { class: "pi-label", text: title }), make("div", { class: "pi-value", text: safeText(value) }), detail ? make("div", { class: "pi-muted", text: detail }) : null); }
   function bar(labelText, value, maximum, color, display) { const percent = Math.max(0, Math.min(100, maximum ? number(value) / number(maximum, 1) * 100 : 0)); return make("div", { class: "pi-bar" }, make("div", { class: "pi-bar-fill", style: { width: percent + "%", background: color } }), make("div", { class: "pi-bar-text", text: labelText + ": " + (display ?? (formatNumber(value) + "/" + formatNumber(maximum))) })); }
@@ -2148,7 +2189,7 @@
       const key = marketKey(item);
       if (!groups.has(key)) groups.set(key, { key, name: item.name, level: Number(item.level) || 0, p: item.p || "", label: marketLabel(item), vendor: marketVendor(item), asks: [], bids: [] });
       groups.get(key)[item.side === "BUY" ? "bids" : "asks"].push({ price, quantity: Math.max(1, Number(item.quantity) || 1), seller: stand.name, server: marketServer(stand),
-        place: (stand.map || "?") + " " + stand.x + ", " + stand.y, slot: item.slot, rid: item.rid });
+        place: (stand.map || "?") + " " + stand.x + ", " + stand.y, slot: item.slot, rid: item.rid, seenAt: stand.seenAt || 0 });
     }));
     groups.forEach((group) => {
       group.asks.sort((a, b) => a.price - b.price);
@@ -2236,7 +2277,7 @@
     table.append(make("div", { class: "mk-offer-head" }, make("span", { text: "Price" }), make("span", { text: "Qty" }), make("span", { text: side === "bids" ? "Buyer" : "Seller" }), make("span", { text: "Location" }), make("span", { text: "" })));
     group[side].forEach((offer) => {
       const line = make("div", { class: "mk-offer" }, marketPrice(offer.price), make("span", { class: "mk-dim", text: formatNumber(offer.quantity) }),
-        make("strong", { text: offer.seller }), make("span", { class: "mk-dim", text: offer.server + " · " + offer.place }));
+        make("strong", { text: offer.seller }), make("span", { class: "mk-dim", text: offer.server + " · " + offer.place + (offer.seenAt ? " · seen " + Math.max(1, Math.round((Date.now() - offer.seenAt) / 60000)) + " min ago" : "") }));
       if (side === "asks" && merchantMarketState?.nearby?.has(offer.seller)) line.append(themedButton("BUY", () => {
         const quantity = Math.floor(Number(window.prompt("Quantity to buy", "1")) || 0);
         if (quantity > 0) sendMerchantAction(panel, "market", { operation: "buy", owner: offer.seller, ownerId: merchantMarketState.nearby.get(offer.seller), tradeSlot: offer.slot, rid: offer.rid, quantity });
@@ -2282,46 +2323,21 @@
   }
   /** Counts Player Market sellable and bargain opportunities for the popup button badge. */
   function marketPopupCounts(state) {
-    const groups = Array.from(marketGroups(state).values());
+    const safeState = isObject(state) ? state : {};
+    const groups = Array.from(marketGroups(safeState).values());
     const owned = marketOwned();
     const mine = groups.filter((group) => owned.has(group.key) && marketSale(group, owned.get(group.key)).count > 0).length;
     const bargains = groups.filter((group) => marketDeals(group).length > 0).length;
-    return { mine, bargains, total: mine + bargains, stands: (state.playerStands || []).length };
+    const stands = Array.isArray(safeState.playerStands) ? safeState.playerStands : [];
+    return { mine, bargains, total: mine + bargains, stands: stands.length };
   }
-  /** Opens the Player Market as a modal popup directly inside the Market Trends window. */
-  function openPlayerMarketModal(panel) {
-    if (!panel) return;
-    panel.querySelector(".mk-modal")?.remove();
-    const modal = make("div", { class: "mk-modal", role: "dialog", "aria-modal": "true", "aria-label": "Player Market" });
-    const card = make("div", { class: "mk-modal-card" });
-    const title = make("div", { class: "mk-modal-title", text: "Player Market" });
-    const refreshBtn = themedButton("REFRESH", async () => {
-      try {
-        await readMerchantMarketState(true);
-        body.replaceChildren();
-        renderMerchantMarket(body, panel, { embedded: true });
-      } catch (error) {
-        statusNode(panel, error?.message || "Could not refresh Player Market", true);
-      }
-    });
-    const closeBtn = themedButton("×", () => close());
-    closeBtn.title = "Close Player Market";
-    const head = make("div", { class: "mk-modal-head" }, title, make("div", { style: { display: "flex", gap: "6px", alignItems: "center" } }, refreshBtn, closeBtn));
-    const body = make("div", { class: "mk-modal-body" });
-    const onKey = (event) => { if (event.key === "Escape") close(); };
-    const close = () => {
-      document.removeEventListener("keydown", onKey);
-      modal.remove();
-    };
-    modal.addEventListener("click", (event) => { if (event.target === modal) close(); });
-    document.addEventListener("keydown", onKey);
-    renderMerchantMarket(body, panel, { embedded: true });
-    card.append(head, body);
-    modal.append(card);
-    panel.append(modal);
+  /** Opens the draggable, resizable Player Market floating window. */
+  function openPlayerMarketModal() {
+    openDashboard("merchant-market");
   }
   function renderRealmMarket(content, panel, options = {}) {
-    const state = merchantMarketState;
+    const state = isObject(merchantMarketState) ? merchantMarketState : {};
+    const stands = Array.isArray(state.playerStands) ? state.playerStands : [];
     const redraw = () => marketRedraw(content, () => renderRealmMarket(content, panel, options));
     const groups = Array.from(marketGroups(state).values());
     const owned = marketOwned();
@@ -2338,7 +2354,7 @@
     const body = make("div", { class: options.embedded ? "mk" : "m-body mk" });
     const total = mine.reduce((sum, { sale }) => sum + sale.total, 0);
     body.append(make("div", { class: "mk-hero" }, make("div", {}, make("strong", { text: marketGold(total) + " gold" }), " on offer for things you own"),
-      make("div", { class: "mk-dim", text: state.playerStands.length + " stands on " + new Set(state.playerStands.map(marketServer)).size + " servers · updated " + merchantMarketTrendTime(state.updatedAt) })));
+      make("div", { class: "mk-dim", text: stands.length + " stands on " + new Set(stands.map(marketServer)).size + " servers · updated " + merchantMarketTrendTime(state.updatedAt) })));
     const tabBar = make("div", { class: "mk-tabs", role: "tablist" });
     tabs.forEach(([id, text, amount]) => {
       const tab = make("button", { type: "button", role: "tab", class: marketTab === id ? "is-active" : "", "aria-selected": String(marketTab === id) }, text + " ", make("small", { text: String(amount) }));
@@ -2346,7 +2362,7 @@
       tabBar.append(tab);
     });
     const bar = make("div", { class: "mk-bar" }, marketInput("m-market-search", merchantMarketFilter.query, "Search item or player", (text) => { merchantMarketFilter.query = text; merchantMarketLimit = 60; redraw(); }),
-      marketSelect("Server", [["", "All servers"], ...Array.from(new Set(state.playerStands.map(marketServer))).sort().map((name) => [name, name])], server, (next) => { merchantMarketFilter.server = next; redraw(); }),
+      marketSelect("Server", [["", "All servers"], ...Array.from(new Set(stands.map(marketServer))).sort().map((name) => [name, name])], server, (next) => { merchantMarketFilter.server = next; redraw(); }),
       marketSelect("Sort", [["best", marketTab === "mine" ? "Most gold" : marketTab === "deals" ? "Best deal" : "Highest price"], ["low", marketTab === "mine" ? "Least gold" : marketTab === "deals" ? "Smallest deal" : "Lowest price"], ["name", "Name"]], marketSort, (next) => { marketSort = next; redraw(); }));
     if (!options.embedded) bar.append(themedButton("PRICE HISTORY", () => openDashboard("merchant-market-trends")));
     body.append(tabBar, bar);
@@ -2407,7 +2423,7 @@
       const defs = node("defs", {});
       lines.forEach(({ color }, idx) => {
         const grad = node("linearGradient", { id: `mk-grad-${idx}`, x1: "0", x2: "0", y1: "0", y2: "1" });
-        grad.append(node("stop", { offset: "0%", "stop-color": color, "stop-opacity": "0.18" }), node("stop", { offset: "100%", "stop-color": color, "stop-opacity": "0" }));
+        grad.append(node("stop", { offset: "0%", "stop-color": color, "stop-opacity": "0.08" }), node("stop", { offset: "100%", "stop-color": color, "stop-opacity": "0" }));
         defs.append(grad);
       });
       svg.append(defs);
@@ -2513,11 +2529,21 @@
     const since = Math.max(started, until - MARKET_RANGES.find(([id]) => id === view.range)[2]);
     const query = view.query.trim().toLowerCase();
     const keySet = new Set([...index.keys(), ...live.keys()]);
+    const maxLevelFor = (item) => {
+      const id = String(item?.id || "").trim();
+      const def = window.G?.items?.[id];
+      if (item?.upgrade || def?.upgrade) return 10;
+      if (item?.compound || def?.compound) return 5;
+      return 0;
+    };
     (Array.isArray(trioGameData.items) ? trioGameData.items : []).forEach((item) => {
       const id = String(item?.id || "").trim();
       if (!id) return;
-      const baseKey = id + "|0|";
-      if (!keySet.has(baseKey)) keySet.add(baseKey);
+      const maxLvl = maxLevelFor(item);
+      for (let lvl = 0; lvl <= maxLvl; lvl += 1) {
+        const key = id + "|" + lvl + "|";
+        if (!keySet.has(key)) keySet.add(key);
+      }
     });
     const items = Array.from(keySet).map((key) => {
       const [name, level, p] = key.split("|");
@@ -2525,7 +2551,7 @@
       const hasHistory = index.has(key);
       const isLive = group.asks.length > 0 || group.bids.length > 0;
       const catalog = gameCatalogItem(name);
-      return { key, group, catalog, have: owned.get(key) || 0, hasHistory, isLive };
+      return { key, group, catalog, baseLabel: merchantLootItemLabel(name), have: owned.get(key) || 0, hasHistory, isLive };
     }).filter(({ group, have, hasHistory, isLive, catalog }) => {
       if (view.filter === "live" && !isLive) return false;
       if (view.filter === "history" && !hasHistory) return false;
@@ -2547,7 +2573,7 @@
     }[view.sort] || (() => 0);
     items.sort((a, b) => {
       const [left, right] = [rank(a), rank(b)];
-      return (left === right ? 0 : left - right) || a.group.label.localeCompare(b.group.label) || a.group.level - b.group.level;
+      return (left === right ? 0 : left - right) || a.baseLabel.localeCompare(b.baseLabel) || a.group.level - b.group.level || a.group.p.localeCompare(b.group.p);
     });
     const body = make("div", { class: "m-body mk" });
     const ranges = make("div", { class: "mk-tabs", role: "tablist" });
@@ -2641,8 +2667,32 @@
         make("span", { text: group.vendor > 0 ? "This item hasn't been seen on any player stand yet. Vendor pays " + formatNumber(Math.round(group.vendor)) + " gold." : "This item hasn't been seen on any player stand yet." })));
     }
     const sale = marketSale(group, have);
+    const levelMax = Math.max(maxLevelFor(catalog), group.level);
+    let levelBar = null;
+    if (levelMax > 0) {
+      levelBar = make("div", { class: "mk-levels" });
+      for (let lvl = 0; lvl <= levelMax; lvl += 1) {
+        const lvlKey = group.name + "|" + lvl + "|";
+        const lvlHasHistory = index.has(lvlKey);
+        const lvlLive = live.has(lvlKey) && (live.get(lvlKey).asks.length > 0 || live.get(lvlKey).bids.length > 0);
+        const btn = make("button", {
+          type: "button",
+          class: "mk-lvl" + (lvl === group.level && !group.p ? " is-active" : "") + (lvlLive ? " has-data is-live" : lvlHasHistory ? " has-data" : ""),
+          text: "+" + lvl,
+          title: lvlLive ? "Live listings available" : lvlHasHistory ? "Has price history" : "No market data yet",
+        });
+        btn.addEventListener("click", () => {
+          view.selected = lvlKey;
+          if (view.filter === "live" && !lvlLive) view.filter = "all";
+          if (view.filter === "history" && !lvlHasHistory) view.filter = "all";
+          redraw();
+        });
+        levelBar.append(btn);
+      }
+    }
     const detail = make("section", { class: "mk-detail" },
       make("div", { class: "mk-detail-head" }, icon(group), make("div", { class: "mk-name", style: { flex: "1" } }, make("div", { class: "mk-detail-title", text: group.label }), chips)),
+      levelBar,
       facts,
       chartWrap);
     if (have) detail.append(make("div", { class: "mk-hero" }, make("div", {}, "You own ", make("strong", { text: formatNumber(have) }), sale.count ? " · Buyers pay " + marketGold(sale.total) + "g for " + formatNumber(sale.count) : " · No buyers above vendor")));
@@ -2652,13 +2702,9 @@
     body.append(make("div", { class: "mk-split" }, detail, listShell));
     content.append(body);
     panel._marketView = marketViewKey();
-    if (panel._pendingMarketModal) {
-      panel._pendingMarketModal = false;
-      openPlayerMarketModal(panel);
-    }
   }
   function marketViewKey() {
-    return merchantMarketState?.source === "realm" ? [merchantMarketState.updatedAt, ...merchantMarketState.nearby.keys()].join("|") : "";
+    return merchantMarketState?.source === "realm" ? [merchantMarketStandsAt, merchantMarketTrendsAt, merchantMarketState.playerStands?.length || 0, ...Array.from(merchantMarketState.nearby?.keys?.() || [])].join("|") : "";
   }
   function renderMerchantMarket(content, panel, options = {}) {
     if (merchantMarketState?.source === "realm") return renderRealmMarket(content, panel, options);
@@ -3028,25 +3074,20 @@
     body.append(toolbar, list);
     content.append(body);
   }
-  function dashboardTitle(id) { return ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", "trio-dashboard": "Party Frames / Trio Dashboard", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
-  function openDashboard(id) {
-     if (id === "merchant-market") {
-       const existingTrends = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).find((panel) => panel.dataset.piDashboardId === "merchant-market-trends");
-       const trendsPanel = openDashboard("merchant-market-trends");
-       if (trendsPanel) {
-         if (existingTrends) openPlayerMarketModal(trendsPanel);
-         else trendsPanel._pendingMarketModal = true;
-       }
-       return trendsPanel;
-     }
-     const existing = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).find((panel) => panel.dataset.piDashboardId === id);
+  /** Placeholder class options window for storage/bank characters. */
+  function dashboardTitle(id) { return ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", "drop-calculator": "Drop Calculator", "trio-dashboard": "Party Frames / Trio Dashboard", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
+  function openDashboard(id, targetName = "") {
+     const charKey = /^trio-(?:warrior|priest|ranger|rogue|mage)-options$/.test(id) ? String(targetName || "") : "";
+     const existing = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).find((panel) => panel.dataset.piDashboardId === id && (!charKey || (panel._targetCharacterName || "") === charKey));
      if (existing) { focusDashboardWindow(existing); if (id === "trio-hunt-sub") { existing.querySelector(".pi-title").textContent = dashboardTitle(id); void loadAndRender(existing); } return existing; }
      activeDashboard = id; settingsDirty = false;
      if (id === "skills") selectedSkillId = null;
      if (id === "merchant-loot") { merchantLootSearch = ""; merchantLootTab = "all"; merchantLootPolicyFilters = { auto: true, keep: true, bank: true, sell: true, upgrade: true }; merchantLootDraft = {}; }
      if (id === "merchant-ponty") { merchantPontySearch = ""; merchantPontyDraft = null; merchantPontyDraftScanAll = false; merchantPontyView = "items"; merchantPontyLogFilter = "all"; }
      if (id === "merchant-upgrade") merchantUpgradeDraft = null;
-     const panel = makeDashboardWindow(dashboardTitle(id), id); loadAndRender(panel); startRefresh(panel);
+     const panel = makeDashboardWindow(dashboardTitle(id) + (charKey ? " — " + charKey : ""), id);
+     if (charKey) panel._targetCharacterName = charKey;
+     loadAndRender(panel); startRefresh(panel);
      if (id === "trio-inventory") void sendTrioInventoryControl(panel, "syncAll");
      return panel;
    }
@@ -3091,14 +3132,16 @@
   function recentTrioRequest() { const request = entry(TRIO_CONTROL_KEY)?.value; if (!isObject(request) || request.type !== "options" || !isObject(request.options)) return null; if (!Number.isFinite(Number(request.requestedAt)) || Date.now() - Number(request.requestedAt) > 10 * 60 * 1000) return null; return request; }
   function trioValues(state) { const values = Object.assign({}, TRIO_DEFAULTS, isObject(state?.sessionOptions) ? state.sessionOptions : {}); const request = recentTrioRequest(); if (request && Number(request.requestedAt) > Number(state?.updatedAt || 0)) Object.assign(values, request.options); return values; }
   function collectTrioValues(form, groups = TRIO_OPTION_GROUPS) { const values = {}; groups.forEach((group) => group.fields.forEach((field) => { const input = form.querySelector(`[data-option-key="${field.key}"]`); if (!input) return; if (field.type === "weapon") values[field.key] = input.value; else if (field.type === "boolean") values[field.key] = input.checked; else { const displayed = Number(input.value); values[field.key] = (Number.isFinite(displayed) ? Math.max(field.min, Math.min(field.max, displayed)) : Number(field.min)) * (field.factor || 1); if (field.integer) values[field.key] = Math.round(values[field.key]); } })); return values; }
-  function trioSharedValues() { const values = trioValues(stateFor(LEADER_NAME)); TRIO_PER_CLASS_KEYS.concat("classOptions").forEach((key) => { delete values[key]; }); return values; }
-  /** One class's own values: a request that is still on its way, else the shared record, else (before the split) the common value. */
-  function trioClassValues(state, ctype) {
+  function trioSharedValues() { const values = trioValues(stateFor(LEADER_NAME)); TRIO_PER_CLASS_KEYS.concat("classOptions", "characterOptions").forEach((key) => { delete values[key]; }); return values; }
+  /** One character's (or class's) own values: a pending request, else the character override, else the class record, else the common default. */
+  function trioClassValues(state, ctype, charName = "") {
     const saved = isObject(state?.sessionOptions) ? state.sessionOptions : {}, request = recentTrioRequest();
     const values = {};
     TRIO_PER_CLASS_KEYS.forEach((key) => { values[key] = saved[key] ?? TRIO_DEFAULTS[key]; });
     Object.assign(values, saved.classOptions?.[ctype]);
-    if (request && Number(request.requestedAt) > Number(state?.updatedAt || 0)) Object.assign(values, request.options.classOptions?.[ctype]);
+    const pending = request && Number(request.requestedAt) > Number(state?.updatedAt || 0) ? request.options : {};
+    Object.assign(values, pending.classOptions?.[ctype]);
+    if (charName) Object.assign(values, pending.characterOptions?.[charName] ?? saved.characterOptions?.[charName]);
     return values;
   }
   function trioClassGroups(ctype) {
@@ -3235,22 +3278,32 @@
     content.append(form);
   }
   function renderTrioClassOptions(content, panel, roleLabel, ctype, groups, description) {
+    const targetChar = String(panel?._targetCharacterName || "").trim();
     const warrior = stateFor(LEADER_NAME); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
     const classGroups = trioClassGroups(ctype);
+    /** A character keeps only what differs from his class, so later changes of the class still reach him. */
+    const ownValues = (values) => {
+      const common = trioClassValues(stateFor(LEADER_NAME), ctype);
+      return Object.fromEntries(Object.entries(values).filter(([key, value]) => typeof value === "number" ? Math.abs(value - Number(common[key])) > 1e-6 : value !== common[key]));
+    };
+    const buildPayload = (classVals, groupVals) => (targetChar
+      ? { ...groupVals, characterOptions: { [targetChar]: ownValues(classVals) } }
+      : { ...groupVals, classOptions: { [ctype]: classVals } });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       try {
-        statusNode(panel, "Sending " + roleLabel + " options to Warrior...");
-        await sendTrioControl(panel, "options", { options: { ...mergeTrioOptionValues(form, groups), classOptions: { [ctype]: collectTrioValues(form, classGroups) } } });
+        statusNode(panel, "Sending " + (targetChar || roleLabel) + " options...");
+        await sendTrioControl(panel, "options", { options: buildPayload(collectTrioValues(form, classGroups), mergeTrioOptionValues(form, groups)) });
       } catch (error) { statusNode(panel, error.message, true); }
     });
-    form.append(make("div", { class: "pi-sub", text: description }));
+    if (targetChar) form.append(make("div", { class: "pi-sub", text: "Only for " + targetChar + ". What you leave as it is follows the " + roleLabel + " settings." }));
+    if (!targetChar) form.append(make("div", { class: "pi-sub", text: description }));
     groups.forEach((group) => form.append(renderOptionGroup(group, values)));
-    classGroups.forEach((group) => form.append(renderOptionGroup(group, trioClassValues(warrior, ctype))));
+    classGroups.forEach((group) => form.append(renderOptionGroup(group, trioClassValues(warrior, ctype, targetChar))));
     footer(panel,
       themedButton("APPLY", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"),
-      themedButton("RESET DEFAULTS", () => sendTrioControl(panel, "options", { options: { ...trioSubsetDefaults(groups),
-        classOptions: { [ctype]: Object.fromEntries(classGroups.flatMap((group) => group.fields.map((field) => [field.key, TRIO_DEFAULTS[field.key]]))) } } })),
+      targetChar ? themedButton("USE " + roleLabel.toUpperCase() + " SETTINGS", () => sendTrioControl(panel, "options", { options: { ...trioSharedValues(), characterOptions: { [targetChar]: {} } } }))
+        : themedButton("RESET DEFAULTS", () => sendTrioControl(panel, "options", { options: buildPayload(Object.fromEntries(classGroups.flatMap((group) => group.fields.map((field) => [field.key, TRIO_DEFAULTS[field.key]]))), trioSubsetDefaults(groups)) })),
       make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" }));
     content.append(form);
   }
@@ -4690,29 +4743,12 @@
       scrollBudget: Math.max(0, Math.floor(Number(draft.policy?.scrollBudget) || 0)),
       goldWithdraw: Math.max(0, Math.floor(Number(draft.policy?.goldWithdraw) || 0)),
       keepFreeSlots: Math.max(0, Math.min(20, Math.floor(Number(draft.policy?.keepFreeSlots) || 0))),
-      slotMode: ["calibration", "off", "auto", "explore", "exploit"].includes(draft.policy?.slotMode) ? draft.policy.slotMode : "calibration",
+      slotMode: draft.policy?.slotMode === "off" ? "off" : "calibration",
     };
     const next = { ...context.wrapper, version: context.wrapper.version || 1, updatedAt: Date.now(), settings };
     await writeEntries({ [MERCHANT_SETTINGS_KEY]: next });
   }
   let merchantUpgradeSelectedRunId = "__all__";
-  function merchantReadCalibrationSummary() {
-    const key = MERCHANT_NAME + ".LuckySlotCalibration.lucky_slot_calibration_rolls_v2";
-    let data = entry(key)?.value || null;
-    if (!data) {
-      try { data = JSON.parse(window.localStorage.getItem(key) || "null"); } catch (_) { data = null; }
-    }
-    if (!isObject(data)) return { qualified: 0, best: null, samples: 0, scores: [], totalSlots: 0 };
-    const totalSlots = Object.keys(data).filter((slot) => /^\d+$/.test(slot)).length;
-    const scores = Object.entries(data)
-      .filter(([slot, d]) => /^\d+$/.test(slot) && isObject(d) && Number(d.total) >= 15)
-      .map(([slot, d]) => {
-        const total = Number(d.total), high = Math.min(total, Number(d.high) || 0);
-        return { slot: Number(slot), high, total, rate: total ? (100 * high) / total : 0, score: (high + 1) / (total + 2) };
-      })
-      .sort((a, b) => b.score - a.score || b.total - a.total || a.slot - b.slot);
-    return { qualified: scores.length, best: scores[0] || null, samples: scores.reduce((n, d) => n + d.total, 0), scores, totalSlots };
-  }
   /** These names have no dots, so entry() leaves them out. */
   function merchantUpgraderEntry(key) { return parseJson(activeSnapshot?.entries?.[key]) || null; }
   function merchantReadUpgraderStats() {
@@ -4871,7 +4907,7 @@
     });
 
     const tabBar = make("div", { style: { display: "flex", gap: "6px", marginBottom: "10px", borderBottom: "1px solid #343752", paddingBottom: "8px", flexWrap: "wrap" } });
-    [["rules", "Rules (" + (draft.upgrade.length + draft.compound.length) + ")"], ["goal", "Goal"], ["policy", "Safety & Scrolls"], ["stats", "Queue & Stats"]].forEach(([id, label]) => {
+    [["rules", "Rules (" + (draft.upgrade.length + draft.compound.length) + ")"], ["goal", "Goal"], ["statscrolls", "Stat scrolls"], ["policy", "Safety & Scrolls"], ["stats", "Queue & Stats"]].forEach(([id, label]) => {
       const btn = themedButton(label, () => { merchantUpgradeTab = id; renderActive(panel); }, merchantUpgradeTab === id ? "primary" : "normal");
       btn.style.padding = "4px 10px";
       tabBar.append(btn);
@@ -4881,6 +4917,9 @@
     if (merchantUpgradeTab === "goal") {
       panel._upgradeGoalSeen = upgradeGoalSignature();
       upgradeGoalRender(body, panel, context.settings);
+    } else if (merchantUpgradeTab === "statscrolls") {
+      panel._statScrollSeen = statScrollSignature();
+      statScrollRender(body, panel, context.settings);
     } else if (merchantUpgradeTab === "rules") {
       const presetBar = make("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", marginBottom: "10px" } });
       presetBar.append(make("span", { text: "Quick Add:", style: { color: "#898ca3", fontSize: "10px" } }));
@@ -4989,8 +5028,8 @@
       const cmpMinInp = make("input", { type: "text", value: merchantUpgradeScrollMapToText(p.compoundMinScroll), placeholder: "e.g. 2:1", style: { width: "100%", padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" } });
       cmpMinInp.addEventListener("input", () => { p.compoundMinScroll = merchantUpgradeTextToScrollMap(cmpMinInp.value); settingsDirty = true; });
       const slotSel = make("select", { style: { width: "100%", padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" } });
-      [["calibration", "calibration (LuckySlotCalibration rolls)"], ["off", "off (don't move items)"], ["auto", "auto (explore → exploit)"], ["explore", "explore (even attempts)"], ["exploit", "exploit (best historical slot)"]].forEach(([v, l]) => slotSel.append(make("option", { value: v, text: l })));
-      slotSel.value = p.slotMode || "calibration";
+      [["calibration", "Use the lucky slot"], ["off", "Off: upgrade items where they lie"]].forEach(([v, l]) => slotSel.append(make("option", { value: v, text: l })));
+      slotSel.value = p.slotMode === "off" ? "off" : "calibration";
       slotSel.addEventListener("change", () => { p.slotMode = slotSel.value; settingsDirty = true; });
 
       grid.append(
@@ -5001,14 +5040,9 @@
         fieldCard("Max scroll purchase budget", "Gold cap for a single scroll restock purchase.", mkNum(p.scrollBudget, 0, 1000000000, (v) => { p.scrollBudget = Number(v) || 0; })),
         fieldCard("Gold withdraw amount", "Gold to withdraw from bank when running low.", mkNum(p.goldWithdraw, 0, 1000000000, (v) => { p.goldWithdraw = Number(v) || 0; })),
         fieldCard("Keep free bag slots", "Reserve this many open inventory slots for scrolls & loot.", mkNum(p.keepFreeSlots, 0, 20, (v) => { p.keepFreeSlots = Number(v) || 0; })),
-        fieldCard("Upgrade slot strategy", "Observational slot selection (never moves compounds or scrolls).", slotSel),
+        fieldCard("Lucky slot", "One bag slot of every character makes upgrades succeed more often, by about 2 points. Compounds do not have one.", slotSel),
       );
-      const cal = merchantReadCalibrationSummary();
-      const calNote = make("div", { style: { marginTop: "10px", padding: "8px 10px", border: "1px solid #343752", borderRadius: "6px", background: "#0d0f1d", fontSize: "10px", color: cal.best ? "#8ef1ff" : "#fbbf24" } });
-      calNote.textContent = cal.best
-        ? `Lucky Slot Calibration: ${cal.qualified} qualified slot(s) · ${cal.samples} total rolls · Top slot ${cal.best.slot} (${cal.best.high}/${cal.best.total}, ${(100 * cal.best.high / cal.best.total).toFixed(1)}% high rolls)`
-        : "Lucky Slot Calibration: No qualified saved calibration data found yet (minimum 15 rolls per slot).";
-      body.append(grid, calNote);
+      body.append(grid);
     } else {
       const ruleById = new Map();
       draft.upgrade.forEach((r) => ruleById.set(String(r.name), { kind: "upgrade", max: Number(r.maxLevel) || 7 }));
@@ -5051,7 +5085,6 @@
 
       const st = merchantReadUpgraderStats();
       const runStore = merchantReadUpgraderRuns();
-      const cal = merchantReadCalibrationSummary();
       const slotMode = draft.policy?.slotMode || "calibration";
       const allRunEntries = [];
       if (runStore.active) allRunEntries.push({ id: "__active__", label: "Active run", data: runStore.active, isActive: true });
@@ -5133,32 +5166,7 @@
       })();
       const attemptsPerHr = elapsedHrs > 0.01 && vAttempts > 0 ? (vAttempts / elapsedHrs).toFixed(1) : "—";
 
-      const calSec = make("div", { class: "m3-upgrade-section" }, make("div", { class: "m3-upgrade-title", text: "Lucky Slot Calibration" }));
-      calSec.append(metricRow("Mode / Qualified slots", `${slotMode} · ${cal.qualified}${cal.totalSlots ? " / " + cal.totalSlots : ""}`, cal.qualified ? "#8ef1ff" : "#fbbf24"));
-      if (cal.scores && cal.scores.length) {
-        const slotTable = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "5px", marginTop: "6px" } });
-        cal.scores.slice(0, 8).forEach((sc, idx) => {
-          slotTable.append(make("div", {
-            style: {
-              padding: "4px 7px",
-              borderRadius: "4px",
-              border: "1px solid " + (idx === 0 ? "#ccaa22" : "#2d3048"),
-              background: idx === 0 ? "rgba(74, 53, 24, 0.45)" : "#111326",
-              fontSize: "10px",
-              display: "flex",
-              justifyContent: "space-between",
-              gap: "6px",
-            },
-          },
-          make("span", { text: `#${idx + 1} Slot ${sc.slot}`, style: { color: idx === 0 ? "#ffd98a" : "#e2e8f0", fontWeight: "700" } }),
-          make("span", { text: `${sc.high}/${sc.total} (${sc.rate.toFixed(1)}%)`, style: { color: "#8ef1ff" } })));
-        });
-        calSec.append(slotTable);
-      } else {
-        calSec.append(make("div", { text: "No qualified saved calibration data found for this character (minimum 15 rolls per slot).", style: { fontSize: "11px", color: "#fbbf24", marginTop: "4px" } }));
-      }
-      calSec.append(make("div", { text: "Empirical roll ranking only; not a proven higher upgrade success rate.", style: { fontSize: "9px", color: "#777b93", marginTop: "4px" } }));
-      body.append(calSec);
+      body.append(luckySlotSection(panel, slotMode));
 
       const sSec = make("div", { class: "m3-upgrade-section" }, make("div", { class: "m3-upgrade-title", text: isCumulative ? "Overview (All-Time)" : `Overview (${selectedRun.end ? "Saved Run" : "Active Run"})` }));
       const kpi = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "6px", marginBottom: "8px" } });
@@ -5253,7 +5261,7 @@
     }
 
     const actions = make("div", { class: "pi-actions", style: { flexShrink: "0", padding: "8px 12px", borderTop: "1px solid #343752", background: "#0d0d1a", marginTop: "0" } });
-    if (merchantUpgradeTab !== "goal") actions.append(themedButton("APPLY AND SAVE", async () => {
+    if (!["goal", "statscrolls"].includes(merchantUpgradeTab)) actions.append(themedButton("APPLY AND SAVE", async () => {
       try {
         const fresh = merchantLootContext();
         await merchantUpgradePersist(fresh, draft);
@@ -7443,6 +7451,343 @@
     }
     body.append(measured); content.append(body);
   }
+  /** A bag or bank slot. `picked` marks it, `onClick` makes it a button. */
+  function itemSlot(item, index, { picked = false, onClick = null, title = "" } = {}) {
+    const slot = make("button", { type: "button", class: "pi-bank-slot" + (item ? " has-item" : "") });
+    slot.disabled = !item || !onClick;
+    if (!item) { slot.title = title || "Empty slot " + (index + 1); return slot; }
+    const level = Number(item.level) || 0, quantity = Number(item.q ?? item.quantity) || 1;
+    slot.title = [title, merchantLootItemLabel(item.name) + (level ? " +" + level : "") + (quantity > 1 ? " \u00d7" + quantity : ""), item.stat_type ? item.stat_type.toUpperCase() + " scroll" : "", item.p || "", item.l ? "locked" : ""].filter(Boolean).join(" \u00b7 ");
+    slot.setAttribute("aria-label", slot.title);
+    slot.append(gameIcon(gameCatalogItem(item.name)?.skin || item.name, "pi-bank-slot-icon", item));
+    if (level) slot.append(make("span", { class: "pi-bank-slot-level", text: "+" + level }));
+    if (quantity > 1) slot.append(make("span", { class: "pi-bank-slot-quantity", text: String(quantity) }));
+    if (picked) Object.assign(slot.style, { borderColor: "#62d985", background: "#16301f" });
+    if (onClick) { slot.setAttribute("aria-pressed", String(picked)); slot.addEventListener("click", onClick); }
+    return slot;
+  }
+  const altsState = { data: null, name: "", profiles: {}, store: new Map(), fetch: new Map(), error: "" };
+  async function altsRequest(path, body) {
+    const response = await fetch("/pi-account/" + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" } : { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok) throw new Error(payload.error || "The characters could not be read");
+    return payload;
+  }
+  async function altsLoad() { altsState.data = await altsRequest("characters"); }
+  async function altsProfile(name, panel) {
+    altsState.error = "";
+    try { altsState.profiles[name] = (await altsRequest("characters/" + encodeURIComponent(name))).profile; } catch (error) { altsState.error = error.message; }
+    if (altsState.name === name && panel.isConnected) renderActive(panel);
+  }
+  async function altsSend(panel, body) {
+    try {
+      altsState.data = await altsRequest("storage", body);
+      if (body.op === "order") { altsState.store.clear(); altsState.fetch.clear(); }
+      renderActive(panel);
+    } catch (error) { statusNode(panel, error.message, true); }
+  }
+  function altsBankTabs() {
+    const saved = (entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2"))?.value, bank = isObject(saved?.value) ? saved.value : saved;
+    if (Array.isArray(bank?.tabs)) return bank.tabs.map((tab, index) => ({ pack: tab.name || "items" + (tab.index ?? index), slots: bankTabSlots(tab).map((item) => item && { ...(item.metadata || {}), ...item, l: item.l || item.locked, q: item.q ?? item.quantity }) }));
+    const snapshot = entry("MerchantBankUI.BankSnapshot.v1")?.value || {};
+    return Object.keys(snapshot).filter((key) => /^items\d+$/.test(key) && Array.isArray(snapshot[key])).sort((a, b) => a.slice(5) - b.slice(5)).map((pack) => ({ pack, slots: snapshot[pack] }));
+  }
+  /** Every character of the account with gear and bag, also offline. Merchants who are not played can be tagged to store things. */
+  function renderAlts(content, panel) {
+    const state = altsState, body = make("div", { class: "pi-body" }), list = state.data?.characters || [];
+    if (!list.some((character) => character.name === state.name)) state.name = list.find((character) => !character.online)?.name || list[0]?.name || "";
+    const tabs = make("div", { class: "pi-catalog-toolbar" });
+    list.forEach((character) => {
+      const button = themedButton(character.name + " \u00b7 " + (GEAR_TIER_CLASS_LABELS[character.class] || "Merchant") + " " + character.level + (character.tagged ? " \u00b7 storage" : ""), () => {
+        state.name = character.name; state.fetch.clear(); state.store.clear(); renderActive(panel);
+        void altsProfile(character.name, panel);
+      }, character.name === state.name ? "primary" : "normal");
+      tabs.append(button);
+    });
+    body.append(tabs);
+    const current = list.find((character) => character.name === state.name), profile = state.profiles[state.name], order = state.data?.order, last = state.data?.last;
+    if (order || last) {
+      const text = order ? "Storage trip with " + order.name + ": " + (order.phase === "waiting" ? "waiting for a quiet moment of the Merchant" : "moving items at the bank. The Merchant is offline until it is done")
+        : "Last storage trip (" + last.name + ", " + formatTime(last.finishedAt) + "): " + last.message + (last.missed?.length ? " \u2014 " + last.missed.map((item) => merchantLootItemLabel(item.name) + (item.level ? " +" + item.level : "")).join(", ") : "");
+      const line = make("div", { style: { border: "1px solid " + (order ? "#51d2e1" : last.ok ? "#245432" : "#7a5a20"), borderRadius: "6px", background: "#111326", padding: "8px 10px", marginBottom: "9px", display: "flex", justifyContent: "space-between", gap: "10px", alignItems: "center" } }, make("span", { text }));
+      if (order?.phase === "waiting") line.append(themedButton("CANCEL", () => altsSend(panel, { op: "cancel" })));
+      body.append(line);
+    }
+    if (current) {
+      const tag = make("input", { type: "checkbox", checked: current.tagged, disabled: !current.tagged && !!current.problem });
+      tag.addEventListener("change", () => altsSend(panel, { op: tag.checked ? "tag" : "untag", name: current.name }));
+      body.append(make("label", { style: { display: "flex", gap: "8px", alignItems: "center", margin: "2px 0 10px" } }, tag, make("span", { text: "Use " + current.name + " only for storage" }),
+        make("span", { class: "pi-muted", text: current.tagged ? "It can no longer be started to play." : current.problem ? "Not possible: " + current.problem.replace(/^./, (letter) => letter.toLowerCase()) + "." : "" })));
+    }
+    if (state.error) body.append(make("div", { class: "pi-muted", style: { color: "#fbbf24" }, text: state.error }));
+    if (!profile) body.append(make("div", { class: "pi-muted", text: current ? "Reading " + current.name + "\u2026" : "Reading the characters\u2026" }));
+    else {
+      body.append(make("div", { class: "pi-muted", text: (profile.online ? "Online" : "Offline") + " \u00b7 " + formatNumber(profile.gold) + " gold \u00b7 " + (profile.map || "?") + (profile.savedAt ? " \u00b7 saved by the game " + new Date(profile.savedAt).toLocaleString() : "") }));
+      const worn = ["earring1", "helmet", "earring2", "amulet", "mainhand", "chest", "offhand", "cape", "ring1", "pants", "ring2", "orb", "belt", "shoes", "gloves", "elixir"];
+      const gear = make("div", { class: "pi-bank-grid", style: { gridTemplateColumns: "repeat(4,42px)" } });
+      worn.forEach((slot, index) => gear.append(itemSlot(profile.equipment[slot], index, { title: slot.replace(/^./, (letter) => letter.toUpperCase()) + (profile.equipment[slot] ? "" : ": empty") })));
+      const bag = make("div", { class: "pi-bank-grid" }), pick = current?.tagged && !order;
+      const toggle = (map, key, item) => { if (map.has(key)) map.delete(key); else if (map.size < 40) map.set(key, item); renderActive(panel); };
+      profile.inventory.forEach((item, index) => bag.append(itemSlot(item, index, { picked: state.fetch.has(index), onClick: pick && item && !item.l ? () => toggle(state.fetch, index, { ...item, slot: index }) : null })));
+      const used = profile.inventory.filter(Boolean).length;
+      body.append(make("div", { style: { display: "flex", flexWrap: "wrap", gap: "18px" } },
+        make("div", {}, make("div", { class: "pi-section-title", text: "Gear" }), gear),
+        make("div", {}, make("div", { class: "pi-section-title", text: "Bag \u00b7 " + used + "/" + profile.inventory.length + (pick ? " \u00b7 click what should go back to the bank" : "") }), bag)));
+      if (pick) {
+        const room = profile.inventory.length - used + state.fetch.size, banks = make("div", { style: { display: "flex", flexWrap: "wrap", gap: "4px 18px" } });
+        altsBankTabs().forEach(({ pack, slots }) => {
+          const grid = make("div", { class: "pi-bank-grid" });
+          slots.forEach((item, index) => { const key = pack + ":" + index; grid.append(itemSlot(item, index, { picked: state.store.has(key), onClick: item && !item.l ? () => toggle(state.store, key, { ...item, pack, slot: index }) : null })); });
+          banks.append(make("div", {}, make("div", { class: "pi-section-title", text: pack }), grid));
+        });
+        const short = (map) => Array.from(map.values(), ({ name, level, q, pack, slot }) => ({ name, level, q, pack, slot }));
+        const go = themedButton("SEND " + state.store.size + " TO " + current.name.toUpperCase() + (state.fetch.size ? ", " + state.fetch.size + " BACK TO THE BANK" : ""), () => altsSend(panel, { op: "order", name: current.name, store: short(state.store), fetch: short(state.fetch) }), "primary");
+        go.disabled = !state.store.size && !state.fetch.size || state.store.size > room;
+        body.append(make("div", { class: "pi-section-title", style: { marginTop: "14px" }, text: "Bank \u00b7 click what " + current.name + " should store" }),
+          make("div", { class: "pi-muted", text: "The Merchant logs off for about a minute while " + current.name + " moves the items. Room for " + room + " more." }),
+          make("div", { style: { margin: "8px 0" } }, go), banks);
+      }
+    }
+    content.append(body);
+  }
+  /** Keeps the window up to date without redrawing it under the user's hands. */
+  function altsWatch(panel) {
+    if (panel._altsWatch) return;
+    panel._altsWatch = window.setInterval(async () => {
+      if (!panel.isConnected) return window.clearInterval(panel._altsWatch);
+      if (!altsState.data?.order || document.hidden) return;
+      const before = JSON.stringify(altsState.data.order);
+      try { await altsLoad(); } catch (_) { return; }
+      if (JSON.stringify(altsState.data.order) === before) return;
+      if (!altsState.data.order) { activeSnapshot = await readSnapshot().catch(() => activeSnapshot); void altsProfile(altsState.name, panel); }
+      renderActive(panel);
+    }, 4000);
+  }
+
+  const dropState = { item: "", search: "", luck: null, kills: null, measured: null };
+  /** The chance that one roll on this table gives the item, for tables that a drop opens. */
+  function dropTableShare(name, itemId, depth = 0) {
+    const table = trioGameData.drops?.tables?.[name];
+    if (!Array.isArray(table) || depth > 4) return 0;
+    const sum = table.reduce((total, row) => total + Number(row[0] || 0), 0);
+    return sum ? table.reduce((total, row) => total + Number(row[0] || 0) * (row[1] === itemId ? 1 : row[1] === "open" ? dropTableShare(row[2], itemId, depth + 1) : 0), 0) / sum : 0;
+  }
+  /** Chance per kill of a level 1 monster with this luck, by the server's rules: map drops grow with the monster's HP. */
+  function dropChance(monster, itemId, luck) {
+    const drops = trioGameData.drops || {}, maps = drops.spawns?.[monster.id] || [];
+    const miss = (table, factor) => (Array.isArray(table) ? table : []).reduce((left, row) => {
+      const share = row[1] === itemId ? 1 : row[1] === "open" ? dropTableShare(row[2], itemId) : 0;
+      return share ? left * (1 - Math.min(1, Number(row[0]) * luck * factor) * share) : left;
+    }, 1);
+    const own = miss(monster.drops, 1), hp = Number(monster.hp) / 1000;
+    const everywhere = maps.length ? miss(drops.maps?.global, hp) * miss(drops.maps?.global_static, 1) : 1;
+    const best = maps.map((map) => ({ map, left: miss(drops.maps?.[map], hp) })).sort((a, b) => a.left - b.left)[0];
+    return { chance: 1 - own * everywhere * (best ? best.left : 1), map: best && best.left < 1 ? best.map : maps[0] || "" };
+  }
+  /** Kills in a row until the item has dropped with this probability. */
+  const dropKills = (chance, sure) => chance >= 1 ? 1 : Math.ceil(Math.log(1 - sure) / Math.log(1 - chance));
+  /** Team kills per hour. Every member counts the same kill, so the sum is divided by the team. */
+  async function dropMeasure(panel) {
+    try {
+      const stats = await fetch("/pi-monitor/stats?summary=1").then((response) => response.json());
+      const [monster, kills] = Object.entries(stats.breakdowns?.["1h"]?.kills || {}).sort((a, b) => b[1] - a[1])[0] || [];
+      dropState.measured = monster ? { monster, kills: Math.round(kills / Math.max(1, activeTrioTeam().length)) } : {};
+    } catch (_) { dropState.measured = {}; }
+    if (panel.isConnected) renderActive(panel);
+  }
+  function renderDropCalculator(content, panel) {
+    const state = dropState, body = make("div", { class: "pi-body" });
+    if (!state.measured) { state.measured = {}; void dropMeasure(panel); }
+    const lucks = activeTrioTeam().map((member) => Number(publisherEntry(member.name, "Dashboard.v2")?.value?.modifiers?.luckPercent)).filter(Number.isFinite);
+    const teamLuck = lucks.length ? Math.round(100 + lucks.reduce((a, b) => a + b, 0) / lucks.length) : 100;
+    const luck = state.luck ?? teamLuck, kills = state.kills ?? state.measured.kills ?? 600;
+    const search = make("input", { type: "search", placeholder: "Which item are you after?", value: state.search });
+    const box = (label, value, title, change) => {
+      const input = make("input", { type: "number", min: "1", value: String(value), title, style: { width: "92px", minWidth: "0", flex: "none" } });
+      input.addEventListener("change", () => { change(Math.max(1, Number(input.value) || 0) || null); paint(); });
+      return make("label", { class: "pi-muted", style: { display: "flex", gap: "6px", alignItems: "center" } }, label, input);
+    };
+    const luckBox = box("Luck %", luck, "Average of the team right now", (value) => { state.luck = value; });
+    const killBox = box("Kills per hour", kills, state.measured.monster ? "Your team's last hour" : "Your guess", (value) => { state.kills = value; });
+    body.append(make("div", { class: "pi-catalog-toolbar" }, search, luckBox, killBox));
+    const results = make("div", {});
+    const monsters = Array.isArray(trioGameData.bestiary) ? trioGameData.bestiary : [];
+    const paint = () => {
+      results.replaceChildren();
+      const query = state.search.trim().toLowerCase();
+      if (!state.item) {
+        const known = new Set();
+        const read = (table) => (Array.isArray(table) ? table : []).forEach((row) => { if (gameCatalogItem(row[1])) known.add(row[1]); });
+        monsters.forEach((monster) => read(monster.drops));
+        Object.values(trioGameData.drops?.maps || {}).forEach(read);
+        Object.values(trioGameData.drops?.tables || {}).forEach(read);
+        const found = Array.from(known, (id) => ({ id, label: merchantLootItemLabel(id) })).filter(({ id, label }) => query && (label + " " + id).toLowerCase().includes(query)).sort((a, b) => a.label.localeCompare(b.label)).slice(0, 40);
+        const grid = make("div", { class: "pi-drop-grid" });
+        found.forEach(({ id, label }) => {
+          const card = make("button", { type: "button", class: "pi-drop-card", style: { textAlign: "left", cursor: "pointer", color: "#e6e7ef" } }, gameIcon(gameCatalogItem(id)?.skin || id, "pi-catalog-icon"), make("div", { class: "pi-drop-name", text: label }));
+          card.addEventListener("click", () => { state.item = id; state.search = label; search.value = label; paint(); });
+          grid.append(card);
+        });
+        results.append(found.length ? grid : make("div", { class: "pi-muted", text: query ? "No monster drops an item with this name." : "Type a name. You get every monster that drops it, how many kills it takes on average, and how long that is for your team." }));
+        return;
+      }
+      const power = (state.luck ?? teamLuck) / 100, pace = state.kills ?? state.measured.kills ?? 600;
+      const farmed = new Set((trioGameData.monsters || []).map((monster) => monster.type)), direct = (monster) => (monster.drops || []).some((row) => row[1] === state.item || row[1] === "open" && dropTableShare(row[2], state.item));
+      const rows = monsters.filter((monster) => farmed.has(monster.id) && Number(monster.respawn) !== 0 && !monster.definition?.stationary || direct(monster) && Number(monster.xp) > 0).map((monster) => ({ monster, ...dropChance(monster, state.item, power) })).filter(({ chance }) => chance > 0).sort((a, b) => b.chance - a.chance).slice(0, 60);
+      const hours = (count, respawn) => { const value = count * Math.max(1 / pace, respawn > 200 ? respawn / 3600 : 0); return value < 1 ? Math.max(1, Math.round(value * 60)) + " min" : value < 48 ? value.toFixed(1) + " h" : formatNumber(Math.round(value / 24)) + " days"; };
+      const table = make("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: "12px" } });
+      const cells = (tag, values) => make("tr", {}, ...values.map((value, index) => make(tag, { style: { textAlign: index ? "right" : "left", padding: "5px 7px", borderBottom: "1px solid #262a40", color: tag === "th" ? "#8ef1ff" : "#e6e7ef", fontWeight: tag === "th" ? "700" : "400" } }, value)));
+      table.append(cells("th", ["Monster", "HP", "Chance per kill", "Kills, average", "Kills for 90%", "Time, average"]));
+      rows.forEach(({ monster, chance, map }) => table.append(cells("td", [
+        make("span", { style: { display: "flex", alignItems: "center", gap: "8px" } }, gameIcon(monster.skin, "pi-catalog-icon"), make("span", {}, monster.name, make("div", { class: "pi-muted", text: map }))),
+        formatNumber(monster.hp), "1 in " + formatNumber(Math.max(1, Math.round(1 / chance))), formatNumber(Math.ceil(1 / chance)), formatNumber(dropKills(chance, 0.9)), hours(1 / chance, Number(monster.respawn) || 0)])));
+      results.append(rows.length ? table : make("div", { class: "pi-muted", text: "No monster drops this item." }),
+        make("div", { class: "pi-muted", style: { marginTop: "8px" }, text: "The time uses the same kills per hour for every monster" + (state.measured.monster ? " (your last hour: " + formatNumber(state.measured.kills) + ", mostly " + state.measured.monster + ")" : "") + ", so lower it for tough ones. Rare monsters count with their respawn time. Luck is the team's average. Monsters above level 1 drop more." }));
+    };
+    search.addEventListener("input", () => { state.search = search.value; state.item = ""; paint(); });
+    body.append(results);
+    content.append(body);
+    paint();
+  }
+
+  const STAT_SCROLL_REQUEST_KEY = MERCHANT_NAME + ".StatScroll.request";
+  const STAT_SCROLL_STATUS_KEY = MERCHANT_NAME + ".StatScroll.status";
+  const STAT_SCROLL_NEEDED = [1, 10, 100, 1000, 9999];
+  const STAT_MAIN = { warrior: "str", paladin: "str", rogue: "dex", ranger: "dex", mage: "int", priest: "int", merchant: "int" };
+  const statScrollPicks = new Map(), statScrollFinal = new Set();
+  function statScrollSignature() { return JSON.stringify([entry(STAT_SCROLL_STATUS_KEY)?.value, entry(STAT_SCROLL_REQUEST_KEY)?.value, statScrollRows({}).map(({ key, scrolled }) => key + scrolled)]); }
+  /** The stat a piece gives at its level, once a stat scroll is on it. */
+  function statScrollPoints(definition, level) {
+    const step = Number(definition.upgrade?.stat) || 0;
+    let points = Number(definition.stat) || 0;
+    for (let at = 1; at <= level; at++) points += Math.round(step * ([, , , , , , , 1.25, 1.5, 2, 3, 1.25, 1.25][at] || 1)) + (step && at >= 7 ? 1 : 0);
+    return points;
+  }
+  /** Every worn piece that can take a stat scroll, with the level it is meant to reach: the upgrade list, else the Gear Tiers guide. */
+  function statScrollRows(settings) {
+    const rules = settings.production?.upgradeRules || [];
+    return activeTrioTeam().flatMap((member) => {
+      const state = characterStateFor(member.name), gear = state?.equipment?.slots || state?.equipment || {}, ctype = state?.ctype || member.ctype || member.role;
+      return Object.entries(gear).flatMap(([slot, item]) => {
+        const definition = item?.name && upgradeGoalItem(item.name);
+        if (!definition?.stat || /^trade/.test(slot)) return [];
+        const level = Number(item.level) || 0, guide = (GEAR_TIER_GUIDE[ctype]?.tiers || []).flat().join(" ").split(" ").map(gearTierItem).filter((piece) => piece?.name === item.name).map((piece) => piece.level || 0);
+        const rule = Math.max(0, ...rules.filter((entry) => entry?.name === item.name).map((entry) => Number(entry.maxLevel) || 0));
+        const grades = definition.grades || [], grade = grades.filter((from) => level >= from).length;
+        return [{ key: member.name + ":" + slot + ":" + item.name + "+" + level, member: member.name, ctype, slot, name: item.name, level, scrolled: item.stat_type || item.metadata?.stat_type || "",
+          goal: rule || Math.max(0, ...guide.filter((at) => at)), listed: rule > 0, needed: STAT_SCROLL_NEEDED[Math.min(4, grade)], points: statScrollPoints(definition, level) }];
+      });
+    });
+  }
+  function statScrollRender(body, panel, settings) {
+    const status = entry(STAT_SCROLL_STATUS_KEY)?.value, request = entry(STAT_SCROLL_REQUEST_KEY)?.value;
+    const running = isObject(status) && !status.finishedAt, waiting = isObject(request) && request.op === "start" && request.id !== status?.id && Date.now() - Number(request.requestedAt) < 600000;
+    body.append(make("div", { class: "pi-sub", text: "Armor with a stat bonus gives nothing for it until a stat scroll is on it. The Merchant buys the scrolls, fetches the piece, adds the stat and brings it back." }));
+    if (running || waiting || isObject(status)) {
+      const failed = (status?.items || []).filter((item) => item.why);
+      const box = make("div", { style: { margin: "8px 0", padding: "8px 10px", borderRadius: "6px", border: "1px solid " + (running || waiting ? "#51d2e1" : "#343752"), background: "#111326", fontSize: "11px" } },
+        make("div", { style: { color: "#8ef1ff", fontWeight: "700" }, text: waiting && !running ? "Waiting for the Merchant to pick this up..." : running ? status.step : status.message }),
+        ...failed.map((item) => make("div", { style: { color: "#fbbf24", marginTop: "3px" }, text: item.member + ", " + merchantLootItemLabel(item.name) + " +" + item.level + ": " + item.why })));
+      if (running) box.append(themedButton("STOP", () => void statScrollSend(panel, { op: "stop" }), "danger"));
+      body.append(box);
+    }
+    const rows = statScrollRows(settings), price = Number(upgradeGoalItem("strscroll")?.g) || 8000, stock = (stat) => marketOwned().get(marketKey({ name: stat + "scroll" })) || 0;
+    if (!rows.length) { body.append(make("div", { class: "pi-muted", text: "No gear of the team can be read right now." })); return; }
+    const ready = (row) => !row.scrolled && (row.goal > 0 && row.level >= row.goal || !row.listed && statScrollFinal.has(row.key));
+    const table = make("div", { style: { display: "grid", gridTemplateColumns: "26px 34px minmax(150px,1fr) 78px minmax(170px,1fr) 150px", gap: "6px 8px", alignItems: "center", fontSize: "11px", marginTop: "8px" } });
+    const total = make("span", {}), start = themedButton("ADD STATS", () => {
+      const picked = rows.filter((row) => statScrollPicks.has(row.key) && ready(row)), bill = cost(picked);
+      void statScrollSend(panel, { op: "start", maxGold: bill.gold, items: picked.map((row) => ({ member: row.member, slot: row.slot, name: row.name, level: row.level, stat: statScrollPicks.get(row.key) })) });
+      statScrollPicks.clear();
+    }, "primary");
+    const cost = (picked) => {
+      const need = {};
+      picked.forEach((row) => { const stat = statScrollPicks.get(row.key); need[stat] = (need[stat] || 0) + row.needed; });
+      const buy = Object.entries(need).map(([stat, count]) => [stat, Math.max(0, count - stock(stat))]);
+      return { gold: buy.reduce((sum, [stat, count]) => sum + (stat === "vit" ? 0 : count * price), 0), vit: buy.find(([stat, count]) => stat === "vit" && count > 0)?.[1] || 0 };
+    };
+    const sum = () => {
+      const picked = rows.filter((row) => statScrollPicks.has(row.key) && ready(row)), bill = cost(picked);
+      total.textContent = picked.length ? picked.length + " picked \u00b7 " + formatNumber(bill.gold) + " gold for scrolls" + (bill.vit ? " \u00b7 " + bill.vit + " VIT scrolls missing, no vendor sells them" : "") : "Tick what should get its stat.";
+      start.disabled = !picked.length || bill.vit > 0 || running || waiting;
+    };
+    let shown = "";
+    rows.forEach((row) => {
+      if (shown !== row.member) { shown = row.member; table.append(make("strong", { style: { gridColumn: "1 / -1", color: "#ffd98a", marginTop: "6px" }, text: row.member })); }
+      const tick = make("input", { type: "checkbox", checked: statScrollPicks.has(row.key), disabled: !ready(row), "aria-label": "Add a stat to " + row.name });
+      const stat = make("select", { "aria-label": "Stat" }, ...["str", "int", "dex", "vit"].map((name) => make("option", { value: name, text: name.toUpperCase() })));
+      stat.value = statScrollPicks.get(row.key) || STAT_MAIN[row.ctype] || "str";
+      stat.disabled = !ready(row);
+      const change = () => { if (tick.checked) statScrollPicks.set(row.key, stat.value); else statScrollPicks.delete(row.key); sum(); };
+      tick.addEventListener("change", change); stat.addEventListener("change", change);
+      let note;
+      if (row.scrolled) note = make("span", { style: { color: "#62d985" }, text: "Has " + row.scrolled.toUpperCase() });
+      else if (row.listed || row.goal && row.level >= row.goal) note = make("span", { style: { color: row.level >= row.goal ? "#62d985" : "#fbbf24" }, text: row.level >= row.goal ? "Goal +" + row.goal + " reached" : "Goal is +" + row.goal + ", waits" });
+      else {
+        const final = make("input", { type: "checkbox", checked: statScrollFinal.has(row.key) });
+        final.addEventListener("change", () => { if (final.checked) statScrollFinal.add(row.key); else { statScrollFinal.delete(row.key); statScrollPicks.delete(row.key); } renderActive(panel); });
+        note = make("label", { style: { display: "flex", gap: "5px", alignItems: "center", cursor: "pointer" } }, final, make("span", { text: "+" + row.level + " is final" + (row.goal ? " (Gear Tiers says +" + row.goal + ")" : " (no goal set)") }));
+      }
+      table.append(tick, merchantUpgradeSmallIcon(merchantItemMeta(row.name)?.skin || row.name, 28), make("span", { text: merchantLootItemLabel(row.name) + " +" + row.level }), row.scrolled ? make("span", {}) : stat, note,
+        make("span", { style: { textAlign: "right", color: "#9aa3b2" }, text: "+" + row.points + (row.scrolled ? "" : " \u00b7 " + row.needed + " scroll" + (row.needed > 1 ? "s" : "")) }));
+    });
+    body.append(table, make("div", { style: { display: "flex", gap: "12px", alignItems: "center", marginTop: "12px" } }, start, total));
+    sum();
+  }
+  async function statScrollSend(panel, request) {
+    try {
+      await writeEntries({ [STAT_SCROLL_REQUEST_KEY]: { id: "stat:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), source: "CaracAL+", requestedAt: Date.now(), ...request } });
+      activeSnapshot = await readSnapshot();
+      renderActive(panel);
+      statusNode(panel, request.op === "stop" ? "Told the Merchant to stop. Gear he holds is brought back first." : "Sent to the Merchant. He starts when his current job is done.");
+    } catch (error) { statusNode(panel, error.message || "Could not reach the Merchant.", true); }
+  }
+
+  const LUCKY_SLOT_IMPORT_KEY = MERCHANT_NAME + ".LuckySlotCalibration.lucky_slot_calibration_rolls_v2";
+  /** Roll counts from an export of the calibration tool, or from its raw saved data. */
+  function luckySlotParse(text) {
+    let data;
+    try { data = JSON.parse(text); } catch (_) { throw new Error("This is not the exported text. Copy all of it."); }
+    const slots = isObject(data?.slotData) ? data.slotData : data, rolls = {};
+    Object.entries(isObject(slots) ? slots : {}).forEach(([slot, seen]) => {
+      const total = Math.floor(Number(seen?.total) || 0);
+      if (!/^\d+$/.test(slot) || Number(slot) > 41 || total <= 0) return;
+      rolls[slot] = { zero: Math.min(total, Math.max(0, Math.floor(Number(seen.zero) || 0))), high: Math.min(total, Math.max(0, Math.floor(Number(seen.high) || 0))), total };
+    });
+    if (!Object.keys(rolls).length) throw new Error("No rolls were found in this text.");
+    return rolls;
+  }
+  function luckySlotSection(panel, mode) {
+    const status = entry(MERCHANT_NAME + ".LuckySlotCalibration.status")?.value, section = make("div", { class: "m3-upgrade-section" }, make("div", { class: "m3-upgrade-title", text: "Lucky slot" }));
+    const line = (text, color = "#cbd5e1") => section.append(make("div", { text, style: { fontSize: "11px", color, marginBottom: "4px" } }));
+    if (mode === "off") line("Switched off in Safety & Scrolls. Items are upgraded where they lie.", "#fbbf24");
+    else if (status?.found) line("Slot " + status.best + " is your Merchant's lucky slot (" + (100 * status.chance).toFixed(1) + "% sure). Every upgrade is made there.", "#62d985");
+    else line("Not known yet. Most likely slot " + (status?.best ?? "?") + " (" + (100 * (status?.chance || 0)).toFixed(1) + "%) after " + formatNumber(status?.total || 0) + " rolls. The Merchant tries likely slots with his normal upgrades.", "#8ef1ff");
+    if (status?.odds) {
+      const grid = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(14, 1fr)", gap: "3px", margin: "6px 0" } });
+      status.odds.forEach((chance, slot) => grid.append(make("div", { title: "Slot " + slot + " \u00b7 " + (100 * chance).toFixed(2) + "% \u00b7 " + (status.rolls?.[slot] || 0) + " rolls", text: String(slot),
+        style: { textAlign: "center", fontSize: "9px", padding: "3px 0", borderRadius: "3px", border: "1px solid " + (slot === status.best ? "#ffd98a" : "#2d3048"), background: "rgba(98,217,133," + Math.min(0.85, chance * 3).toFixed(2) + ")" } })));
+      section.append(grid);
+    }
+    const saved = (() => { try { return luckySlotParse(window.localStorage.getItem(LUCKY_SLOT_IMPORT_KEY) || "null"); } catch (_) { return null; } })();
+    const load = async (text) => {
+      try {
+        const rolls = luckySlotParse(text);
+        await writeEntries({ [LUCKY_SLOT_IMPORT_KEY]: rolls });
+        settingsDirty = false;
+        activeSnapshot = await readSnapshot();
+        renderActive(panel);
+        statusNode(panel, "Loaded " + formatNumber(Object.values(rolls).reduce((total, seen) => total + seen.total, 0)) + " rolls. The Merchant reads them within a few seconds.");
+      } catch (error) { statusNode(panel, error.message, true); }
+    };
+    const known = entry(LUCKY_SLOT_IMPORT_KEY)?.value;
+    const area = make("textarea", { placeholder: "Paste the text from Lucky Calibration, Options, Export Data", rows: 3, style: { width: "100%", boxSizing: "border-box", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "10px 'Courier New', monospace" } });
+    area.addEventListener("input", () => { settingsDirty = area.value.length > 0; });
+    const details = make("details", {}, make("summary", { style: { cursor: "pointer", fontSize: "11px", color: "#8ef1ff" }, text: isObject(known) ? "Replace the loaded calibration data" : "Load calibration data" }), area, themedButton("LOAD", () => load(area.value), "primary"));
+    if (saved && !isObject(known)) section.append(themedButton("LOAD THE DATA FOUND IN THIS BROWSER", () => load(JSON.stringify(saved)), "primary"));
+    section.append(details);
+    return section;
+  }
   function renderMail(content, panel) {
     const body = make("div", { class: "pi-body" });
     body.append(make("div", { class: "pi-headline", text: "Mail" }), make("div", { class: "pi-sub", text: "Account mail from CaracAL.Mail.v1. Unread: " + formatNumber(mailState.count) + (mailState.error ? " · " + mailState.error : "") }));
@@ -7818,7 +8163,7 @@
     body.append(make("div", { class: "pi-headline", text: "Bestiary" }), make("div", { class: "pi-sub", text: "Monster definitions, drop inspection, and navigation use the same cached game catalog as the client." }));
     const toolbar = make("div", { class: "pi-catalog-toolbar" });
     const search = make("input", { type: "search", placeholder: "Search monsters…" });
-    toolbar.append(search, themedButton("TRIO HUNT", () => openDashboard("trio-hunt-menu"), "primary"));
+    toolbar.append(search, themedButton("TRIO HUNT", () => openDashboard("trio-hunt-menu"), "primary"), themedButton("DROP CALCULATOR", () => openDashboard("drop-calculator")));
     body.append(toolbar);
     const grid = make("div", { class: "pi-catalog-grid" });
     let activeModal = null;
@@ -8076,6 +8421,8 @@
      else if (dashboardId === "trio-runtime") renderTrioRuntime(content, panel);
      else if (dashboardId === "trio-stats") renderTrioStats(content);
      else if (dashboardId === "trio-graphs") renderTrioGraphs(content);
+     else if (dashboardId === "alts") renderAlts(content, panel);
+     else if (dashboardId === "drop-calculator") renderDropCalculator(content, panel);
      else if (dashboardId === "mail") renderMail(content, panel);
      else if (dashboardId === "catalog") renderCatalog(content);
      else if (dashboardId === "bestiary") renderBestiary(content, panel);
@@ -8089,13 +8436,17 @@
      const notice = panel.__piDashboardNotice || null;
      statusNode(panel, notice?.message || "", notice?.error || false, false);
    }
-   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "catalog", "skills"].includes(dashboardId) && !trioGameData.monsters.length; const needsItemData = ["trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers"].includes(dashboardId) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); } catch (error) { statusNode(panel, error.message, true); } }
-  function open(dashboardId, monsterId) {
+   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId) && !trioGameData.monsters.length; const needsItemData = ["trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts"].includes(dashboardId) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
+  function open(dashboardId, extra) {
     if (!dashboardTitle(dashboardId)) return;
-    const panel = openDashboard(dashboardId);
-    if (dashboardId === "bestiary" && typeof monsterId === "string" && monsterId) {
-      if (panel.showMonsterDrops) panel.showMonsterDrops(monsterId);
-      else panel.pendingMonsterId = monsterId;
+    const panel = openDashboard(dashboardId, extra);
+    if (dashboardId === "alts" && typeof extra === "string" && extra && altsState.name !== extra) {
+      Object.assign(altsState, { name: extra, store: new Map(), fetch: new Map() });
+      if (altsState.data) { renderActive(panel); void altsProfile(extra, panel); }
+    }
+    if (dashboardId === "bestiary" && typeof extra === "string" && extra) {
+      if (panel.showMonsterDrops) panel.showMonsterDrops(extra);
+      else panel.pendingMonsterId = extra;
     }
   }
   function closeAll() {

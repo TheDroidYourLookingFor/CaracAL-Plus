@@ -7,8 +7,9 @@ const renderBlocks = new Set([
   "dc64b3c6d9f9782df0a7ab13c55b5d8077a5fcde5d2dcd1317cf1fe45ff3af9a",
 ]);
 
-/** Guard only the reviewed PIXI tile and decoration block from builds 17397 and 18327.
- * Keep map setup, geometry, actors and doors. Unknown game code runs unchanged.
+/** Skip the reviewed decoration block and unmounted toolbar layout. A welcome
+ * map can return before creating its container, which the first draw requires.
+ * Keep map geometry, actors and doors. Unknown render blocks run unchanged.
  */
 function optimizeHeadlessMap(source) {
   const fn = source.indexOf("function create_map()");
@@ -19,7 +20,19 @@ function optimizeHeadlessMap(source) {
   const block = source.slice(start, end);
   const fingerprint = createHash("sha256").update(block.replace(/\r/g, "")).digest("hex");
   if (!renderBlocks.has(fingerprint)) return source;
-  return source.slice(0, start) + "if (!no_graphics) { " + block + "}\n\t" + source.slice(end);
+  const patched = source.slice(0, start) + "if (!no_graphics) { " + block + "}\n\t" + source.slice(end);
+  return patched
+    .replace(/function reposition_ui\(\) \{(?=\s*var w1 = \$\("#topmid"\)\.outerWidth\(\),\s*w2 = \$\("#bottommid"\)\.outerWidth\(\);)/,
+      "$&\n\tif (no_html && no_graphics) return;")
+    .replace(/function launch_game\(\) \{\s*create_map\(\);(?=\s*if \(!draws\) draw\(\);)/,
+      `$&
+    if (no_graphics && !map) {
+      map = new PIXI.Container();
+      map.map_name = current_map;
+      map.real_x = first_x || 0;
+      map.real_y = first_y || 0;
+      (window.inner_stage || stage).addChild(map);
+    }`);
 }
 
 module.exports = { optimizeHeadlessMap };

@@ -47,7 +47,7 @@ const fetch = (...args) =>
 const monitoring_util = require("../monitoring_util");
 const ipc_storage = require("../ipcStorage");
 const { optimizeRunnerPathfinding } = require("./runner-pathfinding");
-const { computeSmartPlot, getPathfinderStatus } = require("./al-pathfinder-service");
+const { computeSmartPlot, warmPathfinder } = require("./al-pathfinder-service");
 
 const LogUtils = require("./LogUtils");
 const { console } = LogUtils;
@@ -111,9 +111,8 @@ async function ev_files(locations, context, is_current = null) {
         return plot;
       };
       const optimized = optimizeRunnerPathfinding(text);
-      const pfStatus = getPathfinderStatus();
       console.info(optimized !== text
-        ? `Native pathfinding optimization active (ALPathfinder loaded=${pfStatus.loaded})`
+        ? "Native pathfinding optimization active"
         : "Native pathfinding optimization skipped for an unfamiliar runner");
       text = optimized;
     }
@@ -1082,6 +1081,27 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
             if (!it || !it.name || !it.targetSlot) continue;
             const targetSlot = String(it.targetSlot);
             const wantLevel = Number(it.level || 0);
+            if (it.take) {
+              const mine = (x) => x && x.name === it.name && Number(x.level || 0) === wantLevel;
+              try {
+                if (!mine(character.slots[targetSlot])) throw new Error("not_worn");
+                await unequip(targetSlot);
+                await sleepMs(300);
+                const index = (character.items || []).findIndex(mine);
+                if (index === -1) throw new Error("not_in_bag");
+                try {
+                  await send_item(req.merchant, index, 1);
+                } catch (error) {
+                  await equip(index, targetSlot);
+                  throw error;
+                }
+                results.push({ name: it.name, slot: targetSlot, ok: true, taken: true });
+              } catch (error) {
+                results.push({ name: it.name, slot: targetSlot, ok: false, reason: String(error && (error.reason || error.message) || error) });
+              }
+              await sleepMs(300);
+              continue;
+            }
             const prev = character.slots && character.slots[targetSlot]
               ? { name: character.slots[targetSlot].name, level: Number(character.slots[targetSlot].level || 0) }
               : null;
@@ -1352,7 +1372,7 @@ async function make_game(proc_args) {
     }
   });
   const warmStart = performance.now();
-  if (require("./al-pathfinder-service").warmPathfinder(game_context.G, game_context._localStorage, proc_args.cname)) {
+  if (warmPathfinder(game_context.G, game_context._localStorage, proc_args.cname)) {
     console.info("ALPathfinder ready before login in " + Math.round(performance.now() - warmStart) + " ms");
   }
   await await_login_turn();

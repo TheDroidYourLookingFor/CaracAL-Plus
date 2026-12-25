@@ -350,6 +350,13 @@ function mainLoop() {
 
     if (ensureCourierServer()) return;
 
+    if (typeof luckySlotWatch === "function") luckySlotWatch();
+    if (typeof storageTripWaiting === "function" && storageTripWaiting()) return;
+    if (typeof statScrollNeeded === "function" && statScrollNeeded()) {
+        startAction("Stat scrolls", function () { return runFiniteTask(runStatScroll); });
+        return;
+    }
+
     if (leoCraftNeeded()) {
         startAction("Leo crafting", function () { return runFiniteTask(runLeoCraft); });
         return;
