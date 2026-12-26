@@ -2478,6 +2478,7 @@
   function standJobText(job) {
     if (job.op === "buy") return "buying for " + formatNumber(job.price) + " each";
     if (job.op === "offer") return standWantText(job.want);
+    if (job.op === "buyfrom") return "buying for " + formatNumber(job.price * job.q) + " gold from " + job.seller + " on " + job.region + " " + job.server;
     if (job.op === "sellto") return `for ${formatNumber(job.price)} each to ${job.buyer} on ${job.region} ${job.server}`;
     if (job.op === "gift") return `giveaway for ${job.minutes} minutes`;
     return formatNumber(job.price) + " each";
@@ -2567,6 +2568,10 @@
     try {
       activeSnapshot = await readSnapshot();
       const jobs = standOrders().open.filter((other) => !(other.slot && other.slot === job.slot));
+      if (job.op === "buyfrom" && jobs.some(other => other.op === "buyfrom" && other.seller === job.seller && other.tradeSlot === job.tradeSlot)) {
+        statusNode(panel, "This purchase is already queued.");
+        return;
+      }
       await writeEntries({ [STAND_REQUEST_KEY]: { jobs: [...jobs, { id: "stand:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), at: Date.now(), ...job }], updatedAt: Date.now() } });
       activeSnapshot = await readSnapshot();
       renderActive(panel);
@@ -2645,7 +2650,7 @@
     const known = Number(state.listingUpdatedAt || state.updatedAt) || 0, jobs = entry(STAND_REQUEST_KEY)?.value?.jobs;
     (Array.isArray(jobs) ? jobs : []).forEach((job) => {
       const answer = done.find((item) => item.id === job.id);
-      if (!job.slot && job.op !== "sellto" && answer?.ok && answer.at > known) items.push({ slot: "trade?", name: job.name, level: job.level, p: job.p, q: job.q, price: job.price, side: job.op === "buy" ? "BUY" : "SELL", want: job.want, giveaway: job.op === "gift" ? job.minutes : null, fresh: true });
+      if (!job.slot && job.op !== "sellto" && job.op !== "buyfrom" && answer?.ok && answer.at > known) items.push({ slot: "trade?", name: job.name, level: job.level, p: job.p, q: job.q, price: job.price, side: job.op === "buy" ? "BUY" : "SELL", want: job.want, giveaway: job.op === "gift" ? job.minutes : null, fresh: true });
     });
     const selling = items.filter((item) => item.side !== "BUY"), worth = selling.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity ?? item.q) || 1), 0), isOpen = state.stand === "Open", priced = items.some((item) => Number(item.price) > 0);
     gxSide(panel, gxPill(isOpen ? "Open" : "Closed", isOpen ? "green" : "red"), gxPill(items.length + " / " + slots + " slots"));
@@ -2653,7 +2658,7 @@
     top.append(make("div", { class: "gx-stats" }, gxStat("Asked for everything", marketGold(worth), "t-gold"), gxStat("Merrit's gift", priced ? isOpen ? "Ready" : "Stand is closed" : "Needs a priced listing", priced && isOpen ? "t-lime" : "t-red", "", true), gxStat("Place", state.map ? `${state.map} ${Math.round(state.x)}, ${Math.round(state.y)}` : "—", "", "", true)),
       gxTabs([["stand", `On the stand (${items.length})`], ["add", "Add items"]], standUi.tab, (tab) => { standUi.tab = gxTab["merchant-stand"] = tab; renderActive(panel); }));
     const news = open.filter((job) => !job.slot);
-    if (news.length) main.append(...news.map((job) => make("div", { class: "gx-item now st-item" }, gxPicture(job.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(job) + (job.q > 1 ? " × " + formatNumber(job.q) : "") }), make("small", { text: standJobText(job) + (job.op === "sellto" ? " · the Merchant brings it there after his current job" : " · goes on the stand when the Merchant has fetched it and finished his job") })), gxButton("Cancel", () => void standCancel(panel, job.id), "small link"))));
+    if (news.length) main.append(...news.map((job) => make("div", { class: "gx-item now st-item" }, gxPicture(job.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(job) + (job.q > 1 ? " × " + formatNumber(job.q) : "") }), make("small", { text: standJobText(job) + (job.op === "buyfrom" ? " · the Merchant travels to the seller after his current job" : job.op === "sellto" ? " · the Merchant brings it there after his current job" : " · goes on the stand when the Merchant has fetched it and finished his job") })), gxButton("Cancel", () => void standCancel(panel, job.id), "small link"))));
     if (done[0] && Date.now() - done[0].at < 600000) main.append(make("div", { class: "gx-strip" }, make("span", { class: done[0].ok ? "t-lime" : "t-red", text: done[0].ok ? "✓ " : "✕ " }), done[0].message));
     if (standUi.tab === "add") standAdd(top, main, panel);
     else standListings(main, panel, items, open);
@@ -2819,7 +2824,7 @@
     const held = bids && count ? standStock().get(group.key) : null;
     const stock = held ? Math.min(count, held.bag + held.bank) : 0;
     const table = make("div", { class: "mk-orders" });
-    const open = stock ? standOrders().open : [];
+    const open = standOrders().open;
     for (const offer of orders) {
       const slot = offer.slotOffer;
       const age = offer.seenAt ? Math.max(0, Math.floor((Date.now() - offer.seenAt) / 60000)) : null;
@@ -2829,18 +2834,24 @@
           formatNumber(offer.quantity) + (offer.slots > 1 ? " (" + offer.slots + " slots)" : "") + " · " + offer.place +
           (age === null ? "" : age ? " · " + age + "m ago" : " · just seen")));
       const line = make("div", { class: "mk-order" }, info);
-      const nearby = merchantMarketState?.nearby;
-      const local = nearby?.has(offer.seller) && (!merchantMarketState.server || marketServer(merchantMarketState) === offer.server);
       let button;
       if (!bids) {
-        button = themedButton("Buy", () => {
-          if (signedOut() || !local) return;
-          const quantity = Math.floor(Number(window.prompt("Buy " + group.label + " from " + offer.seller + " at " +
-            formatNumber(offer.price) + " gold each. Quantity from this slot (1–" + slot.quantity + ")", "1")));
-          if (quantity > 0 && quantity <= slot.quantity) sendMerchantAction(panel, "market", { operation: "buy", owner: slot.seller,
-            ownerId: nearby.get(slot.seller), tradeSlot: slot.slot, rid: slot.rid, quantity });
-        });
-        if (!local) { button.disabled = true; button.title = "The Merchant must be near this stand to buy."; }
+        const ordered = open.some(job => job.op === "buyfrom" && job.seller === slot.seller && job.tradeSlot === slot.slot);
+        button = themedButton(ordered ? "Ordered" : "Buy", () => {
+          if (signedOut() || button.disabled) return;
+          const q = slot.quantity === 1 ? 1 : Number(window.prompt("How many " + group.label + " from this slot (1–" + slot.quantity + ")?", "1"));
+          if (!Number.isSafeInteger(q) || q < 1 || q > slot.quantity || !Number.isSafeInteger(q * slot.price)) return;
+          if (!window.confirm("Buy " + q + " × " + group.label + " from " + slot.seller + " on " + slot.server + " for " +
+            formatNumber(q * slot.price) + " gold total?\n\nThe Merchant will use bank gold if needed, travel to the stand and return. He will verify the item and price in this slot before buying.")) return;
+          button.disabled = true;
+          void standSend(panel, { op: "buyfrom", name: group.name, level: group.level, p: group.p, q, price: slot.price,
+            seller: slot.seller, region: slot.region, server: slot.realm, map: slot.map, x: slot.x, y: slot.y, tradeSlot: slot.slot, rid: slot.rid })
+            .finally(() => { if (button.isConnected && !signedOut()) button.disabled = false; });
+        }, "primary");
+        if (ordered || !slot.region || !slot.realm || slot.realm === "PVP" || slot.seller === MERCHANT_NAME || !slot.map || !slot.slot || !(slot.price > 0)) {
+          button.disabled = true;
+          button.title = ordered ? "Purchase already queued" : "Unavailable listing or server";
+        }
       } else {
         const ordered = open.some(job => job.op === "sellto" && job.buyer === offer.seller && job.name === group.name);
         const amount = Math.min(stock, offer.quantity);
@@ -3017,7 +3028,7 @@
           detail.append(make("div", { class: "mk-fact-label", text: side === "bids" ? "Active buyers · Sell to them" : "Active sellers · Buy from them" }),
             marketOffers(panel, group, side, have));
         }
-        detail.append(make("div", { class: "mk-foot mk-dim", text: "The Merchant travels to buyers and sells up to their available gold. Buying requires a nearby stand." }));
+        detail.append(make("div", { class: "mk-foot mk-dim", text: "The Merchant travels to buyers and sellers across servers. Purchases require the same listing and price on arrival." }));
         detail.scrollTop = 0;
       };
       row.addEventListener("click", select);

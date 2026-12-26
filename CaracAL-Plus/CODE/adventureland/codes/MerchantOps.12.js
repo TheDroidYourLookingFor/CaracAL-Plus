@@ -624,13 +624,13 @@ function standJobsNeeded() {
     return standJobs().length > 0 && now() >= (mrt.standJobsRetryAt || 0) && !mrt.forceCourier && !safeCraftState.pending && !craftLedger.pending;
 }
 
-function standJobDone(job, ok, message) {
+function standJobDone(job, ok, message, silent) {
     var status = get(STAND_STATUS_KEY) || {}, done = status.done || {};
     done[job.id] = { ok: ok, message: message, at: now() };
     Object.keys(done).sort(function (a, b) { return done[b].at - done[a].at; }).slice(60).forEach(function (id) { delete done[id]; });
     set(STAND_STATUS_KEY, { done: done, updatedAt: now() });
     standJobsLook.at = 0;
-    merchantActivity("market", "Merchant stand: " + message, ok ? "success" : "warning");
+    if (!silent) merchantActivity("market", "Merchant stand: " + message, ok ? "success" : "warning");
 }
 
 function standHeld(job) {
@@ -833,20 +833,64 @@ async function standSellTo(job, owner) {
     return "Sold " + sold + " x " + label + " to " + job.buyer + " for " + earned.toLocaleString("en-US") + " gold" + (left > 0 ? ", " + left + " were not taken" : "") + ".";
 }
 
+/** A trip to a player, distinct from putting a wishlist on our own stand. */
+function standTrip(job) {
+    return job.op === "sellto" || job.op === "buyfrom";
+}
+
+/** Buy the confirmed slot once. Never substitute a different listing after travelling. */
+async function standBuyFrom(job, owner) {
+    var total = job.price * job.q;
+    if (!Number.isSafeInteger(job.price) || job.price < 1 || !Number.isSafeInteger(job.q) || job.q < 1 || !Number.isSafeInteger(total) ||
+        !/^trade[0-9]+$/.test(job.tradeSlot) || !job.seller || job.seller === character.name || !standSaleHere(job) || job.server === "PVP") throw new Error("invalid market order");
+    if (freeSlots() < 1) throw new Error("no free inventory slot");
+    var need = total + standBuyGold();
+    if (character.gold < need && MERCHANT_CONFIG.bank.enabled) {
+        await merchantRefreshBank("market", owner);
+        var short = need - character.gold;
+        if (short > 0 && short <= Number(character.bank && character.bank.gold)) {
+            await merchantAwait("Bank withdrawal", bank_withdraw(short), owner);
+            for (var until = now() + 2500; character.gold < need && now() < until;) await merchantOperationAwait(sleep(100), owner);
+        }
+    }
+    if (character.gold < need) throw new Error("not enough available gold");
+    var target = Object.assign({}, job, { buyer: job.seller });
+    var player = await standFindBuyer(target, owner);
+    if (distance(character, player) > 350) {
+        await merchantOperationAwait(merchantGo({ map: character.map, x: player.real_x ?? player.x, y: player.real_y ?? player.y }, { useTown: false }), owner);
+        player = await standFindBuyer(target, owner);
+    }
+    merchantOperationCheckpoint(owner);
+    standJobsLook.at = 0;
+    if (!standJobs().some(function (entry) { return entry.id === job.id; })) throw new Error("order cancelled");
+    var item = player.slots && player.slots[job.tradeSlot];
+    if (!standSaleHere(job) || !(distance(character, player) <= 400) || !player.stand || !item || !item.rid || (job.rid && item.rid !== job.rid) ||
+        item.want || item.giveaway || !standJobMatches(job, item) || Number(item.price) !== job.price || itemQty(item) < job.q)
+        throw new Error("the listing changed or is no longer available");
+    if (freeSlots() < 1 || character.gold < total + standBuyGold()) throw new Error("not enough room or available gold");
+    standJobDone(job, false, "Purchase sent to " + job.seller + ". Check inventory before retrying.", true);
+    await merchantAwait("Market purchase", trade_buy(player, job.tradeSlot, job.q), owner);
+    invalidateInventoryCaches();
+    return "Bought " + job.q + " x " + (G.items[job.name].name || job.name) + " from " + job.seller + " for " + total.toLocaleString("en-US") + " gold.";
+}
+
 /** Closes sales that a trip could not finish, so that he does not set out for them again and again. */
 function standSaleGiveUp(startedAt, reason, everywhere) {
-    standJobs().filter(function (job) { return job.op === "sellto" && job.at <= startedAt && (everywhere || standSaleHere(job)); }).forEach(function (job) {
-        standJobDone(job, false, (G.items[job.name].name || job.name) + " for " + job.buyer + ": " + reason + ".");
+    standJobs().filter(function (job) { return standTrip(job) && job.at <= startedAt && (everywhere || standSaleHere(job)); }).forEach(function (job) {
+        standJobDone(job, false, (G.items[job.name].name || job.name) + " for " + (job.seller || job.buyer) + ": " + reason + ".");
     });
 }
 
 /** Everything ordered for buyers on this server. What is not sold goes back into the bank. */
 async function standSaleStop(owner) {
-    for (var job of standJobs().filter(function (entry) { return entry.op === "sellto" && standSaleHere(entry); })) {
-        set(STAND_WANTED_KEY, (get(STAND_WANTED_KEY) || []).concat({ name: job.name, level: Number(job.level) || 0, gold: 0, seen: now() }));
-        standWantedLook.at = 0;
-        setMerchantStep("Selling to " + job.buyer);
-        try { standJobDone(job, true, await standSellTo(job, owner)); }
+    for (var job of standJobs().filter(function (entry) { return standTrip(entry) && standSaleHere(entry); })) {
+        var buying = job.op === "buyfrom";
+        if (!buying) {
+            set(STAND_WANTED_KEY, (get(STAND_WANTED_KEY) || []).concat({ name: job.name, level: Number(job.level) || 0, gold: 0, seen: now() }));
+            standWantedLook.at = 0;
+        }
+        setMerchantStep(buying ? "Buying from " + job.seller : "Selling to " + job.buyer);
+        try { standJobDone(job, true, buying ? await standBuyFrom(job, owner) : await standSellTo(job, owner)); }
         catch (error) {
             merchantOperationCheckpoint(owner);
             if (error && error.merchantInterrupted) throw error;
@@ -858,12 +902,14 @@ async function standSaleStop(owner) {
 
 /** Fetches what was ordered for buyers, sells on this server and then travels to the others, by the same way as a Ponty sweep. */
 async function runStandSales(owner) {
-    var jobs = standJobs().filter(function (job) { return job.op === "sellto"; }), home = merchantPontyServerCycleHomeServer(), servers = [];
+    var jobs = standJobs().filter(standTrip), home = merchantPontyServerCycleHomeServer(), servers = [];
     for (var job of jobs) {
         try {
             if (job.server === "PVP") throw new Error("he does not go to PVP servers with your things");
-            await standFetch(job, owner);
-            if (!standHeld(job)) throw new Error("the item is neither in his bag nor in the bank");
+            if (job.op === "sellto") {
+                await standFetch(job, owner);
+                if (!standHeld(job)) throw new Error("the item is neither in his bag nor in the bank");
+            } else if (!job.region || !job.server || !job.seller || !job.map) throw new Error("incomplete seller details");
             var target = { region: job.region, id: job.server };
             if (!standSaleHere(job) && !servers.some(function (entry) { return merchantPontyServerCycleSameServer(entry, target); })) servers.push(target);
         } catch (error) {
@@ -878,7 +924,7 @@ async function runStandSales(owner) {
 
 /** Works off the orders of the Merchant Stand window, one after the other. */
 async function runStandJobs() {
-    var owner = merchantOperationOwner(), jobs = standJobs().filter(function (job) { return job.op !== "sellto"; }).sort(function (a, b) { return Number(a.op !== "remove") - Number(b.op !== "remove"); });
+    var owner = merchantOperationOwner(), jobs = standJobs().filter(function (job) { return !standTrip(job); }).sort(function (a, b) { return Number(a.op !== "remove") - Number(b.op !== "remove"); });
     for (var job of jobs) {
         merchantOperationCheckpoint(owner);
         setMerchantStep("Merchant stand: " + (G.items[job.name].name || job.name));
@@ -893,7 +939,7 @@ async function runStandJobs() {
             standJobDone(job, false, (G.items[job.name].name || job.name) + ": " + (error && (error.reason || error.message) || "it did not work") + ".");
         }
     }
-    if (standJobs().some(function (job) { return job.op === "sellto"; })) await runStandSales(owner);
+    if (standJobs().some(standTrip)) await runStandSales(owner);
     mrt.standJobsRetryAt = now() + (Object.keys(mrt.standWaits || {}).length ? 15000 : 1500);
     if (jobs.length && typeof caracalPublishNow === "function") caracalPublishNow();
 }
