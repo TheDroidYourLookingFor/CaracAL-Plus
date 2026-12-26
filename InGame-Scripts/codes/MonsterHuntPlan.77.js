@@ -342,8 +342,11 @@ function monsterHuntAssess(hunt) {
     if (!isManualMonsterChoice(hunt.type)) {
         return { ok: false, transient: false, reason: "it is not a huntable type (special, cooperative, immune or no known spawn)" };
     }
-    if (now() - (monsterHuntState.deadly[hunt.type] || 0) < MONSTER_HUNT_DEADLY_MS) {
-        return { ok: false, transient: false, reason: "somebody died to it in the last 24 hours" };
+    if ((CONFIG.neverHuntMonsterTypes || []).indexOf(hunt.type) !== -1) {
+        return { ok: false, transient: false, reason: "it is too strong, so it is never hunted" };
+    }
+    if (monsterHuntBarred(hunt.type)) {
+        return { ok: false, transient: false, reason: "somebody died to it not long ago" };
     }
     var trait = monsterHuntTraitProblem(base);
     if (trait) return { ok: false, transient: false, reason: trait };
@@ -753,11 +756,43 @@ function monsterHuntHoldsTarget(mode, options) {
     return true;
 }
 
+/** True while a kind of monster is left alone because the Warrior died to it. */
+function monsterHuntBarred(type) {
+    var death = monsterHuntState.deadly[type];
+    return !!death && now() < death.until;
+}
+
+/** After a death: four hours off when the hunt went well until then, a day when it hardly began or asked for few kills, a week for a second one within a week. */
+function monsterHuntNoteDeath(tracked) {
+    var timestamp = now(), before = monsterHuntState.deadly[tracked.type];
+    var again = before && timestamp - before.at < MONSTER_HUNT_DEADLY_AGAIN_MS;
+    var wentWell = (tracked.initialCount || 0) - (tracked.lastCount || 0) >= 10;
+    monsterHuntState.deadly[tracked.type] = { at: timestamp, until: timestamp +
+        (again ? MONSTER_HUNT_DEADLY_AGAIN_MS : wentWell ? MONSTER_HUNT_UNLUCKY_MS : MONSTER_HUNT_DEADLY_MS) };
+}
+
+/** Keeps the last 60 stretches in which every held hunt was turned down, with the reasons, for the Hunt Guide. */
+function monsterHuntNoteIdle() {
+    var timestamp = now(), choice = monsterHuntRuntime.lastChoice;
+    if (!trioLeads || !monsterHuntEnabled() || monsterHuntState.handled || monsterHuntRuntime.visit || bossInterruptState || character.cave ||
+        !choice || timestamp - choice.at > 120000 || !choice.rows.length || choice.rows.some(function (row) { return row.ok; })) return;
+    var list = monsterHuntState.idle, span = list[0];
+    if (!span || timestamp - span.at - span.ms > 90000) {
+        span = { at: timestamp, ms: 0, why: [] };
+        monsterHuntState.idle = [span].concat(list).slice(0, 60);
+    }
+    span.ms = timestamp - span.at;
+    choice.rows.forEach(function (row) {
+        span.why = span.why.filter(function (entry) { return entry.type !== row.type; }).concat({ type: row.type, reason: row.reason }).slice(-5);
+    });
+    if (timestamp - monsterHuntRuntime.savedAt > 60000) monsterHuntSave(true);
+}
+
 /** Drops the hunt as soon as the Warrior dies in it, before the way back from town begins. True when there was one. */
 function monsterHuntDroppedByDeath() {
     var tracked = monsterHuntState.handled;
     if (!trioLeads || !tracked || monsterMode !== tracked.type) return false;
-    monsterHuntState.deadly[tracked.type] = now();
+    monsterHuntNoteDeath(tracked);
     monsterHuntAbandon(tracked, "the Warrior died");
     return true;
 }
@@ -822,7 +857,7 @@ function monsterHuntWatch(tracked) {
         return;
     }
     if (monsterHuntDeaths() > tracked.deathsAtStart) {
-        monsterHuntState.deadly[tracked.type] = timestamp;
+        monsterHuntNoteDeath(tracked);
         monsterHuntAbandon(tracked, "the Warrior died");
         return;
     }

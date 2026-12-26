@@ -12741,6 +12741,8 @@
       }))
       .sort((a, b) => b.tokens - a.tokens || b.kills - a.kills || b.runs - a.runs || a.name.localeCompare(b.name))
       .slice(0, 6);
+    const idle = (Array.isArray(leaderSaved?.idle) ? leaderSaved.idle : []).filter((span) => span?.ms >= 60000 && now - span.at - span.ms <= DAY_MS)
+      .map((span) => ({ at: span.at, ms: span.ms, why: (span.why || []).map((entry) => `${monster(entry.type)}: ${entry.reason}`) }));
     const remaining = Math.max(0, GOAL - tokens);
     const seen = Number(leaderStats.seen) || 0;
     return {
@@ -12772,6 +12774,8 @@
       doneRate: seen > 0 ? Math.min(100, Math.round((teamCompleted / seen) * 100)) : null,
       members,
       topMonsters,
+      idle,
+      idleMs: idle.reduce((sum, span) => sum + span.ms, 0),
       trackingSince
     };
   }
@@ -12927,6 +12931,13 @@
           outFact("Expired", stats.expired);
           if (stats.multiHunts) outFact("Multi-token hunts", stats.multiHunts);
           parts.push(outcomes);
+
+          parts.push(operationsMake("div", "clive-ui-title", `Time without a hunt: ${stats.idle.length ? huntDurationText(stats.idleMs) : "none"} in 24h`));
+          for (const span of stats.idle.slice(0, 5)) {
+            const row = operationsMake("div", "clive-cave-line");
+            row.append(operationsMake("time", "", liveLogClock.format(new Date(span.at))), document.createTextNode(`${huntDurationText(span.ms)}. ${span.why.join("; ")}`));
+            parts.push(row);
+          }
 
           if (stats.members.length) {
             parts.push(operationsMake("div", "clive-ui-title", "By character"));

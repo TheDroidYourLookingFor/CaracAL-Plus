@@ -60,6 +60,10 @@ var MONSTER_HUNT_RARE_WAIT_MS = 4 * 60 * 1000;
 
 var MONSTER_HUNT_DEADLY_MS = 24 * 60 * 60 * 1000;
 
+var MONSTER_HUNT_UNLUCKY_MS = 4 * 60 * 60 * 1000;
+
+var MONSTER_HUNT_DEADLY_AGAIN_MS = 7 * 24 * 60 * 60 * 1000;
+
 var MONSTER_HUNT_MAX_RESPAWN_SECONDS = 600;
 
 var MONSTER_HUNT_MIN_TRIP_HP_RATIO = 0.70;
@@ -86,10 +90,17 @@ function monsterHuntLoadState() {
     var history = saved && Array.isArray(saved.history) ? saved.history.filter(function (entry) {
         return entry && Number.isFinite(entry.at) && entry.type;
     }).slice(0, 200) : [];
+    Object.keys(deadly).forEach(function (type) {
+        var at = deadly[type];
+        if (!Number.isFinite(at)) return;
+        if (history.some(function (entry) { return entry.type === type && entry.outcome === "abandoned" && entry.count <= MONSTER_HUNT_FEW_KILLS; })) delete deadly[type];
+        else deadly[type] = { at: at, until: at + MONSTER_HUNT_DEADLY_MS };
+    });
+    var idle = saved && Array.isArray(saved.idle) ? saved.idle.filter(function (entry) { return entry && Number.isFinite(entry.at); }).slice(0, 60) : [];
     var startedAt = saved && Number.isFinite(saved.startedAt) && saved.startedAt > 0 ? saved.startedAt : 0;
     return { version: 5, stats: stats, handled: handled, abandoned: abandoned, deadly: deadly,
         returning: saved && saved.returning && saved.returning.from ? saved.returning : null,
-        turnins: turnins, history: history, startedAt: startedAt, updatedAt: 0,
+        turnins: turnins, history: history, idle: idle, startedAt: startedAt, updatedAt: 0,
         log: saved && Array.isArray(saved.log) ? saved.log.slice(0, 30) : [] };
 }
 

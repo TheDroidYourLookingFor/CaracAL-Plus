@@ -317,6 +317,7 @@ function monsterHuntStep() {
     }
     monsterHuntPassDaisy();
     runtime.holding = trioLeads ? monsterHuntWarriorStep() : monsterHuntFollowerStep();
+    monsterHuntNoteIdle();
     return runtime.holding;
 }
 

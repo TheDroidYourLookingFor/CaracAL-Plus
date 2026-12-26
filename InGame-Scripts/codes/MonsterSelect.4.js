@@ -778,7 +778,7 @@ function trioWitchPrey(types, states) {
     types.forEach(function (type) {
         var base = G.monsters[type], destination = base && isManualMonsterChoice(type) && findTrainingDestination(type);
         if (!destination || (CONFIG.neverAttackMonsterTypes || []).indexOf(type) !== -1 || monsterHuntTraitProblem(base) ||
-            now() - (monsterHuntState.deadly[type] || 0) < MONSTER_HUNT_DEADLY_MS) return;
+            monsterHuntBarred(type)) return;
         var monster = monsterHuntPlanningMonster(type, null);
         if (!monster || !survivableCombat(monster, states, true)) return;
         var rate = monsterHuntEstimate({ type: type, c: 500 }, monster, states, destination).killsPerMinute * base.hp;
