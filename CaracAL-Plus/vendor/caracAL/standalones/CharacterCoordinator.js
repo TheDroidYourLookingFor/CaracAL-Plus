@@ -121,6 +121,7 @@ let pi_monitor_stats_store = null;
 let pi_monitor_stats_write = Promise.resolve();
 let pi_monitor_stats_collector = null;
 const { timerSnapshot } = require("../src/boss-timers");
+const { createBossRadar } = require("../src/boss-radar");
 const bossReports = new Map();
 const latencyReports = new Map();
 const { latencyRows, recordLatency, disconnectLatency } = require("../src/character-latency");
@@ -761,6 +762,7 @@ async function read_trio_game_data() {
     bestiary,
     items,
     dropInfo: quick_gear_drop_info,
+    levels: copy_value(game_data.levels) || {},
     skills,
     classes,
     bossTiers: TRIO_BOSS_TIERS,
@@ -1854,7 +1856,17 @@ function install_monitor_wrapper(
       headers: { "Cache-Control": "public, max-age=2592000, immutable" },
     }, (error) => { if (error && !res.headersSent) res.status(404).send("Not found"); });
   });
+  const bossRadar = createBossRadar({ fetch_list: async (url) => {
+    const { default: fetch } = await import("node-fetch");
+    const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error("ALData answered HTTP " + response.status);
+    return response.json();
+  } });
   wrapper.get("/pi-monitor/spectator/snapshot", (req, res) => {
+    if (req.query.bosses === "1") {
+      res.setHeader("Cache-Control", "no-store");
+      return bossRadar().then((radar) => res.json(radar), () => res.status(502).json({ error: "The boss list of the other servers is not available" }));
+    }
     if (req.query.latency === "1") {
       res.setHeader("Cache-Control", "no-store");
       return res.json({ characters: latencyRows(latencyReports) });
@@ -2375,6 +2387,7 @@ function read_trio_map_details(map_id) {
     name: (map && map.name) || id,
     spawns: Array.isArray(map?.spawns) ? map.spawns : [],
     doors: Array.isArray(map?.doors) ? map.doors : [],
+    packs: (Array.isArray(map?.monsters) ? map.monsters : []).filter((pack) => pack && pack.type && Array.isArray(pack.boundary)).map(({ type, count, boundary }) => ({ type, count, boundary })),
     geometry: geom ? {
       min_x: Number.isFinite(Number(geom.min_x)) ? Number(geom.min_x) : Number(raw_data.min_x),
       min_y: Number.isFinite(Number(geom.min_y)) ? Number(geom.min_y) : Number(raw_data.min_y),

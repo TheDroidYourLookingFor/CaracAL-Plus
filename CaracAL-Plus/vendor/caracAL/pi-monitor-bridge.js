@@ -288,6 +288,17 @@
     { id: "trio-runtime", label: "Trio Runtime", shortLabel: "Runtime", icon: "🖥️", group: "Trio" },
     { id: "trio-stats", label: "Trio Stats", shortLabel: "Stats", icon: "📊", group: "Trio" },
     { id: "trio-graphs", label: "Trio Graphs", shortLabel: "Graphs", icon: "📈", group: "Trio" },
+    { id: "trio-combat", label: "Combat & DPS", shortLabel: "Combat & DPS", icon: "⚔️", group: "Trio" },
+    { id: "trio-dungeons", label: "Cave & Crypt", shortLabel: "Cave & Crypt", icon: "🗝️", group: "Trio" },
+    { id: "trio-bosses", label: "Boss Radar", shortLabel: "Boss Radar", icon: "📡", group: "Trio" },
+    { id: "trio-gear", label: "Gear & Loadout", shortLabel: "Gear", icon: "🛡️", group: "Trio" },
+    { id: "trio-map", label: "World Map", shortLabel: "World Map", icon: "🗺️", group: "Trio" },
+    { id: "trio-supply", label: "Resupply", shortLabel: "Resupply", icon: "🧪", group: "Trio" },
+    { id: "trio-ai", label: "Party AI", shortLabel: "Party AI", icon: "🧠", group: "Trio" },
+    { id: "trio-timeline", label: "Session Timeline", shortLabel: "Timeline", icon: "🕒", group: "Trio" },
+    { id: "trio-loot-feed", label: "Loot Feed", shortLabel: "Loot Feed", icon: "💎", group: "Other" },
+    { id: "trio-xp-planner", label: "XP Planner", shortLabel: "XP Planner", icon: "📐", group: "Other" },
+    { id: "trio-quick", label: "Quick Actions", shortLabel: "Quick Actions", icon: "⚡", group: "Other" },
     { id: "alts", label: "Characters", shortLabel: "Characters", icon: "🧳", group: "Other" },
     { id: "drop-calculator", label: "Drop Calculator", shortLabel: "Drops", icon: "🎲", group: "Other" },
     { id: "script-storage", label: "Script Storage", shortLabel: "Storage", icon: "🗄️", group: "Other" },
@@ -13070,6 +13081,134 @@
     fill();
   }
 
+  const ALERTS_KEY = "caracal-alerts";
+  const ALERT_RULES = [["death", "A character dies"], ["offline", "A character stops reporting for two minutes"], ["drop", "A valuable drop (100,000 gold or more, and keys)"], ["boss", "A boss ticked in Trio Hunt appears on your server"],
+    ["potions", "Potions are nearly gone"], ["hunt", "A Monster Hunt is finished or lost"], ["cave", "The daily cave starts or ends"]];
+  const ALERT_KEYS = ["cryptkey", "tombkey", "frozenkey", "spiderkey"];
+  let alertsPrevious = null, alertsBosses = { at: 0, live: [] };
+
+  function alertSettings() {
+    const saved = (() => { try { return JSON.parse(opsReadStorage(ALERTS_KEY, "")) || {}; } catch (_) { return {}; } })();
+    return { on: saved.on === true, sound: saved.sound === true, system: saved.system === true, rules: { death: true, offline: true, drop: true, boss: true, potions: true, hunt: false, cave: false, ...saved.rules } };
+  }
+
+  /** What the alerts look at, taken out of the shared storage. */
+  function alertView(entries, bosses, value, now = Date.now()) {
+    const read = (key) => operationsStoredObject(entries, key), team = [...(window.CARACAL_TEAM?.members || []), MERCHANT_NAME], states = {};
+    for (const name of team) {
+      const state = name === MERCHANT_NAME ? read(`${name}.CaracAL.Dashboard.v2`) : read(`${name}.Trio.state`);
+      if (state?.updatedAt) states[name] = { rip: !!state.rip, offline: now - Number(state.updatedAt) > 120000, low: Number.isFinite(state.hpPotionCount) && Math.min(state.hpPotionCount, state.mpPotionCount) < 100 };
+    }
+    const ticked = read(`${LEADER_NAME}.Trio.state`)?.interruptBossTypes || {}, history = read(`${LEADER_NAME}.Trio.monsterHunt`)?.history || [];
+    const drops = (read("CaracAL.Loot.v2")?.events || []).filter((event) => value(event.item) >= 100000 || ALERT_KEYS.includes(event.item));
+    return { states, drops, hunts: history.slice(0, 20), bosses: bosses.filter((boss) => ticked[boss.id]), cave: !!read("cstore_droid_trio_cave_v1")?.status };
+  }
+
+  /** The messages for what changed between two looks: [rule, text]. The first look only remembers. */
+  function alertChanges(before, after, itemName, monsterName) {
+    if (!before) return [];
+    const out = [];
+    for (const [name, state] of Object.entries(after.states)) {
+      const old = before.states[name];
+      if (!old) continue;
+      if (state.rip && !old.rip) out.push(["death", `${name} died`]);
+      if (state.offline && !old.offline) out.push(["offline", `${name} has not reported for two minutes`]);
+      if (state.low && !old.low) out.push(["potions", `${name} has less than 100 potions left`]);
+    }
+    const newest = Math.max(0, ...before.drops.map((event) => event.at)), lastHunt = Math.max(0, ...before.hunts.map((hunt) => hunt.at));
+    for (const event of after.drops) if (event.at > newest) out.push(["drop", `${event.characterName} found ${event.quantity > 1 ? event.quantity + " × " : ""}${itemName(event.item)}`]);
+    for (const hunt of after.hunts) if (hunt.at > lastHunt) out.push(["hunt", `Hunt ${hunt.outcome === "completed" ? "done" : "lost"}: ${hunt.count} × ${monsterName(hunt.type)}`]);
+    for (const boss of after.bosses) if (!before.bosses.some((old) => old.id === boss.id)) out.push(["boss", `${boss.name} is here`]);
+    if (after.cave !== before.cave) out.push(["cave", after.cave ? "The daily cave has started" : "The daily cave is over"]);
+    return out;
+  }
+
+  function alertBeep() {
+    try {
+      const audio = alertBeep.audio ||= new AudioContext(), at = audio.currentTime;
+      void audio.resume();
+      [660, 880].forEach((pitch, index) => {
+        const tone = audio.createOscillator(), volume = audio.createGain();
+        tone.frequency.value = pitch;
+        volume.gain.setValueAtTime(0.12, at + index * 0.16);
+        volume.gain.exponentialRampToValueAtTime(0.001, at + index * 0.16 + 0.15);
+        tone.connect(volume).connect(audio.destination);
+        tone.start(at + index * 0.16);
+        tone.stop(at + index * 0.16 + 0.16);
+      });
+    } catch (_) { }
+  }
+
+  function alertShow(text, settings) {
+    let stack = document.getElementById("caracal-alerts-stack");
+    if (!stack) {
+      stack = operationsMake("div");
+      stack.id = "caracal-alerts-stack";
+      stack.setAttribute("role", "status");
+      Object.assign(stack.style, { position: "fixed", left: "50%", top: "14px", transform: "translateX(-50%)", zIndex: "2147483647", display: "grid", gap: "6px", maxWidth: "min(460px, calc(100vw - 24px))" });
+      document.body.append(stack);
+    }
+    const toast = operationsMake("button", "", text);
+    toast.type = "button";
+    toast.title = "Close";
+    Object.assign(toast.style, { padding: "9px 14px", border: "1px solid #ffd23f", borderRadius: "8px", background: "rgba(16,18,24,.96)", color: "#fff", font: "14px system-ui, sans-serif", textAlign: "left", cursor: "pointer", boxShadow: "0 5px 20px #000a" });
+    toast.addEventListener("click", () => toast.remove());
+    stack.append(toast);
+    while (stack.children.length > 5) stack.firstChild.remove();
+    setTimeout(() => toast.remove(), 12000);
+    if (settings.sound) alertBeep();
+    if (settings.system && document.hidden && window.Notification?.permission === "granted") new Notification("CaracAL+", { body: text });
+  }
+
+  async function alertsTick() {
+    const settings = alertSettings();
+    if (!settings.on || operationsViewOnly) { alertsPrevious = null; return; }
+    const entries = operationsStorageSnapshot?.entries;
+    if (!entries) return;
+    if (settings.rules.boss && Date.now() - alertsBosses.at > 25000) {
+      alertsBosses.at = Date.now();
+      await operationsFetchJsonDeadline("/pi-monitor/spectator/snapshot?timers=1", { cache: "no-store" }, 4500)
+        .then(({ payload }) => { alertsBosses.live = (payload.realms || []).flatMap((realm) => realm.bosses || []).filter((boss) => boss.live); }).catch(() => {});
+    }
+    const after = alertView(entries, alertsBosses.live, (name) => Number(window.G?.items?.[name]?.g) || 0);
+    alertChanges(alertsPrevious, after, (name) => window.G?.items?.[name]?.name || name, (type) => window.G?.monsters?.[type]?.name || type)
+      .filter(([rule]) => settings.rules[rule]).forEach(([, text]) => alertShow(text, settings));
+    alertsPrevious = after;
+  }
+  setInterval(() => { void alertsTick(); }, 5000);
+
+  function alertsOpen() {
+    document.getElementById("caracal-alerts")?.remove();
+    const panel = operationsMake("section", "clive-ui-settings clive-cave-guide"), head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), body = operationsMake("div", "clive-ui-body");
+    panel.id = "caracal-alerts";
+    close.type = "button";
+    close.title = "Close";
+    close.addEventListener("click", () => panel.remove());
+    head.append(operationsMake("strong", "", "Alerts"), close);
+    const settings = alertSettings(), save = () => { opsWriteStorage(ALERTS_KEY, JSON.stringify(settings)); alertsPrevious = null; };
+    const option = (label, checked, change) => {
+      const row = operationsMake("label"), box = operationsMake("input");
+      Object.assign(row.style, { display: "flex", gap: "8px", alignItems: "center", padding: "5px 0", cursor: "pointer" });
+      box.type = "checkbox";
+      box.checked = checked;
+      box.addEventListener("change", async () => { await change(box); save(); });
+      row.append(box, document.createTextNode(label));
+      return row;
+    };
+    const test = operationsMake("button", "clive-ui-btn", "Test");
+    test.type = "button";
+    test.addEventListener("click", () => alertShow("This is how an alert looks", settings));
+    body.append(option("Show alerts on this page", settings.on, (box) => { settings.on = box.checked; }), option("Play a sound", settings.sound, (box) => { settings.sound = box.checked; }),
+      option("Also as a message of the system when this tab is in the background", settings.system, async (box) => { if (box.checked && window.Notification && await Notification.requestPermission() !== "granted") box.checked = false; settings.system = box.checked && !!window.Notification; }),
+      operationsMake("div", "clive-ui-title", "Tell me when"), ...ALERT_RULES.map(([rule, label]) => option(label, settings.rules[rule], (box) => { settings.rules[rule] = box.checked; })),
+      operationsMake("div", "clive-cave-line", "Saved in this browser. Alerts work while this page is open and you are signed in."), test);
+    panel.append(head, body);
+    document.body.append(panel);
+    resizableWindow(panel, head, "caracal-window-alerts");
+  }
+
+  window.caracalBossTimers = () => openBossTimers();
+
   /** Lives outside the dashboard, so a refresh never interrupts a slider. The map stays visible beside it. */
   function liveUiSettingsOpen() {
     document.getElementById("caracal-ui-settings")?.remove();
@@ -15199,10 +15338,12 @@
         ["Drops", "🎲", true, () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
         ["Gear Tiers", "⚔", true, () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
         ["Ledger", "📒", true, () => { operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
+        ["Loot Feed", "💎", false, () => operationsOpenScriptDashboard("trio-loot-feed", "Loot Feed")],
         ["Mail", "✉", false, () => operationsOpenScriptDashboard("mail", "Mail")],
         ["Market trends", "📈", true, () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
         ["Skills", "✦", true, () => operationsOpenScriptDashboard("skills", "Skills")],
         ["Tracktrix", "🐾", true, () => { operationsLiveTrackerModalOpen = true; operationsRequestLiveRender(); }],
+        ["XP Planner", "📐", false, () => operationsOpenScriptDashboard("trio-xp-planner", "XP Planner")],
       ].forEach(([label, icon, isPublic, handler]) => {
         const locked = operationsViewOnly && !isPublic;
         const tile = operationsMake("button", "clive-ctrl-tile");
@@ -15223,8 +15364,10 @@
       mBody.appendChild(spacer);
       const grid = operationsMake("div", "clive-ctrl-grid");
       [
+        ["Alerts", "🔔", false, alertsOpen],
         ["Client Mode", "🧩", false, null],
         ["Ping", "📶", false, () => openServerLatencyPanel()],
+        ["Quick Actions", "⚡", false, () => operationsOpenScriptDashboard("trio-quick", "Quick Actions")],
         ["Resources", "📈", false, () => openResourcePanel()],
         ["Server", "🌐", false, () => operationsOpenScriptDashboard("merchant-server", "Switch Trio Server")],
         ["Settings", "⚙", false, () => openSettingsPanel()],
@@ -16918,7 +17061,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-135";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-136";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

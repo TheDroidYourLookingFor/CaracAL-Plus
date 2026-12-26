@@ -478,7 +478,7 @@
   const EDITABLE_DASHBOARDS = new Set([
     "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-upgrade",
     "merchant-ponty", "merchant-anniversary", "merchant-deliver", "merchant-craft", "trio-options", "trio-warrior-options", "trio-priest-options",
-    "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-log", "trio-runtime", "script-storage",
+    "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-log", "trio-runtime", "script-storage", "trio-ai", "trio-xp-planner",
   ]);
   const STATIC_DASHBOARDS = new Set(["catalog", "bestiary", "gear-tiers", "alts", "drop-calculator"]);
   let dashboardWindowSequence = 0;
@@ -1848,8 +1848,8 @@
     const trioGraphs = dashboardId === "trio-graphs";
     const trioLog = dashboardId === "trio-log";
     const gearTiers = dashboardId === "gear-tiers";
-    const companionPanel = ["merchant-dashboard", "merchant-config", "merchant-settings", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "merchant-log", "trio-options", "trio-warrior-options", "trio-priest-options", "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-hunt-menu", "trio-inventory", "trio-runtime", "trio-stats", "trio-graphs"].includes(dashboardId);
-    const controlMenu = trioOptions || trioHunt || trioHuntMenu || trioHuntSub;
+    const companionPanel = ["merchant-dashboard", "merchant-config", "merchant-settings", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "merchant-log", "trio-options", "trio-warrior-options", "trio-priest-options", "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-hunt-menu", "trio-inventory", "trio-runtime", "trio-stats", "trio-graphs"].includes(dashboardId) || !!TRIO_PANELS[dashboardId];
+    const controlMenu = dashboardId === "trio-ai" || trioOptions || trioHunt || trioHuntMenu || trioHuntSub;
     const native = /^trio-/.test(dashboardId || "") || ["merchant-dashboard", "merchant-stand", "merchant-server", "merchant-log", "merchant-market", "merchant-market-trends", "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "gear-tiers", "mail", "catalog", "bestiary", "skills", "bank", "logs"].includes(dashboardId);
     const merchant = ["merchant-dashboard", "merchant-stand", "merchant-server", "merchant-log", "merchant-market", "merchant-market-trends", "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "logs"].includes(dashboardId);
     const wide = ["catalog", "bestiary", "skills", "bank", "logs", "merchant-stand", "merchant-market", "merchant-market-trends", "trio-graphs"].includes(dashboardId);
@@ -1861,22 +1861,22 @@
       (trioOptions ? " pi-trio-options-window" : "") + (trioHunt ? " pi-trio-hunt-window" : "") + (trioHuntMenu ? " pi-trio-hunt-menu-window" : "") + (trioHuntSub ? " pi-trio-hunt-sub-window" : "") +
       (trioInventory ? " pi-trio-inventory-window" : "") + (trioRuntime ? " pi-trio-runtime-window" : "") +
       (trioStats ? " pi-trio-stats-window" : "") + (trioGraphs ? " pi-trio-graphs-window" : "") + (companionPanel ? " pi-companion-window" : "");
-    const width = gearTiers ? "min(480px, calc(100vw - 16px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
+    const width = TRIO_PANELS[dashboardId] ? `min(${TRIO_PANELS[dashboardId][1]}px, calc(100vw - 30px))` : gearTiers ? "min(480px, calc(100vw - 16px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
       trioInventory ? "max-content" : trioRuntime ? "min(610px, calc(100vw - 30px))" : trioStats ? "min(640px, calc(100vw - 30px))" : trioGraphs ? "min(1100px, calc(100vw - 30px))" :
       merchantConfig ? "min(560px, calc(100vw - 30px))" : merchantLoot ? "min(430px, calc(100vw - 30px))" :
       merchantPonty ? "min(680px, calc(100vw - 30px))" : dashboardId === "merchant-route" ? "min(640px, calc(100vw - 30px))" : merchantUpgrade ? "min(760px, calc(100vw - 30px))" :
       merchantAnniversary ? "min(740px, calc(100vw - 30px))" : merchantDeliver ? "min(680px, calc(100vw - 30px))" : merchantLog ? "min(650px, calc(100vw - 30px))" :
       marketTrendWindow ? "min(1200px, calc(100vw - 30px))" : playerMarketWindow ? "min(680px, calc(100vw - 30px))" : merchant ? "min(500px, calc(100vw - 30px))" : native ? (wide ? "min(900px, calc(100vw - 30px))" : "min(500px, calc(100vw - 30px))") : "min(900px, calc(100vw - 24px))";
-    const height = gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : playerMarketWindow ? "min(76vh, calc(100vh - 60px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
+    const height = gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : playerMarketWindow ? "min(76vh, calc(100vh - 60px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || TRIO_PANELS[dashboardId] ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
       merchantConfig || merchantAnniversary || merchantDeliver || dashboardId === "merchant-route" ? "min(82vh, calc(100vh - 110px))" :
       merchantLoot || merchantPonty || merchantUpgrade ? "min(78vh, calc(100vh - 110px))" :
       merchantLog ? "min(480px, calc(100vh - 110px))" : merchant ? "min(820px, calc(100vh - 110px))" :
       native ? "min(820px, calc(100vh - 110px))" : "min(760px, calc(100vh - 90px))";
     const panel = make("div", { id: panelId, class: WINDOW_CLASS + " " + windowClass, "data-pi-dashboard-id": dashboardId });
     Object.assign(panel.style, { position: "fixed", left: native ? "35px" : "clamp(12px, 18vw, 260px)", top: native ? "95px" : "70px", width, height,
-      maxHeight: gearTiers || trioLog ? "calc(100vh - 16px)" : marketTrendWindow ? "calc(100vh - 30px)" : merchantPonty ? "calc(100vh - 30px)" : trioRuntime ? "min(70vh, calc(100vh - 40px))" : trioGraphs ? "calc(100vh - 50px)" : (trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioStats) ? "min(82vh, calc(100vh - 30px))" : "",
+      maxHeight: gearTiers || trioLog ? "calc(100vh - 16px)" : marketTrendWindow ? "calc(100vh - 30px)" : merchantPonty ? "calc(100vh - 30px)" : trioRuntime ? "min(70vh, calc(100vh - 40px))" : trioGraphs ? "calc(100vh - 50px)" : (trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioStats || TRIO_PANELS[dashboardId]) ? "min(82vh, calc(100vh - 30px))" : "",
       maxWidth: gearTiers ? "calc(100vw - 16px)" : merchantPonty || trioInventory || trioLog ? "calc(100vw - 30px)" : "", minWidth: gearTiers || trioLog ? "0" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt || trioHuntMenu ? "min(460px, calc(100vw - 30px))" : trioInventory ? "min(830px, calc(100vw - 30px))" : marketTrendWindow || merchantPonty ? "min(390px, calc(100vw - 30px))" : "390px",
-      minHeight: gearTiers || trioLog || trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats ? "0" : trioGraphs ? "min(360px, calc(100vh - 50px))" : merchantPonty ? "min(300px, calc(100vh - 30px))" : "320px", resize: "both", overflow: "hidden", zIndex: String(dashboardWindowZIndex) });
+      minHeight: gearTiers || trioLog || trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || TRIO_PANELS[dashboardId] ? "0" : trioGraphs ? "min(360px, calc(100vh - 50px))" : merchantPonty ? "min(300px, calc(100vh - 30px))" : "320px", resize: "both", overflow: "hidden", zIndex: String(dashboardWindowZIndex) });
     if (trioOptions) { panel.style.left = "40px"; panel.style.top = "95px"; }
     if (trioHunt) { panel.style.left = "auto"; panel.style.right = "40px"; panel.style.top = "95px"; }
     if (trioHuntSub) { panel.style.left = "auto"; panel.style.right = "70px"; panel.style.top = "120px"; }
@@ -3000,7 +3000,7 @@
     content.append(body);
   }
   /** Placeholder class options window for storage/bank characters. */
-  function dashboardTitle(id) { return ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", "drop-calculator": "Drop Calculator", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
+  function dashboardTitle(id) { return TRIO_PANELS[id]?.[0] || ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", "drop-calculator": "Drop Calculator", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
   function openDashboard(id, targetName = "") {
      const charKey = /^trio-(?:warrior|priest|ranger|rogue|mage)-options$/.test(id) ? String(targetName || "") : "";
      const existing = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).find((panel) => panel.dataset.piDashboardId === id && (!charKey || (panel._targetCharacterName || "") === charKey));
@@ -3137,7 +3137,7 @@
       return null;
     }
   }
-  async function sendTrioControl(panel, type, payload) { const request = Object.assign({}, payload, { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), type, requestedAt: Date.now(), source: "CaracAL+" }); settingsDirty = true; try { await writeEntries({ [TRIO_CONTROL_KEY]: request }); statusNode(panel, "Sent " + (type === "options" ? "session options" : type === "hunt" ? "hunt settings" : "the auto-tier reset") + " to " + LEADER_NAME + "; waiting for its next shared heartbeat..."); const acknowledged = ["options", "hunt", "resetAutoTier"].includes(type) ? await waitForTrioControl(request) : false; const result = trioControlAcknowledgement(request); if (result?.handlingStatus === "rejected") statusNode(panel, result.handlingMessage || LEADER_NAME + " rejected this Trio request.", true); else if (result?.handlingStatus === "queued") statusNode(panel, result.handlingMessage || LEADER_NAME + " queued this hunt change until the current target is finished."); else if (acknowledged) statusNode(panel, type === "resetAutoTier" ? LEADER_NAME + " reset Auto Tier and published the new target state." : LEADER_NAME + " acknowledged and applied the Trio request."); else statusNode(panel, "Request remains saved, but no Warrior acknowledgment arrived within 90 seconds. Check its hunt status before retrying.", true); return request; } catch (error) { statusNode(panel, error.message || "Could not send Trio hunt settings.", true); return null; } finally { settingsDirty = false; } }
+  async function sendTrioControl(panel, type, payload) { const request = Object.assign({}, payload, { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), type, requestedAt: Date.now(), source: "CaracAL+" }); settingsDirty = true; try { await writeEntries({ [TRIO_CONTROL_KEY]: request }); statusNode(panel, "Sent " + (type === "options" ? "session options" : type === "hunt" ? "hunt settings" : type === "regroup" ? "the regroup request" : "the auto-tier reset") + " to " + LEADER_NAME + "; waiting for its next shared heartbeat..."); const acknowledged = ["options", "hunt", "resetAutoTier", "regroup"].includes(type) ? await waitForTrioControl(request) : false; const result = trioControlAcknowledgement(request); if (result?.handlingStatus === "rejected") statusNode(panel, result.handlingMessage || LEADER_NAME + " rejected this Trio request.", true); else if (result?.handlingStatus === "queued") statusNode(panel, result.handlingMessage || LEADER_NAME + " queued this hunt change until the current target is finished."); else if (acknowledged) statusNode(panel, type === "regroup" ? result?.handlingMessage || "The Trio regroups." : type === "resetAutoTier" ? LEADER_NAME + " reset Auto Tier and published the new target state." : LEADER_NAME + " acknowledged and applied the Trio request."); else statusNode(panel, "Request remains saved, but no Warrior acknowledgment arrived within 90 seconds. Check its hunt status before retrying.", true); return request; } catch (error) { statusNode(panel, error.message || "Could not send Trio hunt settings.", true); return null; } finally { settingsDirty = false; } }
   async function sendTrioRuntimeControl(panel, action, name = "") {
     const request = { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), action, name, source: "CaracAL+", requestedAt: Date.now() };
     try {
@@ -6787,6 +6787,30 @@
     const close = themedButton("CLOSE", () => { panel.remove(); stopRefresh(panel); }); close.className += " m3-secondary";
     actions.append(apply, reset, close); form.append(actions); content.append(form);
   }
+  function mapGeometryBounds(geom) {
+    if (!geom) return null;
+    const tiles = Array.isArray(geom.tiles) ? geom.tiles : [];
+    const placements = Array.isArray(geom.placements) ? geom.placements : [];
+    let minX = Number.isFinite(Number(geom.min_x)) ? Number(geom.min_x) : Infinity;
+    let minY = Number.isFinite(Number(geom.min_y)) ? Number(geom.min_y) : Infinity;
+    let maxX = Number.isFinite(Number(geom.max_x)) ? Number(geom.max_x) : -Infinity;
+    let maxY = Number.isFinite(Number(geom.max_y)) ? Number(geom.max_y) : -Infinity;
+    placements.forEach((tile) => {
+      const def = tiles[tile[0]];
+      const tw = Math.max(1, Number(def?.[3]) || 32);
+      const th = Math.max(1, Number(def?.[4]) || 32);
+      const x = Number(tile[1]), y = Number(tile[2]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      const ex = tile[3] === undefined || tile[3] === null ? x + tw : Number(tile[3]) + tw;
+      const ey = tile[4] === undefined || tile[4] === null ? y + th : Number(tile[4]) + th;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (ex > maxX) maxX = ex;
+      if (ey > maxY) maxY = ey;
+    });
+    if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) return null;
+    return { minX, minY, maxX, maxY, tiles, placements, defaultTile: geom.default, xLines: geom.x_lines || [], yLines: geom.y_lines || [] };
+  }
   function renderMerchantRoute(content, panel) {
     const currentEntry = entry(MERCHANT_SETTINGS_KEY) || entrySuffix(".MerchantConfigUI.settings");
     let wrapper = isObject(currentEntry?.value) ? clone(currentEntry.value) : { version: 1 };
@@ -6909,30 +6933,6 @@
       const spawn = cached?.data?.spawns?.[0];
       const x = Number(spawn?.[0]), y = Number(spawn?.[1]);
       return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : { x: 0, y: 0 };
-    };
-    const mapGeometryBounds = (geom) => {
-      if (!geom) return null;
-      const tiles = Array.isArray(geom.tiles) ? geom.tiles : [];
-      const placements = Array.isArray(geom.placements) ? geom.placements : [];
-      let minX = Number.isFinite(Number(geom.min_x)) ? Number(geom.min_x) : Infinity;
-      let minY = Number.isFinite(Number(geom.min_y)) ? Number(geom.min_y) : Infinity;
-      let maxX = Number.isFinite(Number(geom.max_x)) ? Number(geom.max_x) : -Infinity;
-      let maxY = Number.isFinite(Number(geom.max_y)) ? Number(geom.max_y) : -Infinity;
-      placements.forEach((tile) => {
-        const def = tiles[tile[0]];
-        const tw = Math.max(1, Number(def?.[3]) || 32);
-        const th = Math.max(1, Number(def?.[4]) || 32);
-        const x = Number(tile[1]), y = Number(tile[2]);
-        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-        const ex = tile[3] === undefined || tile[3] === null ? x + tw : Number(tile[3]) + tw;
-        const ey = tile[4] === undefined || tile[4] === null ? y + th : Number(tile[4]) + th;
-        if (x < minX) minX = x;
-        if (y < minY) minY = y;
-        if (ex > maxX) maxX = ex;
-        if (ey > maxY) maxY = ey;
-      });
-      if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) return null;
-      return { minX, minY, maxX, maxY, tiles, placements, defaultTile: geom.default, xLines: geom.x_lines || [], yLines: geom.y_lines || [] };
     };
     const presetSelect = make("select", { "aria-label": "Map preset" });
     presetSelect.append(make("option", { value: "main", text: "main" }));
@@ -8403,12 +8403,418 @@
      });
    }
    /** Draws the window again. `auto`: the page does it by itself, so everything stays scrolled where it is. */
+  const savedRecord = (key) => parseJson(activeSnapshot?.entries?.[key]) || null;
+  const compact = (value) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Number(value) || 0);
+  const ago = (at) => merchantDuration(Date.now() - at) + " ago";
+  const clockText = (at) => new Date(at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const itemTitle = (name) => gameCatalogItem(name)?.name || name;
+  const monsterTitle = (type) => trioGameData.bestiary.find((monster) => monster.id === type)?.name || type;
+  const VALUABLE_GOLD = 100000;
+  const isValuable = (name) => (gameCatalogItem(name)?.value || 0) >= VALUABLE_GOLD || ["cryptkey", "tombkey", "frozenkey", "spiderkey"].includes(name);
+  const SERVER_NAME = (region, id) => region + " " + id;
+
+  const liveSamples = new Map();
+  /** How fast a running total grows per second, measured over the last ten minutes that a window was open. Null until 20 seconds are known. */
+  function liveRate(key, at, value) {
+    let list = liveSamples.get(key);
+    if (!list || list.length && value < list[list.length - 1][1]) liveSamples.set(key, list = []);
+    if (Number.isFinite(at) && at > (list[list.length - 1]?.[0] || 0)) list.push([at, value]);
+    while (list.length > 2 && at - list[0][0] > 600000) list.shift();
+    const [from, to] = [list[0], list[list.length - 1]];
+    return list.length > 1 && to[0] - from[0] >= 20000 ? (to[1] - from[1]) / (to[0] - from[0]) * 1000 : null;
+  }
+  /** What a character earned per hour in the last half hour of his saved history. */
+  function recentPerHour(data, key, now = Date.now()) {
+    const points = (data?.history?.[key] || []).map(trioStatsPoint).filter((point) => point && now - point[0] <= 1800000);
+    const from = points[0], to = points[points.length - 1];
+    return points.length > 1 && to[0] - from[0] >= 60000 ? Math.max(0, to[1] - from[1]) / (to[0] - from[0]) * 3600000 : null;
+  }
+  function panelTable(heads, rows, columns) {
+    const table = make("div", { style: { display: "grid", gridTemplateColumns: columns, gap: "5px 10px", alignItems: "center" } });
+    heads.forEach((head) => table.append(make("span", { class: "pi-muted", text: head })));
+    rows.flat().forEach((cell) => table.append(cell?.nodeType ? cell : make("span", { text: safeText(cell), style: { overflow: "hidden", textOverflow: "ellipsis" } })));
+    return table;
+  }
+  function panelIcon(name, size = 24) {
+    const icon = gameIcon(gameCatalogItem(name)?.skin || name, "pi-catalog-icon", { name });
+    Object.assign(icon.style, { width: size + "px", height: size + "px", flex: "none" });
+    return icon;
+  }
+  const panelRow = (...children) => make("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", margin: "6px 0" } }, ...children);
+  const panelTiles = (...tiles) => make("div", { class: "pi-stats-tiles", style: { margin: "6px 0" } }, ...tiles);
+
+  function renderCombatPanel(content) {
+    const body = make("div", { class: "pi-body" }), records = new Map();
+    const team = activeTrioTeam().map((member) => ({ ...member, data: trioStatsRecord(member.name), state: stateFor(member.name) }));
+    team.forEach(({ data }) => Object.entries(isObject(data?.damage) ? data.damage : {}).forEach(([name, value]) => {
+      const at = timestamp(data.updatedAt), damage = number(value.damage) + number(value.damageReturn) + number(value.reflect);
+      if (at > (records.get(name)?.at || 0)) records.set(name, { at, damage, heal: number(value.heal), since: timestamp(value.since) });
+    }));
+    const rows = team.map((member) => {
+      const record = records.get(member.name), seconds = record ? Math.max(1, (record.at - record.since) / 1000) : 1;
+      const dps = record && liveRate(member.name + ":damage", record.at, record.damage), hps = record && liveRate(member.name + ":heal", record.at, record.heal);
+      const xp = recentPerHour(member.data, "xp"), left = number(member.state.max_xp) - number(member.state.xp);
+      return { ...member, live: dps !== null && dps !== undefined, dps: dps ?? (record ? record.damage / seconds : 0), hps: hps ?? (record ? record.heal / seconds : 0), xp, gold: recentPerHour(member.data, "gold"),
+        kills: recentPerHour(member.data, "kills"), eta: xp > 0 && left > 0 ? left / xp * 3600000 : null };
+    });
+    const sum = (key) => rows.reduce((total, row) => total + (row[key] || 0), 0), most = Math.max(1, ...rows.map((row) => row.dps)), healed = Math.max(1, ...rows.map((row) => row.hps));
+    body.append(panelTiles(trioStatsTile("Party DPS", compact(sum("dps")), rows.every((row) => row.live) ? "last minutes" : "long-term average until a minute is measured", "#8a4a2c"),
+      trioStatsTile("Healing / s", compact(sum("hps")), "", "#8b3d6d"), trioStatsTile("Kills / hour", compact(Math.max(0, ...rows.map((row) => row.kills || 0))), "last 30 minutes"),
+      trioStatsTile("XP / hour", compact(sum("xp")), "all three, last 30 minutes", "#3b8d9b"), trioStatsTile("Gold / hour", compact(sum("gold")), "looted, last 30 minutes", "#8a7a2c"),
+      trioStatsTile("Fighting", monsterTitle(stateFor(LEADER_NAME).targetType || "") || "nothing", stateFor(LEADER_NAME).map || "")));
+    rows.forEach((row) => {
+      const box = section(row.name + " · level " + (row.state.level || "?"));
+      box.append(bar("DPS", row.dps, most, "#a4502c", compact(row.dps) + (sum("dps") ? " · " + Math.round(row.dps / sum("dps") * 100) + "%" : "")), bar("Healing / s", row.hps, healed, "#8b3d6d", compact(row.hps)),
+        make("div", { class: "pi-muted", text: `${row.xp === null ? "—" : compact(row.xp)} XP/h · next level in ${row.eta === null ? "—" : merchantDuration(row.eta)} · ${row.gold === null ? "—" : compact(row.gold)} gold/h` }));
+      body.append(box);
+    });
+    const graphs = make("div", { class: "pi-stats-graphs" });
+    graphs.append(make("section", {}, make("div", { class: "pi-stats-caption", text: "Gold / hour, last hour" }), trioStatsSparkline(trioStatsRateSeries(team, "gold"), "#e5c23c")),
+      make("section", {}, make("div", { class: "pi-stats-caption", text: "XP / hour, last hour" }), trioStatsSparkline(trioStatsRateSeries(team, "xp"), "#51d2e1")));
+    body.append(graphs, panelRow(themedButton("ALL STATS", () => openDashboard("trio-stats")), themedButton("BIG GRAPHS", () => openDashboard("trio-graphs"))));
+    content.append(body);
+  }
+
+  /** Pause or resume of the fighters, the same request as the buttons of the Controls window. */
+  async function fightersControl(panel, action) {
+    const names = activeTrioTeam().map((member) => member.name);
+    if (action === "pause" && !window.confirm("Pause " + names.join(", ") + "? They stand still until you resume them.")) return;
+    statusNode(panel, (action === "pause" ? "Pausing" : "Resuming") + " the fighters...");
+    const failed = [];
+    for (const name of names) {
+      const response = await fetch("/pi-control/" + action + "/" + encodeURIComponent(name), { method: "POST", cache: "no-store", credentials: "same-origin", headers: { accept: "application/json" } }).catch(() => null);
+      const payload = await response?.json().catch(() => ({}));
+      if (!response?.ok || !payload?.ok) failed.push(name + ": " + (payload?.error || "no answer"));
+    }
+    statusNode(panel, failed.length ? failed.join(" · ") : action === "pause" ? "The fighters are paused." : "The fighters are running.", failed.length > 0);
+  }
+  function regroupButton(panel) {
+    const button = themedButton("REGROUP IN TOWN", () => { if (window.confirm("Call the Trio back to town? They go on with their target from there.")) void sendTrioControl(panel, "regroup", {}); });
+    button.title = "All three go to town, wait for each other and return to their target together";
+    return button;
+  }
+
+  function renderDungeonPanel(content, panel) {
+    const body = make("div", { class: "pi-body" }), visit = savedRecord("cstore_droid_trio_cave_visit_v1"), run = savedRecord("cstore_droid_trio_cave_v1");
+    const history = savedRecord("cstore_droid_trio_cave_history_v1") || [], cave = section("CAVE OF MANY DREAMS");
+    const inside = isObject(run) && run.status, left = inside ? number(run.status.ends) - Date.now() : 0;
+    cave.append(panelTiles(trioStatsTile("Today", inside ? "Inside, floor " + run.status.floor : isObject(run) ? "Gathering" : visit?.available ? "Open" : visit ? "Done" : "Not checked yet", inside ? merchantDuration(left) + " left" : visit?.resets ? "renews " + clockText(visit.resets) : ""),
+      trioStatsTile("Runs saved", history.length, history.length ? "average " + Math.round(history.reduce((sum, item) => sum + number(item.minutes), 0) / history.length) + " min" : ""),
+      trioStatsTile("Deaths inside", history.reduce((sum, item) => sum + number(item.deaths), 0))));
+    if (inside) cave.append(make("div", { text: run.status.doing || "" }));
+    history.slice().sort((a, b) => b.at - a.at).slice(0, 5).forEach((item) => cave.append(make("div", { class: "pi-muted", text: `${clockText(item.at)} · ${item.minutes} min · floor ${item.floor} · ${item.amber || 0} amber · ${Object.entries(item.items || {}).filter(([name]) => name !== "cave_amber").map(([name, count]) => count + " " + itemTitle(name)).join(", ") || "no items"}` })));
+    cave.append(panelRow(themedButton("LIVE CAVE MAP", () => window.caracalCaveGuide?.(dashboardWindowZIndex), "primary")));
+    const keys = section("DUNGEON KEYS");
+    keys.append(panelTable(["Dungeon", "Keys", "Where", "Open now"], Object.entries(DUNGEON_KEY_BY_LABEL).map(([label, dungeon]) => {
+      const counts = dungeonKeyCounts(dungeon.keyItem), active = dungeonActiveTimerMs(dungeon.map);
+      return [make("span", { style: { display: "flex", alignItems: "center", gap: "6px" } }, panelIcon(dungeon.keyItem), label), counts.total, counts.locations.join(", ") || "—", active ? merchantDuration(active) : "—"];
+    }), "minmax(150px,1.4fr) 50px minmax(120px,1.6fr) 80px"));
+    keys.append(make("div", { class: "pi-muted", text: "Which bosses are fought in them is ticked in Trio Hunt." }));
+    body.append(cave, keys, panelRow(themedButton("TRIO HUNT", () => openDashboard("trio-hunt")), regroupButton(panel), themedButton("PAUSE FIGHTERS", () => fightersControl(panel, "pause"), "danger"), themedButton("RESUME", () => fightersControl(panel, "resume"), "primary")));
+    content.append(body);
+  }
+
+  const bossRadar = { at: 0, asked: 0, bosses: [], error: "", mine: false };
+  function readBossRadar(panel) {
+    if (Date.now() - bossRadar.asked < 55000) return;
+    bossRadar.asked = Date.now();
+    fetch("/pi-monitor/spectator/snapshot?bosses=1", { cache: "no-store" }).then(async (response) => {
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.bosses)) throw new Error(payload.error || "No answer");
+      Object.assign(bossRadar, { at: payload.at, bosses: payload.bosses, error: "" });
+    }).catch((error) => { bossRadar.error = error.message; }).then(() => { if (panel.isConnected) renderActive(panel, true); });
+  }
+  function renderBossPanel(content, panel) {
+    readBossRadar(panel);
+    const leader = stateFor(LEADER_NAME), here = SERVER_NAME(leader.serverRegion, leader.serverId), ticked = isObject(leader.interruptBossTypes) ? leader.interruptBossTypes : {};
+    const body = make("div", { class: "pi-body" }), only = make("input", { type: "checkbox", checked: bossRadar.mine });
+    only.addEventListener("change", () => { bossRadar.mine = only.checked; renderActive(panel); });
+    body.append(panelRow(make("strong", { text: "You are on " + here }), make("label", { style: { display: "flex", gap: "5px", alignItems: "center" } }, only, "only bosses ticked in Trio Hunt"), themedButton("TIMERS & CALENDAR", () => window.caracalBossTimers?.())));
+    if (bossRadar.error) body.append(make("div", { class: "pi-stats-warning", text: bossRadar.error }));
+    const shown = bossRadar.bosses.filter((boss) => !bossRadar.mine || ticked[boss.type]), rank = (boss) => SERVER_NAME(boss.region, boss.id) === here ? 0 : 1;
+    const line = (boss) => {
+      const server = SERVER_NAME(boss.region, boss.id), base = trioGameData.bestiary.find((monster) => monster.id === boss.type)?.hp || 0, percent = boss.hp && base && boss.level === 1 ? Math.min(100, Math.ceil(boss.hp / base * 100)) : null;
+      const go = themedButton("GO", () => { if (window.confirm("Move the Trio and the Merchant to " + server + " for " + monsterTitle(boss.type) + "?")) void sendMerchantAction(panel, "server", { region: boss.region, id: boss.id }); });
+      return [make("span", { style: { display: "flex", alignItems: "center", gap: "6px", color: ticked[boss.type] ? "#8ef1ff" : "" } }, gameIcon(boss.type, "pi-catalog-icon"), monsterTitle(boss.type)), make("span", { text: server, style: { color: server === here ? "#66dd66" : "" } }),
+        boss.live ? `${boss.hp ? compact(boss.hp) + " HP" + (percent ? " (" + percent + "%)" : "") : "alive"}${boss.level > 1 ? " · level " + boss.level : ""}${boss.engaged ? " · in a fight" : ""} · ${boss.map || "?"}` : boss.respawn > Date.now() ? "in " + merchantDuration(boss.respawn - Date.now()) : "due now",
+        boss.live ? ago(boss.seen) : clockText(boss.respawn), server === here || boss.id === "PVP" ? make("span") : go];
+    };
+    const group = (title, list, empty) => {
+      const box = section(title);
+      box.append(list.length ? panelTable(["Boss", "Server", "State", "Seen", ""], list.map(line), "minmax(130px,1.2fr) 62px minmax(150px,1.6fr) 90px 46px") : make("div", { class: "pi-muted", text: empty }));
+      box.querySelectorAll(".pi-catalog-icon").forEach((icon) => Object.assign(icon.style, { width: "26px", height: "26px", flex: "none" }));
+      body.append(box);
+    };
+    group("ALIVE NOW", shown.filter((boss) => boss.live).sort((a, b) => rank(a) - rank(b) || monsterTitle(a.type).localeCompare(monsterTitle(b.type))), bossRadar.at ? "None was reported in the last ten minutes." : "Asking...");
+    group("COMING", shown.filter((boss) => !boss.live).sort((a, b) => a.respawn - b.respawn).slice(0, 25), "No respawn times known.");
+    body.append(make("div", { class: "pi-muted", text: "Reported by other players' scripts to ALData" + (bossRadar.at ? ", read " + ago(bossRadar.at) : "") + ". Bosses nobody saw are missing. On your own server the Trio goes to the bosses ticked in Trio Hunt by itself." }));
+    content.append(body);
+  }
+
+  const GEAR_SLOTS = ["mainhand", "offhand", "helmet", "chest", "pants", "shoes", "gloves", "cape", "belt", "amulet", "ring1", "ring2", "earring1", "earring2", "orb"];
+  function renderGearPanel(content) {
+    const body = make("div", { class: "pi-body" }), team = [...activeTrioTeam(), { name: MERCHANT_NAME }].map((member) => ({ name: member.name, state: characterStateFor(member.name), ctype: characterStateFor(member.name).ctype }));
+    const cells = GEAR_SLOTS.map((slot) => [make("span", { class: "pi-muted", text: slot }), ...team.map(({ state }) => {
+      const item = state.equipment?.[slot];
+      if (!item?.name) return make("span", { class: "pi-muted", text: "—" });
+      const stat = item.stat_type || item.metadata?.stat_type;
+      return make("span", { style: { display: "flex", alignItems: "center", gap: "5px", minWidth: "0" }, title: itemTitle(item.name) }, panelIcon(item.name), make("span", { text: `${itemTitle(item.name)}${number(item.level) ? " +" + item.level : ""}${stat ? " · " + stat : ""}` }));
+    })]);
+    const facts = [["HP", "max_hp"], ["Attack", "attack"], ["Speed of attacks", "frequency"], ["Armor", "armor"], ["Resistance", "resistance"], ["Range", "range"], ["Crit %", "crit"]]
+      .map(([label, key]) => [make("span", { class: "pi-muted", text: label }), ...team.map(({ name }) => { const value = Number(stateFor(name)[key]); return Number.isFinite(value) ? formatNumber(Math.round(value * 100) / 100) : "—"; })]);
+    body.append(panelTable(["", ...team.map((member) => member.name)], [...cells, ...facts], "110px repeat(" + team.length + ",minmax(130px,1fr))"));
+    const classId = (ctype) => ["warrior", "priest", "ranger", "rogue", "mage"].includes(ctype) ? "trio-" + ctype + "-options" : null;
+    body.append(section("WEAPON SETS AND UPGRADES"), panelRow(...team.filter((member) => classId(member.ctype)).map((member) => themedButton(member.name + " OPTIONS", () => openDashboard(classId(member.ctype)))),
+      themedButton("GEAR TIERS", () => openDashboard("gear-tiers")), themedButton("UPGRADES", () => openDashboard("merchant-upgrade")), themedButton("DELIVER GEAR", () => openDashboard("merchant-deliver"))),
+      make("div", { class: "pi-muted", text: "The Warrior's farm and boss weapons are set in his options. Clear upgrades from the Merchant are put on by themselves when that option is on." }));
+    content.append(body);
+  }
+
+  const worldMap = { chosen: "", data: new Map(), tiles: new Map(), scene: null, sceneKey: "" };
+  function readWorldMap(name, redraw) {
+    if (worldMap.data.has(name)) return worldMap.data.get(name);
+    worldMap.data.set(name, null);
+    fetch("/pi-game-data/maps/" + encodeURIComponent(name), { cache: "no-store", credentials: "same-origin" }).then((response) => response.ok ? response.json() : { missing: true }).catch(() => ({ missing: true }))
+      .then((data) => { worldMap.data.set(name, data); redraw(); });
+    return null;
+  }
+  function worldMapTiles(file, redraw) {
+    const url = SPRITE_ORIGIN + (file.startsWith("/") ? file : "/" + file);
+    if (!worldMap.tiles.has(url)) {
+      const image = new Image();
+      image.onload = redraw;
+      image.src = url;
+      worldMap.tiles.set(url, image);
+    }
+    const image = worldMap.tiles.get(url);
+    return image.complete && image.naturalWidth ? image : null;
+  }
+  /** The ground of a map on a canvas of its own, drawn once and again when another tile picture has arrived. */
+  function worldMapScene(name, data, info, project, scale, width, height, redraw) {
+    const sheets = Object.fromEntries([...new Set(info.tiles.map((tile) => tile?.[0]).filter(Boolean))].map((set) => [set, data.tilesets?.[set]?.file ? worldMapTiles(data.tilesets[set].file, redraw) : null]));
+    const key = [name, width, height, Object.values(sheets).filter(Boolean).length].join();
+    if (worldMap.sceneKey === key) return worldMap.scene;
+    const scene = document.createElement("canvas"), pen = scene.getContext("2d");
+    Object.assign(scene, { width, height });
+    pen.imageSmoothingEnabled = false;
+    pen.fillStyle = "#22352d";
+    pen.fillRect(...project(info.minX, info.minY), (info.maxX - info.minX) * scale, (info.maxY - info.minY) * scale);
+    const put = (index, x, y) => {
+      const tile = info.tiles[index], sheet = tile && sheets[tile[0]], [left, top] = project(x, y);
+      if (sheet) pen.drawImage(sheet, tile[1], tile[2], tile[3], tile[4] || tile[3], left, top, tile[3] * scale + 0.6, (tile[4] || tile[3]) * scale + 0.6);
+    };
+    const ground = info.tiles[info.defaultTile];
+    if (ground && sheets[ground[0]]) for (let x = info.minX; x < info.maxX; x += ground[3]) for (let y = info.minY; y < info.maxY; y += ground[4] || ground[3]) put(info.defaultTile, x, y);
+    info.placements.forEach((place) => {
+      const tile = info.tiles[place[0]];
+      if (!tile) return;
+      for (let x = place[1]; x <= (place[3] ?? place[1]); x += tile[3]) for (let y = place[2]; y <= (place[4] ?? place[2]); y += tile[4] || tile[3]) put(place[0], x, y);
+    });
+    worldMap.sceneKey = key;
+    return worldMap.scene = scene;
+  }
+  const WORLD_MAP_COLORS = ["#ff6b6b", "#ff7ac6", "#4ade80", "#ffd23f", "#c58cff"];
+  function drawWorldMap(canvas, name, people, redraw) {
+    const pen = canvas.getContext("2d"), data = readWorldMap(name, redraw), info = mapGeometryBounds(data?.geometry);
+    pen.fillStyle = "#0b1116";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.font = "13px sans-serif";
+    if (!info) { pen.fillStyle = "#8b90a8"; pen.fillText(data ? "No drawing for " + name + ". Inside the daily cave, open the Cave Guide." : "Loading " + name + "...", 16, 28); return; }
+    const scale = Math.min(canvas.width / (info.maxX - info.minX), canvas.height / (info.maxY - info.minY));
+    const left = (canvas.width - (info.maxX - info.minX) * scale) / 2, top = (canvas.height - (info.maxY - info.minY) * scale) / 2, project = (x, y) => [left + (x - info.minX) * scale, top + (y - info.minY) * scale];
+    pen.drawImage(worldMapScene(name, data, info, project, scale, canvas.width, canvas.height, redraw), 0, 0);
+    pen.lineWidth = 1;
+    pen.font = "11px sans-serif";
+    const target = stateFor(LEADER_NAME).monsterMode, label = (text, x, y, color) => { pen.strokeStyle = "#000"; pen.lineWidth = 3; pen.strokeText(text, x, y); pen.fillStyle = color; pen.fillText(text, x, y); };
+    (data.packs || []).forEach((pack) => {
+      const [x, y] = project(pack.boundary[0], pack.boundary[1]), current = pack.type === target;
+      pen.lineWidth = current ? 2 : 1;
+      pen.strokeStyle = current ? "#ffd23f" : "rgba(255,255,255,.45)";
+      pen.strokeRect(x, y, (pack.boundary[2] - pack.boundary[0]) * scale, (pack.boundary[3] - pack.boundary[1]) * scale);
+      label(monsterTitle(pack.type) + " ×" + pack.count, x + 2, y - 3, current ? "#ffd23f" : "#dfe3ee");
+    });
+    people.forEach((person) => {
+      if (person.map !== name) return;
+      const [x, y] = project(person.x, person.y);
+      if (person.to?.map === name) {
+        const [toX, toY] = project(person.to.x, person.to.y);
+        pen.strokeStyle = person.color; pen.lineWidth = 2; pen.setLineDash([5, 4]);
+        pen.beginPath(); pen.moveTo(x, y); pen.lineTo(toX, toY); pen.stroke(); pen.setLineDash([]);
+      }
+      pen.fillStyle = person.color; pen.strokeStyle = "#000"; pen.lineWidth = 2;
+      pen.beginPath(); pen.arc(x, y, 6, 0, Math.PI * 2); pen.fill(); pen.stroke();
+    });
+    const taken = [];
+    people.filter((person) => person.map === name).forEach((person) => {
+      let [x, y] = project(person.x, person.y);
+      while (taken.some((other) => Math.abs(other[0] - x) < 90 && Math.abs(other[1] - y) < 13)) y += 13;
+      taken.push([x, y]);
+      pen.font = "bold 12px sans-serif";
+      label(person.name, x + 9, y + 4, person.color);
+    });
+  }
+  function worldMapPeople() {
+    return [...activeTrioTeam().map((member) => member.name), MERCHANT_NAME].map((name, index) => {
+      const state = characterStateFor(name), spot = entry(name + ".TrioMovement.position")?.value, own = stateFor(name), newest = isObject(spot) && timestamp(spot.updatedAt) > (timestamp(state.updatedAt) || 0) ? spot : { map: state.map ?? own.map, x: state.x ?? own.x, y: state.y ?? own.y };
+      const travel = own.travelDiagnostics;
+      return { name, color: WORLD_MAP_COLORS[name === MERCHANT_NAME ? 3 : index % 3], map: newest.map, x: Number(newest.x), y: Number(newest.y), to: travel?.routeActive || travel?.characterMoving ? travel.nextWaypoint || travel.activeMoveGoal || travel.destination : null };
+    }).filter((person) => person.map && Number.isFinite(person.x) && Number.isFinite(person.y));
+  }
+  function renderMapPanel(content, panel) {
+    const people = worldMapPeople(), maps = [...new Set([...people.map((person) => person.map), "main", ...(worldMap.chosen ? [worldMap.chosen] : [])])];
+    const name = worldMap.chosen || people[0]?.map || "main", body = make("div", { class: "pi-body" });
+    const pick = (map, text) => { const button = themedButton(text, () => { worldMap.chosen = map; renderActive(panel); }, (worldMap.chosen || "") === map ? "primary" : "normal"); return button; };
+    body.append(panelRow(pick("", "FOLLOW WARRIOR"), ...maps.map((map) => pick(map, map + (people.some((person) => person.map === map) ? " (" + people.filter((person) => person.map === map).length + ")" : "")))));
+    const canvas = panel._worldCanvas ||= make("canvas", { width: 1080, height: 720, style: { width: "100%", height: "auto", display: "block", border: "1px solid #343752" } });
+    const redraw = () => { if (canvas.isConnected) drawWorldMap(canvas, worldMap.chosen || worldMapPeople()[0]?.map || "main", worldMapPeople(), redraw); };
+    body.append(canvas, make("div", { class: "pi-muted", text: people.map((person) => `${person.name}: ${person.map} ${Math.round(person.x)}, ${Math.round(person.y)}`).join(" · ") }), make("div", { class: "pi-muted", text: "Boxes are monster areas, yellow the one being hunted. Dashed lines show where somebody is walking." }));
+    content.append(body);
+    drawWorldMap(canvas, name, people, redraw);
+  }
+
+  function renderSupplyPanel(content, panel) {
+    const body = make("div", { class: "pi-body" }), leader = stateFor(LEADER_NAME), options = trioValues(leader), courier = entry(MERCHANT_NAME + ".Trio.courierState")?.value || {};
+    const stock = (name, item) => (characterStateFor(name).inventory?.slots || []).reduce((sum, slot) => sum + (slot?.name === item ? number(slot.q ?? slot.quantity, 1) : 0), 0);
+    const rows = activeTrioTeam().map(({ name }) => {
+      const state = stateFor(name), at = timestamp(state.updatedAt), hp = number(state.hpPotionCount), mp = number(state.mpPotionCount);
+      const used = (key, count) => { const rate = liveRate(name + ":" + key, at, -count); return rate === null ? null : rate * 3600; };
+      const hpUsed = used("hp-used", hp), mpUsed = used("mp-used", mp), low = Math.min(hp, mp), hours = Math.min(hpUsed > 0 ? (hp - options.potionRestockAt) / hpUsed : Infinity, mpUsed > 0 ? (mp - options.potionRestockAt) / mpUsed : Infinity);
+      return [make("span", { text: name, style: { color: low <= options.courierCriticalPotionCount ? "#ff7777" : low <= options.potionRestockAt ? "#f1ce78" : "" } }), formatNumber(hp), formatNumber(mp), hpUsed === null ? "measuring" : compact(hpUsed) + " / " + compact(mpUsed),
+        low <= options.potionRestockAt ? "now" : Number.isFinite(hours) ? "in " + merchantDuration(hours * 3600000) : "—", number(state.vitalityElixirCount) + number(state.vitalityElixirFallbackCount), state.courier?.pickupCount || 0];
+    });
+    const potions = section("POTIONS");
+    potions.append(panelTable(["Character", "HP", "MP", "Used per hour", "Restock", "Elixirs", "Loot to fetch"], rows, "minmax(100px,1.2fr) 55px 55px 95px 80px 50px 70px"),
+      make("div", { class: "pi-muted", text: `Restocked at ${formatNumber(options.potionRestockAt)} up to ${formatNumber(options.potionTarget)}. The use per hour is measured while this window is open.` }));
+    const phases = { idle: "Waiting for a job", rendezvous: "On the way to " + (courier.currentMember || "the Trio"), delivering: "Handing over to " + (courier.currentMember || "the Trio"), servicing: "With " + (courier.currentMember || "the Trio"), shopping: "Buying supplies" };
+    const merchant = section("MERCHANT");
+    merchant.append(panelTiles(trioStatsTile("Courier", options.courierEnabled ? phases[courier.phase] || courier.phase || "Unknown" : "Switched off", courier.map ? "in " + courier.map : ""), trioStatsTile("He carries", `${formatNumber(stock(MERCHANT_NAME, "hpot1") + stock(MERCHANT_NAME, "hpot0"))} HP · ${formatNumber(stock(MERCHANT_NAME, "mpot1") + stock(MERCHANT_NAME, "mpot0"))} MP`, courier.freeSlots + " free slots")));
+    const known = new Map();
+    const count = (item) => { if (item?.name && /^c?scroll\d$/.test(item.name)) known.set(item.name, (known.get(item.name) || 0) + number(item.q ?? item.quantity, 1)); };
+    (entry("CaracAL.Bank.v2")?.value?.tabs || []).forEach((tab) => bankTabSlots(tab).forEach(count));
+    (characterStateFor(MERCHANT_NAME).inventory?.slots || []).forEach(count);
+    merchant.append(make("div", { class: "pi-muted", text: "Scrolls in bank and bag: " + ([...known].sort().map(([item, amount]) => itemTitle(item) + " " + formatNumber(amount)).join(", ") || "none") }));
+    const send = themedButton("SEND COURIER NOW", () => { if (window.confirm("Send the Merchant to the Trio now? He buys missing potions with his gold.")) void sendMerchantAction(panel, "courier"); }, "primary");
+    body.append(potions, merchant, panelRow(send, themedButton("RESTOCK SETTINGS", () => openDashboard("trio-options")), themedButton("MERCHANT LOG", () => openDashboard("merchant-log"))));
+    content.append(body);
+  }
+
+  const PARTY_AI_SHARED = ["pullPressureVeto", "allowPriestAbsorb", "enablePriestRevive", "enableWarcry", "joinLiveEvents", "dailyCave", "monsterHuntsEnabled", "courierEnabled", "autoEquipCourierUpgrades", "minimumPullHpRatio", "healBelow", "minimumCombatMembers"];
+  function renderPartyAiPanel(content, panel) {
+    const values = trioValues(stateFor(LEADER_NAME)), form = make("form", { class: "pi-body" }), fields = TRIO_OPTION_GROUPS.flatMap((group) => group.fields).filter((field, index, all) => PARTY_AI_SHARED.includes(field.key) && all.findIndex((other) => other.key === field.key) === index);
+    const shared = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup({ title: "Whole team", fields }, values));
+    form.append(make("div", { class: "pi-sub", text: "The switches used most, in one place. Every number and the weapons are in the class windows." }), shared);
+    const classes = activeTrioTeam().map((member) => ({ name: member.name, ctype: stateFor(member.name).ctype })).filter((member) => member.ctype).map((member) => {
+      const group = { title: member.name, fields: trioClassGroups(member.ctype).flatMap((item) => item.fields).filter((field) => field.type === "boolean" && !["xpBooster", "luckBooster"].includes(field.key)) };
+      const own = trioClassValues(stateFor(LEADER_NAME), member.ctype), box = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup(group, own));
+      form.append(box);
+      return { ...member, group, own, box };
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const options = Object.assign(trioSharedValues(), collectTrioValues(shared, [{ fields }]));
+      const changed = classes.map((member) => ({ member, picked: collectTrioValues(member.box, [member.group]) })).filter(({ member, picked }) => Object.entries(picked).some(([key, value]) => value !== Boolean(member.own[key])));
+      if (changed.length) options.classOptions = Object.fromEntries(changed.map(({ member, picked }) => [member.ctype, { ...member.own, ...picked }]));
+      void sendTrioControl(panel, "options", { options });
+    });
+    footer(panel, themedButton("APPLY", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"), themedButton("ALL SETTINGS", () => openDashboard("trio-options")), make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" })).style.margin = "0";
+    content.append(form);
+  }
+
+  const TIMELINE_KINDS = { death: ["Deaths", "#ff7777"], hunt: ["Hunts", "#62d985"], drop: ["Valuable drops", "#ffd23f"], cave: ["Cave", "#c58cff"], restart: ["Restarts", "#8fdfff"] };
+  let timelineKind = "all";
+  /** What happened, newest first, put together from what the characters already save. */
+  function timelineEntries() {
+    const list = [], add = (at, kind, text) => { if (Number.isFinite(Number(at)) && at > 0) list.push({ at: Number(at), kind, text }); };
+    activeTrioTeam().forEach(({ name }) => {
+      const deaths = entry(name + ".FarmMetrics.deaths")?.value;
+      (Array.isArray(deaths) ? deaths : []).forEach((death) => add(death.at, "death", `${name} died in ${death.map}${death.by ? " to " + monsterTitle(death.by) : ""}`));
+    });
+    const outcomes = { completed: "done", abandoned: "given up", expired: "ran out of time" };
+    (entry(LEADER_NAME + ".Trio.monsterHunt")?.value?.history || []).forEach((hunt) => add(hunt.at, "hunt", `${hunt.count} × ${monsterTitle(hunt.type)} ${outcomes[hunt.outcome] || hunt.outcome} (${merchantDuration(hunt.ms)})`));
+    (entry("CaracAL.Loot.v2")?.value?.events || []).filter((event) => isValuable(event.item)).forEach((event) => add(event.at, "drop", `${event.characterName} found ${number(event.quantity, 1) > 1 ? event.quantity + " × " : ""}${itemTitle(event.item)}`));
+    (savedRecord("cstore_droid_trio_cave_history_v1") || []).forEach((run) => add(run.at, "cave", `Cave run: ${run.minutes} min, floor ${run.floor}, ${run.deaths ? run.deaths + " deaths" : "no deaths"}`));
+    const watchdog = entry(TRIO_WATCHDOG_LOG_KEY)?.value;
+    (Array.isArray(watchdog) ? watchdog : []).forEach((item) => add(timestamp(item.at), "restart", `${item.name}: ${safeText(item.status).replaceAll("_", " ")}${item.reason ? " (" + item.reason + ")" : ""}`));
+    return list.sort((a, b) => b.at - a.at);
+  }
+  function renderTimelinePanel(content, panel) {
+    const all = timelineEntries(), body = make("div", { class: "pi-body" }), pick = (kind, text) => themedButton(text, () => { timelineKind = kind; renderActive(panel); }, timelineKind === kind ? "primary" : "normal");
+    body.append(panelRow(pick("all", "ALL"), ...Object.entries(TIMELINE_KINDS).map(([kind, [label]]) => pick(kind, `${label} (${all.filter((item) => item.kind === kind).length})`))));
+    const shown = all.filter((item) => timelineKind === "all" || item.kind === timelineKind).slice(0, 150);
+    let day = "";
+    shown.forEach((item) => {
+      const date = new Date(item.at), title = date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" });
+      if (title !== day) body.append(make("div", { class: "pi-section-title", style: { marginTop: "8px" }, text: day = title }));
+      body.append(make("div", { style: { display: "grid", gridTemplateColumns: "48px 10px minmax(0,1fr)", gap: "8px", alignItems: "center", padding: "3px 0" } }, make("span", { class: "pi-muted", text: date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }),
+        make("span", { style: { width: "8px", height: "8px", borderRadius: "50%", background: TIMELINE_KINDS[item.kind][1] } }), make("span", { text: item.text })));
+    });
+    if (!shown.length) body.append(make("div", { class: "pi-muted", text: timelineKind === "death" ? "No deaths since this window exists. They are noted from now on." : "Nothing saved yet." }));
+    content.append(body);
+  }
+
+  let lootFeedValuable = false;
+  function renderLootFeed(content, panel) {
+    const body = make("div", { class: "pi-body" }), loot = entry("CaracAL.Loot.v2")?.value || {}, events = (loot.events || []).slice().sort((a, b) => b.at - a.at), hour = events.filter((event) => Date.now() - event.at < 3600000);
+    const team = activeTrioTeam().map((member) => ({ data: trioStatsRecord(member.name) }));
+    body.append(panelTiles(trioStatsTile("Gold / hour", compact(team.reduce((sum, member) => sum + (recentPerHour(member.data, "gold") || 0), 0)), "looted, last 30 minutes", "#8a7a2c"), trioStatsTile("Items, last hour", hour.length),
+      trioStatsTile("Worth, last hour", compact(hour.reduce((sum, event) => sum + (gameCatalogItem(event.item)?.value || 0) * number(event.quantity, 1), 0)) + " gold", "base value of the items")));
+    const only = make("input", { type: "checkbox", checked: lootFeedValuable });
+    only.addEventListener("change", () => { lootFeedValuable = only.checked; renderActive(panel); });
+    body.append(panelRow(make("label", { style: { display: "flex", gap: "5px", alignItems: "center" } }, only, "only valuable ones (100,000 gold or more, and keys)")));
+    events.filter((event) => !lootFeedValuable || isValuable(event.item)).slice(0, 120).forEach((event) => body.append(make("div", { style: { display: "grid", gridTemplateColumns: "26px minmax(0,1fr) auto", gap: "8px", alignItems: "center", padding: "3px 0", borderBottom: "1px solid #24263a" } },
+      panelIcon(event.item), make("span", {}, make("span", { style: { color: isValuable(event.item) ? "#ffd23f" : "" }, text: (number(event.quantity, 1) > 1 ? event.quantity + " × " : "") + itemTitle(event.item) }), make("span", { class: "pi-muted", text: " · " + event.characterName + (event.monster ? " · " + monsterTitle(event.monster) : "") })), make("span", { class: "pi-muted", title: clockText(event.at), text: ago(event.at) }))));
+    if (!events.length) body.append(make("div", { class: "pi-muted", text: "No drops saved yet." }));
+    content.append(body);
+  }
+
+  const xpPlan = { name: "", level: 0 };
+  function renderXpPlanner(content, panel) {
+    const body = make("div", { class: "pi-body" }), team = activeTrioTeam().map((member) => member.name), name = team.includes(xpPlan.name) ? xpPlan.name : LEADER_NAME, state = stateFor(name), level = number(state.level, 1);
+    const target = Math.max(level + 1, xpPlan.level || level + 1), levels = trioGameData.levels || {};
+    let need = Math.max(0, number(state.max_xp) - number(state.xp));
+    for (let next = level + 1; next < target; next += 1) need += number(levels[next]);
+    const who = make("select", {}, ...team.map((member) => make("option", { value: member, text: member }))), goal = make("input", { type: "number", min: level + 1, max: 120, value: target, style: { width: "70px" } });
+    who.value = name;
+    who.addEventListener("change", () => { Object.assign(xpPlan, { name: who.value, level: 0 }); renderActive(panel); });
+    goal.addEventListener("change", () => { xpPlan.level = Math.min(120, Math.round(number(goal.value))); renderActive(panel); });
+    const now = recentPerHour(trioStatsRecord(name), "xp"), time = (rate) => rate > 0 ? merchantDuration(need / rate * 3600000) : "—";
+    body.append(panelRow(who, "from level " + level + " to", goal), panelTiles(trioStatsTile("XP needed", compact(need)), trioStatsTile("At today's pace", time(now), now === null ? "" : compact(now) + " XP/h, last 30 minutes"), trioStatsTile("Until level " + (level + 1), now > 0 ? merchantDuration((number(state.max_xp) - number(state.xp)) / now * 3600000) : "—")));
+    const measured = Object.entries(entry(LEADER_NAME + ".Combat.targetPerformance")?.value || {}).filter(([, item]) => number(item.elapsedMs) >= 180000 && number(item.xp) > 0)
+      .map(([type, item]) => ({ type, rate: item.xp / item.elapsedMs * 3600000, gold: item.gold / item.elapsedMs * 3600000, at: item.updatedAt })).sort((a, b) => b.rate - a.rate);
+    const farm = new Set(trioGameData.monsters.map((monster) => monster.type)), table = section("MEASURED BY THE WARRIOR");
+    table.append(panelTable(["Monster", "XP / hour", "Time", "Gold / hour", "Measured"], measured.map((row) => [make("span", { style: { display: "flex", gap: "6px", alignItems: "center", color: farm.has(row.type) ? "" : "#c58cff" } }, panelMonster(row.type), monsterTitle(row.type)), compact(row.rate), time(row.rate), compact(row.gold), ago(row.at)]), "minmax(140px,1.4fr) 80px 90px 80px 110px"),
+      make("div", { class: "pi-muted", text: "Taken over up to 30 minutes of fighting each. Purple ones are bosses and events, which are not there all the time. All three get about the same XP." }));
+    body.append(table);
+    content.append(body);
+  }
+  function panelMonster(type) {
+    const icon = gameIcon(type, "pi-catalog-icon");
+    Object.assign(icon.style, { width: "24px", height: "24px", flex: "none" });
+    return icon;
+  }
+
+  function renderQuickActions(content, panel) {
+    const body = make("div", { class: "pi-body" }), group = (title, ...buttons) => { const box = section(title); box.append(panelRow(...buttons)); body.append(box); };
+    const merchantJob = (label, action, question) => themedButton(label, () => { if (!question || window.confirm(question)) void sendMerchantAction(panel, action); });
+    group("FIGHTERS", regroupButton(panel), themedButton("PAUSE", () => fightersControl(panel, "pause"), "danger"), themedButton("RESUME", () => fightersControl(panel, "resume"), "primary"), themedButton("REFRESH BAGS", () => sendTrioInventoryControl(panel, "syncAll")));
+    group("MERCHANT", merchantJob("SEND COURIER", "courier", "Send the Merchant to the Trio now? He buys missing potions with his gold."), merchantJob("LUCK PATROL", "patrol"));
+    group("OPEN", ...[["Bags", "trio-inventory"], ["Activity log", "trio-log"], ["Merchant log", "merchant-log"], ["Runtime", "trio-runtime"], ["Hunt", "trio-hunt"], ["Loot rules", "merchant-loot"]].map(([label, id]) => themedButton(label.toUpperCase(), () => openDashboard(id))));
+    body.append(make("div", { class: "pi-muted", text: "Pausing and regrouping ask first. The Merchant sells by his loot rules by himself, so there is no button for that." }));
+    content.append(body);
+  }
+
+  const TRIO_PANELS = {
+    "trio-combat": ["Combat & DPS", 560, renderCombatPanel], "trio-dungeons": ["Cave & Crypt", 640, renderDungeonPanel], "trio-bosses": ["Boss Radar", 640, renderBossPanel], "trio-gear": ["Gear & Loadout", 900, renderGearPanel],
+    "trio-map": ["World Map", 900, renderMapPanel], "trio-supply": ["Resupply", 680, renderSupplyPanel], "trio-ai": ["Party AI", 520, renderPartyAiPanel], "trio-timeline": ["Session Timeline", 560, renderTimelinePanel],
+    "trio-loot-feed": ["Loot Feed", 520, renderLootFeed], "trio-xp-planner": ["XP Planner", 640, renderXpPlanner], "trio-quick": ["Quick Actions", 520, renderQuickActions],
+  };
+
    function renderActive(panel, auto = false) {
      const dashboardId = panel?.dataset?.piDashboardId || activeDashboard;
      activeDashboard = dashboardId;
      const content = panel.querySelector("[data-pi-dashboard-content]");
      if (!content) return;
-     if (["trio-options", "trio-warrior-options", "trio-priest-options", "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-hunt-menu"].includes(dashboardId)) panel.querySelector(".pi-actions")?.remove();
+     if (["trio-options", "trio-warrior-options", "trio-priest-options", "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-hunt-menu", "trio-ai"].includes(dashboardId)) panel.querySelector(".pi-actions")?.remove();
      if (dashboardId === "merchant-upgrade") {
        const rules = content.querySelector(".m3-upgrade-rules");
        const results = content.querySelector(".m3-upgrade-results");
@@ -8449,6 +8855,7 @@
      else if (dashboardId === "trio-hunt") renderTrioHunt(content, panel);
      else if (dashboardId === "trio-hunt-menu") renderTrioHuntCatalog(content, panel);
      else if (dashboardId === "trio-hunt-sub") renderTrioHuntSub(content, panel);
+     else if (TRIO_PANELS[dashboardId]) TRIO_PANELS[dashboardId][2](content, panel);
      else if (dashboardId === "trio-log") renderTrioLog(content, panel);
      else if (dashboardId === "trio-inventory") renderTrioInventory(content, panel);
      else if (dashboardId === "trio-runtime") renderTrioRuntime(content, panel);
@@ -8470,7 +8877,7 @@
      const notice = panel.__piDashboardNotice || null;
      statusNode(panel, notice?.message || "", notice?.error || false, false);
    }
-   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId) && !trioGameData.monsters.length; const needsItemData = ["trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts"].includes(dashboardId) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
+   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = (TRIO_PANELS[dashboardId] || ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId)) && !trioGameData.monsters.length; const needsItemData = (TRIO_PANELS[dashboardId] || ["trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts"].includes(dashboardId)) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
   function open(dashboardId, extra) {
     if (!dashboardTitle(dashboardId)) return;
     const panel = openDashboard(dashboardId, extra);

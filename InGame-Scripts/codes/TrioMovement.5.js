@@ -343,6 +343,17 @@ function holdTrioDeathTravel() {
     return true;
 }
 
+/** Keeps the last 40 deaths with place and killer for the Timeline window of the dashboard. */
+function noteTrioDeath() {
+    var key = alStorageKey(character.name, "FarmMetrics", "deaths");
+    var killer = Object.keys(parent.entities || {}).map(function (id) { return parent.entities[id]; }).filter(function (entity) {
+        return entity && entity.type === "monster" && entity.target === character.name;
+    }).sort(function (a, b) { return (b.attack || 0) - (a.attack || 0); })[0];
+    var saved = alStorageRead(key, []);
+    alStorageWrite(key, [{ at: now(), map: character.map, x: Math.round(character.x), y: Math.round(character.y), by: killer ? killer.mtype : null }]
+        .concat(Array.isArray(saved) ? saved : []).slice(0, 40));
+}
+
 function handleTrioDeath() {
     if (!character.rip) {
         trioDeathRecordedForCurrentRip = false;
@@ -357,6 +368,7 @@ function handleTrioDeath() {
         }
         holdTrioDeathTravel();
         sessionDeaths++;
+        noteTrioDeath();
         if (trioLeads && typeof recordTrioDeathForProtection === "function") {
             recordTrioDeathForProtection();
         }
