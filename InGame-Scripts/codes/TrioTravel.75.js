@@ -54,6 +54,7 @@ function leaderWaitsForRespawn(target) {
     var away = target ? distance(character, target) : Infinity;
     if (target && (target.mtype !== selectedMonster || target.target && isCurrentPartyMember(target.target) || away <= 170)) {
         respawnSpot = { type: selectedMonster, map: character.map, x: character.x, y: character.y, at: now() };
+        if (trioField) trioField.emptySince = now();
         return false;
     }
     if (!respawnSpot || respawnSpot.type !== selectedMonster || respawnSpot.map !== character.map ||
@@ -1301,6 +1302,7 @@ function travelToTeamOrMonsters(knownLeader) {
 
     if (travelPromise) return;
     if (typeof monsterHuntChoosingNext === "function" && monsterHuntChoosingNext()) return;
+    trioLeaveEmptyField();
     var travelType = selectedMonster;
     var plannedDestination = regroupTravelPlan && regroupTravelPlan.phase === "travel" &&
         regroupTravelPlan.destination ? regroupTravelPlan.destination : null;
@@ -1365,6 +1367,66 @@ var _trainingDestCache = {};
 
 var _trainingDestCacheMap = null;
 
+var TRIO_FIELD_GAP_PX = 170;
+var TRIO_FIELD_ENOUGH = 5;
+var trioField = null;
+var trioFieldSkips = {};
+
+/**
+ * Packs of quick monsters refill at once while they are being fought, so one field is enough and every walk to another one is lost time.
+ * Picks the nearest field with enough of them, or else the biggest. Packs side by side are one field. Null for other monsters.
+ */
+function trioQuickField(monsterType, locations) {
+    var respawn = Number((G.monsters[monsterType] || {}).respawn);
+    if (trioField && trioField.type === monsterType) trioField = null;
+    var packs = locations.filter(function (place) { return place.map === locations[0].map && place.boundary; });
+    if (!trioLeads || packs.length < 2 || !(respawn > 0 && respawn <= 10) || !packs.every(function (pack) { return pack.grow; })) return null;
+    var fields = [];
+    packs.forEach(function (pack) {
+        var near = fields.filter(function (field) {
+            return field.packs.some(function (other) { return Math.hypot(pack.x - other.x, pack.y - other.y) <= TRIO_FIELD_GAP_PX; });
+        });
+        var field = near[0] || { packs: [], count: 0 };
+        if (!near.length) fields.push(field);
+        near.slice(1).forEach(function (other) {
+            field.packs = field.packs.concat(other.packs);
+            field.count += other.count;
+            fields.splice(fields.indexOf(other), 1);
+        });
+        field.packs.push(pack);
+        field.count += pack.count;
+    });
+    if (fields.length < 2) return null;
+    var keyOf = function (field) { return monsterType + "|" + field.packs[0].map + "|" + field.packs[0].boundary; };
+    var free = fields.filter(function (field) { return !(trioFieldSkips[keyOf(field)] > now()); });
+    if (!free.length) free = fields;
+    var chosen = free.filter(function (field) { return field.count >= TRIO_FIELD_ENOUGH; })[0] ||
+        free.slice().sort(function (a, b) { return b.count - a.count; })[0];
+    var spot = chosen.packs.slice().sort(function (a, b) { return b.count - a.count; })[0];
+    trioField = { type: monsterType, map: spot.map, packs: chosen.packs, spot: spot, key: keyOf(chosen), emptySince: 0, seenAt: 0 };
+    return spot;
+}
+
+/** True for a monster of another field, which is left alone unless it is after one of ours. */
+function trioOutsideField(monster) {
+    if (!trioLeads || !trioField || monster.mtype !== trioField.type || selectedMonster !== trioField.type ||
+        trioField.map !== character.map || monster.target && isCurrentPartyMember(monster.target)) return false;
+    return trioField.packs.every(function (pack) {
+        var edge = pack.boundary;
+        return monster.x < edge[0] - 60 || monster.x > edge[2] + 60 || monster.y < edge[1] - 60 || monster.y > edge[3] + 60;
+    });
+}
+
+/** Called while the Warrior finds nothing to fight: a field that stays empty, most likely because others farm it, is left for a while. */
+function trioLeaveEmptyField() {
+    if (!trioField || trioField.type !== selectedMonster) return;
+    if (trioField.map !== character.map || distance(character, trioField.spot) > 250 || now() - trioField.seenAt > 2000) trioField.emptySince = now();
+    trioField.seenAt = now();
+    if (now() - trioField.emptySince < 8000) return;
+    trioFieldSkips[trioField.key] = now() + 120000;
+    delete _trainingDestCache[trioField.type];
+}
+
 /** The place to fight a kind of monster at. Packs that attack all at once are left out when it also lives somewhere calm (Mummies: Underground instead of Spooky Forest). */
 function findTrainingDestination(monsterType) {
     if (_trainingDestCacheMap !== character.map) {
@@ -1388,6 +1450,8 @@ function findTrainingDestination(monsterType) {
                     x: (pack.boundary[0] + pack.boundary[2]) / 2,
                     y: (pack.boundary[1] + pack.boundary[3]) / 2,
                     rage: !!pack.rage,
+                    grow: !!pack.grow,
+                    boundary: pack.boundary,
                     count: pack.count || 0
                 });
             } else if (pack.position) {
@@ -1415,7 +1479,7 @@ function findTrainingDestination(monsterType) {
         return a.map === b.map ? b.count - a.count : a.map < b.map ? -1 : 1;
     });
 
-    var result = locations.length ? locations[0] : null;
+    var result = trioQuickField(monsterType, locations) || (locations.length ? locations[0] : null);
     _trainingDestCache[monsterType] = result;
     return result;
 }

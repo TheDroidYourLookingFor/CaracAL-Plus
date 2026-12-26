@@ -1386,6 +1386,7 @@ function monsterIsSafeToClaim(monster, expectedType) {
     }
 
     if (typeof monsterHuntOutOfTheWay === "function" && monsterHuntOutOfTheWay(monster)) return false;
+    if (typeof trioOutsideField === "function" && trioOutsideField(monster)) return false;
     if (typeof monsterHuntTargetIsSafe === "function" && !monsterHuntTargetIsSafe(monster, liveMonster)) return false;
     if (manualTargetCanEngage(monster, states)) return true;
 
