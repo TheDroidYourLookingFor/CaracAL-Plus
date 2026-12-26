@@ -293,7 +293,6 @@
     { id: "trio-bosses", label: "Boss Radar", shortLabel: "Boss Radar", icon: "📡", group: "Trio" },
     { id: "trio-gear", label: "Gear & Loadout", shortLabel: "Gear & Loadout", icon: "🛡️", group: "Trio" },
     { id: "trio-map", label: "World Map", shortLabel: "World Map", icon: "🗺️", group: "Trio" },
-    { id: "trio-supply", label: "Resupply", shortLabel: "Resupply", icon: "🧪", group: "Trio" },
     { id: "trio-ai", label: "Party AI", shortLabel: "Party AI", icon: "🧠", group: "Trio" },
     { id: "trio-timeline", label: "Session Replay", shortLabel: "Session Replay", icon: "🕒", group: "Trio" },
     { id: "trio-loot-feed", label: "Loot Feed", shortLabel: "Loot Feed", icon: "💎", group: "Other" },
@@ -15548,6 +15547,7 @@
 
       const LIVE_HIDDEN_DASHBOARD_IDS = new Set([
         "gear-tiers", "trio-log", "trio-inventory", "trio-runtime", "trio-graphs", "trio-stats", "trio-hunt-menu", "merchant-log", "merchant-server",
+        "trio-bosses", "trio-timeline", "trio-map", "trio-gear", "trio-combat",
       ]);
       const addDashboardGroup = (heading, groupKey) => {
         const items = INGAME_SCRIPT_DASHBOARDS.filter((d) => d.group === groupKey && !LIVE_HIDDEN_DASHBOARD_IDS.has(d.id));
@@ -15598,6 +15598,7 @@
       [
         ["Timers", "◷", true, openBossTimers],
         ["Bestiary", "▤", true, () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
+        ["Boss Radar", "📡", false, () => operationsOpenScriptDashboard("trio-bosses", "Boss Radar")],
         ["Catalog", "▦", true, () => operationsOpenScriptDashboard("catalog", "Catalog")],
         ["Characters", "🧳", false, () => operationsOpenScriptDashboard("alts", "Characters")],
         ["Drops", "🎲", true, () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
@@ -15606,8 +15607,10 @@
         ["Loot Feed", "💎", false, () => operationsOpenScriptDashboard("trio-loot-feed", "Loot Feed")],
         ["Mail", "✉", false, () => operationsOpenScriptDashboard("mail", "Mail")],
         ["Market trends", "📈", true, () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
+        ["Session Replay", "🕒", false, () => operationsOpenScriptDashboard("trio-timeline", "Session Replay")],
         ["Skills", "✦", true, () => operationsOpenScriptDashboard("skills", "Skills")],
         ["Tracktrix", "🐾", true, () => { operationsLiveTrackerModalOpen = true; operationsRequestLiveRender(); }],
+        ["World Map", "🗺️", false, () => operationsOpenScriptDashboard("trio-map", "World Map")],
         ["XP Planner", "📐", false, () => operationsOpenScriptDashboard("trio-xp-planner", "XP Planner")],
       ].forEach(([label, icon, isPublic, handler]) => {
         const locked = operationsViewOnly && !isPublic;
@@ -15631,6 +15634,8 @@
       [
         ["Alerts & Rules", "🔔", false, alertsOpen],
         ["Client Mode", "🧩", false, null],
+        ["Combat & DPS", "⚔️", false, () => operationsOpenScriptDashboard("trio-combat", "Combat & DPS")],
+        ["Gear & Loadout", "🛡️", false, () => operationsOpenScriptDashboard("trio-gear", "Gear & Loadout")],
         ["Ping", "📶", false, () => openServerLatencyPanel()],
         ["Quick Actions", "⚡", false, () => operationsOpenScriptDashboard("trio-quick", "Quick Actions")],
         ["Resources", "📈", false, () => openResourcePanel()],
@@ -17326,7 +17331,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-138";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-139";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

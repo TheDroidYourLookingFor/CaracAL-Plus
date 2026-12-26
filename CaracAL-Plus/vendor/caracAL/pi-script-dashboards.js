@@ -9066,7 +9066,7 @@
   const GX_WINDOWS = {
     "merchant-loot": ["", "Merchant Loot Policies", 1010, "min(86vh,820px)"], "merchant-upgrade": ["⚒️", "Merchant Upgrades & Compound Lab", 960, "min(86vh,800px)"],
     "trio-combat": ["⚔️", "Trio Combat & DPS", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 960],
-    "trio-map": ["🗺️", "World Map", 940], "trio-supply": ["🧪", "Resupply", 740], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session Replay", 640, "min(80vh,720px)"],
+    "trio-map": ["🗺️", "World Map", 940], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session Replay", 640, "min(80vh,720px)"],
     "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600],
   };
   /** Gives a window the look of the new design: its icon and title, a place for pills, and its size. */
@@ -9143,7 +9143,7 @@
     main.append(make("div", { class: "gx-stats" }, gxStat("Party DPS", formatNumber(Math.round(sum("dps"))) + " /s", "t-lime", rows.every((row) => row.live) ? "" : "average until a minute is measured"), gxStat("XP / Hour", compact(sum("xp")), "t-cyan", next ? `Lv.${number(next.state.level) + 1} in ${merchantDuration(next.eta)}` : ""), gxStat("Gold / Hour", compact(sum("gold")), "t-gold")));
     if (tab === "potions") {
       rows.forEach((row) => { const [hp, mp] = pots(row), low = Math.min(hp, mp); main.append(line(row, low <= limits.potionRestockAt ? gxPill("Restocking", "gold") : null, `${formatNumber(hp)} HP · ${formatNumber(mp)} MP`, low / Math.max(1, limits.potionTarget) * 100, low <= limits.potionRestockAt ? "#fbbf3b" : CLASS_COLORS[row.ctype])); });
-      main.append(make("div", { class: "gx-label", text: `Restocked at ${formatNumber(limits.potionRestockAt)} up to ${formatNumber(limits.potionTarget)}. The bar shows the kind he has less of.` }), gxLine(gxButton("Resupply", () => openDashboard("trio-supply"))));
+      main.append(make("div", { class: "gx-label", text: `Restocked at ${formatNumber(limits.potionRestockAt)} up to ${formatNumber(limits.potionTarget)}. The bar shows the kind he has less of.` }));
     } else {
       const xp = tab === "xp", total = xp ? sum("xp") : sum("dps");
       rows.forEach((row) => main.append(line(row, xp ? gxPill(row.eta ? "next level in " + merchantDuration(row.eta) : "measuring") : row.ctype === "priest" ? make("span", { class: "t-dim", text: "HPS " + formatNumber(Math.round(row.hps)) }) : gxPill(row.ctype === "warrior" ? "Tanking" : "Damage"),
@@ -9389,32 +9389,6 @@
     drawWorldMap(canvas, name, people, redraw);
   }
 
-  function renderSupplyPanel(content, panel) {
-    const body = make("div", { class: "gx-main" }), leader = stateFor(LEADER_NAME), options = trioValues(leader), courier = entry(MERCHANT_NAME + ".Trio.courierState")?.value || {};
-    const stock = (name, item) => (characterStateFor(name).inventory?.slots || []).reduce((sum, slot) => sum + (slot?.name === item ? number(slot.q ?? slot.quantity, 1) : 0), 0);
-    const rows = activeTrioTeam().map(({ name }) => {
-      const state = stateFor(name), at = timestamp(state.updatedAt), hp = number(state.hpPotionCount), mp = number(state.mpPotionCount);
-      const used = (key, count) => { const rate = liveRate(name + ":" + key, at, -count); return rate === null ? null : rate * 3600; };
-      const hpUsed = used("hp-used", hp), mpUsed = used("mp-used", mp), low = Math.min(hp, mp), hours = Math.min(hpUsed > 0 ? (hp - options.potionRestockAt) / hpUsed : Infinity, mpUsed > 0 ? (mp - options.potionRestockAt) / mpUsed : Infinity);
-      return [make("span", { text: name, style: { color: low <= options.courierCriticalPotionCount ? "#ff7777" : low <= options.potionRestockAt ? "#f1ce78" : "" } }), formatNumber(hp), formatNumber(mp), hpUsed === null ? "measuring" : compact(hpUsed) + " / " + compact(mpUsed),
-        low <= options.potionRestockAt ? "now" : Number.isFinite(hours) ? "in " + merchantDuration(hours * 3600000) : "—", number(state.vitalityElixirCount) + number(state.vitalityElixirFallbackCount), state.courier?.pickupCount || 0];
-    });
-    const potions = panelCard("POTIONS");
-    potions.append(gxTable(["Character", "HP", "MP", "Used per hour", "Restock", "Elixirs", "Loot to fetch"], rows, "minmax(100px,1.2fr) 55px 55px 95px 80px 50px 70px"),
-      make("div", { class: "gx-label", text: `Restocked at ${formatNumber(options.potionRestockAt)} up to ${formatNumber(options.potionTarget)}. The use per hour is measured while this window is open.` }));
-    const phases = { idle: "Waiting for a job", rendezvous: "On the way to " + (courier.currentMember || "the Trio"), delivering: "Handing over to " + (courier.currentMember || "the Trio"), servicing: "With " + (courier.currentMember || "the Trio"), shopping: "Buying supplies" };
-    const merchant = panelCard("MERCHANT");
-    merchant.append(panelTiles(panelTile("Courier", options.courierEnabled ? phases[courier.phase] || courier.phase || "Unknown" : "Switched off", courier.map ? "in " + courier.map : ""), panelTile("He carries", `${formatNumber(stock(MERCHANT_NAME, "hpot1") + stock(MERCHANT_NAME, "hpot0"))} HP · ${formatNumber(stock(MERCHANT_NAME, "mpot1") + stock(MERCHANT_NAME, "mpot0"))} MP`, courier.freeSlots + " free slots")));
-    const known = new Map();
-    const count = (item) => { if (item?.name && /^c?scroll\d$/.test(item.name)) known.set(item.name, (known.get(item.name) || 0) + number(item.q ?? item.quantity, 1)); };
-    (entry("CaracAL.Bank.v2")?.value?.tabs || []).forEach((tab) => bankTabSlots(tab).forEach(count));
-    (characterStateFor(MERCHANT_NAME).inventory?.slots || []).forEach(count);
-    merchant.append(make("div", { class: "gx-label", text: "Scrolls in bank and bag: " + ([...known].sort().map(([item, amount]) => itemTitle(item) + " " + formatNumber(amount)).join(", ") || "none") }));
-    const send = panelButton("SEND COURIER NOW", () => { if (window.confirm("Send the Merchant to the Trio now? He buys missing potions with his gold.")) void sendMerchantAction(panel, "courier"); }, "primary");
-    body.append(potions, merchant, gxLine(send, panelButton("RESTOCK SETTINGS", () => openDashboard("trio-options")), panelButton("MERCHANT LOG", () => openDashboard("merchant-log"))));
-    content.append(body);
-  }
-
   const PARTY_AI_SHARED = ["pullPressureVeto", "allowPriestAbsorb", "enablePriestRevive", "enableWarcry", "joinLiveEvents", "dailyCave", "monsterHuntsEnabled", "courierEnabled", "autoEquipCourierUpgrades", "minimumPullHpRatio", "healBelow", "minimumCombatMembers"];
   function renderPartyAiPanel(content, panel) {
     const values = trioValues(stateFor(LEADER_NAME)), form = make("form", { class: "gx-main" }), fields = TRIO_OPTION_GROUPS.flatMap((group) => group.fields).filter((field, index, all) => PARTY_AI_SHARED.includes(field.key) && all.findIndex((other) => other.key === field.key) === index);
@@ -9516,7 +9490,7 @@
 
   const TRIO_PANELS = {
     "trio-combat": ["Combat & DPS", 560, renderCombatPanel], "trio-dungeons": ["Cave & Crypt", 640, renderDungeonPanel], "trio-bosses": ["Boss Radar", 640, renderBossPanel], "trio-gear": ["Gear & Loadout", 900, renderGearPanel],
-    "trio-map": ["World Map", 900, renderMapPanel], "trio-supply": ["Resupply", 680, renderSupplyPanel], "trio-ai": ["Party AI", 520, renderPartyAiPanel], "trio-timeline": ["Session Replay", 560, renderTimelinePanel],
+    "trio-map": ["World Map", 900, renderMapPanel], "trio-ai": ["Party AI", 520, renderPartyAiPanel], "trio-timeline": ["Session Replay", 560, renderTimelinePanel],
     "trio-loot-feed": ["Loot Feed", 520, renderLootFeed], "trio-xp-planner": ["XP Planner", 640, renderXpPlanner], "trio-quick": ["Quick Actions", 520, renderQuickActions],
   };
 
