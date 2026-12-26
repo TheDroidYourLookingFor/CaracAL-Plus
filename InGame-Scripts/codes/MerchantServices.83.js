@@ -698,6 +698,29 @@ function witchStock(own) {
     return stock;
 }
 
+var WITCH_COLLECT_BEFORE_MS = 120000;
+var witchCollected = { id: null, at: 0 };
+
+/** True while the Merchant fetches the ingredients out of the Trio's bags: one trip a round, given up after 150 seconds so that he still gets to brew. */
+function witchCollects(round) {
+    if (witchCollected.id === round.id) {
+        if (mrt.forceCourier && now() - witchCollected.at > 150000) mrt.forceCourier = false;
+        return !!mrt.forceCourier;
+    }
+    if (!MERCHANT_CONFIG.courier.enabled || round.end - now() < 240000) return false;
+    var names = witchIngredients();
+    if (!freshCourierRequests(server.region, server.id).some(function (request) {
+        return courierServiceableRequest(request) && !courierRequestBlocked(request) &&
+            (request.courier.pickupItems || []).some(function (item) { return names.indexOf(item.name) !== -1; });
+    })) return false;
+    witchCollected = { id: round.id, at: now() };
+    mrt.nextCourierAt = 0;
+    mrt.courierCapacityBlocked = null;
+    mrt.forceCourier = true;
+    merchantActivity("courier", "Witch's Cipher: collecting the ingredients the Trio gathered.", "info");
+    return true;
+}
+
 /** Off to the Witch when gathering ends, or before when others have nearly solved her recipe: whoever cracks it gets 50 Parcels. */
 function merchantWitchDue() {
     var round = witchRound();
@@ -708,6 +731,8 @@ function merchantWitchDue() {
         : day && day.server ? "today's mixes were started on " + day.server
         : day && day.mixes_left === 0 ? "no mixes left today"
         : round.end - now() < 60000 ? "the round is nearly over"
+        : now() < round.gather_end - WITCH_COLLECT_BEFORE_MS && !(round.possible <= 64) ? "gathering is still going on"
+        : witchCollects(round) ? "he first collects what the Trio gathered"
         : now() < round.gather_end - 60000 && !(round.possible <= 64) ? "gathering is still going on"
         : freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots + 4 ? "his bag is too full"
         : mrt.forceCourier || courierTripNeeded() ? "the Trio needs supplies first" : "";

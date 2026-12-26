@@ -98,6 +98,8 @@ function findCombatTargetUncached() {
     var nearbyCuteBee = findNearbyCombatTarget("cutebee");
     if (nearbyCuteBee) return nearbyCuteBee;
 
+    if (typeof trioIsClearing === "function" && trioIsClearing()) return urgentTeamThreat();
+
     if (isTrioListedBossType(selectedMonster)) {
         var nearbyBoss = findNearbyCombatTarget(selectedMonster);
         if (nearbyBoss) return nearbyBoss;
@@ -454,11 +456,28 @@ function trioServiceTravel(destination) {
     return smart_move(destination);
 }
 
+var TRIO_MATE_HELD_MS = 15000;
+var trioMateHeldSince = 0;
+
+/** True while a teammate on this map still has monsters on him and so cannot cast Town himself: nobody leaves him alone with them. Ends after 15 seconds. */
+function trioMateHeldBack() {
+    if (typeof teamState === "undefined" || typeof TEAM === "undefined" || character.cave) return false;
+    var held = TEAM.some(function (name) {
+        var state = teamState[name];
+        if (name === character.name || !state || state.rip || state.map !== character.map || state.instance !== character.in || Math.abs(now() - state.updatedAt) > 2500) return false;
+        var mate = trioVisiblePlayer(name);
+        return Number(mate && mate.targets !== undefined ? mate.targets : state.targets) > 0;
+    });
+    if (!held) trioMateHeldSince = 0;
+    else if (!trioMateHeldSince) trioMateHeldSince = now();
+    return held && now() - trioMateHeldSince < TRIO_MATE_HELD_MS;
+}
+
 /** True when a trip may start with a Town cast: a long one, outside the cave, with nobody hitting him, because a hit ends the cast. */
 function trioTripMayUseTown(destination) {
     var map = G.maps[character.map];
     return character.map !== "jail" && !/^zone_/.test(character.map) && !(map && (map.event || map.generated)) &&
-        !(character.targets > 5) && now() >= trioTownTripBlockedUntil && !trioCaveUnderway() && !characterIsUnderAttack() &&
+        !(character.targets > 5) && now() >= trioTownTripBlockedUntil && !trioCaveUnderway() && !characterIsUnderAttack() && !trioMateHeldBack() &&
         !is_on_cooldown("use_town") &&
         (destination.map !== character.map || distance(character, destination) > TRIO_TOWN_TRIP_PX || trioTownShortcut(destination));
 }
