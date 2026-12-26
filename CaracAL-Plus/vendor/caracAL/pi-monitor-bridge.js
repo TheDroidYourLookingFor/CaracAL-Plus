@@ -2696,6 +2696,13 @@
         color: var(--clive-text); text-shadow: 0 1px 3px rgba(0,0,0,.9);
         margin-bottom: 4px;
       }
+      body.caracal-live-layout .clive-party-head { display: flex; align-items: center; gap: 8px; }
+      body.caracal-live-layout .clive-gear-toggle {
+        padding: 3px 8px; border: 1px solid var(--clive-border-dim); border-radius: 99px; background: rgba(10, 12, 16, .72); color: var(--clive-text);
+        font: 700 10.5px/1.2 ui-sans-serif, system-ui, sans-serif; letter-spacing: .03em; text-transform: none; cursor: pointer;
+      }
+      body.caracal-live-layout .clive-gear-toggle:hover { border-color: var(--clive-accent); }
+      body.caracal-live-layout .clive-gear-toggle.is-active { border-color: var(--clive-accent); background: var(--clive-accent); color: var(--clive-accent-ink); }
       body.caracal-live-layout .clive-party-list {
         display: flex; flex-direction: column; gap: 6px;
       }
@@ -3181,7 +3188,7 @@
           inset: 0 var(--manual-right) auto 0; width: auto; height: 78px; box-sizing: border-box;
           padding: 10px 30px 0 8px; overflow: hidden; background: #14161a;
         }
-        & :is(.clive-nearby-section, .clive-fighting-section, .clive-left-stack .clive-section-label, .clive-pcard-gear, .clive-mode-btn) { display: none; }
+        & :is(.clive-nearby-section, .clive-fighting-section, .clive-left-stack .clive-section-label, .clive-pcard-gear) { display: none; }
         & .clive-party-list { display: flex; flex-direction: row; gap: 10px; max-width: none; }
         & .clive-party-card { display: flex; flex: 1 1 0; min-width: 0; max-width: 330px; }
         & .clive-bottom-bar {
@@ -14307,7 +14314,17 @@
 
     const left = operationsMake("div", `clive-left-stack${operationsLiveViewMode === "gear" ? " is-gear-mode" : ""}`);
     const partyWrap = operationsMake("div");
-    partyWrap.appendChild(operationsMake("div", "clive-section-label", `PARTY · ${selected ? selected.name : "—"}`));
+    const partyHead = operationsMake("div", "clive-section-label clive-party-head", `PARTY · ${selected ? selected.name : "—"}`), gearShown = operationsLiveViewMode === "gear", gearToggle = operationsMake("button", `clive-gear-toggle${gearShown ? " is-active" : ""}`, "🛡️ Gear");
+    gearToggle.type = "button";
+    gearToggle.title = gearShown ? "Hide everybody's gear" : "Show everybody's gear";
+    gearToggle.setAttribute("aria-pressed", String(gearShown));
+    gearToggle.addEventListener("click", () => {
+      operationsLiveViewMode = operationsLiveViewMode === "gear" ? "map" : "gear";
+      opsWriteStorage(LIVE_VIEW_MODE_KEY, operationsLiveViewMode);
+      operationsRequestLiveRender();
+    });
+    partyHead.append(gearToggle);
+    partyWrap.appendChild(partyHead);
     const combined = new Map();
     const freshFrames = new Map([...opsSpectatorFrames].filter(([, f]) => performance.now() - f._receivedAt < 6000));
     const partyList = operationsMake("div", `clive-party-list${operationsLiveViewMode === "gear" ? " is-gear-mode" : ""}`);
@@ -14554,16 +14571,6 @@
     }
 
     const bottomBar = operationsMake("div", "clive-bottom-bar");
-    ["map", "gear"].forEach((mode) => {
-      const btn = operationsMake("button", `clive-view-btn clive-mode-btn${operationsLiveViewMode === mode ? " is-active" : ""}`, mode === "map" ? "Map" : "Gear");
-      btn.type = "button";
-      btn.addEventListener("click", () => {
-        operationsLiveViewMode = mode;
-        opsWriteStorage(LIVE_VIEW_MODE_KEY, mode);
-        operationsRequestLiveRender();
-      });
-      bottomBar.appendChild(btn);
-    });
     const ctrlBtn = operationsMake("button", `clive-view-btn${operationsLiveControlsModalOpen ? " is-active" : ""}`, "Controls");
     ctrlBtn.type = "button";
     ctrlBtn.title = "Dashboard layout, panels and character controls";
@@ -15558,7 +15565,7 @@
           items.push({ id: "cave-guide", label: "Cave of Many Dreams guide", shortLabel: "Cave Guide", icon: "🕳️", open: () => window.caracalCaveGuide() },
             { id: "hunt-guide", label: "Daisy's Monster Hunts guide", shortLabel: "Hunt Guide", icon: "📋", open: () => window.caracalHuntGuide() });
         }
-        const rank = (d) => d.shortLabel === "Dashboard" ? 0 : (d.shortLabel === "Options" || d.shortLabel === "Settings") ? 1 : 2;
+        const rank = (d) => ["Dashboard", "Hunt"].includes(d.shortLabel) ? 0 : (d.shortLabel === "Options" || d.shortLabel === "Settings") ? 1 : 2;
         items.sort((a, b) => rank(a) - rank(b) || String(a.shortLabel || a.label).localeCompare(String(b.shortLabel || b.label)));
         if (!items.length) return;
         const lbl = operationsMake("div", "clive-section-label", heading);
