@@ -362,6 +362,7 @@
   let scriptDashboardLoadPromise = null;
   let operationsStorageSnapshot = null;
   let operationsStorageRefresh = null;
+  let operationsBankMovedAt = 0;
   const operationsPrevious = new Map();
   const operationsSeenCharActivity = new Map();
   let operationsLiveMerchantState = null;
@@ -6533,6 +6534,8 @@
             operationsStorageSnapshot = operationsStorageSnapshot && { ...operationsStorageSnapshot, revision: "" };
             return;
           }
+          const bankTabs = (entries) => JSON.stringify(operationsStoredObject(entries, "CaracAL.Bank.v2")?.tabs);
+          if (payload.entries["CaracAL.Bank.v2"] && bankTabs(payload.entries) !== bankTabs(operationsStorageSnapshot.entries)) operationsBankMovedAt = Date.now();
           payload.entries = { ...operationsStorageSnapshot.entries, ...payload.entries };
           (payload.removed || []).forEach((key) => { delete payload.entries[key]; });
         }
@@ -18813,6 +18816,11 @@
   window.setInterval(() => { if (!document.hidden && !spectatorSuspended) bindPartyFrameTiles(); }, 1000);
   window.setInterval(renderOperationsDashboard, 2000);
   window.setInterval(renderHubMinimapViews, 2000);
-  window.setInterval(() => { if (!document.hidden && !spectatorSuspended) refreshOperationsStorage(); }, 3000);
+  let storageTicks = 0;
+  window.setInterval(() => {
+    storageTicks += 1;
+    const bankMoves = liveBankSort.running || Date.now() - operationsBankMovedAt < 15000;
+    if (!document.hidden && !spectatorSuspended && (bankMoves || storageTicks % 3 === 0)) refreshOperationsStorage();
+  }, 1000);
   window.setInterval(() => { if (!document.hidden && !spectatorSuspended) refreshCharacterControls(); }, 3000);
 })();

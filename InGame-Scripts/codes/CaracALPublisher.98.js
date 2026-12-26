@@ -1769,6 +1769,30 @@ function caracalPublishAll() {
     } catch (_) { }
 }
 
+var CARACAL_BANK_WATCH = { bank: null, seen: "" };
+
+/** Writes the bank within a second after something moved in it, and keeps how it looked when he left. */
+function caracalWatchBank() {
+    var bank = null, watch = CARACAL_BANK_WATCH;
+    try { bank = character.bank || null; } catch (_) { }
+    if (!bank) {
+        if (watch.bank && typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(watch.bank);
+        watch.bank = null;
+        return;
+    }
+    watch.bank = bank;
+    var seen = Object.keys(bank).map(function (key) {
+        return Array.isArray(bank[key]) ? bank[key].map(function (item) {
+            return item ? [item.name, item.level, item.q, item.p, item.l].join() : "";
+        }).join(";") : key === "gold" ? bank.gold : "";
+    }).join("|");
+    if (seen === watch.seen) return;
+    watch.seen = seen;
+    var key = caracalKey(null, "Bank.v2");
+    delete CARACAL_WRITE_AT[key];
+    caracalPublishIfValid(key, caracalV2BankRecord());
+}
+
 /** Writes every record at once, for something the user is waiting to see. */
 function caracalPublishNow() {
     CARACAL_WRITE_AT = {};
@@ -1790,4 +1814,5 @@ if (!CARACAL_PUBLISHER_RUNTIME || CARACAL_PUBLISHER_RUNTIME.version < 2 ||
     caracalPublishAll();
     if (typeof alTrackInterval === "function") CARACAL_PUBLISHER_RUNTIME.timer = alTrackInterval(caracalPublishAll, CARACAL_PUBLISH_INTERVAL_MS);
     else if (typeof setInterval === "function") CARACAL_PUBLISHER_RUNTIME.timer = setInterval(caracalPublishAll, CARACAL_PUBLISH_INTERVAL_MS);
+    if (typeof alTrackInterval === "function" && caracalCharacterName() === CARACAL_MERCHANT) alTrackInterval(caracalWatchBank, 1000);
 }
