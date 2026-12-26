@@ -5691,16 +5691,6 @@
     }).filter((item) => item.name);
   }
 
-  function operationsMergeInventoryItems(primary, secondary) {
-    const merged = new Map();
-    [...(primary || []), ...(secondary || [])].forEach((item) => {
-      const key = `${item.name}|${item.level || 0}`;
-      const previous = merged.get(key);
-      if (!previous || Number(item.q) > Number(previous.q)) merged.set(key, { ...previous, ...item });
-    });
-    return Array.from(merged.values());
-  }
-
   function operationsEffectRecords(dashboard, state) {
     let raw = Array.isArray(dashboard?.effects) && dashboard.effects.length
       ? dashboard.effects
@@ -6534,27 +6524,6 @@
     return operationsStorageRefresh;
   }
 
-  function operationsProgressRow(label, progress, colorClass) {
-    const row = operationsMake("div", "caracal-ops-progress");
-    const head = operationsMake("div", "caracal-ops-progress-head");
-    head.append(operationsMake("span", "", label), operationsMake("strong", "", progress.text));
-    const track = operationsMake("div", "caracal-ops-track");
-    const fill = operationsMake("div", "caracal-ops-fill " + colorClass);
-    fill.style.width = `${progress.percent}%`;
-    track.appendChild(fill);
-    row.append(head, track);
-    return row;
-  }
-
-  function operationsMetric(label, value) {
-    const metric = operationsMake("div", "caracal-ops-metric");
-    metric.append(
-      operationsMake("div", "caracal-ops-label", label),
-      operationsMake("div", "caracal-ops-metric-value", value),
-    );
-    return metric;
-  }
-
   function operationsRecordActivity(snapshot) {
     const previous = operationsPrevious.get(snapshot.name);
     let recorded = false;
@@ -6788,15 +6757,6 @@
     );
     if (meta) card.appendChild(operationsMake("div", "caracal-ops-collection-meta", meta));
     return card;
-  }
-
-  function operationsActivityPanel(snapshots) {
-    const panel = operationsPanel("Live activity", "caracal-ops-activity-panel");
-    panel.appendChild(operationsMake("div", "caracal-ops-muted", "The latest server-persisted activity for each character."));
-    const grid = operationsMake("div", "caracal-ops-activity-grid");
-    snapshots.forEach((snapshot) => grid.appendChild(operationsCharacterActivityTile(snapshot)));
-    panel.appendChild(grid);
-    return panel;
   }
 
   function operationsTrackerNumeric(...values) {
@@ -7653,15 +7613,6 @@
     return panel;
   }
 
-  function operationsScrollTo(selector, fallback) {
-    const target = document.querySelector(selector);
-    if (target) {
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
-    showDashboardNotice(fallback || "That CaracAL panel is not available yet.", true);
-  }
-
   function operationsOpenScriptDashboard(id, label, monsterId) {
     if (operationsViewOnly && OPERATIONS_PUBLIC_PANELS.indexOf(id) === -1) {
       showDashboardNotice("Sign in to use CaracAL controls.", true);
@@ -8242,77 +8193,6 @@
     });
   }
 
-  function operationsCharacterCard(snapshot) {
-    const card = operationsMake("article", "caracal-ops-character");
-    const head = operationsMake("div", "caracal-ops-character-head");
-    const avatar = operationsMake("div", "caracal-ops-avatar");
-    const portrait = operationsMake("div", "caracal-party-portrait");
-    const spriteState = snapshot.spriteState || readTileSprite(snapshot.box);
-    renderTileSprite(snapshot.box, portrait, spriteState);
-    avatar.appendChild(portrait);
-    if (spriteState.skin || spriteState.ctype) {
-      ensureSpriteRenderer().then(() => {
-        if (portrait.isConnected) renderTileSprite(snapshot.box, portrait, spriteState);
-      }).catch(() => { });
-    }
-    const identity = operationsMake("div", "caracal-ops-identity");
-    identity.append(
-      operationsMake("div", "caracal-ops-name", snapshot.name),
-      operationsMake("div", "caracal-ops-role", `${snapshot.role} · level ${snapshot.level} · ${snapshot.server}`),
-    );
-    const state = operationsMake("div", "caracal-ops-state", snapshot.active ? "Active" : snapshot.alive === "No" ? "Offline" : "Idle");
-    head.append(avatar, identity, state);
-    card.append(head);
-    card.appendChild(operationsProgressRow("Experience", snapshot.xpProgress, "xp"));
-    const hpmp = operationsMake("div", "caracal-ops-hpmp");
-    hpmp.append(
-      operationsProgressRow("HP", snapshot.healthProgress, "hp"),
-      operationsProgressRow("MP", snapshot.manaProgress, "mp"),
-    );
-    card.appendChild(hpmp);
-    const metrics = operationsMake("div", "caracal-ops-metric-grid");
-    metrics.append(
-      operationsMetric("XP rate", snapshot.xpRate),
-      operationsMetric("Gold rate", snapshot.goldRate),
-      operationsMetric("Gold", snapshot.gold),
-      operationsMetric("Inventory", snapshot.inventory),
-      operationsMetric("Ping", snapshot.ping),
-      operationsMetric("CC / resource", snapshot.cc),
-      operationsMetric("TTLU", snapshot.ttl),
-      operationsMetric("Uptime", snapshot.uptime),
-      operationsMetric("Modifiers", snapshot.modifiers),
-      operationsMetric("HP potions", snapshot.hpPotions),
-      operationsMetric("MP potions", snapshot.mpPotions),
-      operationsMetric("Gear", snapshot.gear),
-      operationsMetric("Nearby", snapshot.nearby),
-      operationsMetric("Effects", snapshot.effects),
-      operationsMetric("Est. DPS", snapshot.dps),
-    );
-    card.appendChild(metrics);
-    const items = operationsMake("div", "caracal-ops-items");
-    items.appendChild(operationsMake("div", "caracal-ops-label", "Inventory items"));
-    const itemList = operationsMake("div", "caracal-ops-item-list");
-    String(snapshot.inventoryItems || "Empty").split(" · ").filter(Boolean).slice(0, 12).forEach((item) => {
-      itemList.appendChild(operationsMake("span", "caracal-ops-item", item));
-    });
-    if (!itemList.childElementCount) itemList.appendChild(operationsMake("span", "caracal-ops-muted", "Empty"));
-    items.appendChild(itemList);
-    card.appendChild(items);
-    const location = operationsMake("div", "caracal-ops-location");
-    location.append(
-      operationsMake("span", "", `Location ${snapshot.location}`),
-      operationsMake("strong", "", `Target ${snapshot.target}`),
-    );
-    card.appendChild(location);
-    const mapImage = snapshot.box.querySelector(".minimap img");
-    if (mapImage && mapImage.src && !hubMinimapEnabled()) {
-      const map = operationsMake("div", "caracal-ops-map");
-      map.appendChild(mapImage.cloneNode(true));
-      card.appendChild(map);
-    }
-    return card;
-  }
-
   function hubMinimapEnabled() {
     return hubMinimapPreferenceEnabled();
   }
@@ -8364,80 +8244,6 @@
       if (image) image.style.setProperty("display", "none", "important");
       map.classList.add("caracal-hub-minimap-active");
     });
-  }
-
-  function operationsPartyField(label, value) {
-    const field = operationsMake("div", "caracal-ops-party-field");
-    field.append(
-      operationsMake("span", "caracal-ops-label", label),
-      operationsMake("strong", "", value || "—"),
-    );
-    return field;
-  }
-
-  function operationsPartyDetailRow(snapshot) {
-    const row = operationsMake("article", "caracal-ops-party-row");
-    const identity = operationsMake("div", "caracal-ops-party-identity");
-    const avatar = operationsMake("div", "caracal-ops-party-avatar");
-    const portrait = operationsMake("div", "caracal-party-portrait");
-    const spriteState = snapshot.spriteState || readTileSprite(snapshot.box);
-    renderTileSprite(snapshot.box, portrait, spriteState);
-    avatar.appendChild(portrait);
-    if (spriteState.skin || spriteState.ctype) {
-      ensureSpriteRenderer().then(() => {
-        if (portrait.isConnected) renderTileSprite(snapshot.box, portrait, spriteState);
-      }).catch(() => { });
-    }
-    const identityText = operationsMake("div");
-    identityText.append(
-      operationsMake("div", "caracal-ops-party-name", snapshot.name),
-      operationsMake("div", "caracal-ops-party-role", `${snapshot.role} · level ${snapshot.level} · ${snapshot.server}`),
-      operationsMake("div", "caracal-ops-party-state", snapshot.active ? "Active" : snapshot.alive === "No" ? "Offline" : "Idle"),
-    );
-    identity.append(avatar, identityText);
-
-    const body = operationsMake("div");
-    const progress = operationsMake("div", "caracal-ops-party-progress");
-    progress.append(
-      operationsProgressRow("XP", snapshot.xpProgress, "xp"),
-      operationsProgressRow("HP", snapshot.healthProgress, "hp"),
-      operationsProgressRow("MP", snapshot.manaProgress, "mp"),
-    );
-    const metrics = operationsMake("div", "caracal-ops-party-metrics");
-    [
-      ["XP rate", snapshot.xpRate], ["Gold rate", snapshot.goldRate], ["Gold", snapshot.gold],
-      ["Inventory", snapshot.inventory], ["Ping", snapshot.ping], ["TTLU", snapshot.ttl],
-      ["Uptime", snapshot.uptime], ["Modifiers", snapshot.modifiers], ["HP pots", snapshot.hpPotions],
-      ["MP pots", snapshot.mpPotions], ["Gear", snapshot.gear], ["Nearby", snapshot.nearby],
-      ["Effects", snapshot.effects], ["Est. DPS", snapshot.dps],
-    ].forEach(([label, value]) => metrics.appendChild(operationsPartyField(label, value)));
-    const items = operationsMake("div", "caracal-ops-party-field");
-    items.style.marginTop = "10px";
-    items.append(
-      operationsMake("span", "caracal-ops-label", "Inventory items"),
-      operationsMake("strong", "", snapshot.inventoryItems || "Empty"),
-    );
-    const footer = operationsMake("div", "caracal-ops-party-footer");
-    footer.append(
-      operationsMake("span", "", `Location ${snapshot.location}`),
-      operationsMake("strong", "", `Target ${snapshot.target}`),
-    );
-    body.append(progress, metrics, items, footer);
-    row.append(identity, body);
-    return row;
-  }
-
-  function operationsRateRow(snapshot, label, value, maximum, tone) {
-    const row = operationsMake("div", "caracal-ops-rate-row");
-    const name = operationsMake("span", "", `${snapshot.name} ${label}`);
-    const bar = operationsMake("div", "caracal-ops-rate-bar");
-    const fill = operationsMake("div", "caracal-ops-rate-fill");
-    const percent = Number.isFinite(value) && maximum > 0 ? Math.max(3, Math.min(100, value * 100 / maximum)) : 3;
-    fill.style.width = `${percent}%`;
-    if (tone === "gold") fill.style.background = "linear-gradient(90deg, #c79538, #f0d06b)";
-    bar.appendChild(fill);
-    row.append(name, bar, operationsMake("strong", "caracal-ops-rate-value", label === "XP" ? snapshot.xpRate : snapshot.goldRate));
-    return row;
   }
 
   function operationsGraphPoints(history) {
@@ -11577,20 +11383,6 @@
       }
     }
     return { x, y };
-  }
-
-  function opsSpectatorStartLoop() {
-    if (opsSpectatorRafId) return;
-    const tick = () => {
-      opsSpectatorRafId = 0;
-      if (operationsLayoutMode !== "live") return;
-      const { canvas, selected, snapshots } = opsSpectatorCtxRef;
-      if (canvas && canvas.isConnected) {
-        opsLiveDrawWorldCanvas(canvas, selected, snapshots);
-      }
-      opsSpectatorRafId = requestAnimationFrame(tick);
-    };
-    opsSpectatorRafId = requestAnimationFrame(tick);
   }
 
   function opsLiveDrawWorldCanvas(canvas, selected, snapshots) {
@@ -16736,27 +16528,6 @@
     return windowElement;
   }
 
-  function makeButton(label, onClick) {
-    const button = style(document.createElement("button"), {
-      display: "block",
-      width: "100%",
-      boxSizing: "border-box",
-      margin: "4px 0",
-      padding: "7px 9px",
-      cursor: "pointer",
-      border: "1px solid #666",
-      borderRadius: "4px",
-      background: "#353535",
-      color: "#fff",
-      textAlign: "left",
-      font: "13px system-ui, sans-serif",
-    });
-    button.type = "button";
-    button.textContent = label;
-    button.addEventListener("click", onClick);
-    return button;
-  }
-
   function makeMenuIconButton(icon, label, shortLabel, onClick) {
     const button = style(document.createElement("button"), {
       display: "flex",
@@ -17205,18 +16976,6 @@
     return url.toString();
   }
 
-  function piCharacterClientUrl(name, nameElement) {
-    const realm = characterRealm(nameElement);
-    const pathname = "/character/" +
-      encodeURIComponent(name) +
-      "/in/" +
-      encodeURIComponent(realm.region) +
-      "/" +
-      encodeURIComponent(realm.server) +
-      "/";
-    return new URL(piClientUrl("/_alhub" + pathname)).toString();
-  }
-
   function piClientUrl(pathname) {
     const url = new URL(window.location.href);
     const site = window.CARACAL_SITE || {};
@@ -17366,7 +17125,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-144";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-146";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
@@ -17379,63 +17138,8 @@
     return scriptDashboardLoadPromise;
   }
 
-  function openIngameScriptDashboard(dashboard) {
-    if (!optionalMenuFeatureEnabled("ingameScripts")) return;
-    closeIngameScriptMenu();
-    showDashboardNotice("Loading the client-free script dashboard...");
-    loadScriptDashboardHost()
-      .then(() => {
-        if (optionalMenuFeatureEnabled("ingameScripts")) window.PiScriptDashboards.open(dashboard.id);
-      })
-      .catch((error) => showDashboardNotice(error.message || "The script windows is unavailable.", true));
-  }
-
   function closeIngameScriptMenu() {
     document.getElementById(SCRIPT_DASHBOARD_MENU_ID)?.remove();
-  }
-
-  function openIngameScriptMenu() {
-    if (!optionalMenuFeatureEnabled("ingameScripts")) return;
-    const current = document.getElementById(SCRIPT_DASHBOARD_MENU_ID);
-    if (current) {
-      current.remove();
-      return;
-    }
-    const menu = document.getElementById(MENU_ID);
-    if (!menu) return;
-
-    const panel = style(document.createElement("div"), {
-      margin: "5px 0 8px",
-      padding: "7px",
-      border: "1px solid #454957",
-      borderRadius: "6px",
-      background: "rgba(12, 12, 12, .65)",
-    });
-    panel.id = SCRIPT_DASHBOARD_MENU_ID;
-    const note = style(document.createElement("div"), {
-      padding: "2px 4px 5px",
-      color: "#aaa",
-      font: "11px system-ui, sans-serif",
-      lineHeight: "1.3",
-    });
-    note.textContent = "Open project panels directly. No game client is required.";
-    panel.appendChild(note);
-    const surfacedDashboardIds = new Set([
-      ...Object.values(CHARACTER_SCRIPT_SHORTCUTS).flat().map((dashboard) => dashboard.id),
-      "gear-tiers", "trio-runtime", "trio-stats", "trio-graphs", "script-storage",
-    ]);
-    ["Merchant", "Trio", "Other"].forEach((groupName) => {
-      const dashboards = INGAME_SCRIPT_DASHBOARDS.filter((dashboard) => dashboard.group === groupName && !surfacedDashboardIds.has(dashboard.id));
-      if (!dashboards.length) return;
-      const grid = appendMenuSection(panel, groupName, 2);
-      dashboards.forEach((dashboard) => {
-        grid.appendChild(makeMenuIconButton(dashboard.icon, dashboard.label, dashboard.shortLabel, () => {
-          closeIngameScriptMenu();
-          openIngameScriptDashboard(dashboard);
-        }));
-      });
-    });
-    menu.appendChild(panel);
   }
 
   function openFullClient() {

@@ -399,8 +399,22 @@ function dynamicMarketListings() {
     return result;
 }
 
+var STAND_PLACED_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "placed", "droid_merchant_stand_placed_v1");
+
+function standListingKey(listing) {
+    return [listing.name, itemLevel(listing), Number(listing.price), listing.b ? "b" : ""].join("|");
+}
+
+/** Remembers what the rules put on the stand. Everything else there was listed by the user and is never taken off. */
+function noteStandPlaced(slotName, listing) {
+    var placed = get(STAND_PLACED_KEY) || {};
+    if (listing) placed[slotName] = standListingKey(listing);
+    else delete placed[slotName];
+    set(STAND_PLACED_KEY, placed);
+}
+
 async function refreshListings() {
-    var cap = slotCapacity();
+    var cap = slotCapacity(), placed = get(STAND_PLACED_KEY) || {};
     var listings = (MERCHANT_CONFIG.market.listings || []).concat(dynamicMarketListings());
     var wishes = MERCHANT_CONFIG.market.wishlists;
 
@@ -419,9 +433,10 @@ async function refreshListings() {
         }
 
         stale = !merchantNeverSellItem(lst) && !matched && !merritOrderIsProtected(lst);
-        if (stale) {
+        if (stale && placed[slotName] === standListingKey(lst)) {
             merchantCheckpoint();
             await unequip(slotName);
+            noteStandPlaced(slotName, null);
             game_log("Cancelled stale listing: " + lst.name + " (price mismatch)", "#FFA500");
         }
     }
@@ -436,6 +451,7 @@ async function refreshListings() {
         var avail = itemQty(character.items[itemIdx]);
         merchantCheckpoint();
         await trade(itemIdx, slot, sale.price, Math.min(sale.quantity || 1, avail));
+        noteStandPlaced("trade" + slot, { name: sale.name, level: sale.level, price: sale.price });
     }
 
     for (var w = 0; w < wishes.length; w++) {
@@ -445,6 +461,7 @@ async function refreshListings() {
         if (wSlot === -1) continue;
         merchantCheckpoint();
         await wishlist(wSlot, wish.name, wish.price, wish.level || 0, wish.quantity || 1);
+        noteStandPlaced("trade" + wSlot, { name: wish.name, level: wish.level, price: wish.price, b: true });
     }
 }
 
@@ -474,4 +491,143 @@ async function runMarketWithBackoff() {
             5000 * Math.pow(2, mrt.marketFailureCount - 1));
         throw error;
     }
+}
+
+var STAND_REQUEST_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "request", "droid_merchant_stand_request_v1");
+var STAND_STATUS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "status", "droid_merchant_stand_status_v1");
+var standJobsLook = { at: 0, jobs: [] };
+
+/** What the user ordered in the Merchant Stand window and is not done yet: list, price or remove. */
+function standJobs() {
+    if (now() - standJobsLook.at < 1000) return standJobsLook.jobs;
+    var request = get(STAND_REQUEST_KEY), done = (get(STAND_STATUS_KEY) || {}).done || {};
+    standJobsLook = { at: now(), jobs: (request && Array.isArray(request.jobs) ? request.jobs : []).filter(function (job) {
+        return job && typeof job.id === "string" && !done[job.id] && now() - Number(job.at) < 24 * 3600 * 1000 && G.items[job.name] &&
+            (job.op === "remove" || Number(job.price) >= 1);
+    }) };
+    return standJobsLook.jobs;
+}
+
+function standJobMatches(job, item) {
+    return !!item && !item.l && !item.b && item.name === job.name && itemLevel(item) === (Number(job.level) || 0) && (item.p || "") === (job.p || "");
+}
+
+/** An item that is on its way to the stand. No other job may sell, bank or upgrade it. */
+function standJobHolds(item) {
+    return standJobs().some(function (job) { return job.op === "list" && standJobMatches(job, item); });
+}
+
+function standJobsNeeded() {
+    return standJobs().length > 0 && now() >= (mrt.standJobsRetryAt || 0) && !mrt.forceCourier && !safeCraftState.pending && !craftLedger.pending;
+}
+
+function standJobDone(job, ok, message) {
+    var status = get(STAND_STATUS_KEY) || {}, done = status.done || {};
+    done[job.id] = { ok: ok, message: message, at: now() };
+    Object.keys(done).sort(function (a, b) { return done[b].at - done[a].at; }).slice(60).forEach(function (id) { delete done[id]; });
+    set(STAND_STATUS_KEY, { done: done, updatedAt: now() });
+    standJobsLook.at = 0;
+    merchantActivity("market", "Merchant stand: " + message, ok ? "success" : "warning");
+}
+
+function standHeld(job) {
+    return character.items.reduce(function (sum, item) { return sum + (standJobMatches(job, item) ? itemQty(item) : 0); }, 0);
+}
+
+/** Takes what is missing for one order out of the bank, the stack that fits best first. */
+async function standFetch(job, owner) {
+    var wanted = Math.max(1, Math.floor(Number(job.q) || 1));
+    if (standHeld(job) >= wanted) return;
+    await merchantRefreshBank("market", owner);
+    for (var floor of ["bank", "bank_b", "bank_u"]) {
+        for (var turn = 0; turn < 40; turn++) {
+            var held = standHeld(job), stacks = leoCraftBankItems().filter(function (entry) {
+                return entry.floor === floor && standJobMatches(job, character.bank[entry.pack][entry.index]);
+            }).sort(function (a, b) {
+                var enough = Number((b.q || 1) >= wanted - held) - Number((a.q || 1) >= wanted - held);
+                return enough || (a.q || 1) - (b.q || 1);
+            });
+            if (held >= wanted || !stacks.length || freeSlots() < 1) break;
+            if (character.map !== floor) { await merchantVisitSupplyFloor(floor, owner); continue; }
+            await merchantAwait("Bank retrieve", bank_retrieve(stacks[0].pack, stacks[0].index), owner);
+            for (var until = now() + 2500; standHeld(job) <= held && now() < until;) await merchantOperationAwait(sleep(100), owner);
+            merchantOperationCheckpoint(owner);
+            if (standHeld(job) <= held) throw new Error("the bank did not hand over the item");
+            invalidateInventoryCaches();
+        }
+    }
+    merchantBankCountsRefresh();
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+}
+
+async function standPut(job, slotName, quantity, owner) {
+    var best = -1;
+    character.items.forEach(function (item, index) {
+        if (standJobMatches(job, item) && (best < 0 || itemQty(item) > itemQty(character.items[best]))) best = index;
+    });
+    if (best < 0) throw new Error("the item is neither in his bag nor in the bank");
+    var amount = Math.min(quantity, itemQty(character.items[best]));
+    await merchantAwait("Stand listing", trade(best, slotName, Math.floor(Number(job.price)), amount), owner);
+    for (var until = now() + 2500; !character.slots[slotName] && now() < until;) await merchantOperationAwait(sleep(100), owner);
+    if (!character.slots[slotName]) throw new Error("the game did not take the listing");
+    invalidateInventoryCaches();
+    return amount;
+}
+
+/** The game shows the listings only while the stand is open. */
+async function standTakeDown(job, owner) {
+    if (!character.stand) await openStand();
+    var listing = character.slots[job.slot];
+    if (!listing || listing.name !== job.name || job.rid && listing.rid !== job.rid) throw new Error("that listing is not there any more");
+    if (!listing.b && freeSlots() < 1) throw new Error("no free slot in his bag");
+    var quantity = itemQty(listing);
+    await merchantAwait("Stand listing", unequip(job.slot), owner);
+    for (var until = now() + 2500; character.slots[job.slot] && now() < until;) await merchantOperationAwait(sleep(100), owner);
+    if (character.slots[job.slot]) throw new Error("the game did not hand the listing back");
+    noteStandPlaced(job.slot, null);
+    invalidateInventoryCaches();
+    return quantity;
+}
+
+/** Does one order and returns what to tell the user. */
+async function standJobRun(job, owner) {
+    var label = (G.items[job.name].name || job.name) + (Number(job.level) > 0 ? " +" + job.level : "");
+    if (job.op === "remove") {
+        await standTakeDown(job, owner);
+        return label + " was taken off the stand.";
+    }
+    if (job.op === "price") {
+        var old = await standTakeDown(job, owner);
+        await standPut(job, job.slot, old, owner);
+        return label + " now costs " + Math.floor(Number(job.price)).toLocaleString("en-US") + " gold each.";
+    }
+    await standFetch(job, owner);
+    if (!standHeld(job)) throw new Error("the item is neither in his bag nor in the bank");
+    if (!character.stand) await openStand();
+    var left = Math.min(Math.max(1, Math.floor(Number(job.q) || 1)), standHeld(job)), listed = 0;
+    while (left > 0) {
+        merchantOperationCheckpoint(owner);
+        var slot = firstFreeSlot(slotCapacity());
+        if (slot === -1) { if (listed) break; throw new Error("every slot of the stand is taken"); }
+        var amount = await standPut(job, "trade" + slot, left, owner);
+        listed += amount;
+        left -= amount;
+    }
+    return listed + " x " + label + " listed for " + Math.floor(Number(job.price)).toLocaleString("en-US") + " gold each.";
+}
+
+/** Works off the orders of the Merchant Stand window, one after the other. */
+async function runStandJobs() {
+    var owner = merchantOperationOwner(), jobs = standJobs().slice().sort(function (a, b) { return Number(a.op === "list") - Number(b.op === "list"); });
+    for (var job of jobs) {
+        merchantOperationCheckpoint(owner);
+        setMerchantStep("Merchant stand: " + (G.items[job.name].name || job.name));
+        try { standJobDone(job, true, await standJobRun(job, owner)); }
+        catch (error) {
+            merchantOperationCheckpoint(owner);
+            if (error && error.merchantInterrupted) throw error;
+            standJobDone(job, false, (G.items[job.name].name || job.name) + ": " + (error && (error.reason || error.message) || "it did not work") + ".");
+        }
+    }
+    mrt.standJobsRetryAt = now() + 1500;
 }

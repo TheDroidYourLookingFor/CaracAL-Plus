@@ -98,8 +98,6 @@ function findCombatTargetUncached() {
     var nearbyCuteBee = findNearbyCombatTarget("cutebee");
     if (nearbyCuteBee) return nearbyCuteBee;
 
-    var bossWatch = bossWatchFallbackType();
-
     if (isTrioListedBossType(selectedMonster)) {
         var nearbyBoss = findNearbyCombatTarget(selectedMonster);
         if (nearbyBoss) return nearbyBoss;

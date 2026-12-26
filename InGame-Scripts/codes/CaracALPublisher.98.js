@@ -884,9 +884,7 @@ function caracalV2MetricsRecord(name, dashboard) {
     var ownDps = dpsByCharacter[name];
     var maxXp = dashboard && dashboard.vitals ? caracalFinite(dashboard.vitals.maxXp) : null;
     var xp = dashboard && dashboard.vitals ? caracalFinite(dashboard.vitals.xp) : null;
-    var remainingXp = maxXp !== null && xp !== null ? Math.max(0, maxXp - xp) : null;
     var xpPerHour = elapsedMs && xpEarned !== null ? xpEarned * 3600000 / elapsedMs : null;
-    var xpPerMs = elapsedMs && xpEarned !== null && xpEarned > 0 ? xpEarned / elapsedMs : null;
     var oldHistory = previous && previous.history ? previous.history : {};
     var sourceHistory = metrics && metrics.history ? metrics.history : {};
     var history = {
@@ -1038,8 +1036,8 @@ function caracalV2TrioRecord() {
     var merchantServerKey = caracalV2ServerKey(session.server);
     var members = {};
     var gold = 0, goldBanked = 0, xp = 0, kills = 0, dps = 0;
-    var goldRate = 0, goldBankedRate = 0, xpRate = 0, sessionGoldRate = 0;
-    var goldRateAvailable = false, goldBankedRateAvailable = false, xpRateAvailable = false, sessionGoldRateAvailable = false;
+    var goldRate = 0, xpRate = 0, sessionGoldRate = 0;
+    var goldRateAvailable = false, xpRateAvailable = false, sessionGoldRateAvailable = false;
     var goldAvailable = false, goldBankedAvailable = false, xpAvailable = false, killsAvailable = false, dpsAvailable = false;
     var itemTotals = {};
     var killsByMonster = {};
@@ -1070,7 +1068,6 @@ function caracalV2TrioRecord() {
         value = caracalFinite(metrics.goldBanked); if (value !== null) { goldBanked += value; goldBankedAvailable = true; }
         value = caracalFinite(metrics.xpEarned); if (value !== null) { xp += value; xpAvailable = true; }
         value = caracalV2PreferredRate(metrics.goldPerHour, metrics.goldEarned, metrics.startedAt || metrics.sessionStartedAt, at); if (value !== null) { goldRate += value; goldRateAvailable = true; }
-        value = caracalV2MemberRate(metrics.goldBanked, metrics.sessionStartedAt, at); if (value !== null) { goldBankedRate += value; goldBankedRateAvailable = true; }
         value = caracalV2PreferredRate(metrics.xpPerHour, metrics.xpEarned, metrics.startedAt || metrics.sessionStartedAt, at); if (value !== null) { xpRate += value; xpRateAvailable = true; }
         var memberSessionRate = caracalFinite(metrics.sessionGoldPerHour);
         if (memberSessionRate === null) {
@@ -1392,7 +1389,6 @@ function caracalV2VisiblePlayerListings() {
         }).forEach(function (slotName) {
             var listing = slots[slotName];
             if (!listing || listing.b) return;
-            var quantity = caracalFinite(listing.q !== undefined ? listing.q : listing.quantity);
             var price = caracalFinite(listing.price !== undefined ? listing.price : listing.p);
             var distanceValue = null;
             try { if (typeof distance === "function") distanceValue = caracalFinite(distance(character, seller)); } catch (_) { }
@@ -1403,8 +1399,7 @@ function caracalV2VisiblePlayerListings() {
                 y: caracalFinite(seller.real_y !== undefined ? seller.real_y : seller.y),
                 distance: distanceValue, slot: Number(slotName.slice(5)),
                 item: caracalV2PublicItem(listing), price: price,
-                pricePerItem: listing.pricePerItem !== undefined ? caracalFinite(listing.pricePerItem) :
-                    (price !== null && quantity ? price / quantity : null),
+                pricePerItem: price,
                 currency: caracalText(listing.currency || listing.currencyType), lastSeenAt: caracalTimestamp()
             });
         });
@@ -1650,6 +1645,7 @@ function caracalV2MarketRecord() {
     };
 }
 
+/** A closed stand shows no listings, although they are kept: then the last known ones stay in the record. */
 function caracalV2StandRecord() {
     var listings = [];
     var slots = null;
@@ -1659,18 +1655,18 @@ function caracalV2StandRecord() {
     }).forEach(function (slotName) {
         var listing = slots[slotName];
         if (!listing) return;
-        var quantity = caracalFinite(listing.q !== undefined ? listing.q : listing.quantity);
         var price = caracalFinite(listing.price !== undefined ? listing.price : listing.p);
         listings.push({
             slot: Number(slotName.slice(5)), item: caracalV2PublicItem(listing), price: price,
-            pricePerItem: listing.pricePerItem !== undefined ? caracalFinite(listing.pricePerItem) :
-                (price !== null && quantity ? price / quantity : null),
+            pricePerItem: price,
             currency: caracalText(listing.currency || listing.currencyType),
+            property: caracalText(listing.p), rid: caracalText(listing.rid),
             buyerOnly: listing.b === undefined ? null : !!listing.b
         });
     });
     var map = null, x = null, y = null, open = null;
     try { map = caracalText(character.map); x = caracalFinite(character.x); y = caracalFinite(character.y); open = !!character.stand; } catch (_) { }
+    if (!open && !listings.length) listings = (caracalRead(caracalKey(null, "Stand.v1"), null) || {}).listings || [];
     return {
         schema: "CaracAL.Stand.v1",
         version: 1,

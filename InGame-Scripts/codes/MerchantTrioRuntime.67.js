@@ -605,7 +605,7 @@ function merchantProcessCaracALSettingsApplyRequest() {
         if (typeof renderMerchantV3Upgrade === "function" && panel === "upgrade") renderMerchantV3Upgrade();
         if (typeof renderMerchantV3Loot === "function" && panel === "loot") renderMerchantV3Loot();
         if (typeof merchantPontyEnsureConfig === "function" && panel === "ponty") {
-            merchantPontyDraft = null;
+            if (typeof merchantPontyDraft !== "undefined") merchantPontyDraft = null;
             merchantPontyEnsureConfig();
             if (typeof merchantPontyRender === "function") merchantPontyRender();
         }

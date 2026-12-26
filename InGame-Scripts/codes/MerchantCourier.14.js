@@ -1024,3 +1024,79 @@ async function executeCourierTrip() {
     }
     merchantOperationCheckpoint(operationOwner);
 }
+
+async function restockMerchantPotionReserve(reason) {
+    reason = reason || "Potion";
+    var hpOnHand = Math.max(0, quantity("hpot0"));
+    var mpOnHand = Math.max(0, quantity("mpot0"));
+    var hpTarget = MERCHANT_CONFIG.courier.personalHpStock;
+    var mpTarget = MERCHANT_CONFIG.courier.personalMpStock;
+    var needHp = Math.max(0, hpTarget - hpOnHand);
+    var needMp = Math.max(0, mpTarget - mpOnHand);
+    if (!needHp && !needMp) return false;
+
+    merchantActivity("supplies", reason + " potion reserve restock requested.", "info");
+    try {
+        merchantCheckpoint();
+        await merchantGoNpc(find_npc("fancypots"), "fancypots");
+        merchantCheckpoint();
+        var reserveGold = Math.max(0, MERCHANT_CONFIG.courier.shoppingGoldReserve || 0);
+        var budget = Math.max(0, Math.floor(character.gold - reserveGold));
+        var hpPrice = Math.max(0, Number(G.items.hpot0 && G.items.hpot0.g) || 0);
+        var mpPrice = Math.max(0, Number(G.items.mpot0 && G.items.mpot0.g) || 0);
+        var hpBuy = needHp;
+        var mpBuy = needMp;
+        var fullCost = hpBuy * hpPrice + mpBuy * mpPrice;
+        if (fullCost > budget && fullCost > 0) {
+            var fraction = budget / fullCost;
+            hpBuy = hpPrice ? Math.floor(hpBuy * fraction) : 0;
+            mpBuy = mpPrice ? Math.floor(mpBuy * fraction) : 0;
+            var remainingBudget = Math.max(0, budget - hpBuy * hpPrice - mpBuy * mpPrice);
+            if (hpPrice && hpBuy < needHp) {
+                var extraHp = Math.min(needHp - hpBuy, Math.floor(remainingBudget / hpPrice));
+                hpBuy += extraHp;
+                remainingBudget -= extraHp * hpPrice;
+            }
+            if (mpPrice && mpBuy < needMp) {
+                mpBuy += Math.min(needMp - mpBuy, Math.floor(remainingBudget / mpPrice));
+            }
+        }
+        if (hpBuy && hpPrice) await merchantAwait(reason + " HP purchase", buy("hpot0", hpBuy));
+        merchantCheckpoint();
+        if (mpBuy && mpPrice) await merchantAwait(reason + " MP purchase", buy("mpot0", mpBuy));
+        if (hpBuy < needHp || mpBuy < needMp) {
+            merchantActivity("supplies", reason + " potion reserve was capped by available gold.", "warning");
+        } else {
+            merchantActivity("supplies", reason + " potion reserve restored to " + hpTarget + " HP / " + mpTarget + " MP.", "success");
+        }
+    } catch (error) {
+        logError(reason + " potion restock", error, "supplies");
+    }
+    return true;
+}
+
+async function initialSetup() {
+    mrt.lastStartupPotionAttempt = now();
+    if (!startupPotionRestockNeeded() || !startupPotionRestockAffordable()) {
+        mrt.phase = "Idle";
+        return false;
+    }
+    game_log("Buying starter potions...", "#8888FF");
+    await restockMerchantPotionReserve("Startup");
+    mrt.phase = "Idle";
+}
+
+/** A few drunk potions are no reason for a purchase every minute. */
+function startupPotionRestockNeeded() {
+    return quantity("hpot0") < 0.9 * MERCHANT_CONFIG.courier.personalHpStock ||
+        quantity("mpot0") < 0.9 * MERCHANT_CONFIG.courier.personalMpStock;
+}
+
+function startupPotionRestockAffordable() {
+    var hpPrice = Math.max(0, Number(G.items.hpot0 && G.items.hpot0.g) || 0);
+    var mpPrice = Math.max(0, Number(G.items.mpot0 && G.items.mpot0.g) || 0);
+    var prices = [hpPrice, mpPrice].filter(function (price) { return price > 0; });
+    var minimumPrice = prices.length ? Math.min.apply(Math, prices) : 0;
+    return minimumPrice > 0 && character.gold -
+        Math.max(0, MERCHANT_CONFIG.courier.shoppingGoldReserve || 0) >= minimumPrice;
+}

@@ -375,6 +375,11 @@ function mainLoop() {
         return;
     }
 
+    if (typeof standJobsNeeded === "function" && standJobsNeeded()) {
+        startAction("Merchant stand", function () { return runFiniteTask(runStandJobs); });
+        return;
+    }
+
     if (upgradeGoalNeeded()) {
         startAction("Upgrade goal", function () { return runFiniteTask(runUpgradeGoal); });
         return;
