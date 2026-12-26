@@ -440,6 +440,12 @@ function warriorWeaponAttack(item) {
     return (def.attack || 0) + (def.upgrade && def.upgrade.attack || 0) * itemLevel(item);
 }
 
+/** The strongest weapon of these kinds he has, worn or in the bag. */
+function warriorBestWeapon(types) {
+    return warriorWeapons().filter(function (item) { return types.includes(warriorWeaponType(item)); })
+        .sort(function (a, b) { return warriorWeaponAttack(b) - warriorWeaponAttack(a); })[0];
+}
+
 /** Validate both hands before moving either. Reserve the original hand first when the other is flexible. */
 function warriorLoadout(boss, original) {
     var names = boss ? [CONFIG.bossMain, CONFIG.bossOff] : [CONFIG.farmMain, CONFIG.farmOff];
@@ -507,8 +513,7 @@ function warriorTemporary(pair) {
         if (name === "cleave" && spare < (pair[1] ? 480 : 240)) continue;
         if (!warriorCanSwapSkill(name) || skillReady(name)) continue;
         var types = [].concat(G.skills[name].wtype);
-        var weapon = warriorWeapons().filter(function (item) { return types.includes(warriorWeaponType(item)); })
-            .sort(function (a, b) { return warriorWeaponAttack(b) - warriorWeaponAttack(a); })[0];
+        var weapon = warriorBestWeapon(types);
         if (weapon && (!pair[1] || character.esize > 0)) return { pair: [warriorItem(weapon), null], skill: name };
     }
     if (!CONFIG.swapSugar || now() < warriorSugarNext || spare < 250 || character.s?.sugarrush ||
@@ -1053,13 +1058,14 @@ function mageStaffs() {
     return best;
 }
 
-/** The staff the Mage does not wear now, the Priest's travel broom / combat weapon, and the Warrior's swap weapons. Nobody may take or sell them. */
+/** The staff the Mage does not wear now, the Priest's travel broom / combat weapon, and the Warrior's swap weapons, of each kind the strongest. Nobody may take or sell them. */
 function trioKeepsSpare(item) {
     if (role === "warrior" && item && (CONFIG.warriorSwap || warriorGearState)) {
         if ([CONFIG.farmMain, CONFIG.farmOff, CONFIG.bossMain, CONFIG.bossOff].includes(item.name)) return true;
         if (warriorGearState && warriorGearState.original.concat(warriorGearState.restore || []).some(function (spec) { return warriorMatches(item, spec); })) return true;
         var type = warriorWeaponType(item);
-        if ((CONFIG.swapCleave && ["axe", "scythe"].includes(type)) || (CONFIG.swapStomp && type === "basher") ||
+        var swaps = CONFIG.swapCleave && ["axe", "scythe"].includes(type) ? ["axe", "scythe"] : CONFIG.swapStomp && type === "basher" ? ["basher"] : null;
+        if (swaps && (item === warriorBestWeapon(swaps) || warriorGearBusy) ||
             (CONFIG.swapSugar && ["candycanesword", "ololipop"].includes(item.name))) return true;
     }
     if (travelBroomSupported() && item) {
