@@ -37,7 +37,8 @@ function optimizeHeadlessMap(source) {
 
 const drawGuards = {
   "game.js": [[/function update_sprite\(sprite\) \{\s*if \(!sprite \|\| sprite\._destroyed \|\| !sprite\.stype\) return;/,
-    '$&\n\tif (no_graphics && (sprite.type === "character" || sprite.type === "monster" || sprite.type === "npc")) return;']],
+    '$&\n\tif (no_graphics && (sprite.type === "character" || sprite.type === "monster" || sprite.type === "npc")) return;'],
+  [/setTimeout\(draw, 16\);/, "setTimeout(draw, 25);"]],
   "functions.js": [[/function tint_logic\(\) \{(?=\s*var start = new Date\(\),\s*to_delete = \[\];\s*for \(var i = 0; i < tints\.length; i\+\+\))/,
     "$&\n\tif (no_html && no_graphics) { tints.length = 0; return; }"]],
   "runner_functions.js": [[/setTimeout\(local_cm_logic, min\(120, max\(16, mssince\(start\) \* 10\)\)\);/,
@@ -45,8 +46,8 @@ const drawGuards = {
 };
 
 /**
- * Without a screen the picture of every entity and the cooldown shades of the toolbar need no update sixty times a second. Movement
- * and leaving sight are handled elsewhere and stay as fast as they are. Messages between own characters are looked for ten times a
+ * Without a screen the picture of every entity and the cooldown shades of the toolbar need no update sixty times a second. Leaving
+ * sight is handled elsewhere, and positions are moved on forty times a second instead of sixty. Messages between own characters are looked for ten times a
  * second instead of sixty. Code that looks different from the reviewed one runs unchanged.
  */
 function optimizeHeadlessDraw(name, source) {

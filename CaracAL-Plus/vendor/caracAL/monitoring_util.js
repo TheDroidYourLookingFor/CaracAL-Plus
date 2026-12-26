@@ -21,8 +21,10 @@ function humanize_int(num, digits) {
     : num.toExponential(digits);
 }
 
+/** The small map picture goes along with every fourth beat, so every two seconds. */
 function register_stat_beat(g_con) {
   const runtime_started_at = Date.now();
+  let beats = 0;
   g_con.caracAL.stat_beat = setInterval(() => {
     const character = g_con.character;
     const result = { type: "stat_beat" };
@@ -113,7 +115,7 @@ function register_stat_beat(g_con) {
     result.t_mtype = (targeting && targeting.mtype) || null;
     result.t_name = (targeting && targeting.name) || null;
     result.current_status = g_con.current_status;
-    if (g_con.caracAL.map_enabled()) {
+    if (beats++ % 4 === 0 && g_con.caracAL.map_enabled()) {
       result.mmap =
         "data:image/png;base64," + generate_minimap(g_con).toString("base64");
     }
@@ -137,6 +139,7 @@ function create_monitor_ui(bwi, char_name, child_block, enable_map) {
       xp_histo.push(m.xp);
       xp_histo = xp_histo.slice(-100);
       xp_ph = val_ph(xp_histo);
+      m.mmap ??= last_beat?.mmap;
       last_beat = m;
     }
   });

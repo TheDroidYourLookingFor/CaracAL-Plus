@@ -187,12 +187,12 @@ function rangeBreakdowns(samples, now = Date.now()) {
   }));
 }
 
-/** Every sample for seven days, then one per six hours, so long ranges stay answerable. */
+/** Every sample for two days, one per ten minutes for seven days, then one per six hours. A session always keeps its first and last sample, so its totals stay whole. */
 function thinSamples(samples, limit, now = Date.now()) {
-  if (samples.length <= limit) return samples;
-  const slot = (sample) => Math.floor(Date.parse(sample.at) / 21600000);
-  return samples.filter((sample, index) => now - Date.parse(sample.at) < 7 * 86400000 || index === samples.length - 1
-    || slot(samples[index + 1]) !== slot(sample)).slice(-(limit + 1500));
+  const slot = (at) => now - at < 2 * 86400000 ? at : Math.floor(at / (now - at < 7 * 86400000 ? 600000 : 21600000));
+  const times = samples.map((sample) => Date.parse(sample.at));
+  return samples.filter((sample, index) => slot(times[index + 1]) !== slot(times[index])
+    || samples[index + 1].sessionKey !== sample.sessionKey || samples[index - 1]?.sessionKey !== sample.sessionKey).slice(-(limit + 1500));
 }
 
 function finishSteps(steps) {

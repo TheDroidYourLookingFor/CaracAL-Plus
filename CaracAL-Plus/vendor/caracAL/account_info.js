@@ -6,7 +6,6 @@ class Info {
   constructor() {}
 
   async updateInfo() {
-    console.log("updating account info");
     const raw = await fetch(
       "https://adventure.land/api/servers_and_characters",
       {
@@ -34,9 +33,8 @@ class Info {
       throw new Error("failed to update account info: malformed response");
     }
 
-    console.log(
-      `found ${res.servers.length} servers and ${res.characters.length} characters`,
-    );
+    const found = `found ${res.servers.length} servers and ${res.characters.length} characters`;
+    if (found !== this.found) console.log((this.found = found));
     this.listeners.forEach((func) => func(res));
     return (this.response = res);
   }
@@ -62,7 +60,7 @@ class Info {
           console.warn("failed to update account info: %s", e),
         );
       }
-    }, 6e3);
+    }, 20e3);
     return result;
   }
 
