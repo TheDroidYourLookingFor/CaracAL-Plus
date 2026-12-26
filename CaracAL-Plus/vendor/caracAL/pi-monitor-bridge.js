@@ -9641,10 +9641,17 @@
   function positionLiveItemTip(tip, evt) {
     document.body.appendChild(tip);
     opsLiveTooltipEl = tip;
-    const x = Math.min(window.innerWidth - tip.offsetWidth - 12, evt.clientX + 14);
-    const y = Math.min(window.innerHeight - tip.offsetHeight - 12, evt.clientY + 14);
-    tip.style.left = `${Math.max(8, x)}px`;
-    tip.style.top = `${Math.max(8, y)}px`;
+    const spot = liveTipSpot(evt.clientX, evt.clientY, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight);
+    tip.style.left = `${spot.left}px`;
+    tip.style.top = `${spot.top}px`;
+  }
+
+  /** Where the pointer never covers the text: above it, below its tip when there is no room, else beside it. */
+  function liveTipSpot(x, y, width, height, viewWidth, viewHeight) {
+    const left = Math.max(8, Math.min(viewWidth - width - 12, x + 14));
+    if (y - height - 14 >= 8) return { left, top: y - height - 14 };
+    if (y + 36 + height <= viewHeight - 8) return { left, top: y + 36 };
+    return { left: x - width - 18 >= 8 ? x - width - 18 : Math.min(viewWidth - width - 8, x + 30), top: Math.max(8, viewHeight - height - 8) };
   }
 
   function liveItemLevels(def, grade) {
@@ -9744,10 +9751,9 @@
     cell.addEventListener("mouseenter", (e) => opsLiveShowTooltip(item, e, cell._owner));
     cell.addEventListener("mousemove", (e) => {
       if (!opsLiveTooltipEl) return;
-      const x = Math.min(window.innerWidth - opsLiveTooltipEl.offsetWidth - 12, e.clientX + 14);
-      const y = Math.min(window.innerHeight - opsLiveTooltipEl.offsetHeight - 12, e.clientY + 14);
-      opsLiveTooltipEl.style.left = `${Math.max(8, x)}px`;
-      opsLiveTooltipEl.style.top = `${Math.max(8, y)}px`;
+      const spot = liveTipSpot(e.clientX, e.clientY, opsLiveTooltipEl.offsetWidth, opsLiveTooltipEl.offsetHeight, window.innerWidth, window.innerHeight);
+      opsLiveTooltipEl.style.left = `${spot.left}px`;
+      opsLiveTooltipEl.style.top = `${spot.top}px`;
     });
     cell.addEventListener("mouseleave", opsLiveHideTooltip);
     return cell;
