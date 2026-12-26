@@ -1565,45 +1565,6 @@
            #${WINDOW_ID} .m3-production-add{background:var(--gx-tint);color:var(--gx-lime);border:1px solid var(--gx-tint-edge);border-radius:4px;padding:6px 9px;cursor:pointer;font:10px var(--gx-font);margin-top:7px}
            #${WINDOW_ID} .m3-production-empty{color:var(--gx-dim);font-size:10px;padding:6px 0}
            @media(max-width:760px){#${WINDOW_ID} .m3-production-head,#${WINDOW_ID} .m3-production-row{grid-template-columns:minmax(115px,1.3fr) 58px 70px 88px 82px 56px;gap:4px}#${WINDOW_ID} .m3-production-row input,#${WINDOW_ID} .m3-production-row select{padding:4px 3px;font-size:9px}}
-           #${WINDOW_ID}.pi-merchant-anniversary-window .pi-content{padding:0 10px 12px}
-           #${WINDOW_ID} .m4-body{padding:12px;color:var(--gx-text);font:11px var(--gx-font)}
-           #${WINDOW_ID} .m4-section{border-top:1px solid var(--gx-edge);padding-top:10px;margin-top:10px}
-           #${WINDOW_ID} .m4-section:first-child{border-top:0;margin-top:0}
-           #${WINDOW_ID} .m4-title{color:#f0c766;font-size:12px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px}
-           #${WINDOW_ID} .m4-help{color:var(--gx-dim);font-size:9px;line-height:1.4;margin:5px 0}
-           #${WINDOW_ID} .m4-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-           #${WINDOW_ID} .m4-field{display:flex;flex-direction:column;gap:3px;color:var(--gx-dim)}
-           #${WINDOW_ID} .m4-field input,#${WINDOW_ID} .m4-field select{width:100%;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:5px;font:11px var(--gx-font)}
-           #${WINDOW_ID} .m4-check{display:flex;align-items:center;gap:6px;color:var(--gx-text);padding:4px 0}
-           #${WINDOW_ID} .m4-check input{accent-color:var(--gx-lime);width:14px;height:14px}
-           #${WINDOW_ID} .m4-ann-status{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-           #${WINDOW_ID} .m4-ev-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:10px 12px 0}
-           #${WINDOW_ID} .m4-ev-tab{background:var(--gx-card);color:var(--gx-dim);border:1px solid var(--gx-edge);border-radius:4px;padding:4px 8px;cursor:pointer;font:10px var(--gx-font)}
-           #${WINDOW_ID} .m4-ev-tab.is-active{background:#2d2614;color:#ffe093;border-color:#d6a844}
-           #${WINDOW_ID} .m4-ev-card{border:1px solid var(--gx-edge);border-radius:7px;background:var(--gx-card);padding:10px;margin-bottom:10px}
-           #${WINDOW_ID} .m4-ev-card.is-live{border-color:var(--gx-tint-edge);box-shadow:0 0 0 1px rgba(69,153,187,.2)}
-           #${WINDOW_ID} .m4-ev-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;border-bottom:1px solid var(--gx-edge);padding-bottom:6px}
-           #${WINDOW_ID} .m4-ev-title{color:#f0c766;font-size:12px;font-weight:bold;letter-spacing:.3px;display:flex;align-items:center;gap:6px}
-           #${WINDOW_ID} .m4-ev-badge{font-size:9px;padding:2px 6px;border-radius:99px;border:1px solid var(--gx-edge);color:var(--gx-dim);background:var(--gx-card);text-transform:uppercase;white-space:nowrap}
-           #${WINDOW_ID} .m4-ev-badge.live{border-color:#56c271;color:#9bf2ae;background:#142c1c}
-           #${WINDOW_ID} .m4-ev-badge.hardcore{border-color:#c55a6b;color:#ffb0bc;background:#2f1720}
-           #${WINDOW_ID} .m4-ev-chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
-           #${WINDOW_ID} .m4-ev-chip{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:4px;padding:3px 6px;font-size:10px;color:var(--gx-text)}
-           #${WINDOW_ID} .m4-ev-chip b{color:#ffe093;font-weight:700}
-           #${WINDOW_ID} .m4-ev-list{margin:5px 0 0;padding-left:15px;color:var(--gx-dim);font-size:10px;line-height:1.45}
-           #${WINDOW_ID} .m4-ev-sched{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}
-           #${WINDOW_ID} .m4-ev-sched-row{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:5px;padding:6px;font-size:10px}
-           #${WINDOW_ID} .m4-ev-sched-row b{color:var(--gx-text);display:block;margin-bottom:2px}
-           #${WINDOW_ID} .m4-ev-sched-row span{color:var(--gx-dim);font-size:9px}
-           @media(max-width:600px){#${WINDOW_ID} .m4-ev-sched{grid-template-columns:1fr}}
-           #${WINDOW_ID} .m4-ann-status>div{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:5px;padding:6px;min-width:0}
-           #${WINDOW_ID} .m4-ann-status b{display:block;color:var(--gx-text);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-           #${WINDOW_ID} .m4-label{display:block;color:var(--gx-dim);font-size:8px;text-transform:uppercase}
-           #${WINDOW_ID} .m4-actions{display:flex;flex-wrap:wrap;gap:6px}
-           #${WINDOW_ID} .m4-button{background:var(--gx-tint);color:var(--gx-lime);border:1px solid var(--gx-tint-edge);border-radius:4px;padding:6px 8px;cursor:pointer;font:10px var(--gx-font)}
-           #${WINDOW_ID} .m4-button.gold{background:#3d3218;color:#ffe093;border-color:#d6a844}
-           #${WINDOW_ID} .m4-button.red{background:#3b1e27;color:#ff9eac;border-color:#c55a6b}
-           @media(max-width:620px){#${WINDOW_ID} .m4-grid,#${WINDOW_ID} .m4-ann-status{grid-template-columns:1fr}}
          #${WINDOW_ID} .merchant-log-body{padding:12px;color:var(--gx-text);font:11px var(--gx-font)}
          #${WINDOW_ID} .merchant-log-toolbar{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}
          #${WINDOW_ID} .merchant-log-toolbar select,#${WINDOW_ID} .merchant-log-toolbar input{width:100%;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:6px;font:11px var(--gx-font)}
@@ -2044,6 +2005,11 @@
        #${WINDOW_ID}.gx-window .gl-facts{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:2px 8px;padding:7px 9px;margin-bottom:3px;border:1px solid var(--gx-line);border-radius:7px;background:color-mix(in srgb,var(--gx-bg) 55%,transparent);font:11.5px/1.45 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--gx-dim)}#${WINDOW_ID}.gx-window .gl-facts b{color:var(--gx-text);font-weight:600}
        #${WINDOW_ID}.gx-window .gl-slot{display:grid;grid-template-columns:26px minmax(0,1fr) auto auto;gap:6px;align-items:center;min-height:26px;padding:4px 8px;border:1px solid var(--gx-line);border-radius:7px;background:color-mix(in srgb,var(--gx-bg) 45%,transparent);font-size:13px}#${WINDOW_ID}.gx-window .gl-slot>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID}.gx-window .gl-slot.none{border-style:dashed;color:var(--gx-dim);opacity:.75}#${WINDOW_ID}.gx-window .gl-slot.gap{border-color:#fbbf4a;background:rgba(251,191,74,.1)}#${WINDOW_ID}.gx-window .gl-slot>small{grid-column:2/-1;margin-top:-3px;color:#fbbf4a;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID}.gx-window .gl-stat{padding:1px 6px;border-radius:5px;background:rgba(148,163,196,.17);color:var(--gx-dim);font-size:11px;text-transform:uppercase}
        #${WINDOW_ID}.gx-window .gl-plus{--c:#8b93a8;padding:1px 6px;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);border-radius:5px;background:color-mix(in srgb,var(--c) 18%,transparent);color:color-mix(in srgb,var(--c) 82%,var(--gx-text));font:600 12px/1.35 ui-monospace,Consolas,monospace}
+       #${WINDOW_ID}.gx-window .ev-live{display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:#34d399;vertical-align:1px}#${WINDOW_ID}.gx-window .ev-page{display:grid;gap:13px;align-content:start;flex-shrink:0}#${WINDOW_ID}.gx-window .ev-head{display:flex;gap:14px;align-items:flex-start}#${WINDOW_ID}.gx-window .ev-head>div{min-width:0}#${WINDOW_ID}.gx-window .ev-icon{font-size:30px;line-height:1.1}#${WINDOW_ID}.gx-window .ev-head strong{font-size:18px}#${WINDOW_ID}.gx-window .ev-head p{margin:5px 0 0;color:var(--gx-dim);font-size:13.5px;line-height:1.45}
+       #${WINDOW_ID}.gx-window .ev-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:9px}#${WINDOW_ID}.gx-window .ev-items .name{font-size:14.5px}#${WINDOW_ID}.gx-window .ev-items b{font-size:17px}#${WINDOW_ID}.gx-window .ev-status{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}#${WINDOW_ID}.gx-window .ev-status .gx-stat strong{overflow-wrap:anywhere}
+       #${WINDOW_ID}.gx-window .ev-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 14px;align-items:center}#${WINDOW_ID}.gx-window .ev-field{display:grid;gap:5px;min-width:0;color:var(--gx-dim);font-size:13px}#${WINDOW_ID}.gx-window .ev-field>*:last-child{width:100%;min-width:0}
+       #${WINDOW_ID}.gx-window .ev-rows{display:grid;gap:7px}#${WINDOW_ID}.gx-window .ev-rows.ev-two{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}#${WINDOW_ID}.gx-window .ev-row{display:grid;gap:2px;padding:9px 12px;border:1px solid var(--gx-line);border-radius:8px;background:color-mix(in srgb,var(--gx-bg) 45%,var(--gx-card));font-size:14px}#${WINDOW_ID}.gx-window .ev-row span{color:var(--gx-dim);font-size:13px}
+       @media(max-width:760px){#${WINDOW_ID}.gx-window .ev-status{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID}.gx-window .gx-line-tabs{flex-wrap:wrap}}
        @media(max-width:860px){#${WINDOW_ID}.gx-window .gx-two{grid-template-columns:1fr}#${WINDOW_ID}.gx-window .lp-row{grid-template-columns:20px 34px minmax(0,1fr)}#${WINDOW_ID}.gx-window .lp-row>:nth-child(n+4){grid-column:3}#${WINDOW_ID}.gx-window .lp-head{display:none}#${WINDOW_ID}.gx-window .lp-acts{flex-wrap:wrap}}
        #${WINDOW_ID}:not(.gx-window){background:var(--gx-bg)!important;color:var(--gx-text);border:1px solid rgba(148,163,196,.32)!important;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.62)!important;font-family:var(--gx-font)}
        #${WINDOW_ID}:not(.gx-window) .pi-head{padding:12px 16px!important;border-radius:0!important;background:none!important;border-bottom:1px solid var(--gx-line)!important}
@@ -2055,7 +2021,7 @@
        #${WINDOW_ID}:not(.gx-window) .pi-tb-primary{background:var(--gx-lime)!important;border-color:var(--gx-lime)!important;color:var(--gx-ink)!important}#${WINDOW_ID}:not(.gx-window) .pi-tb-danger{color:#fb8585!important;border-color:rgba(239,68,68,.5)!important}
        #${WINDOW_ID}:not(.gx-window) input:not([type=checkbox],[type=range],[type=color]),#${WINDOW_ID}:not(.gx-window) select,#${WINDOW_ID}:not(.gx-window) textarea{border:1px solid rgba(148,163,196,.3)!important;border-radius:7px!important;background:rgba(5,7,12,.45)!important;color:var(--gx-text)!important}#${WINDOW_ID}:not(.gx-window) select option{background:var(--gx-card);color:var(--gx-text)}
        #${WINDOW_ID}:not(.gx-window) input[type=checkbox]{accent-color:var(--gx-lime)!important}
-       #${WINDOW_ID}:not(.gx-window) :is(.pi-form-title,.pi-headline,.m-title,.m3-title,.m4-title,.pi-stats-heading,.pi-hunt-menu-title){color:var(--gx-text)!important;font-weight:700}
+       #${WINDOW_ID}:not(.gx-window) :is(.pi-form-title,.pi-headline,.m-title,.m3-title,.pi-stats-heading,.pi-hunt-menu-title){color:var(--gx-text)!important;font-weight:700}
        #${WINDOW_ID} .needs-login{opacity:.55!important;cursor:not-allowed!important}#${WINDOW_ID} button.needs-login:not(.gx-switch,.lp-act)::after{content:" \u{1F512}";font-size:.85em}
        #${WINDOW_ID} .login-hint{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:8px 11px;border:1px solid var(--gx-tint-edge);border-radius:8px;background:var(--gx-tint);color:var(--gx-text);font:12.5px/1.4 var(--gx-font)}#${WINDOW_ID}.gx-window .login-hint{margin:12px 18px 0}
        #${WINDOW_ID} :is(.login-hint button,.login-open){padding:6px 13px;border:0;border-radius:6px;background:var(--gx-lime);color:var(--gx-ink);font:700 12.5px var(--gx-font);cursor:pointer}#${WINDOW_ID} .login-open{margin-top:12px}
@@ -6075,19 +6041,18 @@
       body.querySelector(".m3-upgrade-results").scrollTop = panel.upgradeScroll[1];
     }
   }
-  let merchantEventsActiveTab = "all";
   const MERCHANT_EVENT_CATALOG = {
     holidayseason: {
       name: "Holiday Season", icon: "🎄", color: "#7ACA8B", endUtc: "2027-01-04T06:00:00.000Z",
       summary: "Turn in Ornaments (Jayson), Candy Canes (Santa), and Mistletoe (Faith). Includes Reindeer Rescue in Winterland, nightly Ice Golem at 00:00, and +25% bonus Shells on purchases.",
-      drops: [["Ornaments", "0.06% (1/1,667)"], ["Mistletoe", "0.18% (1/556)"], ["Candy Cane", "0.05% (1/2,000)"], ["Holiday Gift Box", "0.01% (1/10,000)"], ["Orb of Scattered Cloud", "1/100M"]],
+      drops: [["Ornaments", "0.06% (1/1,667)", "ornament"], ["Mistletoe", "0.18% (1/556)", "mistletoe"], ["Candy Cane", "0.05% (1/2,000)", "candycane"], ["Holiday Gift Box", "0.01% (1/10,000)", "gift0"], ["Orb of Scattered Cloud", "1/100M"]],
       npcs: ["Jayson (ornaments) — winterland (-137, -193)", "Santa (candycane) — winterland (1242, -1631)", "Faith (mistletoe) — winter_inn (94, -181)", "Frozen Reindeer (Reindeer Rescue) — winterland (1175, -1562)"],
-      items: [["ornament", "Ornaments"], ["candycane", "Candy Cane"], ["mistletoe", "Mistletoe"], ["gift0", "Rare Gift"]],
+      items: [["ornament", "Ornaments"], ["candycane", "Candy Cane"], ["mistletoe", "Mistletoe"], ["gift0", "Holiday Gift Box"]],
     },
     anniversary: {
       name: "10th Anniversary", icon: "🎂", color: "#F0B742",
       summary: "Collect cake slices and Anniversary Gifts globally, visit the featured player with a visit ticket, craft all 10 anniversary recipes at the Baker, and compound event copies.",
-      drops: [["Anniversary Gift", "1/1,500"], ["6 Cake Slices", "1/50,000 each"]],
+      drops: [["Anniversary Gift", "1/1,500", "anniversarygift"], ["6 Cake Slices", "1/50,000 each"]],
       recipes: [
         ["sixcake", "Six-Flavor Cake — 6 slices + 100k"],
         ["candleward", "Candle Ward — sixcake + shield + 3 bronze + 40 leather + 2M"],
@@ -6105,7 +6070,7 @@
     halloween: {
       name: "Halloween", icon: "🎃", color: "#F5A05B", endUtc: "2026-11-03T00:00:00.000Z",
       summary: "Global candy drops with faster Jr./Green Jr. respawns (480s), Witch's Cipher (06:00 & 18:00), Headless Horseman (00:00), Graveyard Rising (every 2h at :30), and Trick or Treat.",
-      drops: [["Candy (candy0)", "1/20,000"], ["Candy (candy1)", "0.125% (1/800)"]],
+      drops: [["Candy (candy0)", "1/20,000", "candy0"], ["Candy (candy1)", "0.125% (1/800)", "candy1"]],
       details: [
         "Witch's Cipher (28m total / 20m gather): verdantspore, frostscale, embercoal, gloomfeather — 1/right slot, 50 first crack of UTC day",
         "Headless Horseman (40m nightly at 00:00): Spooky Forest graveyard",
@@ -6117,19 +6082,19 @@
     lunarnewyear: {
       name: "Lunar New Year", icon: "🧧", color: "#EF7272",
       summary: "Seasonal main map theme with global Red/Brown Envelope drops and rare Old Paper Money.",
-      drops: [["Brown Envelope", "1/20,000"], ["Old Paper Money (5bucks)", "1/10B"]],
+      drops: [["Brown Envelope", "1/20,000", "brownenvelope"], ["Old Paper Money", "1/10B", "5bucks"]],
       items: [["brownenvelope", "Brown Envelope"], ["5bucks", "Old Paper Money"]],
     },
     valentines: {
       name: "Valentines", icon: "💝", color: "#F08AB6",
       summary: "Candy Pops drop globally from monsters alongside Love Goo and Cupid encounters.",
-      drops: [["Candy Pop", "0.1% (1/1,000)"]],
+      drops: [["Candy Pop", "0.1% (1/1,000)", "candypop"]],
       items: [["candypop", "Candy Pop"]],
     },
     egghunt: {
       name: "Egg Hunt", icon: "🥚", color: "#AFD778",
       summary: "Easter Eggs and rare Golden Eggs drop globally. Enabled year-round on Hardcore realms.",
-      drops: [["Easter Eggs", "0.9% (1/111)"], ["Golden Egg", "1/200,000"]],
+      drops: [["Easter Eggs", "0.9% (1/111)", "eastereggs"], ["Golden Egg", "1/200,000", "goldenegg"]],
       items: [["eastereggs", "Easter Eggs"], ["goldenegg", "Golden Egg"]],
     },
   };
@@ -7047,13 +7012,6 @@
     if (meta?.endUtc && Date.now() >= Date.parse(meta.endUtc)) return { live: false, label: "Ended" };
     return { live: false, label: "Off" };
   }
-  function merchantEventChips(items, counts) {
-    const wrap = make("div", { class: "m4-ev-chips" });
-    (items || []).forEach(([id, label]) => {
-      wrap.append(make("span", { class: "m4-ev-chip" }, label + ": ", make("b", { text: String(counts[id] || 0) })));
-    });
-    return wrap;
-  }
   function merchantAnniversaryStatusGrid() {
     const live = isObject(merchantLiveState?.anniversary) ? merchantLiveState.anniversary : {};
     const event = isObject(live.event) ? live.event : null;
@@ -7068,199 +7026,80 @@
     const lastAction = live.statusText || "No event action recorded";
     const goldNumber = Number(gold);
     const goldText = Number.isFinite(goldNumber) ? (Math.abs(goldNumber) >= 1000000 ? (goldNumber / 1000000).toFixed(1) + "M" : (Math.abs(goldNumber) >= 1000 ? (goldNumber / 1000).toFixed(1) + "K" : Math.round(goldNumber).toLocaleString())) : "—";
-    const value = (label, text) => make("div", {}, make("span", { class: "m4-label", text: label }), make("b", { text: safeText(text) }));
+    const value = (label, text) => gxStat(label, safeText(text), "", "", true);
     const slices = ["slice_strawberry", "slice_citrus", "slice_honey", "slice_mint", "slice_blueberry", "slice_nightberry"].map((name) => counts[name] || 0).join(" / ");
-    return make("div", { class: "m4-ann-status" }, value("Event", liveText), value("Round", event?.round === undefined ? "—" : event.round), value("Featured player", target), value("Visit ticket", ticket), value("Cakes / gifts", (counts.sixcake || 0) + " / " + (counts.anniversarygift || 0)), value("Slices", slices), value("Gold / free slots", goldText + " / " + safeText(freeSlots)), value("Last action", lastAction));
+    return make("div", { class: "ev-status" }, value("Event", liveText), value("Round", event?.round === undefined ? "—" : event.round), value("Featured player", target), value("Visit ticket", ticket), value("Cakes / gifts", (counts.sixcake || 0) + " / " + (counts.anniversarygift || 0)), value("Slices", slices), value("Gold / free slots", goldText + " / " + safeText(freeSlots)), value("Last action", lastAction));
   }
-  function merchantAnniversaryField(label, control) { return make("label", { class: "m4-field" }, make("span", { text: label }), control); }
-  function merchantAnniversaryCheckbox(id, checked, label) { return make("label", { class: "m4-check" }, make("input", { id, type: "checkbox", checked: checked === true }), make("span", { text: label })); }
-  function merchantAnniversaryButton(label, className, handler) { const button = make("button", { type: "button", class: "m4-button" + (className ? " " + className : ""), text: label }); button.addEventListener("click", handler); return button; }
-  function merchantEventCard(key, status, extraBody) {
-    const meta = MERCHANT_EVENT_CATALOG[key];
-    const card = make("div", { class: "m4-ev-card" + (status.live ? " is-live" : "") });
-    const badgeCls = "m4-ev-badge" + (status.live ? " live" : (status.cls ? " " + status.cls : ""));
-    const head = make("div", { class: "m4-ev-head" },
-      make("div", { class: "m4-ev-title" }, make("span", { text: meta.icon }), make("span", { text: meta.name })),
-      make("span", { class: badgeCls, text: status.label }));
-    card.append(head, make("div", { class: "m4-help", text: meta.summary }));
-    if (meta.endUtc) {
-      const endMs = Date.parse(meta.endUtc);
-      const endText = new Date(endMs).toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
-      card.append(make("div", { class: "m4-help", style: { color: meta.color }, text: (Date.now() < endMs ? "Season ends: " : "Last season ended: ") + endText }));
-    }
-    if (meta.drops?.length) {
-      card.append(make("div", { class: "m4-ev-chips" }, ...meta.drops.map(([name, rate]) => make("span", { class: "m4-ev-chip" }, name + ": ", make("b", { text: rate })))));
-    }
-    if (extraBody) card.append(...extraBody);
-    return card;
+  const EVENT_TABS = [["holidayseason", "Holiday"], ["anniversary", "Anniversary"], ["halloween", "Halloween"], ["lunarnewyear", "Lunar NY"], ["valentines", "Valentines"], ["egghunt", "Egg Hunt"], ["schedule", "Schedule"]];
+  /** What an event is about, whether it runs, what it drops and how much of that the Merchant carries. */
+  function merchantEventPage(key, counts) {
+    const meta = MERCHANT_EVENT_CATALOG[key], status = merchantEventStatus(key), end = Date.parse(meta.endUtc || ""), rates = new Map(meta.drops.filter((drop) => drop[2]).map(([, rate, id]) => [id, rate]));
+    const when = end ? (Date.now() < end ? "Ends in " + merchantDuration(end - Date.now()) + " · " : "Ended ") + new Date(end).toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    return make("div", { class: "ev-page" },
+      make("div", { class: "ev-head" }, make("span", { class: "ev-icon", text: meta.icon }), make("div", {}, gxLine(make("strong", { text: meta.name }), gxPill(status.label, status.live ? "green" : ""), when ? make("span", { class: "gx-label", text: when }) : null), make("p", { text: meta.summary }))),
+      make("div", { class: "gx-h", text: "In the Merchant's bags" }),
+      make("div", { class: "ev-items" }, ...meta.items.map(([id, label]) => make("div", { class: "gx-item" }, gxPicture(id, 36), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: label }), make("small", { text: rates.has(id) ? "Drops " + rates.get(id) : "" })), make("b", { class: counts[id] ? "t-lime" : "t-dim", text: formatNumber(counts[id] || 0) })))),
+      meta.drops.some((drop) => !drop[2]) ? gxLine(make("span", { class: "gx-label", text: "Also drops:" }), ...meta.drops.filter((drop) => !drop[2]).map(([name, rate]) => gxPill(name + " " + rate, "sq"))) : null);
   }
   function renderMerchantAnniversary(content, panel) {
-    const context = merchantAnniversaryContext();
-    const c = context.settings.anniversary;
-    const h = context.settings.holidayExchange;
-    const compound = c.compound;
-    const liveCounts = { ...merchantAnniversaryInventoryCounts(), ...(isObject(merchantLiveState?.anniversary?.counts) ? merchantLiveState.anniversary.counts : {}) };
+    const context = merchantAnniversaryContext(), c = context.settings.anniversary, h = context.settings.holidayExchange, compound = c.compound;
+    const counts = { ...merchantAnniversaryInventoryCounts(), ...(isObject(merchantLiveState?.anniversary?.counts) ? merchantLiveState.anniversary.counts : {}) }, changed = () => { settingsDirty = true; };
+    const toggle = (on, label) => { const button = gxSwitch(on, () => { button.on = !button.on; button.classList.toggle("on", button.on); button.setAttribute("aria-checked", String(button.on)); changed(); }, label); button.on = Boolean(on); return button; };
+    const field = (label, control) => { control.addEventListener("input", changed); control.addEventListener("change", changed); return make("label", { class: "ev-field" }, make("span", { text: label }), control); };
+    const numberBox = (value, min, max, step = 1) => make("input", { class: "gx-input", type: "number", min: String(min), ...(max ? { max: String(max) } : {}), step: String(step), value: String(value) });
+    const choice = (options, value) => { const select = make("select", { class: "gx-select" }, ...options.map(([id, label]) => make("option", { value: id, text: label }))); select.value = value; return select; };
+    const card = (title, ...parts) => { const box = panelCard(title); box.append(...parts); return box; }, grid = (...parts) => make("div", { class: "ev-grid" }, ...parts);
+    const row = (name, note) => make("div", { class: "ev-row" }, make("b", { text: name }), make("span", { text: note }));
+    /** Buttons that show one of several pages. The others only hide, so what was typed there stays. */
+    const pages = (kind, id, list, shown) => {
+      const bar = make("div", { class: kind, role: "tablist" }, ...list.map(([key, label, live]) => { const button = make("button", { type: "button", role: "tab" }, live ? make("i", { class: "ev-live", title: "Running now" }) : null, label); button.addEventListener("click", () => { show(key); main.scrollTop = 0; }); return button; }));
+      const show = (key) => { gxTab[id] = key; list.forEach(([name, , , page], index) => { page.hidden = name !== key; bar.children[index].classList.toggle("on", name === key); bar.children[index].setAttribute("aria-selected", String(name === key)); }); shown?.(key); };
+      return { bar, show };
+    };
 
-    const tabs = make("div", { class: "m4-ev-tabs" });
-    [
-      ["all", "All Events"],
-      ["holidayseason", "🎄 Holiday"],
-      ["anniversary", "🎂 Anniversary"],
-      ["halloween", "🎃 Halloween"],
-      ["lunarnewyear", "🧧 Lunar NY"],
-      ["valentines", "💝 Valentines"],
-      ["egghunt", "🥚 Egg Hunt"],
-      ["schedule", "🕒 Schedule"],
-    ].forEach(([tabId, label]) => {
-      const btn = make("button", { type: "button", class: "m4-ev-tab" + (merchantEventsActiveTab === tabId ? " is-active" : ""), text: label });
-      btn.addEventListener("click", () => {
-        merchantEventsActiveTab = tabId;
-        renderMerchantAnniversary(content, panel);
-      });
-      tabs.append(btn);
-    });
+    const holidayOn = toggle(h.enabled !== false, "Turn them in by himself (Jayson, Santa, Faith)"), minimum = numberBox(Math.max(10, Number(h.minimumExchanges) || 20), 10, 500), every = numberBox(Math.max(1, Math.round((Number(h.checkEveryMs) || 120000) / 60000)), 1, 120), longest = numberBox(Math.max(1, Math.round((Number(h.maxRunMs) || 600000) / 60000)), 1, 60);
+    const keep = Object.fromEntries(["ornament", "candycane", "mistletoe"].map((name) => [name, numberBox(Number(h.reserves?.[name]) || 0, 0)]));
+    const holiday = merchantEventPage("holidayseason", counts);
+    holiday.append(card("Turn-ins", holidayOn, grid(field("Min exchanges per trip", minimum), field("Check every (min)", every), field("Longest run (min)", longest), field("Keep ornaments", keep.ornament), field("Keep candy canes", keep.candycane), field("Keep mistletoe", keep.mistletoe))),
+      card("Where", make("div", { class: "ev-rows" }, ...MERCHANT_EVENT_CATALOG.holidayseason.npcs.map((line) => row(...line.split(" — "))))));
 
-    const body = make("div", { class: "m4-body" });
-    const show = (key) => merchantEventsActiveTab === "all" || merchantEventsActiveTab === key;
+    const enabled = toggle(c.enabled, "Event automation"), visit = toggle(c.autoVisit, "Visit the featured player"), craft = toggle(c.autoCraft, "Craft the chosen recipe"), open = toggle(c.autoOpen, "Open the chosen reward"), autoCompound = toggle(c.autoCompound, "Try the event compound");
+    const interval = numberBox(Math.max(1, Math.round(Number(c.visitEveryMs) / 60000)), 1, 1440), reserve = numberBox(Number(c.reserveGold) || 0, 0, 0, 1000), slots = numberBox(Number(c.minimumFreeSlots) || 3, 1, 40);
+    const recipe = choice(MERCHANT_EVENT_CATALOG.anniversary.recipes, c.craftRecipe), openItem = choice([["sixcake", "Six-Flavor Cake"], ["anniversarygift", "Anniversary Gift"]], c.openItem);
+    const compoundItem = choice([["guestbook", "Guestbook"], ["keepsakependant", "Keepsake Pendant"], ["pendant", "Pendant (old)"]], compound.itemName), scroll = make("input", { class: "gx-input", value: String(compound.scrollName || "cscroll2") }), preview = toggle(compound.previewOnly !== false, "Only preview the compound (recommended)");
+    const status = make("div", {}, merchantAnniversaryStatusGrid()), action = (label, operation, extra, kind = "") => gxButton(label, () => sendMerchantAction(panel, "anniversary", { operation, ...extra?.() }), kind);
+    const refresh = gxButton("Refresh status", async () => { try { await readMerchantLiveState(); status.replaceChildren(merchantAnniversaryStatusGrid()); statusNode(panel, "Event status refreshed."); } catch (error) { statusNode(panel, error.message || "Unable to refresh event status.", true); } });
+    const overview = merchantEventPage("anniversary", counts);
+    overview.append(make("div", { class: "gx-h", text: "Right now" }), status, gxLine(refresh));
+    const automation = make("div", { class: "ev-page" }, card("What he does by himself", grid(enabled, visit, craft, open, autoCompound)), card("Limits", grid(field("Act every (min)", interval), field("Gold to keep", reserve), field("Free slots to keep", slots))));
+    const crafting = make("div", { class: "ev-page" }, card("Craft and open", grid(field("Recipe", recipe), field("Reward to open", openItem)), gxLine(action("Craft recipe", "craft", () => ({ recipe: recipe.value })), action("Open reward", "open", () => ({ item: openItem.value })), action("Visit featured player", "visit"))),
+      card("Compound", grid(field("Item", compoundItem), field("Scroll", scroll)), preview, make("div", { class: "gx-label", text: "A preview only calculates the chance. It uses up no copies and no scrolls." }), gxLine(action("Preview compound", "preview"), action("Compound now", "compound"))));
+    const parts = pages("gx-chips", "merchant-events-part", [["status", "Overview", false, overview], ["auto", "Automation", false, automation], ["craft", "Craft & Compound", false, crafting]]);
+    const anniversary = make("div", { class: "ev-page" }, make("div", { style: { justifySelf: "start" } }, parts.bar), overview, automation, crafting);
 
-    const holidayEnabled = merchantAnniversaryCheckbox("m4-hol-enabled", h.enabled !== false, "Enable holiday turn-ins (Jayson / Santa / Faith)");
-    const holidayMinEx = make("input", { id: "m4-hol-minex", type: "number", min: "10", max: "500", step: "1", value: String(Math.max(10, Number(h.minimumExchanges) || 20)) });
-    const holidayEvery = make("input", { id: "m4-hol-every", type: "number", min: "1", max: "120", step: "1", value: String(Math.max(1, Math.round((Number(h.checkEveryMs) || 120000) / 60000))) });
-    const holidayMaxRun = make("input", { id: "m4-hol-maxrun", type: "number", min: "1", max: "60", step: "1", value: String(Math.max(1, Math.round((Number(h.maxRunMs) || 600000) / 60000))) });
-    const holidayResOrn = make("input", { id: "m4-hol-res-orn", type: "number", min: "0", step: "1", value: String(Number(h.reserves?.ornament) || 0) });
-    const holidayResCane = make("input", { id: "m4-hol-res-cane", type: "number", min: "0", step: "1", value: String(Number(h.reserves?.candycane) || 0) });
-    const holidayResMist = make("input", { id: "m4-hol-res-mist", type: "number", min: "0", step: "1", value: String(Number(h.reserves?.mistletoe) || 0) });
+    const halloween = merchantEventPage("halloween", counts);
+    halloween.append(card("What happens", make("div", { class: "ev-rows" }, ...MERCHANT_EVENT_CATALOG.halloween.details.map((line) => { const at = line.indexOf(": "); return row(line.slice(0, at), line.slice(at + 2)); }))));
+    const schedule = make("div", { class: "ev-page" }, make("div", { class: "gx-label", text: "Times are on the realm clock: dailies at 13:00 and 20:00, nightlies at 23:00, plus what the season changes." }), make("div", { class: "ev-rows ev-two" }, ...MERCHANT_EVENT_SCHEDULE.map(([name, info]) => row(name, info))));
+    const page = { holidayseason: holiday, anniversary, halloween, schedule }, list = EVENT_TABS.map(([key, label]) => [key, (MERCHANT_EVENT_CATALOG[key]?.icon || "🕒") + " " + label, key !== "schedule" && merchantEventStatus(key).live, page[key] || merchantEventPage(key, counts)]);
 
-    if (show("holidayseason")) {
-      const holGrid = make("div", { class: "m4-grid" },
-        merchantAnniversaryField("Min exchanges per trip", holidayMinEx),
-        merchantAnniversaryField("Check interval (min)", holidayEvery),
-        merchantAnniversaryField("Max run time (min)", holidayMaxRun),
-        merchantAnniversaryField("Reserve: ornaments", holidayResOrn),
-        merchantAnniversaryField("Reserve: candy canes", holidayResCane),
-        merchantAnniversaryField("Reserve: mistletoe", holidayResMist),
-      );
-      const npcList = make("ul", { class: "m4-ev-list" }, ...MERCHANT_EVENT_CATALOG.holidayseason.npcs.map((line) => make("li", { text: line })));
-      body.append(merchantEventCard("holidayseason", merchantEventStatus("holidayseason"), [
-        merchantEventChips(MERCHANT_EVENT_CATALOG.holidayseason.items, liveCounts),
-        holidayEnabled,
-        holGrid,
-        npcList,
-      ]));
-    }
-
-    const statusGrid = make("div", { id: "m4-ann-status" }); statusGrid.append(merchantAnniversaryStatusGrid());
-    const refresh = merchantAnniversaryButton("REFRESH STATUS", "", async () => { try { await readMerchantLiveState(); statusGrid.replaceChildren(merchantAnniversaryStatusGrid()); statusNode(panel, "Event status refreshed."); } catch (error) { statusNode(panel, error.message || "Unable to refresh event status.", true); } });
-    const enabled = merchantAnniversaryCheckbox("m4-ann-enabled", c.enabled, "Enable event automation");
-    const visit = merchantAnniversaryCheckbox("m4-ann-visit", c.autoVisit, "Auto-visit featured player");
-    const craft = merchantAnniversaryCheckbox("m4-ann-craft", c.autoCraft, "Auto-craft selected recipe");
-    const open = merchantAnniversaryCheckbox("m4-ann-open", c.autoOpen, "Auto-open selected reward");
-    const autoCompound = merchantAnniversaryCheckbox("m4-ann-compound", c.autoCompound, "Auto-attempt event compound");
-    const interval = make("input", { id: "m4-ann-interval", type: "number", min: "1", max: "1440", step: "1", value: String(Math.max(1, Math.round(Number(c.visitEveryMs) / 60000))) });
-    const recipe = make("select", { id: "m4-ann-recipe" });
-    MERCHANT_EVENT_CATALOG.anniversary.recipes.forEach(([value, label]) => recipe.append(make("option", { value, text: label })));
-    recipe.value = c.craftRecipe;
-    const openItem = make("select", { id: "m4-ann-open-item" }); [["sixcake", "sixcake"], ["anniversarygift", "anniversarygift"]].forEach(([value, label]) => openItem.append(make("option", { value, text: label }))); openItem.value = c.openItem;
-    const compoundItem = make("select", { id: "m4-ann-compound-item" }); [["guestbook", "guestbook"], ["keepsakependant", "keepsakependant"], ["pendant", "pendant (legacy)"]].forEach(([value, label]) => compoundItem.append(make("option", { value, text: label }))); compoundItem.value = compound.itemName;
-    const scroll = make("input", { id: "m4-ann-scroll", value: String(compound.scrollName || "cscroll2") });
-    const reserve = make("input", { id: "m4-ann-reserve", type: "number", min: "0", step: "1000", value: String(Number(c.reserveGold) || 0) });
-    const slots = make("input", { id: "m4-ann-slots", type: "number", min: "1", max: "40", step: "1", value: String(Number(c.minimumFreeSlots) || 3) });
-    const preview = merchantAnniversaryCheckbox("m4-ann-preview", compound.previewOnly !== false, "Preview compound only (recommended)");
-
-    if (show("anniversary")) {
-      const autoGrid = make("div", { class: "m4-grid" }, enabled, visit, craft, open, autoCompound, merchantAnniversaryField("Action interval (minutes)", interval));
-      const choiceGrid = make("div", { class: "m4-grid" }, merchantAnniversaryField("Recipe (all 10)", recipe), merchantAnniversaryField("Reward to open", openItem), merchantAnniversaryField("Compound item", compoundItem), merchantAnniversaryField("Compound scroll", scroll), merchantAnniversaryField("Gold reserve", reserve), merchantAnniversaryField("Minimum free slots", slots));
-      const manual = make("div", { class: "m4-actions" },
-        merchantAnniversaryButton("VISIT FEATURED PLAYER", "", () => sendMerchantAction(panel, "anniversary", { operation: "visit" })),
-        merchantAnniversaryButton("CRAFT RECIPE", "gold", () => sendMerchantAction(panel, "anniversary", { operation: "craft", recipe: recipe.value })),
-        merchantAnniversaryButton("PREVIEW COMPOUND", "", () => sendMerchantAction(panel, "anniversary", { operation: "preview" })),
-        merchantAnniversaryButton("COMPOUND NOW", "red", () => sendMerchantAction(panel, "anniversary", { operation: "compound" })),
-        merchantAnniversaryButton("OPEN REWARD", "gold", () => sendMerchantAction(panel, "anniversary", { operation: "open", item: openItem.value })),
-        refresh,
-      );
-      body.append(merchantEventCard("anniversary", merchantEventStatus("anniversary"), [
-        statusGrid,
-        make("div", { class: "m4-section" }, make("div", { class: "m4-title", text: "Automation" }), autoGrid),
-        make("div", { class: "m4-section" }, make("div", { class: "m4-title", text: "Craft & exchange choices" }), choiceGrid, preview, make("div", { class: "m4-help", text: "Compound preview calls calculation mode without consuming copies or scrolls." })),
-        make("div", { class: "m4-section" }, make("div", { class: "m4-title", text: "Manual actions" }), manual),
-      ]));
-    }
-
-    if (show("halloween")) {
-      body.append(merchantEventCard("halloween", merchantEventStatus("halloween"), [
-        merchantEventChips(MERCHANT_EVENT_CATALOG.halloween.items, liveCounts),
-        make("ul", { class: "m4-ev-list" }, ...MERCHANT_EVENT_CATALOG.halloween.details.map((line) => make("li", { text: line }))),
-      ]));
-    }
-    if (show("lunarnewyear")) {
-      body.append(merchantEventCard("lunarnewyear", merchantEventStatus("lunarnewyear"), [
-        merchantEventChips(MERCHANT_EVENT_CATALOG.lunarnewyear.items, liveCounts),
-      ]));
-    }
-    if (show("valentines")) {
-      body.append(merchantEventCard("valentines", merchantEventStatus("valentines"), [
-        merchantEventChips(MERCHANT_EVENT_CATALOG.valentines.items, liveCounts),
-      ]));
-    }
-    if (show("egghunt")) {
-      body.append(merchantEventCard("egghunt", merchantEventStatus("egghunt"), [
-        merchantEventChips(MERCHANT_EVENT_CATALOG.egghunt.items, liveCounts),
-      ]));
-    }
-    if (show("schedule")) {
-      const sched = make("div", { class: "m4-ev-card" },
-        make("div", { class: "m4-ev-head" },
-          make("div", { class: "m4-ev-title" }, make("span", { text: "🕒" }), make("span", { text: "Daily, Nightly & Repeating Schedule" })),
-          make("span", { class: "m4-ev-badge", text: "Realm Clock" })),
-        make("div", { class: "m4-help", text: "Rotation slots on the realm clock: Dailies at 13:00 & 20:00, Nightlies at 23:00 (plus seasonal overrides)." }),
-        make("div", { class: "m4-ev-sched" }, ...MERCHANT_EVENT_SCHEDULE.map(([name, info]) => make("div", { class: "m4-ev-sched-row" }, make("b", { text: name }), make("span", { text: info })))),
-      );
-      body.append(sched);
-    }
-
-    const markDirty = () => { settingsDirty = true; };
-    body.querySelectorAll("input,select").forEach((input) => { input.addEventListener("input", markDirty); input.addEventListener("change", markDirty); });
-    const actions = make("div", { class: "pi-actions", style: { flexShrink: "0", padding: "8px 12px", borderTop: "1px solid var(--gx-edge)", background: "var(--gx-bg)", marginTop: "0" } });
-    actions.append(themedButton("APPLY AND SAVE", async () => {
+    const save = gxButton("Apply & Save", async () => {
       try {
-        const fresh = merchantAnniversaryContext();
-        const nextSettings = fresh.settings;
-        const next = nextSettings.anniversary;
-        next.enabled = enabled.querySelector("input").checked;
-        next.autoVisit = visit.querySelector("input").checked;
-        next.autoCraft = craft.querySelector("input").checked;
-        next.autoOpen = open.querySelector("input").checked;
-        next.autoCompound = autoCompound.querySelector("input").checked;
-        next.visitEveryMs = Math.max(1, Math.min(1440, Number(interval.value) || 15)) * 60000;
-        next.craftRecipe = recipe.value || "sixcake";
-        next.openItem = openItem.value || "sixcake";
-        next.compound.itemName = compoundItem.value || "guestbook";
-        next.compound.scrollName = String(scroll.value || "cscroll2").trim();
-        next.compound.previewOnly = preview.querySelector("input").checked;
-        next.reserveGold = Math.max(0, Number(reserve.value) || 0);
-        next.minimumFreeSlots = Math.max(1, Math.min(40, Number(slots.value) || 3));
-
-        const nextHol = nextSettings.holidayExchange;
-        nextHol.enabled = holidayEnabled.querySelector("input").checked;
-        nextHol.minimumExchanges = Math.max(10, Math.min(500, Number(holidayMinEx.value) || 20));
-        nextHol.checkEveryMs = Math.max(1, Math.min(120, Number(holidayEvery.value) || 2)) * 60000;
-        nextHol.maxRunMs = Math.max(1, Math.min(60, Number(holidayMaxRun.value) || 10)) * 60000;
-        nextHol.reserves = {
-          ...(isObject(nextHol.reserves) ? nextHol.reserves : {}),
-          ornament: Math.max(0, Number(holidayResOrn.value) || 0),
-          candycane: Math.max(0, Number(holidayResCane.value) || 0),
-          mistletoe: Math.max(0, Number(holidayResMist.value) || 0),
-        };
-
-        const saved = { ...fresh.wrapper, version: fresh.wrapper.version || 1, updatedAt: Date.now(), settings: nextSettings };
-        await writeEntries({ [MERCHANT_SETTINGS_KEY]: saved });
+        const fresh = merchantAnniversaryContext(), nextSettings = fresh.settings, next = nextSettings.anniversary, nextHol = nextSettings.holidayExchange;
+        Object.assign(next, { enabled: enabled.on, autoVisit: visit.on, autoCraft: craft.on, autoOpen: open.on, autoCompound: autoCompound.on, visitEveryMs: Math.max(1, Math.min(1440, Number(interval.value) || 15)) * 60000, craftRecipe: recipe.value || "sixcake", openItem: openItem.value || "sixcake", reserveGold: Math.max(0, Number(reserve.value) || 0), minimumFreeSlots: Math.max(1, Math.min(40, Number(slots.value) || 3)) });
+        Object.assign(next.compound, { itemName: compoundItem.value || "guestbook", scrollName: String(scroll.value || "cscroll2").trim(), previewOnly: preview.on });
+        Object.assign(nextHol, { enabled: holidayOn.on, minimumExchanges: Math.max(10, Math.min(500, Number(minimum.value) || 20)), checkEveryMs: Math.max(1, Math.min(120, Number(every.value) || 2)) * 60000, maxRunMs: Math.max(1, Math.min(60, Number(longest.value) || 10)) * 60000 });
+        nextHol.reserves = { ...(isObject(nextHol.reserves) ? nextHol.reserves : {}), ...Object.fromEntries(Object.entries(keep).map(([name, box]) => [name, Math.max(0, Number(box.value) || 0)])) };
+        await writeEntries({ [MERCHANT_SETTINGS_KEY]: { ...fresh.wrapper, version: fresh.wrapper.version || 1, updatedAt: Date.now(), settings: nextSettings } });
         const ack = await sendMerchantSettingsApply(panel, "anniversary");
         settingsDirty = false;
-        renderMerchantAnniversary(content, panel);
+        renderActive(panel);
         if (ack?.ok) statusNode(panel, "Events settings saved and applied to the Merchant runtime.");
       } catch (error) { statusNode(panel, error.message || "Unable to save event settings.", true); }
-    }, "primary"), themedButton("CLOSE", () => panel.remove()));
-    content.replaceChildren(tabs, body, actions);
+    }, "go");
+    const main = make("div", { class: "gx-main" }, ...list.map((entry) => entry[3])), tabs = pages("gx-line-tabs", "merchant-anniversary", list, (key) => { save.hidden = !["holidayseason", "anniversary"].includes(key); });
+    content.append(make("div", { class: "gx-top" }, tabs.bar), main, make("div", { class: "gx-foot" }, make("span", { class: "gx-grow" }), gxButton("Close", () => panel.remove()), save));
+    parts.show(gxTab["merchant-events-part"] || "status");
+    tabs.show(gxTab["merchant-anniversary"] || list.find((entry) => entry[2])?.[0] || "holidayseason");
   }
   function merchantPontySelectedNames() { return Object.keys(merchantPontyDraft || {}).filter((name) => merchantPontyDraft[name] && merchantPontyKnownName(name)).sort((left, right) => merchantLootItemLabel(left).localeCompare(merchantLootItemLabel(right)) || left.localeCompare(right)); }
   /** "2.5m", "500k", "1b" or plain digits. Empty or nonsense is 0: no limit. */
@@ -9628,7 +9467,7 @@
   const gxTab = {};
   const GX_WINDOWS = {
     "merchant-loot": ["", "Merchant Loot Policies", 1010, "min(86vh,820px)"], "merchant-upgrade": ["⚒️", "Merchant Upgrades & Compound Lab", 960, "min(86vh,800px)"], "merchant-stand": ["🛒", "Merchant Stand", 760, "min(84vh,760px)"],
-    "merchant-ponty": ["", "Ponty — Auto-Buy & Server Sweep", 830, "min(86vh,780px)"],
+    "merchant-ponty": ["", "Ponty — Auto-Buy & Server Sweep", 830, "min(86vh,780px)"], "merchant-anniversary": ["🎪", "Events", 900, "min(86vh,720px)"],
     "trio-combat": ["⚔️", "Combat & XP", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 1060, "min(88vh,860px)"],
     "trio-map": ["🗺️", "World Map", 1060, "min(86vh,720px)"], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session & Loot", 760, "min(80vh,720px)"],
     "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600],
@@ -10336,7 +10175,7 @@
      const notice = panel.__piDashboardNotice || null;
      statusNode(panel, notice?.message || "", notice?.error || false, false);
    }
-   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = (TRIO_PANELS[dashboardId] || ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId)) && !trioGameData.monsters.length; const needsItemData = (TRIO_PANELS[dashboardId] || ["trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-stand", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts"].includes(dashboardId)) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
+   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = (TRIO_PANELS[dashboardId] || ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId)) && !trioGameData.monsters.length; const needsItemData = (TRIO_PANELS[dashboardId] || ["merchant-anniversary", "trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-stand", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts"].includes(dashboardId)) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
   function open(dashboardId, extra) {
     if (!dashboardTitle(dashboardId)) return;
     const panel = openDashboard(dashboardId, extra);
