@@ -3888,21 +3888,18 @@
       body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-modal-body {
         padding: 14px 16px 18px;
       }
-      body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-modal {
-        border-radius: 14px; border-color: rgba(148, 163, 196, .32); background: var(--clive-window, #10131b);
-      }
-      body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-panel-title { font: 700 18px/1.3 Inter, system-ui, "Segoe UI", sans-serif; letter-spacing: .01em; text-transform: uppercase; }
       body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-section-label {
-        margin: 16px 0 9px !important; color: #98a1b6; font: 500 13px/1.3 Inter, system-ui, "Segoe UI", sans-serif; letter-spacing: .04em; text-shadow: none;
+        display: flex; align-items: center; gap: 8px;
+        font-size: 10px; font-weight: 800; letter-spacing: .12em;
+        color: var(--clive-accent);
+        opacity: .92;
+        margin: 14px 0 8px !important;
+        padding-bottom: 5px;
+        border-bottom: 1px solid var(--clive-border-dim);
       }
-      body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-section-label:first-child { margin-top: 0 !important; }
-      body.caracal-live-layout .clive-ctrl-grid > .clive-ctrl-tile {
-        position: relative; flex-direction: column; justify-content: center; gap: 6px; min-height: 68px; padding: 10px 8px;
-        border-color: rgba(148, 163, 196, .22); border-radius: 9px; background: var(--clive-window-2, #181c28); font: 500 14px/1.25 Inter, system-ui, "Segoe UI", sans-serif; text-align: center;
+      body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-section-label:first-child {
+        margin-top: 0 !important;
       }
-      body.caracal-live-layout .clive-ctrl-grid > .clive-ctrl-tile > span:first-child { width: auto; flex: none; font-size: 22px; line-height: 1.15; }
-      body.caracal-live-layout .clive-ctrl-grid > .clive-ctrl-tile.is-new { border: 2px solid var(--clive-accent); box-shadow: 0 0 10px var(--clive-accent-soft); }
-      body.caracal-live-layout .clive-ctrl-new { position: absolute; top: 6px; right: 7px; padding: 2px 7px; border-radius: 99px; background: var(--clive-accent); color: var(--clive-accent-ink); font: 700 10.5px/1.3 Inter, system-ui, sans-serif; }
       body.caracal-live-layout .clive-ctrl-grid {
         display: grid; grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
         gap: 8px; margin-bottom: 6px;
@@ -13700,16 +13697,6 @@
   }
 
   window.caracalBossTimers = () => openBossTimers();
-  const CONTROLS_SEEN_KEY = "caracal-controls-seen", CONTROLS_NEW = new Set(["trio-combat", "trio-dungeons", "trio-bosses", "trio-gear", "trio-map", "trio-supply", "trio-ai", "trio-timeline", "Loot Feed", "XP Planner", "Quick Actions", "Alerts & Rules"]);
-  /** Outlines a tile that was never opened in this browser. */
-  function controlsMarkNew(tile, id) {
-    let seen = [];
-    try { seen = JSON.parse(localStorage.getItem(CONTROLS_SEEN_KEY) || "[]"); } catch (_) { }
-    if (!CONTROLS_NEW.has(id) || seen.includes(id)) return;
-    tile.classList.add("is-new");
-    tile.append(operationsMake("b", "clive-ctrl-new", "NEW"));
-    tile.addEventListener("click", () => { try { localStorage.setItem(CONTROLS_SEEN_KEY, JSON.stringify([...seen, id])); } catch (_) { } });
-  }
 
   const LIVE_THEMES = [["default", "Default", "#0e1014", "#15181d", "#dfff4f"], ["cyber", "Cyberpunk", "#13112b", "#ff2a85", "#00f0ff"], ["tavern", "Tavern Brass", "#1c1510", "#4a3420", "#c9a14a"], ["glass", "Frosted Glass", "#142030", "#48657f", "#7dd3fc"],
     ["crt", "CRT Terminal", "#050b07", "#f5b942", "#22ff88"], ["night", "Night", "#09101c", "#1b2f48", "#59c2ff"], ["zzz", "ZZZ", "#0b0d10", "#ff9d1e", "#e6ff3c"], ["moo", "Font", "#16181c", "#ff6a14", "#e6ff3c"], ["cows", "Moo", "#0e1014", "#f4f4f4", "#dfff4f"]];
@@ -15588,7 +15575,6 @@
           tile.disabled = locked;
           tile.title = locked ? `${d.label} · Sign in to use this control` : d.label;
           tile.append(operationsMake("span", "", d.icon || "•"), operationsMake("span", "", locked ? `${d.shortLabel || d.label} 🔒` : (d.shortLabel || d.label)));
-          if (!locked) controlsMarkNew(tile, d.id);
           tile.addEventListener("click", () => {
             closeCtrl();
             if (d.open) d.open();
@@ -15610,17 +15596,17 @@
       mBody.appendChild(refLbl);
       const refGrid = operationsMake("div", "clive-ctrl-grid");
       [
-        ["Timers", "⏳", true, openBossTimers],
-        ["Bestiary", "📗", true, () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
-        ["Catalog", "🗃️", true, () => operationsOpenScriptDashboard("catalog", "Catalog")],
+        ["Timers", "◷", true, openBossTimers],
+        ["Bestiary", "▤", true, () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
+        ["Catalog", "▦", true, () => operationsOpenScriptDashboard("catalog", "Catalog")],
         ["Characters", "🧳", false, () => operationsOpenScriptDashboard("alts", "Characters")],
-        ["Drops", "💠", true, () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
-        ["Gear Tiers", "🗡️", true, () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
+        ["Drops", "🎲", true, () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
+        ["Gear Tiers", "⚔", true, () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
         ["Ledger", "📒", true, () => { operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
         ["Loot Feed", "💎", false, () => operationsOpenScriptDashboard("trio-loot-feed", "Loot Feed")],
-        ["Mail", "✉️", false, () => operationsOpenScriptDashboard("mail", "Mail")],
+        ["Mail", "✉", false, () => operationsOpenScriptDashboard("mail", "Mail")],
         ["Market trends", "📈", true, () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
-        ["Skills", "✨", true, () => operationsOpenScriptDashboard("skills", "Skills")],
+        ["Skills", "✦", true, () => operationsOpenScriptDashboard("skills", "Skills")],
         ["Tracktrix", "🐾", true, () => { operationsLiveTrackerModalOpen = true; operationsRequestLiveRender(); }],
         ["XP Planner", "📐", false, () => operationsOpenScriptDashboard("trio-xp-planner", "XP Planner")],
       ].forEach(([label, icon, isPublic, handler]) => {
@@ -15630,7 +15616,6 @@
         tile.disabled = locked;
         tile.title = locked ? `${label} · Sign in to use this control` : label;
         tile.append(operationsMake("span", "", icon), operationsMake("span", "", locked ? `${label} 🔒` : label));
-        if (!locked) controlsMarkNew(tile, label);
         tile.addEventListener("click", () => {
           closeCtrl();
           handler();
@@ -15648,11 +15633,11 @@
         ["Client Mode", "🧩", false, null],
         ["Ping", "📶", false, () => openServerLatencyPanel()],
         ["Quick Actions", "⚡", false, () => operationsOpenScriptDashboard("trio-quick", "Quick Actions")],
-        ["Resources", "🔮", false, () => openResourcePanel()],
+        ["Resources", "📈", false, () => openResourcePanel()],
         ["Server", "🌐", false, () => operationsOpenScriptDashboard("merchant-server", "Switch Trio Server")],
-        ["Settings", "⚙️", false, () => openSettingsPanel()],
+        ["Settings", "⚙", false, () => openSettingsPanel()],
         ["Setup", "🧭", false, openSetupWindow],
-        ["Storage", "🗄️", false, () => operationsOpenScriptDashboard("script-storage", "Script Storage")],
+        ["Storage", "▤", false, () => operationsOpenScriptDashboard("script-storage", "Script Storage")],
         ["UI Settings", "🎨", true, liveUiSettingsOpen],
         ["Update", "⬆️", false, () => openClientUpdateCheck()],
       ].forEach(([label, icon, isPublic, handler]) => {
@@ -15660,7 +15645,6 @@
         const tile = operationsMake("button", "clive-ctrl-tile");
         tile.type = "button";
         tile.disabled = locked;
-        if (!locked) controlsMarkNew(tile, label);
         if (label === "Client Mode") {
           const syncClientModeTile = () => {
             const shortMode = clientLaunchMode === "official" ? "Official" : "Custom";
