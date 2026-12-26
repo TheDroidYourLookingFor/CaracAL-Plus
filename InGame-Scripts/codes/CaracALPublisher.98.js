@@ -11,7 +11,9 @@ var CARACAL_RECORD_FRESH_MS = 120000;
 var CARACAL_MERCHANT = alTeam().merchant;
 var CARACAL_MEMBER_NAMES = alTeam().members.concat(CARACAL_MERCHANT);
 var CARACAL_TRACKTRIX_SCHEMA_VERSION = 1;
-var CARACAL_TRACKTRIX_RECORD_NAMES = ["Tracktrix.v1", "Exchange.v1", "TracktrixSnapshot.v1"];
+var CARACAL_TRACKTRIX_RECORD_NAMES = ["Tracktrix.v1", "Exchange.v1"];
+var CARACAL_STEADY_RECORDS = ["CaracAL.Bank.v2", "CaracAL.Loot.v2", "CaracAL.Tracktrix.v1", "CaracAL.Exchange.v1"];
+var CARACAL_STEADY_REPEAT_MS = 45000;
 var CARACAL_WRITE_AT = typeof CARACAL_WRITE_AT === "object" && CARACAL_WRITE_AT ? CARACAL_WRITE_AT : {};
 var CARACAL_WRITE_SIGNATURE = typeof CARACAL_WRITE_SIGNATURE === "object" && CARACAL_WRITE_SIGNATURE ? CARACAL_WRITE_SIGNATURE : {};
 var CARACAL_PENDING_LOOT_EVENTS = typeof CARACAL_PENDING_LOOT_EVENTS === "object" && CARACAL_PENDING_LOOT_EVENTS ? CARACAL_PENDING_LOOT_EVENTS : {};
@@ -97,18 +99,18 @@ function caracalRead(key, fallback) {
     return fallback;
 }
 
+/** The bank, loot and tracker records are saved again only when something in them changed, or after 45 seconds to show that they are still current. */
 function caracalWrite(key, value) {
     var at = caracalTimestamp();
     if (CARACAL_WRITE_AT[key] && at - CARACAL_WRITE_AT[key] < CARACAL_PUBLISH_INTERVAL_MS) return false;
-    var payload = caracalSafe(value, 0, []);
-    var signature;
-    try { signature = JSON.stringify(payload); } catch (_) { return false; }
-    if (CARACAL_WRITE_SIGNATURE[key] === signature) return false;
+    var payload = caracalSafe(value, 0, []), steady = CARACAL_STEADY_RECORDS.some(function (record) { return key.slice(-record.length) === record; }), signature = null;
     try {
+        if (steady) signature = JSON.stringify(Object.assign({}, payload, { updatedAt: 0, sourceObservedAt: 0, trackerObservedAt: 0 }));
+        if (signature !== null && CARACAL_WRITE_SIGNATURE[key] === signature && at - CARACAL_WRITE_AT[key] < CARACAL_STEADY_REPEAT_MS) return false;
         if (typeof alStorageWrite !== "function") return false;
         if (!alStorageWrite(key, payload)) return false;
         CARACAL_WRITE_AT[key] = at;
-        CARACAL_WRITE_SIGNATURE[key] = signature;
+        if (steady) CARACAL_WRITE_SIGNATURE[key] = signature;
         return true;
     } catch (_) { return false; }
 }
@@ -141,15 +143,6 @@ function caracalCurrentServer() {
         if (!id && typeof server_identifier !== "undefined") id = server_identifier;
     } catch (_) { }
     return { region: caracalText(region), id: caracalText(id) };
-}
-
-function caracalHomeServer() {
-    try {
-        if (typeof homeServerSyncOwnHome === "function") return homeServerSyncOwnHome();
-    } catch (_) { }
-    try {
-        return { key: character.home || null, region: null, id: null };
-    } catch (_) { return { key: null, region: null, id: null }; }
 }
 
 function caracalState() {
@@ -231,141 +224,6 @@ function caracalModifiers() {
     };
 }
 
-function caracalEffects() {
-    var effects = [];
-    var statuses = null;
-    try { statuses = character && character.s; } catch (_) { }
-    if (!statuses || typeof statuses !== "object") return effects;
-    var at = caracalTimestamp();
-    Object.keys(statuses).forEach(function (name) {
-        var effect = statuses[name];
-        if (!effect || typeof effect !== "object" || typeof effect.nodeType === "number") return;
-        var remaining = null;
-        var remainingKeys = ["remainingMs", "ms", "expiresAt", "expires"];
-        for (var i = 0; i < remainingKeys.length; i++) {
-            var candidate = caracalFinite(effect[remainingKeys[i]]);
-            if (candidate === null) continue;
-            remaining = remainingKeys[i].indexOf("expire") === 0 || remainingKeys[i].indexOf("expires") === 0 ?
-                Math.max(0, candidate - at) : Math.max(0, candidate);
-            break;
-        }
-        var stacks = null;
-        ["stacks", "stack", "count", "n"].some(function (key) {
-            var candidate = caracalFinite(effect[key]);
-            if (candidate === null) return false;
-            stacks = candidate;
-            return true;
-        });
-        effects.push({ name: name, remainingMs: remaining, stacks: stacks, values: caracalSafe(effect, 0, []) });
-    });
-    return effects;
-}
-
-function caracalTarget(state) {
-    var target = null;
-    try { if (typeof get_targeted_monster === "function") target = get_targeted_monster(); } catch (_) { }
-    if (!target) {
-        try {
-            if (character && character.target && typeof get_entity === "function") target = get_entity(character.target);
-        } catch (_) { }
-    }
-    var targetId = target && (target.id || target.eid) || (state && state.targetId) || null;
-    var targetType = target && (target.mtype || target.type) || (state && state.targetType) || null;
-    var targetName = target && (target.name || targetType) || (state && state.targetName) || targetType;
-    var hp = target ? caracalFinite(target.hp) : caracalFinite(state && state.targetHp);
-    var maxHp = target ? caracalFinite(target.max_hp || target.maxHp) : caracalFinite(state && state.targetMaxHp);
-    return {
-        id: targetId === null ? null : String(targetId),
-        type: caracalText(targetType),
-        name: caracalText(targetName),
-        hp: hp,
-        maxHp: maxHp,
-        level: caracalFinite(target && target.level || state && state.targetLevel),
-        alive: target ? !target.dead : !!(state && state.targetLive)
-    };
-}
-
-function caracalInventory() {
-    var items = null;
-    try { items = Array.isArray(character.items) ? character.items : null; } catch (_) { }
-    var capacity = items ? items.length : null;
-    var free = null;
-    try { free = caracalFinite(character.esize); } catch (_) { }
-    var used = capacity !== null && free !== null ? Math.max(0, capacity - free) : null;
-    var hpPotions = null;
-    var mpPotions = null;
-    try {
-        if (typeof quantity === "function") {
-            hpPotions = caracalFinite(quantity("hpot0"));
-            mpPotions = caracalFinite(quantity("mpot0"));
-        }
-    } catch (_) { }
-    var gearCount = null;
-    try {
-        if (typeof equippedGearSnapshot === "function") gearCount = Object.keys(equippedGearSnapshot() || {}).length;
-        else if (character && character.slots) {
-            var gearSlots = ["helmet", "chest", "pants", "shoes", "gloves", "mainhand", "offhand", "amulet", "ring1", "ring2", "belt", "earring1", "earring2", "cape", "orb"];
-            gearCount = gearSlots.filter(function (slot) { return !!character.slots[slot]; }).length;
-        }
-    } catch (_) { }
-    if (items === null) {
-        try {
-            if (typeof merchantTrioInventoryResponseKey === "function") {
-                var saved = caracalRead(merchantTrioInventoryResponseKey(caracalCharacterName()), null);
-                if (saved && Array.isArray(saved.items)) {
-                    items = saved.items;
-                    capacity = caracalFinite(saved.size);
-                    used = capacity;
-                    if (gearCount === null && saved.slots && typeof saved.slots === "object") {
-                        gearCount = Object.keys(saved.slots).length;
-                    }
-                }
-            }
-        } catch (_) { }
-    }
-    return {
-        slots: { used: used, capacity: capacity, free: free },
-        hpPotions: hpPotions,
-        mpPotions: mpPotions,
-        gearCount: gearCount
-    };
-}
-
-function caracalMonsterTracker() {
-    var performance = null;
-    var observations = null;
-    var performanceKey = null;
-    var observationsKey = null;
-    try {
-        if (typeof targetPerformance !== "undefined") performance = targetPerformance;
-        if (typeof monsterObservations !== "undefined") observations = monsterObservations;
-        if (typeof TARGET_PERFORMANCE_KEY !== "undefined") performanceKey = TARGET_PERFORMANCE_KEY;
-        if (typeof MONSTER_OBSERVATIONS_KEY !== "undefined") observationsKey = MONSTER_OBSERVATIONS_KEY;
-    } catch (_) { }
-    var firstMember = null;
-    try {
-        var names = caracalTeamNames();
-        firstMember = names.length ? names[0] : null;
-    } catch (_) { }
-    try {
-        if (!performanceKey && typeof MERCHANT_TRIO_TARGET_PERFORMANCE_KEY !== "undefined") {
-            performanceKey = MERCHANT_TRIO_TARGET_PERFORMANCE_KEY;
-        }
-        if (!observationsKey && firstMember && typeof alStorageKey === "function") {
-            observationsKey = alStorageKey(firstMember, "Combat", "monsterObservations", "droid_monster_observations_v1");
-        }
-    } catch (_) { }
-    if (!performance && performanceKey) performance = caracalRead(performanceKey, null);
-    if (!observations && observationsKey) observations = caracalRead(observationsKey, null);
-    return {
-        available: !!(performance || observations),
-        scores: performance && typeof performance === "object" ? performance : {},
-        observations: observations && typeof observations === "object" ? observations : {},
-        performanceKey: performanceKey,
-        observationsKey: observationsKey
-    };
-}
-
 function caracalExistingMetrics(name) {
     var key = null;
     try { if (typeof merchantTrioMetricsDataKey === "function") key = merchantTrioMetricsDataKey(name); } catch (_) { }
@@ -381,13 +239,6 @@ function caracalCurrentMetrics(name) {
         } catch (_) { }
     }
     return caracalExistingMetrics(name);
-}
-
-function caracalInventoryResponse(name) {
-    var key = null;
-    try { if (typeof merchantTrioInventoryResponseKey === "function") key = merchantTrioInventoryResponseKey(name); } catch (_) { }
-    var data = key ? caracalRead(key, null) : null;
-    return { key: key, data: data && typeof data === "object" ? data : null };
 }
 
 function caracalDamageDps(metrics, at) {
@@ -411,355 +262,6 @@ function caracalSumMap(target, source) {
     });
 }
 
-function caracalSeriesMerge(first, second, at) {
-    var points = [];
-    [first, second].forEach(function (series) {
-        if (!Array.isArray(series)) return;
-        series.forEach(function (point) {
-            if (!Array.isArray(point) || point.length < 2) return;
-            var timestamp = caracalFinite(point[0]);
-            var value = caracalFinite(point[1]);
-            if (timestamp !== null && value !== null && timestamp >= at - CARACAL_HISTORY_MAX_AGE_MS) {
-                points.push([timestamp, value]);
-            }
-        });
-    });
-    points.sort(function (a, b) { return a[0] - b[0]; });
-    var unique = [];
-    points.forEach(function (point) {
-        var previous = unique[unique.length - 1];
-        if (previous && previous[0] === point[0] && previous[1] === point[1]) return;
-        unique.push(point);
-    });
-    return unique.slice(-CARACAL_HISTORY_MAX_SAMPLES);
-}
-
-function caracalHistory(previous, metrics, current, at) {
-    var old = previous && previous.history ? previous.history : {};
-    var existing = metrics && metrics.history ? metrics.history : {};
-    var history = {
-        gold: caracalSeriesMerge(old.gold, existing.gold, at),
-        xp: caracalSeriesMerge(old.xp, existing.xp, at),
-        kills: caracalSeriesMerge(old.kills, existing.kills, at),
-        dps: caracalSeriesMerge(old.dps, null, at)
-    };
-    var lastSample = previous && caracalFinite(previous.historySampleAt);
-    if (lastSample === null || at - lastSample >= CARACAL_HISTORY_SAMPLE_MS) {
-        history.gold = caracalSeriesMerge(history.gold, [[at, current.goldEarned || 0]], at);
-        history.xp = caracalSeriesMerge(history.xp, [[at, current.xpEarned || 0]], at);
-        history.kills = caracalSeriesMerge(history.kills, [[at, current.kills || 0]], at);
-        history.dps = caracalSeriesMerge(history.dps, [[at, current.dps || 0]], at);
-        current.historySampleAt = at;
-    } else {
-        current.historySampleAt = lastSample;
-    }
-    return history;
-}
-
-function caracalMetricsRecord(name, dashboard) {
-    var live = caracalCurrentMetrics(name);
-    var metrics = live.data || {};
-    var at = caracalTimestamp();
-    var previous = caracalRead(caracalKey(name, "Metrics.v1"), null);
-    var sessionClock = function (value) {
-        var timestamp = caracalFinite(value);
-        return timestamp !== null && timestamp > 0 && timestamp <= at ? timestamp : null;
-    };
-    var startedAt = sessionClock(metrics.startedAt);
-    if (startedAt === null) {
-        try { startedAt = sessionClock(typeof sessionStartedAt !== "undefined" ? sessionStartedAt : null); } catch (_) { }
-    }
-    if (startedAt === null) {
-        try { startedAt = sessionClock(typeof mrt !== "undefined" && mrt ? mrt.sessionStartedAt : null); } catch (_) { }
-    }
-    var elapsedMs = startedAt !== null && at >= startedAt ? at - startedAt : null;
-    var goldEarned = caracalFinite(metrics.lootGold);
-    var xpEarned = caracalFinite(metrics.xpGained);
-    var kills = caracalFinite(metrics.kills);
-    var dpsByCharacter = caracalDamageDps(metrics, at);
-    var totalDps = 0;
-    Object.keys(dpsByCharacter).forEach(function (id) { if (dpsByCharacter[id] !== null) totalDps += dpsByCharacter[id]; });
-    var ownDps = dpsByCharacter[name];
-    var maxXp = caracalFinite(dashboard && dashboard.maxXp);
-    var xp = caracalFinite(dashboard && dashboard.xp);
-    var remainingXp = maxXp !== null && xp !== null ? Math.max(0, maxXp - xp) : null;
-    var xpPerHour = elapsedMs && xpEarned !== null ? xpEarned * 3600000 / elapsedMs : null;
-    var xpPerMs = elapsedMs && xpEarned !== null && xpEarned > 0 ? xpEarned / elapsedMs : null;
-    var record = {
-        schema: "CaracAL.Metrics.v1",
-        revision: CARACAL_PUBLISHER_VERSION,
-        updatedAt: at,
-        source: caracalSource(name, "FarmMetrics.6 / CaracALPublisher.98"),
-        characterName: name,
-        existingMetricsKey: live.key,
-        startedAt: startedAt,
-        elapsedMs: elapsedMs,
-        goldEarned: goldEarned,
-        xpEarned: xpEarned,
-        kills: kills,
-        goldPerHour: elapsedMs && goldEarned !== null ? goldEarned * 3600000 / elapsedMs : null,
-        xpPerHour: xpPerHour,
-        dps: ownDps !== undefined ? ownDps : (Object.keys(dpsByCharacter).length ? totalDps : null),
-        ttluMs: xpPerMs && remainingXp !== null ? remainingXp / xpPerMs : null,
-        dpsByCharacter: dpsByCharacter,
-        killsByMonster: metrics.mobKills || {},
-        itemTotals: metrics.itemCounts || {},
-        largestGoldDrop: caracalFinite(metrics.largestGoldDrop),
-        history: {},
-        historySampleAt: null
-    };
-    record.history = caracalHistory(previous, metrics, record, at);
-    return record;
-}
-
-function caracalDashboardRecord(metricsRecord) {
-    var name = caracalCharacterName();
-    var state = caracalState();
-    var current = caracalCurrentServer();
-    var home = caracalHomeServer();
-    var roleName = caracalRole();
-    var resource = caracalResource();
-    var inventory = caracalInventory();
-    var at = caracalTimestamp();
-    var hp = caracalFinite(caracalField(state, ["hp"], null));
-    var maxHp = caracalFinite(caracalField(state, ["max_hp", "maxHp"], null));
-    var mp = caracalFinite(caracalField(state, ["mp"], null));
-    var maxMp = caracalFinite(caracalField(state, ["max_mp", "maxMp"], null));
-    var xp = caracalFinite(caracalField(state, ["xp"], null));
-    var maxXp = caracalFinite(caracalField(state, ["max_xp", "maxXp"], null));
-    var startedAt = caracalFinite(metricsRecord && metricsRecord.startedAt);
-    var uptimeMs = startedAt !== null && at >= startedAt ? at - startedAt : null;
-    var skin = caracalField(state, ["skin"], null);
-    var ctype = caracalField(state, ["ctype"], roleName);
-    var cx = caracalField(state, ["cx"], null);
-    var alive = caracalField(state, ["rip"], null) !== true && (hp === null || hp > 0);
-    var paused = caracalField(state, ["scriptPaused", "paused"], null);
-    var statusText = caracalField(state, ["statusText", "phase"], null);
-    if (statusText === null) statusText = !alive ? "Dead" : (paused === true ? "Paused" : "Active");
-    var dashboard = {
-        schema: "CaracAL.Dashboard.v1",
-        revision: CARACAL_PUBLISHER_VERSION,
-        updatedAt: at,
-        source: caracalSource(name, "TrioTeamState.52 / MerchantEvents.16 / CaracALPublisher.98"),
-        characterName: name,
-        class: ctype,
-        ctype: ctype,
-        level: caracalFinite(caracalField(state, ["level"], null)),
-        appearance: { skin: skin, ctype: ctype, cx: cx },
-        skin: skin,
-        cx: cx,
-        hp: hp,
-        maxHp: maxHp,
-        mp: mp,
-        maxMp: maxMp,
-        xp: xp,
-        maxXp: maxXp,
-        xpPercent: maxXp !== null && maxXp > 0 && xp !== null ? xp * 100 / maxXp : null,
-        resource: resource,
-        cc: resource.value,
-        maxCc: resource.max,
-        currentServer: current,
-        homeServer: home,
-        map: caracalField(state, ["map"], null),
-        instance: caracalField(state, ["instance", "in"], null),
-        x: caracalFinite(caracalField(state, ["x"], null)),
-        y: caracalFinite(caracalField(state, ["y"], null)),
-        uptimeMs: uptimeMs,
-        alive: alive,
-        paused: paused,
-        statusText: caracalText(statusText),
-        pingMs: caracalFinite(caracalField(state, ["ping"], null)),
-        target: caracalTarget(state),
-        gold: caracalFinite(caracalField(state, ["gold"], null)),
-        inventory: inventory,
-        inventorySlots: inventory.slots,
-        hpPotionCount: inventory.hpPotions,
-        mpPotionCount: inventory.mpPotions,
-        gearCount: inventory.gearCount,
-        goldPerHour: metricsRecord ? metricsRecord.goldPerHour : null,
-        xpPerHour: metricsRecord ? metricsRecord.xpPerHour : null,
-        dps: metricsRecord ? metricsRecord.dps : null,
-        ttluMs: metricsRecord ? metricsRecord.ttluMs : null,
-        rates: {
-            goldPerHour: metricsRecord ? metricsRecord.goldPerHour : null,
-            xpPerHour: metricsRecord ? metricsRecord.xpPerHour : null,
-            dps: metricsRecord ? metricsRecord.dps : null,
-            ttluMs: metricsRecord ? metricsRecord.ttluMs : null
-        },
-        modifiers: caracalModifiers(),
-        effects: caracalEffects(),
-        monsterTracker: caracalMonsterTracker()
-    };
-    return dashboard;
-}
-
-function caracalTeamNames() {
-    try {
-        if (Array.isArray(MERCHANT_TEAM)) return MERCHANT_TEAM.slice();
-    } catch (_) { }
-    try {
-        if (Array.isArray(TEAM)) return TEAM.slice();
-    } catch (_) { }
-    try {
-        return alTeam().members.slice();
-    } catch (_) { }
-    return [];
-}
-
-function caracalAggregateHistory(memberRecords) {
-    var result = { gold: [], xp: [], dps: [], kills: [] };
-    var names = Object.keys(memberRecords || {});
-    var bySeries = function (seriesName) {
-        var points = new Map();
-        names.forEach(function (name) {
-            var series = memberRecords[name] && memberRecords[name].history && memberRecords[name].history[seriesName];
-            if (!Array.isArray(series)) return;
-            series.forEach(function (point) {
-                if (!Array.isArray(point) || point.length < 2) return;
-                var at = caracalFinite(point[0]);
-                var value = caracalFinite(point[1]);
-                if (at !== null && value !== null) points.set(at, (points.get(at) || 0) + value);
-            });
-        });
-        return Array.from(points.entries()).sort(function (a, b) { return a[0] - b[0]; }).slice(-CARACAL_HISTORY_MAX_SAMPLES);
-    };
-    ["gold", "xp", "dps", "kills"].forEach(function (name) { result[name] = bySeries(name); });
-    return result;
-}
-
-function caracalPontyExchange() {
-    var key = null;
-    try { if (typeof MERCHANT_PONTY_LOG_KEY !== "undefined") key = MERCHANT_PONTY_LOG_KEY; } catch (_) { }
-    if (!key) {
-        try { if (typeof MERCHANT_CONFIG !== "undefined") key = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantPontyLog", "entries"); } catch (_) { }
-    }
-    var data = key ? caracalRead(key, null) : null;
-    return {
-        available: !!(data && Array.isArray(data.entries)),
-        sourceKey: key,
-        entries: data && Array.isArray(data.entries) ? data.entries.slice(-100) : []
-    };
-}
-
-function caracalMerchantExchange() {
-    var pending = null;
-    var configuredItems = [];
-    try {
-        if (typeof nextExchange === "function") pending = nextExchange();
-    } catch (_) { }
-    try {
-        if (typeof MERCHANT_CONFIG !== "undefined" && MERCHANT_CONFIG.production &&
-            Array.isArray(MERCHANT_CONFIG.production.exchangeItems)) {
-            configuredItems = MERCHANT_CONFIG.production.exchangeItems.slice();
-        }
-    } catch (_) { }
-    return {
-        ponty: caracalPontyExchange(),
-        pending: pending,
-        configuredItems: configuredItems
-    };
-}
-
-function caracalTrioRecord() {
-    var merchantName = null;
-    try { merchantName = MERCHANT_CONFIG && MERCHANT_CONFIG.merchant; } catch (_) { }
-    if (!merchantName || caracalCharacterName() !== merchantName) return null;
-    var at = caracalTimestamp();
-    var names = caracalTeamNames();
-    var members = {};
-    var metricsByName = {};
-    var gold = 0;
-    var xp = 0;
-    var kills = 0;
-    var dps = 0;
-    var itemTotals = {};
-    var killsByMonster = {};
-    var dpsByCharacter = {};
-    var startedAt = null;
-    var inventoryResponses = {};
-    names.forEach(function (name) {
-        var dashboard = caracalRead(caracalKey(name, "Dashboard.v1"), null);
-        var metrics = caracalRead(caracalKey(name, "Metrics.v1"), null);
-        var inventoryResponse = caracalInventoryResponse(name);
-        if (inventoryResponse.data) inventoryResponses[name] = { key: inventoryResponse.key, data: inventoryResponse.data };
-        if (!metrics) metrics = caracalMetricsRecord(name, dashboard || {});
-        if (dashboard || metrics) members[name] = { dashboard: dashboard, metrics: metrics };
-        if (metrics) {
-            metricsByName[name] = metrics;
-            gold += caracalFinite(metrics.goldEarned) || 0;
-            xp += caracalFinite(metrics.xpEarned) || 0;
-            kills += caracalFinite(metrics.kills) || 0;
-            dps += caracalFinite(metrics.dps) || 0;
-            var memberStartedAt = caracalFinite(metrics.startedAt);
-            if (memberStartedAt !== null && (startedAt === null || memberStartedAt < startedAt)) startedAt = memberStartedAt;
-            caracalSumMap(itemTotals, metrics.itemTotals);
-            caracalSumMap(killsByMonster, metrics.killsByMonster);
-            if (metrics.dpsByCharacter) caracalSumMap(dpsByCharacter, metrics.dpsByCharacter);
-        }
-    });
-    var histories = caracalAggregateHistory(metricsByName);
-    var elapsedMs = startedAt !== null && at >= startedAt ? at - startedAt : null;
-    return {
-        schema: "CaracAL.TrioMetrics.v1",
-        revision: CARACAL_PUBLISHER_VERSION,
-        updatedAt: at,
-        source: caracalSource(merchantName, "MerchantTrioStats.42 / FarmMetrics.6 / CaracALPublisher.98"),
-        merchantName: merchantName,
-        startedAt: startedAt,
-        elapsedMs: elapsedMs,
-        members: members,
-        inventoryResponses: inventoryResponses,
-        goldEarned: gold,
-        xpEarned: xp,
-        kills: kills,
-        dps: dps,
-        goldPerHour: elapsedMs ? gold * 3600000 / elapsedMs : null,
-        xpPerHour: elapsedMs ? xp * 3600000 / elapsedMs : null,
-        dpsByCharacter: dpsByCharacter,
-        killsByMonster: killsByMonster,
-        loot: { gold: gold, itemTotals: itemTotals },
-        history: histories,
-        monsterTracker: caracalMonsterTracker(),
-        merchantExchange: caracalMerchantExchange()
-    };
-}
-
-function caracalMonthlyGold(history, monthStart, currentAt) {
-    var series = history && Array.isArray(history.gold) ? history.gold : [];
-    var before = null;
-    var latest = null;
-    series.forEach(function (point) {
-        if (!Array.isArray(point) || point.length < 2) return;
-        var at = caracalFinite(point[0]);
-        var value = caracalFinite(point[1]);
-        if (at === null || value === null) return;
-        if (at < monthStart) before = value;
-        if (at >= monthStart && at <= currentAt) latest = value;
-    });
-    return before !== null && latest !== null ? Math.max(0, latest - before) : null;
-}
-
-function caracalLootRecord(trio) {
-    var name = caracalCharacterName();
-    var at = caracalTimestamp();
-    var monthDate = new Date(at);
-    var monthNumber = monthDate.getUTCMonth() + 1;
-    var month = monthDate.getUTCFullYear() + "-" + (monthNumber < 10 ? "0" : "") + monthNumber;
-    return {
-        schema: "CaracAL.Loot.v1",
-        revision: CARACAL_PUBLISHER_VERSION,
-        updatedAt: at,
-        source: caracalSource(name, "FarmMetrics.6 / MerchantTrioStats.42 / CaracALPublisher.98"),
-        totals: {
-            gold: trio ? trio.loot.gold : 0,
-            items: trio ? trio.loot.itemTotals : {}
-        },
-        monthly: caracalCurrentMonthlySummary(month, at),
-        history: trio ? trio.history : { gold: [], xp: [], dps: [], kills: [] },
-        merchantExchange: trio ? trio.merchantExchange : caracalMerchantExchange()
-    };
-}
-
 function caracalV2Key(characterName, recordName) {
     return caracalKey(characterName, recordName);
 }
@@ -772,14 +274,6 @@ function caracalWriteSharedRecord(recordName, record) {
         try { alStorageRemove(caracalKey(CARACAL_MERCHANT, recordName)); } catch (_) { }
     }
     return wrote;
-}
-
-function caracalWriteSharedBankV2(record) {
-    return caracalWriteSharedRecord("Bank.v2", record);
-}
-
-function caracalWriteSharedMerchantRecord(recordName, record) {
-    return caracalWriteSharedRecord(recordName, record);
 }
 
 /**
@@ -801,10 +295,6 @@ function caracalRecordHasData(record) {
     if (!record || typeof record !== "object") return false;
     if (record.available === false) return false;
     var schema = record.schema || "";
-    if (schema === "CaracAL.Dashboard.v1") {
-        return !!record.characterName && (caracalRecordHasValue(record.hp) || caracalRecordHasValue(record.mp) ||
-            caracalRecordHasValue(record.xp) || caracalRecordHasValue(record.map));
-    }
     if (schema === "CaracAL.Dashboard.v2") {
         var vitals = record.vitals || {};
         var location = record.location || {};
@@ -812,14 +302,14 @@ function caracalRecordHasData(record) {
             caracalRecordHasValue(vitals.xp) || caracalRecordHasValue(location.map) || record.status &&
             (caracalRecordHasValue(record.status.text) || caracalRecordHasValue(record.status.phase)));
     }
-    if (schema === "CaracAL.Metrics.v1" || schema === "CaracAL.Metrics.v2") {
+    if (schema === "CaracAL.Metrics.v2") {
         return record.goldEarned !== null || record.xpEarned !== null ||
             record.kills !== null || record.dps !== null ||
             (record.history && Object.keys(record.history).some(function (key) {
                 return Array.isArray(record.history[key]) && record.history[key].length > 0;
             })) || (record.itemTotals && Object.keys(record.itemTotals).length > 0);
     }
-    if (schema === "CaracAL.Loot.v1" || schema === "CaracAL.Loot.v2") {
+    if (schema === "CaracAL.Loot.v2") {
         var totals = record.totals || {};
         return (totals.items && Object.keys(totals.items).length > 0) ||
             (Array.isArray(record.events) && record.events.length > 0) ||
@@ -838,10 +328,6 @@ function caracalRecordHasData(record) {
     if (schema === "CaracAL.Exchange.v1") {
         return record.available === true && ((record.exchanges && record.exchanges.length > 0) ||
             (record.totals && Object.keys(record.totals).length > 0));
-    }
-    if (schema === "CaracAL.TracktrixSnapshot.v1") {
-        return !!(record.tracktrix && record.exchange &&
-            caracalRecordHasData(record.tracktrix) && caracalRecordHasData(record.exchange));
     }
     if (schema === "CaracAL.Activity.v1") return Array.isArray(record.events) && record.events.length > 0;
     return !record.unavailableReason;
@@ -1644,18 +1130,6 @@ function caracalV2TrioRecord() {
     };
 }
 
-function caracalV2MonthlyGold(history, monthStart, at) {
-    var series = history && Array.isArray(history.gold) ? history.gold : [];
-    var before = null, latest = null;
-    series.forEach(function (point) {
-        var timestamp = caracalFinite(point && point.at), value = caracalFinite(point && point.value);
-        if (timestamp === null || value === null) return;
-        if (timestamp < monthStart) before = value;
-        if (timestamp >= monthStart && timestamp <= at) latest = value;
-    });
-    return before !== null && latest !== null ? Math.max(0, latest - before) : null;
-}
-
 /**
  * Monthly counters are durable accounting checkpoints, independent of the
  * bounded chart/event window. Baseline migration deliberately claims no old
@@ -1755,13 +1229,6 @@ function caracalFarmMonthlySummary(accounting, at) {
         itemCount: typeof value.itemCount === "number" && Number.isFinite(value.itemCount) && value.itemCount >= 0 ? value.itemCount : null,
         observedSince: value.observedSince, partial: true, complete: false,
         itemsClipped: value.itemsClipped === true || Object.keys(value.items || {}).length > 250 };
-}
-
-function caracalCurrentMonthlySummary(month, at) {
-    var published = caracalRead(caracalKey(null, "Loot.v2"), null);
-    if (published && published.monthly && published.monthly.month === month && typeof published.updatedAt === "number" &&
-        published.updatedAt <= at && at - published.updatedAt <= CARACAL_RECORD_FRESH_MS) return published.monthly;
-    return caracalMonthlyLedgerSummary(caracalRead(caracalKey(null, "LootLedger.v1"), null), month);
 }
 
 function caracalFarmMonthlyAggregate(trio, at, coverageStartedAt) {
@@ -2155,35 +1622,14 @@ function caracalTracktrixExchangeRecord() {
     };
 }
 
-function caracalTracktrixSnapshotRecord(tracktrix, exchange) {
-    var tracktrixAt = caracalFinite(tracktrix && tracktrix.updatedAt);
-    var exchangeAt = caracalFinite(exchange && exchange.updatedAt);
-    var at = tracktrixAt !== null && exchangeAt !== null ? Math.max(tracktrixAt, exchangeAt) :
-        tracktrixAt !== null ? tracktrixAt : exchangeAt;
-    var available = !!(tracktrix && tracktrix.available && exchange && exchange.available);
-    return {
-        schema: "CaracAL.TracktrixSnapshot.v1",
-        version: CARACAL_TRACKTRIX_SCHEMA_VERSION,
-        source: CARACAL_MERCHANT,
-        sourceDescription: "Combined merchant-owned Tracktrix monster and exchange snapshot from the live game-frame tracker response.",
-        updatedAt: at,
-        server: tracktrix ? tracktrix.server : null,
-        tracktrix: tracktrix,
-        exchange: exchange,
-        unavailableReason: available ? null : "Tracktrix and exchange data are not both available from parent.tracker."
-    };
-}
-
 function caracalPublishTracktrixRecords() {
     if (caracalCharacterName() !== CARACAL_MERCHANT) return false;
     caracalRequestTracktrixAtStartup();
     var tracktrix = caracalRetainAvailableSharedRecord("Tracktrix.v1", caracalTracktrixRecord());
     var exchange = caracalRetainAvailableSharedRecord("Exchange.v1", caracalTracktrixExchangeRecord());
-    var snapshot = caracalRetainAvailableSharedRecord("TracktrixSnapshot.v1", caracalTracktrixSnapshotRecord(tracktrix, exchange));
 
     caracalWriteSharedRecord("Tracktrix.v1", tracktrix);
     caracalWriteSharedRecord("Exchange.v1", exchange);
-    caracalWriteSharedRecord("TracktrixSnapshot.v1", snapshot);
 
     return true;
 }
@@ -2254,11 +1700,20 @@ function caracalPublishV2() {
     }
 }
 
+/** The members' own dashboards and metrics are saved under their own names, so the team record only says who is counted. */
+function caracalTeamMetricsToStore(trio) {
+    var members = {};
+    Object.keys(trio.members).forEach(function (name) {
+        members[name] = { included: trio.members[name].included, unavailableReason: trio.members[name].unavailableReason };
+    });
+    return Object.assign({}, trio, { members: members });
+}
+
 function caracalPublishTeamV2() {
     var name = CARACAL_MERCHANT;
     var trio = caracalV2TrioRecord();
 
-    caracalPublishIfValid(caracalV2Key(null, "TrioMetrics.v2"), trio || {
+    caracalPublishIfValid(caracalV2Key(null, "TrioMetrics.v2"), trio ? caracalTeamMetricsToStore(trio) : {
         schema: "CaracAL.TrioMetrics.v2", version: CARACAL_PLUS_SCHEMA_VERSION,
         updatedAt: caracalTimestamp(), sessionId: null, sessionStartedAt: null,
         source: caracalSource(name, "CaracALPublisher.98"), members: {}, onlineCount: 0,
@@ -2277,13 +1732,6 @@ function caracalPublishMarket() {
     caracalPublishIfValid(caracalKey(null, "Market.v1"), caracalV2MarketRecord());
 
     caracalPublishIfValid(caracalKey(null, "Stand.v1"), caracalV2StandRecord());
-}
-
-function caracalPublishTeamV1() {
-    var trio = caracalTrioRecord();
-    if (!trio) return;
-    caracalPublishIfValid(caracalKey(null, "TrioMetrics.v1"), trio);
-    caracalPublishIfValid(caracalKey(null, "Loot.v1"), caracalLootRecord(trio));
 }
 
 /** Yield between account reports so game callbacks can run. Expire pending work on reload or a new cycle. */
@@ -2305,19 +1753,20 @@ function caracalPublishStages(stages) {
     schedule();
 }
 
+/** Records of earlier versions that nothing reads any more. */
+function caracalRemoveOldRecords(name) {
+    if (typeof alStorageRemove !== "function") return;
+    var keys = [caracalKey(name, "Dashboard.v1"), caracalKey(name, "Metrics.v1")];
+    if (name === CARACAL_MERCHANT) ["TrioMetrics.v1", "Loot.v1", "TracktrixSnapshot.v1"].forEach(function (record) { keys.push(caracalKey(null, record)); });
+    keys.forEach(function (key) { try { if (caracalRead(key, null) !== null) alStorageRemove(key); } catch (_) { } });
+}
+
 function caracalPublishAll() {
     try {
         var name = caracalCharacterName();
         if (!name) return;
-        var dashboard = caracalDashboardRecord(null);
-        var metrics = caracalMetricsRecord(name, dashboard);
-        dashboard = caracalDashboardRecord(metrics);
-
-        caracalPublishIfValid(caracalKey(name, "Dashboard.v1"), dashboard);
-        caracalPublishIfValid(caracalKey(name, "Metrics.v1"), metrics);
-
         if (name !== CARACAL_MERCHANT) return caracalPublishV2();
-        caracalPublishStages([caracalPublishV2, caracalPublishTeamV1, caracalPublishTeamV2,
+        caracalPublishStages([caracalPublishV2, caracalPublishTeamV2,
             caracalPublishMarket, caracalPublishTracktrixRecords]);
     } catch (_) { }
 }
@@ -2333,6 +1782,7 @@ if (!CARACAL_PUBLISHER_RUNTIME || CARACAL_PUBLISHER_RUNTIME.version < 2 ||
     CARACAL_PUBLISHER_RUNTIME = { version: 2, installedAt: caracalTimestamp(),
         intervalMs: CARACAL_PUBLISH_INTERVAL_MS, lifecycle: caracalPublisherLifecycle };
     caracalRequestTracktrixAtStartup();
+    caracalRemoveOldRecords(caracalCharacterName());
     caracalPublishAll();
     if (typeof alTrackInterval === "function") CARACAL_PUBLISHER_RUNTIME.timer = alTrackInterval(caracalPublishAll, CARACAL_PUBLISH_INTERVAL_MS);
     else if (typeof setInterval === "function") CARACAL_PUBLISHER_RUNTIME.timer = setInterval(caracalPublishAll, CARACAL_PUBLISH_INTERVAL_MS);

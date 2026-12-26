@@ -56,6 +56,7 @@ const account_info = require("../account_info");
 const site_config = require("../../../scripts/site-config");
 const game_files = require("../game_files");
 const bwi = require("bot-web-interface");
+require("../src/table-changes").sendOnlyChanges(require("bot-web-interface/Client"));
 const monitoring_util = require("../monitoring_util");
 const express = require("express");
 const fs_regular = require("node:fs");
@@ -117,6 +118,7 @@ const ACCOUNT_CODE_SYNC_PATH = path.join(PI_PROJECT_ROOT, "scripts", "sync-accou
 const ACCOUNT_CODE_SYNC_TIMEOUT_MS = 5 * 60 * 1000;
 let pi_monitor_activity_store = null;
 let pi_monitor_activity_write = Promise.resolve();
+let pi_monitor_activity_timer = null;
 let pi_monitor_stats_store = null;
 let pi_monitor_stats_write = Promise.resolve();
 let pi_monitor_stats_collector = null;
@@ -170,6 +172,20 @@ async function read_monitor_activity_store() {
   return pi_monitor_activity_store;
 }
 
+/** The bots note something several times a second, so the file is written every 15 seconds and on exit instead of at each line. */
+function save_monitor_activity() {
+  if (!pi_monitor_activity_timer) return;
+  clearTimeout(pi_monitor_activity_timer);
+  pi_monitor_activity_timer = null;
+  try {
+    const tempPath = `${PI_MONITOR_ACTIVITY_PATH}.${process.pid}.tmp`;
+    fs_regular.mkdirSync(path.dirname(PI_MONITOR_ACTIVITY_PATH), { recursive: true });
+    fs_regular.writeFileSync(tempPath, JSON.stringify(pi_monitor_activity_store), { encoding: "utf8", mode: 0o600 });
+    fs_regular.renameSync(tempPath, PI_MONITOR_ACTIVITY_PATH);
+  } catch (error) { console.error("Could not save the activity log", error); }
+}
+process.on("exit", save_monitor_activity);
+
 async function append_monitor_activity(name, event) {
   const safeName = String(name || "").trim().slice(0, 160);
   const safeEvent = normalize_monitor_activity_event(event);
@@ -184,10 +200,7 @@ async function append_monitor_activity(name, event) {
         .sort((left, right) => Date.parse(right.time) - Date.parse(left.time))
         .slice(0, PI_MONITOR_ACTIVITY_LIMIT);
       store.updatedAt = Date.now();
-      await fs_regular.promises.mkdir(path.dirname(PI_MONITOR_ACTIVITY_PATH), { recursive: true });
-      const tempPath = `${PI_MONITOR_ACTIVITY_PATH}.${process.pid}.tmp`;
-      await fs_regular.promises.writeFile(tempPath, `${JSON.stringify(store, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-      await fs_regular.promises.rename(tempPath, PI_MONITOR_ACTIVITY_PATH);
+      pi_monitor_activity_timer ||= setTimeout(save_monitor_activity, 15000).unref();
     }
     return store;
   };
@@ -1455,6 +1468,16 @@ function local_storage_snapshot(local_storage, storage_mode = SHARED_STORAGE_MOD
   };
 }
 
+/** The dashboard windows' share of the storage: no joined metrics, no replaced formats, and one long history per character only while a window with graphs is open. */
+function window_storage_entries(entries, metrics) {
+  return Object.fromEntries(Object.entries(entries).filter(([key]) => {
+    const old = /^(.*CaracAL\.\w+)\.v1$/.exec(key);
+    if (old && entries[old[1] + ".v2"] || /(?:^|\.)CaracAL\.TrioMetrics\.v\d$/.test(key)) return false;
+    const history = /^(.+)\.(?:CaracAL\.Metrics\.v\d|Trio\.metricsData)$/.exec(key);
+    return !history || metrics && (key.endsWith("metricsData") || !entries[history[1] + ".Trio.metricsData"]);
+  }));
+}
+
 /** The Live page's share of the storage: no logs, price history or old formats, which it never reads. */
 function lite_storage_entries(entries) {
   const lite = {}, small_trio_metrics = lite_storage_entries.trioMetrics ||= { raw: null, text: null };
@@ -1933,7 +1956,7 @@ function install_monitor_wrapper(
     const storage_mode = get_storage_mode ? get_storage_mode() : SHARED_STORAGE_MODE;
     const snapshot = local_storage_snapshot(local_storage, storage_mode, entries => {
       if (!pi_auth.authenticated(req)) entries = pi_auth.filter_public_storage_entries(entries);
-      return req.query.lite === "1" ? lite_storage_entries(entries) : entries;
+      return req.query.lite === "1" ? lite_storage_entries(entries) : req.query.metrics === undefined ? entries : window_storage_entries(entries, req.query.metrics === "1");
     });
     if (req.query.revision && req.query.revision === snapshot.revision) {
       return res.json({

@@ -5438,18 +5438,14 @@
     ]) || operationsStoredMerge(entries, [
       "CaracAL.TrioMetrics.v1",
     ]) || {};
-    const tracktrixSnapshot = name === MERCHANT_NAME ? operationsStoredFirst(entries, [
-      "CaracAL.TracktrixSnapshot.v1",
-      MERCHANT_NAME + ".CaracAL.TracktrixSnapshot.v1",
-    ]) || {} : {};
     const tracktrix = name === MERCHANT_NAME ? operationsStoredFirst(entries, [
       "CaracAL.Tracktrix.v1",
       MERCHANT_NAME + ".CaracAL.Tracktrix.v1",
-    ]) || tracktrixSnapshot.tracktrix || {} : {};
+    ]) || {} : {};
     const exchange = name === MERCHANT_NAME ? operationsStoredFirst(entries, [
       "CaracAL.Exchange.v1",
       MERCHANT_NAME + ".CaracAL.Exchange.v1",
-    ]) || tracktrixSnapshot.exchange || {} : {};
+    ]) || {} : {};
     const activity = operationsStoredFirst(entries, [
       `${name}.CaracAL.Activity.v1`,
     ]) || {};
@@ -17351,7 +17347,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-141";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-142";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

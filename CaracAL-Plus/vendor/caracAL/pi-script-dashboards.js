@@ -723,10 +723,13 @@
       targetType: target.type,
     };
   }
+  const METRICS_DASHBOARDS = new Set(["trio-combat", "trio-stats", "trio-graphs", "trio-loot-feed", "trio-xp-planner"]);
   let snapshotSeen = null;
   async function readSnapshot() {
-    const had = snapshotSeen;
-    const response = await fetch(STORAGE_ENDPOINT + (had ? "?since=" + encodeURIComponent(had.revision) : ""), { cache: "no-store" });
+    const had = snapshotSeen, open = Array.from(document.querySelectorAll("." + WINDOW_CLASS), (panel) => panel.dataset.piDashboardId), query = new URLSearchParams();
+    if (!open.includes("script-storage")) query.set("metrics", open.some((id) => METRICS_DASHBOARDS.has(id)) ? "1" : "0");
+    if (had) query.set("since", had.revision);
+    const response = await fetch(STORAGE_ENDPOINT + "?" + query, { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.ok) throw new Error(payload.error || "Shared script storage is unavailable");
     if (payload.base) {
