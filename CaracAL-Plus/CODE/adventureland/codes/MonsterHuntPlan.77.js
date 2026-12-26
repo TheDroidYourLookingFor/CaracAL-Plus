@@ -223,14 +223,14 @@ function monsterHuntPartyKillRate(monster, states, slots) {
 
 /**
  * What hunts of this kind really took, from the start of the way out to the last kill, for as many monsters as asked now: the middle one of the
- * last five. A smaller number means stronger monsters, so a hunt for clearly more of them says nothing about this one. Null without any.
+ * last five, the faster one of two. A smaller number means stronger monsters, so a hunt for clearly more of them says nothing about this one. Null without any.
  */
 function monsterHuntKnownSeconds(hunt) {
     var times = (monsterHuntState.history || []).filter(function (entry) {
         return entry.type === hunt.type && entry.outcome === "completed" && entry.ms > 0 && entry.count >= 5 &&
             entry.count <= hunt.c * 1.15;
     }).slice(0, 5).map(function (entry) { return entry.ms / 1000 * Math.max(1, hunt.c / entry.count); }).sort(function (a, b) { return a - b; });
-    return times.length ? times[Math.floor(times.length / 2)] : null;
+    return times.length ? times[Math.floor((times.length - 1) / 2)] : null;
 }
 
 function monsterHuntEstimate(hunt, monster, states, destination) {
@@ -268,7 +268,7 @@ function monsterHuntEstimate(hunt, monster, states, destination) {
             slots: slots.count,
             killsPerMinute: hunt.c * 60 / known,
             travelSeconds: oneWay * 2,
-            totalSeconds: known + oneWay + MONSTER_HUNT_SEARCH_SECONDS
+            totalSeconds: known + oneWay
         };
     }
     return {
@@ -626,7 +626,7 @@ function monsterHuntChoose() {
 function monsterHuntRecordHistory(tracked, outcome) {
     if (!trioLeads || !tracked) return;
     var timestamp = now();
-    var ms = tracked.activatedAt ? Math.max(0, timestamp - tracked.activatedAt) : 0;
+    var ms = tracked.activatedAt ? Math.max(0, timestamp - tracked.activatedAt - (tracked.awayMs || 0)) : 0;
     monsterHuntState.history = [{
         at: timestamp,
         type: tracked.type,
@@ -762,11 +762,12 @@ function monsterHuntDroppedByDeath() {
     return true;
 }
 
-/** Time spent away from the hunt (an event, a boss, the cave, a restart) counts neither as minutes without a kill nor in the pace. */
+/** Time spent away from the hunt (an event, a boss, the cave, a restart) counts neither as minutes without a kill nor in the pace or the time the hunt took. */
 function monsterHuntSkipAway(tracked, timestamp) {
     var away = timestamp - (tracked.watchedAt || timestamp);
     tracked.watchedAt = timestamp;
     if (away < 5000) return;
+    tracked.awayMs = (tracked.awayMs || 0) + away;
     tracked.lastProgressAt = Math.min(timestamp, tracked.lastProgressAt + away);
     if (tracked.progressStartedAt) tracked.progressStartedAt = Math.min(timestamp, tracked.progressStartedAt + away);
 }

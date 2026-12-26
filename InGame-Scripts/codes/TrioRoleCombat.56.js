@@ -434,6 +434,12 @@ function warriorWeapons() {
     }).sort(function (a, b) { return itemLevel(b) - itemLevel(a); });
 }
 
+/** Attack of a weapon with its upgrades: a better kind at a lower level can hit harder than a plain one at a higher. */
+function warriorWeaponAttack(item) {
+    var def = G.items[item.name] || {};
+    return (def.attack || 0) + (def.upgrade && def.upgrade.attack || 0) * itemLevel(item);
+}
+
 /** Validate both hands before moving either. Reserve the original hand first when the other is flexible. */
 function warriorLoadout(boss, original) {
     var names = boss ? [CONFIG.bossMain, CONFIG.bossOff] : [CONFIG.farmMain, CONFIG.farmOff];
@@ -501,7 +507,8 @@ function warriorTemporary(pair) {
         if (name === "cleave" && spare < (pair[1] ? 480 : 240)) continue;
         if (!warriorCanSwapSkill(name) || skillReady(name)) continue;
         var types = [].concat(G.skills[name].wtype);
-        var weapon = warriorWeapons().find(function (item) { return types.includes(warriorWeaponType(item)); });
+        var weapon = warriorWeapons().filter(function (item) { return types.includes(warriorWeaponType(item)); })
+            .sort(function (a, b) { return warriorWeaponAttack(b) - warriorWeaponAttack(a); })[0];
         if (weapon && (!pair[1] || character.esize > 0)) return { pair: [warriorItem(weapon), null], skill: name };
     }
     if (!CONFIG.swapSugar || now() < warriorSugarNext || spare < 250 || character.s?.sugarrush ||
