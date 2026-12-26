@@ -478,6 +478,7 @@ function applyMonsterMode(nextMode, options) {
     autoSelectionInitialized = nextMode !== "auto" || preservedAutoTarget;
     autoTrial = null;
     leaderTargetId = null;
+    lastTravelAt = 0;
     observedFight = null;
     noSafeTargetSince = 0;
 
@@ -689,32 +690,6 @@ function trioRaidRestTick(leader) {
     return true;
 }
 
-var TRIO_CLEAR_FIRST_MS = 20000;
-var trioClearing = { reason: null, until: 0, at: 0 };
-
-/**
- * Before the Trio leaves its hunt for something elsewhere, it kills what is still attacking one of them: a hit ends a Town cast, so the
- * one with monsters on him would be left behind. True while it does, at most 20 seconds.
- */
-function trioClearsFirst(reason) {
-    var attackers = tickThreatEntities().filter(function (monster) { return monster.target !== CONFIG.merchant && currentCombatType(monster.mtype); }).length;
-    if (attackers && trioClearing.reason !== reason) {
-        trioClearing = { reason: reason, until: now() + TRIO_CLEAR_FIRST_MS, at: now() };
-        trioActivity("formation", "Leaving soon: first killing the " + attackers + " monster" + (attackers > 1 ? "s" : "") + " still attacking the Trio.", "info");
-    }
-    if (!attackers || now() >= trioClearing.until) {
-        trioClearing.reason = null;
-        return false;
-    }
-    trioClearing.at = now();
-    return true;
-}
-
-/** While the Trio is about to leave, nothing new is pulled. */
-function trioIsClearing() {
-    return !!trioClearing.reason && now() - trioClearing.at < 1500;
-}
-
 function maybeInterruptForBoss() {
     if (!trioLeads) return;
     trioWitchPublish();
@@ -779,9 +754,8 @@ function maybeInterruptForBoss() {
     }
 
     var liveEventType = nextTrioLiveEvent();
-    if (liveEventType) {
-        if (!trioClearsFirst(liveEventType)) startBossInterrupt(liveEventType, true);
-    } else trioWitchGather();
+    if (liveEventType) startBossInterrupt(liveEventType, true);
+    else trioWitchGather();
 }
 
 var WITCH_STOCK_KEY = alSharedStorageKey("MerchantBankUI", "BankSnapshot", "v1");
@@ -843,10 +817,6 @@ function trioWitchGather() {
     var short = G.events.witchcipher.ingredients.map(function (entry) { return { name: entry[0], types: entry[1], stock: trioWitchStock(entry[0]) }; })
         .filter(function (kind) { return kind.stock < WITCH_STOCK_GOAL && !witchVisited.kinds[kind.name]; })
         .sort(function (a, b) { return a.stock - b.stock; });
-    if (short.length && trioClearsFirst("witchcipher")) {
-        witchLookAt = 0;
-        return;
-    }
     var ideal = short.length ? monsterHuntIdealStates() : {};
     if (!ideal.states) return;
     for (var i = 0; i < short.length; i++) {
