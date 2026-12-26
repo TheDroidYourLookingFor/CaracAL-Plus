@@ -3139,6 +3139,7 @@
       .clive-hunt-mon .clive-hunt-stat-val { font-size: 13px; }
       .clive-cave-line { color: #c9d0d8; font-size: 13px; }
       .clive-cave-line time { color: #7f8894; margin-right: 8px; }
+      .caracal-scales > * { zoom: var(--window-zoom, 1); }
       .clive-ui-settings {
         position: fixed; left: 12px; bottom: 64px; z-index: 70; display: flex; flex-direction: column;
         width: min(470px, calc(100vw - 24px)); max-height: min(720px, calc(100vh - 84px)); box-sizing: border-box;
@@ -7770,9 +7771,17 @@
     return () => { if (panel.style.left) place(panel.offsetLeft, panel.offsetTop); };
   }
 
+  /** Everything in a window grows and shrinks with its width, measured against the width it opens with. More height only shows more. */
+  function scaleWithWidth(panel, width = panel.offsetWidth) {
+    if (!width) return;
+    panel.classList.add("caracal-scales");
+    new ResizeObserver(() => panel.style.setProperty("--window-zoom", String(Math.round(Math.max(0.6, Math.min(2.5, panel.offsetWidth / width)) * 100) / 100))).observe(panel);
+  }
+
   /** floatingWindow for a panel without rules of its own in the style sheet. */
   function resizableWindow(panel, header, key) {
-    Object.assign(panel.style, { resize: "both", minWidth: "min(320px, calc(100vw - 24px))", minHeight: "140px" });
+    Object.assign(panel.style, { resize: "both", minWidth: "min(280px, calc(100vw - 24px))", minHeight: "140px" });
+    scaleWithWidth(panel);
     if (getComputedStyle(panel).overflowY === "visible") panel.style.overflow = "hidden";
     Object.assign(header.style, { cursor: "move", userSelect: "none", touchAction: "none" });
     return floatingWindow(panel, header, key);
@@ -8067,6 +8076,7 @@
     panel.focus();
 
     let data = [], received = 0, clocks = [], loading = false;
+    scaleWithWidth(panel);
     const fit = floatingWindow(panel, header, "caracal-window-timers");
 
     const local = at => new Date(at).toLocaleString(undefined, {weekday:"short",hour:"numeric",minute:"2-digit"});
@@ -15051,7 +15061,10 @@
     const showModal = (kind, backdrop) => {
       backdrop.dataset.modal = kind;
       const old = dashboard.querySelector(`:scope > .clive-modal-backdrop[data-modal="${kind}"]`);
-      if (!old || bgNode?.parentElement !== dashboard) return void children.push(backdrop);
+      if (!old || bgNode?.parentElement !== dashboard) {
+        if (kind === "ledger" || kind === "tracker") scaleWithWidth(backdrop.firstElementChild, Math.min(kind === "ledger" ? 980 : 1180, innerWidth - 32));
+        return void children.push(backdrop);
+      }
       keptModal = old;
       children.push(old);
       if (kind === "ledger" && document.activeElement?.type === "search" && old.contains(document.activeElement)) return;
@@ -17338,7 +17351,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-140";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-141";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

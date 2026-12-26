@@ -1907,9 +1907,13 @@
        @media(max-width:620px){#${WINDOW_ID} .m-grid,#${WINDOW_ID} .m-grid-two,#${WINDOW_ID} .m-summary{grid-template-columns:1fr}}
         @media(max-width:620px){#${WINDOW_ID} .pi-grid,#${WINDOW_ID} .pi-grid.two,#${WINDOW_ID} .pi-form-grid,#${WINDOW_ID} .m3-grid{grid-template-columns:1fr}#${WINDOW_ID} .pi-field.full{grid-column:auto}#${WINDOW_ID} .merchant-log-toolbar{grid-template-columns:1fr}#${WINDOW_ID} .merchant-log-count{text-align:left}}
       
+          #${WINDOW_ID} .m3-loot-help{color:#777b93;font-size:9px;line-height:1.35;margin:5px 0 8px}
+          #${WINDOW_ID} .m3-loot-io{display:none;flex:1 1 100%;gap:6px;flex-wrap:wrap;margin-top:2px}
+          #${WINDOW_ID} .m3-loot-io.is-open{display:flex}
+          #${WINDOW_ID} .m3-loot-io textarea{flex:1 1 100%;min-height:90px}
        #${WINDOW_ID}.gx-window{--gx-lime:var(--clive-accent,#d4f84a);--gx-ink:var(--clive-accent-ink,#12150a);--gx-bg:var(--clive-window,#10131b);--gx-card:var(--clive-window-2,#181c28);--gx-line:rgba(148,163,196,.2);--gx-text:#eef1f8;--gx-dim:#98a1b6;
          display:flex;flex-direction:column;background:var(--gx-bg);color:var(--gx-text);border:1px solid rgba(148,163,196,.32);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.62);font:14px/1.4 Inter,system-ui,"Segoe UI",sans-serif}
-       #${WINDOW_ID}.gx-window>*{zoom:var(--gx-zoom,1)}
+       #${WINDOW_ID}.pi-scales>*{zoom:var(--window-zoom,1)}
        #${WINDOW_ID}.gx-window .pi-title .gx-tip{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border:1px solid var(--gx-dim);border-radius:50%;color:var(--gx-dim);font-size:12px;vertical-align:middle}
        #${WINDOW_ID}.gx-window .pi-head{flex-shrink:0;display:flex;align-items:center;gap:10px;padding:14px 18px;background:none;border-bottom:1px solid var(--gx-line)}
        #${WINDOW_ID}.gx-window .pi-title{flex:1;min-width:0;color:var(--gx-text);font:700 19px/1.2 Inter,system-ui,"Segoe UI",sans-serif;letter-spacing:0;text-shadow:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2119,13 +2123,42 @@
       header.append(heading, ...(pontyViewButton ? [pontyViewButton] : []), ...(companionPanel ? [] : [refresh]), close);
     }
     panel.append(header, make("div", { class: "pi-status", "data-pi-dashboard-status": "" }), make("div", { class: "pi-content", "data-pi-dashboard-content": "" }));
-    if (GX_WINDOWS[dashboardId]) gxDress(panel, dashboardId);
     let drag = null;
     header.addEventListener("pointerdown", (event) => { focusDashboardWindow(panel); const target = event.target; if (target === refresh || target === close || (target instanceof Element && target.closest("button, input, select, textarea, a, label, [role='button']"))) return; drag = { x: event.clientX, y: event.clientY, left: panel.offsetLeft, top: panel.offsetTop }; header.setPointerCapture(event.pointerId); });
     header.addEventListener("pointermove", (event) => { if (drag) { panel.style.right = "auto"; panel.style.bottom = "auto"; panel.style.left = Math.max(0, drag.left + event.clientX - drag.x) + "px"; panel.style.top = Math.max(0, drag.top + event.clientY - drag.y) + "px"; } });
     header.addEventListener("pointerup", () => { drag = null; persistLayout(panel); });
     panel.addEventListener("mouseup", () => persistLayout(panel)); panel.addEventListener("mousedown", () => focusDashboardWindow(panel));
-    document.body.append(panel); focusDashboardWindow(panel); return panel;
+    document.body.append(panel);
+    if (GX_WINDOWS[dashboardId]) gxDress(panel, dashboardId);
+    scaleWithWidth(panel, dashboardId, GX_WINDOWS[dashboardId] ? `min(${GX_WINDOWS[dashboardId][2]}px, calc(100vw - 30px))` : width);
+    focusDashboardWindow(panel);
+    return panel;
+  }
+  const UNSCALED_DASHBOARDS = new Set(["catalog", "logs", "script-storage", "merchant-market-trends", "trio-graphs", "trio-log", "merchant-log"]);
+  /** Everything in a window grows and shrinks with its width, measured against the width it has by default. More height only shows more. The unscaled ones show more columns or longer lines instead. */
+  function scaleWithWidth(panel, dashboardId, defaultWidth) {
+    if (UNSCALED_DASHBOARDS.has(dashboardId)) return;
+    const natural = defaultWidth === "max-content", set = (zoom) => panel.style.setProperty("--window-zoom", String(Math.round(Math.max(0.6, Math.min(2.5, zoom)) * 100) / 100));
+    let width = 0;
+    if (!natural) {
+      const probe = make("div", { style: { position: "fixed", visibility: "hidden", width: defaultWidth } });
+      document.body.append(probe);
+      width = probe.offsetWidth;
+      probe.remove();
+    }
+    panel.classList.add("pi-scales");
+    panel.style.minWidth = natural ? "390px" : Math.round(Math.min(width * 0.6, 620)) + "px";
+    new ResizeObserver(() => {
+      if (natural && panel.style.width === "max-content") return set(1);
+      if (natural) {
+        const chosen = panel.style.width;
+        set(1);
+        panel.style.width = "max-content";
+        width = panel.clientWidth;
+        panel.style.width = chosen;
+      }
+      set(panel.clientWidth / width);
+    }).observe(panel);
   }
   function focusDashboardWindow(panel) {
     if (!panel?.isConnected) return;
@@ -5973,7 +6006,7 @@
   function leoCraftSignature() { return JSON.stringify([entry(LEO_CRAFT_STATUS_KEY)?.value, entry(LEO_CRAFT_REQUEST_KEY)?.value, [...leoCraftStock()]]); }
   function renderMerchantCraft(content, panel) {
     if (panel) panel._leoCraftSeen = leoCraftSignature();
-    if (panel) Object.assign(panel.style, { resize: "both", overflow: "hidden", minWidth: "520px", minHeight: "380px", display: "flex", flexDirection: "column" });
+    if (panel) Object.assign(panel.style, { resize: "both", overflow: "hidden", minHeight: "380px", display: "flex", flexDirection: "column" });
     Object.assign(content.style, { display: "flex", flexDirection: "column", flex: "1 1 auto", height: "auto", minHeight: "0", overflow: "hidden", boxSizing: "border-box", padding: "0" });
     const state = leoCraftState, picked = state.picked, stock = leoCraftStock(), recipes = leoCraftRecipes();
     const vendorPrice = (part) => (!part.level && Number(trioGameData.vendorPrices?.[part.name])) || 0;
@@ -6070,7 +6103,6 @@
       Object.assign(panel.style, {
         resize: "both",
         overflow: "hidden",
-        minWidth: "520px",
         minHeight: "380px",
         display: "flex",
         flexDirection: "column",
@@ -9075,7 +9107,7 @@
     "trio-map": ["🗺️", "World Map", 940], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session Replay", 640, "min(80vh,720px)"],
     "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600],
   };
-  /** Gives a window the look of the new design: its icon and title, a place for pills, its size, and contents that grow and shrink with its width. */
+  /** Gives a window the look of the new design: its icon and title, a place for pills, and its size. */
   function gxDress(panel, id) {
     const [icon, title, width, height] = GX_WINDOWS[id], head = panel.querySelector(".pi-head"), saved = parseJson(window.localStorage.getItem(layoutKeyOf(panel)) || "null");
     panel.classList.add("gx-window");
@@ -9085,8 +9117,6 @@
     if (!Number.isFinite(saved?.height)) panel.style.height = height || "auto";
     Object.assign(panel.style, { maxHeight: "calc(100vh - max(12px, 7vh) - 12px)", minHeight: "0", minWidth: "min(390px, calc(100vw - 30px))" });
     if (!Number.isFinite(saved?.left)) Object.assign(panel.style, { right: "auto", left: Math.max(12, (window.innerWidth - Math.min(width, window.innerWidth - 30)) / 2) + "px", top: "max(12px, 7vh)" });
-    const scale = () => panel.style.setProperty("--gx-zoom", String(Math.round(Math.max(0.65, Math.min(2.5, panel.offsetWidth / Math.min(width, window.innerWidth - 30))) * 100) / 100));
-    new ResizeObserver(scale).observe(panel);
   }
 
   const savedRecord = (key) => parseJson(activeSnapshot?.entries?.[key]) || null;
