@@ -13,6 +13,36 @@ function createPathGuard() {
     if (account?.bank_u || character.map === "bank_u") unlocked.bank_u = true;
   }
   const stats = globalThis.__caracalPathStats ||= { plans: 0, rejected: 0, lost: 0, stalls: 0, fallbacks: 0, recovered: 0 };
+  const travelTimes = globalThis.__caracalTravelTimes ||= { town: [], door: [] };
+  let crossing = null, trip = null;
+  /** Times each Town cast and door from the order until the character can walk again. Transporters are not doors and are left out. */
+  function measure(now) {
+    if (!crossing) return;
+    const seconds = (now - crossing.at) / 1000, casting = !!(character.c && character.c.town);
+    if (seconds > 10 || character.rip) crossing = null;
+    else if (casting) crossing.cast = true;
+    else if (is_transporting(character)) return;
+    else if (crossing.town ? crossing.cast : character.map !== crossing.map) {
+      const list = travelTimes[crossing.town ? "town" : "door"];
+      if (crossing.town ? seconds >= 3 : (G.maps[crossing.map]?.doors || []).some(door => door[4] === character.map)) list.push(seconds);
+      if (list.length > 9) list.shift();
+      crossing = null;
+    }
+  }
+  function watchStep(now) {
+    const step = smart.found && !character.moving && smart.plot[0];
+    if (step && (step.town || step.transport) && !step.leave && !crossing) crossing = { at: now, map: character.map, town: !!step.town, cast: false };
+  }
+  /** Compares the planned time of a finished trip with the time it took. */
+  function endTrip(now) {
+    if (trip?.seconds > 0 && character.map === smart.map && Math.hypot(character.real_x - smart.x, character.real_y - smart.y) <= Math.max(60, (smart.edge || 0) + 20)) {
+      stats.route = { ...trip.route, took: (now - trip.at) / 1000 };
+      stats.trips = (stats.trips || 0) + 1;
+      stats.planned = (stats.planned || 0) + trip.seconds;
+      stats.took = (stats.took || 0) + (now - trip.at) / 1000;
+    }
+    trip = null;
+  }
   let map, instance, x, y, since, failed, failures = 0, townFailures = 0, retryAt = 0, pending = false, active = false;
   function observe(now) {
     if (map !== character.map || instance !== character.in ||
@@ -47,6 +77,18 @@ function createPathGuard() {
   }
   return {
     stats, fail, unlocked,
+    /** The usual time of a Town cast or a door, once three were seen. */
+    seconds(kind) {
+      const list = travelTimes[kind].slice().sort((a, b) => a - b);
+      return list.length < 3 ? undefined : list[list.length >> 1];
+    },
+    /** Keeps why the planner chose this route. The first plan of a trip is the one its time is compared with. */
+    planned(report, peers) {
+      const now = Date.now(), route = { to: smart.map, maps: report.maps.join(" > "), reason: report.reason, seconds: report.ownSeconds,
+        slowest: report.slowest < 0 ? "" : peers?.[report.slowest]?.name || "", team: report.slowest < 0 ? null : report.seconds };
+      if (!trip || trip.x !== smart.x || trip.y !== smart.y || trip.map !== smart.map) trip = { at: now, map: smart.map, x: smart.x, y: smart.y, seconds: report.ownSeconds, route };
+      stats.route = route;
+    },
     /** A bank key must be redeemed in the bank. Instance keys are spent by enter, never by transport. */
     accessIssue() {
       readBank();
@@ -139,7 +181,9 @@ function createPathGuard() {
     tick() {
       if (character.bank) readBank();
       const now = Date.now();
+      measure(now);
       if (!smart.moving) {
+        endTrip(now);
         active = pending = false;
         townFailures = 0;
         since = now;
@@ -169,6 +213,7 @@ function createPathGuard() {
         flags.trioCheckMap = character.map;
         if (flags.trioCheckTown()) return true;
       }
+      watchStep(now);
       if (now - since < 6000) return false;
       fail(smart.plot[0], true);
       return true;
@@ -218,10 +263,11 @@ ${indent}if (_guard.begin() && typeof __caracalALPathfind === "function") {
 ${indent}\ttry {
 ${indent}\t\tvar _trioPeers = smart.flags && smart.flags.trioPeers;
 ${indent}\t\tif (_trioPeers) delete smart.flags.trioPeers;
+${indent}\t\tvar _alpfReport = null, _alpfPeers = _trioPeers;
 ${indent}\t\tvar _alpfFrom = function (x, y) { return __caracalALPathfind(
 ${indent}\t\t\t{ map: character.map, in: character.in, x: x, y: y },
 ${indent}\t\t\t{ map: smart.map, in: smart.in, x: smart.x, y: smart.y },
-${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, targets: character.targets, unlocked: _guard.unlocked, peers: _trioPeers, routeMaps: smart.flags && smart.flags.trioRoute, waypoint: smart.flags && smart.flags.trioWaypoint, getWithin: smart.edge, canLeave: true, canStep: typeof can_move_to === "function" ? can_move_to : null }
+${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, targets: character.targets, unlocked: _guard.unlocked, peers: _trioPeers, routeMaps: smart.flags && smart.flags.trioRoute, waypoint: smart.flags && smart.flags.trioWaypoint, getWithin: smart.edge, canLeave: true, townSeconds: _guard.seconds("town"), doorSeconds: _guard.seconds("door"), reportRoute: function (report) { _alpfReport = report; }, canStep: typeof can_move_to === "function" ? can_move_to : null }
 ${indent}\t\t); };
 ${indent}\t\tvar _alpfWalks = function (x, y, step) { return step.town || step.transport || step.map !== character.map ||
 ${indent}\t\t\tcan_move({ map: character.map, x: x, y: y, going_x: step.x, going_y: step.y, base: character.base }); };
@@ -249,6 +295,7 @@ ${indent}\t\t\t}
 ${indent}\t\t}
 ${indent}\t\tif (_alpfPlot && _alpfPlot.length) {
 ${indent}\t\t\tsmart.plot = _alpfPlot;
+${indent}\t\t\tif (_alpfReport) _guard.planned(_alpfReport, _alpfPeers);
 ${indent}   if (_alpfPlot[0].town && smart.flags && smart.flags.trioRoute && code_settings.log_smart_move !== false)
 ${indent}       console.log("Trio Town", character.map, character.real_x, character.real_y, character.speed, smart.map, smart.x, smart.y, !!smart.flags.trioWaypoint);
 ${indent}\t\t\tvar _alpfLast = _alpfPlot[_alpfPlot.length - 1];

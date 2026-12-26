@@ -2,6 +2,7 @@
 
 const REPLAY_LIMIT = 2 * 1024 * 1024;
 const FLOOR_LIMIT = 16 * 1024 * 1024;
+const FLOOR_WIRE_LIMIT = 24 * 1024 * 1024;
 const FLOOR_TIMEOUT_MS = 15000;
 const HOME_IDLE_MS = 25000;
 const HOME_MIN_MS = 800;
@@ -130,13 +131,14 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
       if (piece.index === 0) {
         discardIncoming();
         const key = /"floors":\[\{"key":"(zone_[a-f0-9]+_\d+)"/.exec(piece.text)?.[1];
-        arriving = { key, run: piece.run, count: piece.count, parts: [], bytes: 0 };
+        arriving = { key, run: piece.run, count: piece.count, parts: [], bytes: 0, wireBytes: 0 };
         floorTimeout = setTimeout(discardIncoming, FLOOR_TIMEOUT_MS);
         floorTimeout.unref?.();
       }
       if (!arriving || piece.run !== arriving.run || piece.count !== arriving.count ||
           piece.index !== arriving.parts.length || piece.index >= piece.count ||
-          (arriving.bytes += Buffer.byteLength(piece.text)) > FLOOR_LIMIT) return discardIncoming();
+          (arriving.bytes += Buffer.byteLength(piece.text)) > FLOOR_LIMIT ||
+          (arriving.wireBytes += Buffer.byteLength(packet)) > FLOOR_WIRE_LIMIT) return discardIncoming();
       arriving.parts.push(packet);
     }
 
@@ -147,7 +149,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
 
     function selectFloor(name) {
       if (arriving && arriving.parts.length === arriving.count && name.startsWith("zone_" + arriving.run + "_") &&
-          (!arriving.key || name === arriving.key)) floor = { name, parts: arriving.parts };
+          (!arriving.key || name === arriving.key)) floor = { name, parts: arriving.parts, wireBytes: arriving.wireBytes };
       discardIncoming();
       if (floor?.name !== name) floor = null;
       return !name.startsWith("zone_") || !!floor;
@@ -155,9 +157,9 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
 
     function sendFloor(viewer) {
       if (!floor) return viewerFloor.delete(viewer);
-      if (viewerFloor.get(viewer) === floor.name) return;
+      if (viewerFloor.get(viewer)?.name === floor.name) return;
       for (const piece of floor.parts) viewer.send(piece);
-      viewerFloor.set(viewer, floor.name);
+      viewerFloor.set(viewer, { name: floor.name, allowance: floor.wireBytes });
     }
 
     function requestSnapshot(viewer) {
@@ -309,7 +311,9 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
       for (const viewer of viewers) {
         if (nextMap && asleep.has(viewer) && asleep.get(viewer) !== nextMap) asleep.set(viewer, nextMap);
         else if (!protocol && !ready.has(viewer)) continue;
-        if (viewer.bufferedAmount > 4 * 1024 * 1024) viewer.terminate();
+        const pending = viewerFloor.get(viewer);
+        if (pending?.allowance) pending.allowance = Math.min(pending.allowance, viewer.bufferedAmount || 0);
+        if (viewer.bufferedAmount > 4 * 1024 * 1024 + (pending?.allowance || 0)) viewer.terminate();
         else if (viewer.readyState === WebSocket.OPEN) {
           if (nextMap || (!binary && packet.startsWith('42["welcome"'))) sendFloor(viewer);
           viewer.send(packet, { binary });

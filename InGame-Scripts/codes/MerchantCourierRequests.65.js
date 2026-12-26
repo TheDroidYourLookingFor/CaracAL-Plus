@@ -183,17 +183,14 @@ var courierEmptyVisits = {};
 function courierRequestStamp(request) {
     if (!courierRequestRecipient(request) || !request.courier) return null;
     var pickupItems = Array.isArray(request.courier.pickupItems) ? request.courier.pickupItems.map(function (item) {
-        return [item && item.name || null, item && item.level || 0,
-            item && item.quantity || 1, item && item.disposition || null];
+        return JSON.stringify([item && item.name || null, item && item.level || 0,
+            item && item.quantity || 1, item && item.disposition || null]);
     }) : [];
-    pickupItems.sort(function (a, b) {
-        var left = JSON.stringify(a), right = JSON.stringify(b);
-        return left < right ? -1 : (left > right ? 1 : 0);
-    });
-    return JSON.stringify([courierRequestRecipient(request), request.courier.pickupCount,
-        pickupItems, request.courier.gearRequest || null, request.courier.freeSlots, request.courier.vitalityElixirCount,
+    pickupItems.sort();
+    return JSON.stringify([courierRequestRecipient(request), request.courier.pickupCount]).slice(0, -1) +
+        ",[" + pickupItems.join(",") + "]," + JSON.stringify([request.courier.gearRequest || null, request.courier.freeSlots, request.courier.vitalityElixirCount,
         request.courier.vitalityElixirNeed, request.courier.tomeCount, request.courier.tomeTarget, request.courier.boostersMissing || null, request.courier.potionTrigger,
-        request.courier.hpNeeded, request.courier.mpNeeded, request.equipment]);
+        request.courier.hpNeeded, request.courier.mpNeeded, request.equipment]).slice(1);
 }
 
 function courierRequestBlocked(request) {

@@ -492,12 +492,17 @@ function trioSharedTurn(leader, goal) {
     if (!travel || travel.town || travel.transporting || !travel.observedAt || now() - travel.observedAt > 2000) return null;
     var visible = trioVisiblePlayer(CONFIG.leader);
     var anchor = visible && visible.map === character.map && visible.in === character.in ? visible : leader;
+    var next = travel.nativeMoving && travel.nextWaypoint;
     var steps = [anchor.moving && { map: anchor.map, x: anchor.going_x, y: anchor.going_y },
-        travel.characterMoving && travel.activeMoveGoal, travel.nativeMoving && travel.nextWaypoint];
+        travel.characterMoving && travel.activeMoveGoal, next];
     for (var point of steps) {
         if (!point || point.map !== character.map || point.town || point.transport || point.leave ||
             !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
             Math.hypot(point.x - character.x, point.y - character.y) < 8 || !can_move_to(point.x, point.y)) continue;
+        if (point === travel.activeMoveGoal && next && !next.transport && !next.town && !next.leave &&
+            next.map === character.map && Number.isFinite(next.x) && Number.isFinite(next.y) &&
+            (character.x - point.x) * (next.x - point.x) + (character.y - point.y) * (next.y - point.y) > 0 &&
+            can_move_to(next.x, next.y)) continue;
         return { map: character.map, x: point.x, y: point.y, sharedTurn: true };
     }
     if (Number.isFinite(anchor.x) && Number.isFinite(anchor.y) &&
@@ -969,7 +974,7 @@ function trioRouteMembers() {
         if (!player || player.rip || (state && (state.scriptPaused || state.resting)) ||
             (player.map ?? state?.map) !== character.map || (player.in ?? state?.instance) !== character.in ||
             !Number.isFinite(player.x) || !Number.isFinite(player.y) || !(player.speed > 0)) continue;
-        peers.push({map: character.map, in: character.in, x: player.x, y: player.y, speed: player.speed,
+        peers.push({name: name, map: character.map, in: character.in, x: player.x, y: player.y, speed: player.speed,
             useTown: !player.targets && !(player.c && player.c.town)});
     }
     return peers;
@@ -1024,16 +1029,13 @@ var packHold = { key: "", packs: [], since: 0, cleared: false };
 
 /** Spawns of a monster on this map that attack whoever comes near and hit hard together: { box, margin }. */
 function trioDangerousPacks(type) {
-    var key = character.map + "|" + type;
+    var key = character.map + "|" + character.in + "|" + type;
     if (packHold.key === key) return packHold.packs;
     var base = G.monsters[type] || {}, map = G.maps[character.map] || {};
-    var defense = base.damage_type === "pure" ? 1 : base.damage_type === "magical" ?
-        defenseMultiplier((character.resistance || 0) - (base.rpiercing || 0)) : defenseMultiplier((character.armor || 0) - (base.apiercing || 0));
-    var hits = (base.attack || 0) * defense * (base.frequency || 1);
     packHold = { key: key, since: 0, cleared: false, packs: (map.monsters || []).filter(function (pack) {
-        return pack.type === type && pack.boundary && ((base.aggro || 0) > 0.9 || (base.rage || 0) > 0.9) && hits * pack.count * 10 > character.max_hp * 0.4;
+        return pack.type === type && pack.boundary && ((base.aggro || 0) > 0.9 || (base.rage || 0) > 0.9);
     }).map(function (pack) {
-        return { box: Array.isArray(pack.rage) ? pack.rage : pack.boundary, margin: Math.max(90, Math.min(300, (base.range || 0) + 60)) };
+        return { count: pack.count, box: Array.isArray(pack.rage) ? pack.rage : pack.boundary, margin: Math.max(90, Math.min(300, (base.range || 0) + 60)) };
     }) };
     return packHold.packs;
 }
@@ -1044,7 +1046,7 @@ function trioTogether() {
     return TEAM.every(function (name) {
         if (name === character.name) return true;
         var state = states.find(function (entry) { return entry.name === name; });
-        if (!state || state.rip || state.hp === 0 || (state.updatedAt && now() - state.updatedAt > 3000)) return false;
+        if (!state || state.rip || state.hp === 0 || !Number.isFinite(state.updatedAt) || now() - state.updatedAt > 3000 || state.updatedAt > now() + 1000) return false;
         var healer = typeof CONFIG !== "undefined" && CONFIG.healer === name;
         if (state.scriptPaused || state.resting) return !healer;
         var mate = trioVisiblePlayer(name) || state;
@@ -1063,15 +1065,25 @@ function trioPackHold(leader) {
     if (!type || TEAM.length < 2 || character.cave || character.rip || typeof bossInterruptState !== "undefined" && bossInterruptState) return false;
     var packs = trioDangerousPacks(type);
     if (!packs.length) return false;
-    var nearest = Infinity, near = false;
+    var base = G.monsters[type] || {};
+    var defense = base.damage_type === "pure" ? 1 : base.damage_type === "magical" ?
+        defenseMultiplier((character.resistance || 0) - (base.rpiercing || 0)) : defenseMultiplier((character.armor || 0) - (base.apiercing || 0));
+    var hits = (base.attack || 0) * defense * (base.frequency || 1);
+    var nearest = Infinity, approach = null;
     packs.forEach(function (pack) {
+        if (!(hits * pack.count * 10 > character.max_hp * 0.4)) return;
         var away = Math.hypot(Math.max(pack.box[0] - character.x, 0, character.x - pack.box[2]), Math.max(pack.box[1] - character.y, 0, character.y - pack.box[3]));
-        nearest = Math.min(nearest, away);
-        if (away <= pack.margin) near = true;
+        if (away <= pack.margin && away < nearest) {
+            nearest = away;
+            approach = pack;
+        }
     });
-    if (nearest > 600) packHold.cleared = false;
-    if (!near) packHold.since = 0;
-    if (!near || packHold.cleared) return false;
+    if (packHold.approach !== approach) {
+        packHold.approach = approach;
+        packHold.since = 0;
+        packHold.cleared = false;
+    }
+    if (!approach || packHold.cleared) return false;
     if (nearest === 0 || !trioLeads && leader.targetId && leader.targetLive) {
         packHold.cleared = true;
         return false;

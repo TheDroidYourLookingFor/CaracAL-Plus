@@ -217,8 +217,6 @@ function currentTargetSnapshot() {
     };
 }
 
-var _lastKnownSafeTeamStates = {};
-
 function trioTravelDiagnosticsSnapshot(timestamp) {
     function read(object, key) { try { return object == null ? undefined : object[key]; } catch (_) { return undefined; } }
     function finite(value) { return typeof value === "number" && Number.isFinite(value) ? value : null; }
@@ -496,7 +494,7 @@ function mergeVisiblePartyState(state, visible) {
 
 function rememberState(state) {
     if (!state || !isTeammate(state.name)) return;
-    if (!state.updatedAt) state.updatedAt = now();
+    if (!Number.isFinite(state.updatedAt) || state.updatedAt <= 0 || state.updatedAt > now() + 1000) return;
     var previous = teamState[state.name];
     if (previous && previous.updatedAt && state.updatedAt < previous.updatedAt) return;
     teamState[state.name] = state;
@@ -524,17 +522,7 @@ function freshTeamStates() {
             mergeVisiblePartyState(state, visible);
         }
         if (state && currentTime - state.updatedAt <= CONFIG.teammateTimeoutMs) {
-            _lastKnownSafeTeamStates[name] = {
-                state: Object.assign({}, state),
-                seenAt: currentTime
-            };
             states.push(state);
-            return;
-        }
-
-        var lastKnownSafe = _lastKnownSafeTeamStates[name];
-        if (lastKnownSafe && currentTime - lastKnownSafe.seenAt <= TRIO_STATE_CACHE_MS * 2) {
-            states.push(Object.assign({}, lastKnownSafe.state, { updatedAt: currentTime }));
         }
     });
 
@@ -579,13 +567,25 @@ function freshWarriorState() {
     return leaderTime === null ? null : leader;
 }
 
+var trioLastFullAt = 0;
+
+/** Only suppress redundant idle writes between full heartbeats. Movement, combat and inventory changes always go out immediately. */
 function publishOwnState(state) {
     state = state || ownState();
     rememberState(state);
 
-    var stateJSON = JSON.stringify(state);
-    if (stateJSON === _lastPublishedStateJSON) return;
-    _lastPublishedStateJSON = stateJSON;
-    _dashboardDirty = true;
-    set(teamStateKey(character.name), state);
+    var key = teamStateKey(character.name);
+    var travel = state.travelDiagnostics;
+    var idle = !state.targetLive && !state.targetPosition && !state.destination && !state.town &&
+        !(travel && (travel.characterMoving || travel.nativeMoving || travel.routeActive || travel.transporting));
+    var signature = idle ? JSON.stringify({
+        ...state, updatedAt: 0, travelDiagnostics: travel && {
+            ...travel, observedAt: 0, attemptAgeMs: 0, followerProgressAgeMs: 0, followerSearchAgeMs: 0
+        }
+    }) : null;
+    if (signature && signature === _lastPublishedStateJSON && state.updatedAt >= trioLastFullAt &&
+        state.updatedAt - trioLastFullAt < 1000) return;
+    if (set(key, state) === false) return;
+    _lastPublishedStateJSON = signature;
+    trioLastFullAt = state.updatedAt;
 }

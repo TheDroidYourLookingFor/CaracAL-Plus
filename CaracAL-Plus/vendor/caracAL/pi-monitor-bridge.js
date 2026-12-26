@@ -17602,6 +17602,11 @@
     body.appendChild(table);
   }
 
+  window.addEventListener("message", ({ data, source }) => {
+    if (data?.type !== "caracal-hub-diagnostics" || !Array.from(document.querySelectorAll(".clive-hub-frame")).some((frame) => frame.contentWindow === source)) return;
+    const whole = (value) => (Number.isFinite(value) ? Math.round(value) : null);
+    characterLatencyPanel.drawing = { at: Date.now(), medianMs: whole(data.medianMs), p95Ms: whole(data.p95Ms), wakeMs: whole(data.wakeMs) };
+  });
   function characterLatencyPanel() {
     const box = style(document.createElement("section"), {
       margin: "0 0 14px", color: "#eee", font: "13px system-ui, sans-serif", fontVariantNumeric: "tabular-nums",
@@ -17617,7 +17622,18 @@
     heading.append(label, updated);
     box.append(heading, table, note);
 
-    function render(rows) {
+    const traffic = style(document.createElement("div"), { background: "#1c2028", border: "1px solid #383e49", borderRadius: "5px", padding: "8px 10px", margin: "5px 0 0", fontSize: "12px", lineHeight: "1.5", color: "#c0cee2" });
+    box.append(traffic);
+    /** What the pages cost: data sent by the server, and how smoothly the game view on screen draws. */
+    function showTraffic(network) {
+      const lines = [], drawing = characterLatencyPanel.drawing, rate = (bytes) => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB/s" : (bytes / 1024).toFixed(1) + " KB/s";
+      if (network) lines.push("Data sent, before compression: Live view " + rate(network.streamBytesPerSec) + " · saved data " + rate(network.storageBytesPerSec) + " · other " + rate(network.otherBytesPerSec) + " · " + network.viewers + (network.viewers === 1 ? " viewer" : " viewers") + (network.pendingViewers ? ", " + network.pendingViewers + " with a slow connection" : ""));
+      if (drawing && Date.now() - drawing.at < 15000) lines.push("Game view: usually " + drawing.medianMs + " ms between pictures, 95% within " + drawing.p95Ms + " ms" + (drawing.wakeMs == null ? "" : " · " + drawing.wakeMs + " ms to come back after a pause"));
+      traffic.hidden = !lines.length;
+      traffic.textContent = "";
+      for (const line of lines) traffic.append(Object.assign(document.createElement("div"), { textContent: line }));
+    }
+    function render(rows, network) {
       const fragment = document.createDocumentFragment();
       const compact = box.clientWidth < 680;
       for (const row of rows) {
@@ -17648,6 +17664,12 @@
             " · Lost " + p.lost + " · Stalls " + p.stalls + " · Native fallbacks " + p.fallbacks +
             " · Recovered " + p.recovered;
           paths.title = "Counts reset when the game runner restarts. A fallback uses the game's built-in pathfinder.";
+          const lines = [], time = (value) => value == null ? "—" : value + " s", route = p.route;
+          if (route) lines.push((route.took == null ? "Now: " : "Last trip: ") + (route.maps || route.to) + " · " + route.reason + " · planned " + time(route.seconds) +
+            (route.took == null ? "" : ", took " + time(route.took)) + (route.slowest ? " · slowest is " + route.slowest + " with " + time(route.team) : ""));
+          if (p.trips) lines.push(p.trips + (p.trips === 1 ? " trip" : " trips") + " · planned " + time(p.planned) + " on average, took " + time(p.took) + " (waiting for the team included)");
+          if (p.town || p.door) lines.push("Measured: Town " + time(p.town) + " · door " + time(p.door) + ". The planner counts with these.");
+          for (const line of lines) paths.append(style(Object.assign(document.createElement("div"), { textContent: line }), { color: "#9fb0c8" }));
           card.append(paths);
         }
         card.append(who);
@@ -17670,6 +17692,7 @@
       }
       table.replaceChildren(fragment);
       if (!rows.length) table.textContent = "No active characters reporting.";
+      showTraffic(network);
       updated.textContent = "Updated " + new Date().toLocaleTimeString();
     }
 
@@ -17683,7 +17706,7 @@
         });
         if (!response.ok) throw Error();
         const data = await response.json();
-        if (box.isConnected) render(data.characters);
+        if (box.isConnected) render(data.characters, data.network);
       } catch (_) {
         table.textContent = "Character latency unavailable. Retrying…";
         updated.textContent = "Offline";

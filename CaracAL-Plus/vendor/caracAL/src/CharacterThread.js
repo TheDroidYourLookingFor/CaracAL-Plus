@@ -1224,6 +1224,13 @@ function reportPathfinding(sample, runner) {
       if (!Number.isSafeInteger(count) || count < 0) return;
       paths[key] = count;
     }
+    const seconds = (value) => (Number.isFinite(value) && value >= 0 && value < 100000 ? Math.round(value * 10) / 10 : null);
+    const usual = (list) => (Array.isArray(list) && list.length >= 3 ? seconds(list.slice().sort((a, b) => a - b)[list.length >> 1]) : null);
+    const { route, trips, planned, took } = counters, times = runner.__caracalTravelTimes;
+    if (route) paths.route = { to: String(route.to).slice(0, 40), maps: String(route.maps).slice(0, 160), reason: String(route.reason).slice(0, 40), slowest: String(route.slowest).slice(0, 20),
+      seconds: seconds(route.seconds), team: seconds(route.team), took: seconds(route.took) };
+    if (trips > 0) Object.assign(paths, { trips, planned: seconds(planned / trips), took: seconds(took / trips) });
+    if (times) Object.assign(paths, { town: usual(times.town), door: usual(times.door) });
     sample.paths = paths;
   } catch (_) {}
 }
