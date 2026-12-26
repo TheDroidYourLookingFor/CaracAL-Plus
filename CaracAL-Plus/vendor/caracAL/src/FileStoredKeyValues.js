@@ -15,6 +15,7 @@ class FileStoredKeyValues {
   #refactorTask;
   #isLive;
   #waiting = new Set();
+  #generation = 0;
 
   constructor(
     main_path = "garage.jsonl",
@@ -113,6 +114,7 @@ class FileStoredKeyValues {
     if (this.#readMainSignature() === this.#main_signature) return;
     const waiting = [...this.#waiting].map((key) => [key, this.#backend.get(key)]);
     this.#readFromDisk(true);
+    this.#generation++;
     for (const [key, value] of waiting) this.#backend.set(key, value);
   }
 
@@ -229,6 +231,7 @@ class FileStoredKeyValues {
     if (this.#isLive(key)) {
       if (this.#backend.get(key) !== value) {
         this.#backend.set(key, value);
+        this.#generation++;
         this.#waiting.add(key);
       }
       return this;
@@ -240,6 +243,7 @@ class FileStoredKeyValues {
           encoding: "utf8",
         });
         this.#backend.set(key, value);
+        this.#generation++;
         this.#main_signature = this.#readMainSignature();
       }
       return this;
@@ -252,7 +256,7 @@ class FileStoredKeyValues {
       fs.appendFileSync(this.#main_path, JSON.stringify({ [key]: null }) + "\n", {
         encoding: "utf8",
       });
-      this.#backend.delete(key);
+      if (this.#backend.delete(key)) this.#generation++;
       this.#waiting.delete(key);
       this.#main_signature = this.#readMainSignature();
       return this;
@@ -270,6 +274,7 @@ class FileStoredKeyValues {
           encoding: "utf8",
         });
       }
+      if (this.#backend.size) this.#generation++;
       this.#backend.clear();
       this.#waiting.clear();
       this.#main_signature = this.#readMainSignature();
@@ -279,6 +284,10 @@ class FileStoredKeyValues {
 
   get(key) {
     return this.#backend.get(key);
+  }
+
+  get generation() {
+    return this.#generation;
   }
 
   entries() {

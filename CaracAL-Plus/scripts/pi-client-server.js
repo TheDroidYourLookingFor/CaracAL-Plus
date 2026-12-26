@@ -416,10 +416,12 @@ function installHubFollow() {
 function installHubActiveGate() {
   let active = true;
   let patched = false;
-  let parked = [];
+  const parked = new Map();
+  let parkedId = 0;
   let parkTimer = 0;
   let busy = 0;
   const nextFrame = window.requestAnimationFrame.bind(window);
+  const cancelFrame = window.cancelAnimationFrame.bind(window);
   const run = (callback) => (time) => {
     const started = performance.now();
     try { callback(time); } finally { busy += performance.now() - started; }
@@ -427,21 +429,38 @@ function installHubActiveGate() {
   function unpark(now) {
     clearTimeout(parkTimer);
     parkTimer = 0;
-    const waiting = parked;
-    parked = [];
-    for (const callback of waiting) {
-      if (now) nextFrame(run(callback));
-      else try { callback(performance.now()); } catch (error) { console.error(error); }
+    for (const [id, entry] of [...parked]) {
+      if (!parked.has(id) || entry.scheduled != null) continue;
+      if (now) {
+        entry.scheduled = nextFrame((time) => {
+          if (parked.delete(id)) run(entry.callback)(time);
+        });
+      } else {
+        parked.delete(id);
+        try { entry.callback(performance.now()); } catch (error) { console.error(error); }
+      }
     }
   }
   window.requestAnimationFrame = (callback) => {
     if (active) return nextFrame(run(callback));
-    parked.push(callback);
+    const id = --parkedId;
+    parked.set(id, { callback });
     if (!parkTimer) parkTimer = setTimeout(unpark, asleepOn ? 1000 : 250);
-    return 0;
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => {
+    if (id >= 0) return cancelFrame(id);
+    const entry = parked.get(id);
+    if (entry?.scheduled != null) cancelFrame(entry.scheduled);
+    parked.delete(id);
+    if (!parked.size && parkTimer) {
+      clearTimeout(parkTimer);
+      parkTimer = 0;
+    }
   };
   let hiddenAt = 0;
   let asleepOn = "";
+  let selected = true;
   setInterval(() => {
     const socket = window.socket;
     if (active || !socket?.connected || asleepOn === socket.id || performance.now() - hiddenAt < 3000 || !patched || !Object.keys(window.entities || {}).length) return;
@@ -452,38 +471,65 @@ function installHubActiveGate() {
     if (patched || !window.renderer || typeof window.renderer.render !== "function") return patched;
     const render = window.renderer.render;
     window.renderer.render = function () {
-      if (active) return render.apply(this, arguments);
+      if (!active) return;
+      const result = render.apply(this, arguments);
+      if (wakeReady) {
+        wakeMs = Math.round(performance.now() - wakeAt);
+        wakeReady = false;
+        emitDiagnostics(performance.now());
+      }
+      return result;
     };
     return patched = true;
   }
-  window.addEventListener("message", (event) => {
-    if (event.source !== window.parent || !event.data || event.data.type !== "caracal-hub-active") return;
-    const next = Boolean(event.data.active);
+  function updateActive() {
+    const next = selected && !document.hidden;
     if (next === active) return;
     active = next;
     patch();
     if (!active) {
       hiddenAt = performance.now();
+      cancelFrame(counter);
+      clearInterval(ticker);
+      stopWakeProbe();
       return;
     }
+    startDiagnostics();
+    wakeAt = performance.now();
+    wakeReady = true;
     if (asleepOn) {
-      if (window.socket?.id === asleepOn) window.socket.emit("pi:wake");
+      if (window.socket?.id === asleepOn) {
+        if (window.socket.on && window.socket.off) {
+          wakeReady = false;
+          wakeSocket = window.socket;
+          wakeSocket.on("entities", received);
+          wakeSocket.on("new_map", received);
+          wakeSocket.on("disconnect", stopWakeProbe);
+        }
+        window.socket.emit("pi:wake");
+      }
       asleepOn = "";
     }
     window.force_draw_on = true;
     window.last_count = null;
     quietUntil = performance.now() + 1500;
     unpark(true);
+  }
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent || !event.data || event.data.type !== "caracal-hub-active") return;
+    selected = Boolean(event.data.active);
+    updateActive();
   });
+  document.addEventListener("visibilitychange", updateActive);
   const timer = setInterval(() => { if (patch()) clearInterval(timer); }, 250);
 
-  let tickAt = performance.now();
+  let tickAt, ticker, counter;
   let stuck = 0;
-  setInterval(() => {
+  function tick() {
     const at = performance.now();
-    if (active) stuck = Math.max(stuck, at - tickAt - 20);
+    stuck = Math.max(stuck, at - tickAt - 20);
     tickAt = at;
-  }, 20);
+  }
   let quietUntil = 15000;
   let sentAt = 0;
   function report(text) {
@@ -505,9 +551,40 @@ function installHubActiveGate() {
   let shownAt = countedAt;
   let busyAtLast = 0;
   let total = 0;
-  nextFrame(function count(time) {
+  let wakeAt = 0, wakeMs = null, wakeReady = false, wakeSocket = null, diagnosticsAt = 0;
+  const gaps = new Uint16Array(180);
+  let samples = 0;
+  function stopWakeProbe() {
+    wakeReady = false;
+    if (!wakeSocket) return;
+    wakeSocket.off("entities", received);
+    wakeSocket.off("new_map", received);
+    wakeSocket.off("disconnect", stopWakeProbe);
+    wakeSocket = null;
+  }
+  function received() {
+    stopWakeProbe();
+    wakeReady = true;
+  }
+  function emitDiagnostics(time) {
+    diagnosticsAt = time;
+    const recent = gaps.slice(0, Math.min(samples, gaps.length)).sort();
+    const percentile = (p) => recent[Math.ceil(recent.length * p) - 1] ?? null;
+    window.parent.postMessage({ type: "caracal-hub-diagnostics", wakeMs,
+      p95Ms: percentile(.95), medianMs: percentile(.5) }, "*");
+  }
+  function startDiagnostics() {
+    countedAt = shownAt = tickAt = diagnosticsAt = performance.now();
+    frames = best = busy = busyAtLast = total = stuck = samples = 0;
+    ticker = setInterval(tick, 20);
+    counter = nextFrame(count);
+  }
+  function count(time) {
+    if (!active) return;
     frames += 1;
     const gap = time - shownAt;
+    if (gap > 0) gaps[samples++ % gaps.length] = Math.min(65535, Math.round(gap));
+    if (time - diagnosticsAt >= 3000) emitDiagnostics(time);
     const own = total + busy - busyAtLast;
     shownAt = time;
     busyAtLast = total + busy;
@@ -525,8 +602,10 @@ function installHubActiveGate() {
       busy = 0;
       countedAt = time;
     }
-    nextFrame(count);
-  });
+    counter = nextFrame(count);
+  }
+  startDiagnostics();
+  updateActive();
 }
 
 function injectHubMinimapStyle(html, remotePath) {

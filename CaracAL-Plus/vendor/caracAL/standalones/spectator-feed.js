@@ -4,6 +4,7 @@
 module.exports = function createSpectatorFeed() {
   const frames = new Map();
   const clients = new Set();
+  const pendingViewers = new Set();
   const gears = new Map();
   const wardrobes = new Set();
   const encode = frame => "data: " + JSON.stringify(frame) + "\n\n";
@@ -42,15 +43,23 @@ module.exports = function createSpectatorFeed() {
   function subscribeSlim(res, view, every) {
     const sentAt = new Map();
     const waiting = new Map();
+    const dirty = new Map();
     let blocked = false;
-    let timer = setInterval(() => { if (!blocked) write(": keepalive\n\n"); }, 15000);
+    let closed = false;
+    const timer = setInterval(() => { if (!blocked) write(": keepalive\n\n"); }, 15000);
     timer.unref?.();
     const write = (text) => {
-      try { blocked = !res.write(text); res.flush?.(Z_SYNC_FLUSH); } catch { close(); }
+      if (closed) return;
+      try {
+        blocked = !res.write(text);
+        if (blocked && !closed) pendingViewers.add(send);
+        res.flush?.(Z_SYNC_FLUSH);
+      } catch { close(); }
     };
     const put = (name) => {
       const frame = frames.get(name);
-      if (!frame || blocked) return;
+      if (!frame || closed) return;
+      if (blocked) return dirty.set(name, null);
       sentAt.set(name, Date.now());
       let cached = compact.get(frame);
       if (!cached) compact.set(frame, cached = {});
@@ -62,6 +71,8 @@ module.exports = function createSpectatorFeed() {
         clearTimeout(waiting.get(name));
         waiting.delete(name);
         sentAt.delete(name);
+        if (view === name) gearWaits = false;
+        if (blocked) return dirty.set(name, frame);
         return write(encode(frame));
       }
       if (waiting.has(name)) return;
@@ -77,9 +88,22 @@ module.exports = function createSpectatorFeed() {
       gearWaits = blocked;
       if (!blocked) write(gears.get(name));
     };
-    const drain = () => { blocked = false; if (gearWaits) show(view); };
+    const drain = () => {
+      blocked = false;
+      pendingViewers.delete(send);
+      if (gearWaits) show(view);
+      for (const [name, stopped] of dirty) {
+        if (blocked || closed) break;
+        dirty.delete(name);
+        if (stopped) write(encode(stopped));
+        else put(name);
+      }
+    };
     function close() {
+      closed = true;
       wardrobes.delete(show);
+      pendingViewers.delete(send);
+      dirty.clear();
       clearInterval(timer);
       for (const later of waiting.values()) clearTimeout(later);
       waiting.clear();
@@ -90,8 +114,8 @@ module.exports = function createSpectatorFeed() {
     res.once("error", close);
     res.on("drain", drain);
     clients.add(send);
-    for (const name of frames.keys()) put(name);
     wardrobes.add(show);
+    for (const name of frames.keys()) put(name);
     show(view);
     return close;
   }
@@ -109,11 +133,15 @@ module.exports = function createSpectatorFeed() {
       closed = true;
       clearInterval(heartbeat);
       clients.delete(send);
+      pendingViewers.delete(send);
       pending.clear();
       res.off("drain", drain);
     }
     function write(payload) {
-      try { blocked = !res.write(payload); }
+      try {
+        blocked = !res.write(payload);
+        if (blocked && !closed) pendingViewers.add(send);
+      }
       catch { close(); }
     }
     function send(name, full) {
@@ -124,6 +152,7 @@ module.exports = function createSpectatorFeed() {
     }
     function drain() {
       blocked = false;
+      pendingViewers.delete(send);
       for (const [name, payload] of pending) {
         pending.delete(name);
         write(payload);
@@ -136,5 +165,8 @@ module.exports = function createSpectatorFeed() {
     clients.add(send);
     for (const [name, frame] of frames) send(name, () => encode(frame));
   }
-  return { frames, publish, wear, subscribe, subscribeSlim };
+  function stats() {
+    return { viewers: clients.size, pendingViewers: pendingViewers.size };
+  }
+  return { frames, publish, wear, subscribe, subscribeSlim, stats };
 };

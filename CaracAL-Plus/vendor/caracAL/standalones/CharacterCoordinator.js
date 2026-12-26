@@ -1023,7 +1023,8 @@ const httpTelemetry = {
   durationCount: 0,
   windowAccepted: 0,
   windowSent: 0,
-  windowBytesOut: 0,
+  bytes: { stream: 0, storage: 0, other: 0 },
+  traffic: [],
   windowDurationSumMs: 0,
   windowDurationCount: 0,
   lastSampleAt: Date.now(),
@@ -1034,6 +1035,9 @@ let httpTelemetryTimer = null;
 function sampleHttpTelemetry() {
   const now = Date.now();
   const elapsedSec = Math.max(0.5, (now - httpTelemetry.lastSampleAt) / 1000);
+  const { stream, storage, other } = httpTelemetry.bytes;
+  httpTelemetry.traffic.push({ start: httpTelemetry.lastSampleAt, stream, storage, other });
+  if (httpTelemetry.traffic.length > 5) httpTelemetry.traffic.shift();
   const avgMs = httpTelemetry.windowDurationCount > 0
     ? httpTelemetry.windowDurationSumMs / httpTelemetry.windowDurationCount
     : 0;
@@ -1041,7 +1045,7 @@ function sampleHttpTelemetry() {
     ts: now,
     acceptedPerSec: Math.round((httpTelemetry.windowAccepted / elapsedSec) * 100) / 100,
     sentPerSec: Math.round((httpTelemetry.windowSent / elapsedSec) * 100) / 100,
-    bytesPerSec: Math.round(httpTelemetry.windowBytesOut / elapsedSec),
+    bytesPerSec: Math.round((stream + storage + other) / elapsedSec),
     avgDurationMs: Math.round(avgMs * 10) / 10,
   });
   if (httpTelemetry.history.length > TELEMETRY_MAX_POINTS) {
@@ -1049,7 +1053,7 @@ function sampleHttpTelemetry() {
   }
   httpTelemetry.windowAccepted = 0;
   httpTelemetry.windowSent = 0;
-  httpTelemetry.windowBytesOut = 0;
+  httpTelemetry.bytes = { stream: 0, storage: 0, other: 0 };
   httpTelemetry.windowDurationSumMs = 0;
   httpTelemetry.windowDurationCount = 0;
   httpTelemetry.lastSampleAt = now;
@@ -1057,6 +1061,7 @@ function sampleHttpTelemetry() {
 
 function ensureHttpTelemetryTimer() {
   if (httpTelemetryTimer) return;
+  httpTelemetry.lastSampleAt = Date.now();
   httpTelemetryTimer = setInterval(sampleHttpTelemetry, TELEMETRY_SAMPLE_MS);
   if (typeof httpTelemetryTimer.unref === "function") httpTelemetryTimer.unref();
 }
@@ -1066,16 +1071,16 @@ function recordHttpTelemetryMiddleware(req, res, next) {
   const startedAt = process.hrtime.bigint();
   httpTelemetry.windowAccepted += 1;
   const is_stream = String(req.url).startsWith("/pi-monitor/spectator/stream");
-  let bytesWritten = 0;
+  const bucket = is_stream ? "stream" : String(req.url).startsWith("/pi-storage/") ? "storage" : "other";
   let finalized = false;
   const origWrite = res.write;
   const origEnd = res.end;
   res.write = function (chunk, encoding, cb) {
-    if (chunk) bytesWritten += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk, typeof encoding === "string" ? encoding : undefined);
+    if (chunk) httpTelemetry.bytes[bucket] += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk, typeof encoding === "string" ? encoding : undefined);
     return origWrite.apply(this, arguments);
   };
   res.end = function (chunk, encoding, cb) {
-    if (chunk) bytesWritten += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk, typeof encoding === "string" ? encoding : undefined);
+    if (chunk) httpTelemetry.bytes[bucket] += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk, typeof encoding === "string" ? encoding : undefined);
     return origEnd.apply(this, arguments);
   };
   const finalize = (aborted) => {
@@ -1084,7 +1089,6 @@ function recordHttpTelemetryMiddleware(req, res, next) {
     const durMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
     httpTelemetry.totalRequests += 1;
     httpTelemetry.windowSent += 1;
-    if (bytesWritten > 0) httpTelemetry.windowBytesOut += bytesWritten;
     if (is_stream) return;
     httpTelemetry.durationSumMs += durMs;
     httpTelemetry.durationCount += 1;
@@ -1096,6 +1100,15 @@ function recordHttpTelemetryMiddleware(req, res, next) {
   res.on("finish", () => finalize(false));
   res.on("close", () => finalize(!res.writableEnded));
   next();
+}
+
+/** Count body bytes when written, including open streams. The reverse proxy may compress the response further. */
+function network_snapshot(feed) {
+  const { traffic, bytes, lastSampleAt } = httpTelemetry;
+  const windowMs = Math.max(1, Date.now() - (traffic[0]?.start ?? lastSampleAt));
+  const rate = key => Math.round(traffic.reduce((sum, point) => sum + point[key], bytes[key]) * 1000 / windowMs);
+  return { ...feed.stats(), windowMs, streamBytesPerSec: rate("stream"),
+    storageBytesPerSec: rate("storage"), otherBytesPerSec: rate("other") };
 }
 
 function telemetry_snapshot() {
@@ -1503,12 +1516,13 @@ function lite_storage_entries(entries) {
 
 const storage_versions = {
   known: new Map(),
-  changes(snapshot, since) {
-    const prints = this.known.get(snapshot.revision) || new Map(Object.entries(snapshot.entries).map(([key, value]) =>
+  changes(snapshot, since, scope = "") {
+    const revision = scope + snapshot.revision;
+    const prints = this.known.get(revision) || new Map(Object.entries(snapshot.entries).map(([key, value]) =>
       [key, crypto.createHash("sha1").update(value).digest("base64")]));
-    const before = this.known.get(since);
-    this.known.delete(snapshot.revision);
-    this.known.set(snapshot.revision, prints);
+    const before = typeof since === "string" && this.known.get(scope + since);
+    this.known.delete(revision);
+    this.known.set(revision, prints);
     while (this.known.size > 60) this.known.delete(this.known.keys().next().value);
     if (!before) return null;
     return {
@@ -1518,6 +1532,43 @@ const storage_versions = {
     };
   },
 };
+
+/** Share one synchronous projection per storage generation, never across accounts, permissions or view types. */
+function create_storage_reader(publicEntries) {
+  const versions = { known: new Map(), changes: storage_versions.changes };
+  const projections = new Map();
+  let source, mode, account, generation;
+  return (store, storageMode, owner, authenticated, query) => {
+    if (source !== store || mode !== storageMode || account !== owner) {
+      versions.known.clear();
+      projections.clear();
+      source = store;
+      mode = storageMode;
+      account = owner;
+    }
+    const current = store.generation;
+    if (!Number.isSafeInteger(current) || generation !== current) {
+      projections.clear();
+      generation = current;
+    }
+    const view = query.lite === "1" ? "lite" : query.metrics === undefined ? "full" : query.metrics === "1" ? "metrics" : "windows";
+    const scope = (authenticated ? "private:" : "public:") + view + ":";
+    let snapshot = projections.get(scope);
+    if (!snapshot) {
+      snapshot = local_storage_snapshot(store, storageMode, entries => {
+        if (view === "lite") entries = lite_storage_entries(entries);
+        if (!authenticated) entries = publicEntries(entries);
+        return view === "metrics" || view === "windows" ? window_storage_entries(entries, view === "metrics") : entries;
+      });
+      projections.set(scope, snapshot);
+    }
+    if (query.revision === snapshot.revision) {
+      const { entries, ...metadata } = snapshot;
+      return { ok: true, ...metadata, changed: false };
+    }
+    return { ok: true, ...snapshot, ...versions.changes(snapshot, query.since, scope), changed: true };
+  };
+}
 
 function clear_local_storage_entries(local_storage) {
   const keys = typeof local_storage?.entries === "function"
@@ -1892,7 +1943,8 @@ function install_monitor_wrapper(
     }
     if (req.query.latency === "1") {
       res.setHeader("Cache-Control", "no-store");
-      return res.json({ characters: latencyRows(latencyReports) });
+      return res.json({ characters: latencyRows(latencyReports),
+        network: pi_auth.authenticated(req) ? network_snapshot(spectatorFeed) : undefined });
     }
     if (req.query.timers === "1") {
       res.setHeader("Cache-Control", "no-store");
@@ -1950,26 +2002,13 @@ function install_monitor_wrapper(
     });
   });
   wrapper.use(express.json({ limit: "4mb" }));
+  const read_storage = create_storage_reader(entries => pi_auth.filter_public_storage_entries(entries));
   wrapper.get("/pi-storage/state", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
     const local_storage = get_local_storage && get_local_storage();
     if (!local_storage) return res.status(503).json({ ok: false, error: "Storage is not ready" });
     const storage_mode = get_storage_mode ? get_storage_mode() : SHARED_STORAGE_MODE;
-    const snapshot = local_storage_snapshot(local_storage, storage_mode, entries => {
-      if (!pi_auth.authenticated(req)) entries = pi_auth.filter_public_storage_entries(entries);
-      return req.query.lite === "1" ? lite_storage_entries(entries) : req.query.metrics === undefined ? entries : window_storage_entries(entries, req.query.metrics === "1");
-    });
-    if (req.query.revision && req.query.revision === snapshot.revision) {
-      return res.json({
-        ok: true,
-        version: 1,
-        storageMode: snapshot.storageMode,
-        sharedWithPiClient: snapshot.sharedWithPiClient,
-        revision: snapshot.revision,
-        changed: false,
-      });
-    }
-    const partial = storage_versions.changes(snapshot, req.query.since);
-    return res.json({ ok: true, ...snapshot, ...partial, changed: true });
+    return res.json(read_storage(local_storage, storage_mode, get_account_info?.(), pi_auth.authenticated(req), req.query));
   });
   wrapper.post("/pi-storage/clear-all", async (req, res) => {
     const controls = get_monitor_controls && get_monitor_controls();

@@ -1,6 +1,8 @@
 "use strict";
 
 const REPLAY_LIMIT = 2 * 1024 * 1024;
+const FLOOR_LIMIT = 16 * 1024 * 1024;
+const FLOOR_TIMEOUT_MS = 15000;
 const HOME_IDLE_MS = 25000;
 const HOME_MIN_MS = 800;
 const HOME_LOST_MS = 250;
@@ -42,8 +44,11 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
     let unansweredAt = 0;
     let snapshot = [];
     let snapshotBytes = 0;
-    let floor = [];
-    let arriving = [];
+    let floor = null;
+    let arriving = null;
+    let floorTimeout;
+    let welcomeFloor = false;
+    const viewerFloor = new WeakMap();
     let heartbeat;
     let timeout;
     let ended = false;
@@ -115,13 +120,51 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
       if (map) home = { x: last.x, y: last.y };
     }
 
-    /** The game sends the drawing of a cave floor once, in pieces; a viewer who comes later gets the last complete one from here. */
+    /** Buffer one ordered bundle until its matching welcome or new_map, so a late join never starts halfway through a floor. */
     function keepFloor(packet) {
       let piece;
-      try { piece = JSON.parse(packet.slice(2))[1]; } catch { return; }
-      if (piece?.index === 0) arriving = [];
-      arriving.push(packet);
-      if (arriving.length === piece?.count) floor = arriving;
+      try { piece = JSON.parse(packet.slice(2))[1]; } catch { return discardIncoming(); }
+      if (!piece || typeof piece.run !== "string" || !/^[a-f0-9]{1,24}$/.test(piece.run) ||
+          !Number.isInteger(piece.count) || piece.count < 1 || piece.count > 1400 ||
+          typeof piece.text !== "string" || piece.text.length > 12000) return discardIncoming();
+      if (piece.index === 0) {
+        discardIncoming();
+        const key = /"floors":\[\{"key":"(zone_[a-f0-9]+_\d+)"/.exec(piece.text)?.[1];
+        arriving = { key, run: piece.run, count: piece.count, parts: [], bytes: 0 };
+        floorTimeout = setTimeout(discardIncoming, FLOOR_TIMEOUT_MS);
+        floorTimeout.unref?.();
+      }
+      if (!arriving || piece.run !== arriving.run || piece.count !== arriving.count ||
+          piece.index !== arriving.parts.length || piece.index >= piece.count ||
+          (arriving.bytes += Buffer.byteLength(piece.text)) > FLOOR_LIMIT) return discardIncoming();
+      arriving.parts.push(packet);
+    }
+
+    function discardIncoming() {
+      clearTimeout(floorTimeout);
+      arriving = null;
+    }
+
+    function selectFloor(name) {
+      if (arriving && arriving.parts.length === arriving.count && name.startsWith("zone_" + arriving.run + "_") &&
+          (!arriving.key || name === arriving.key)) floor = { name, parts: arriving.parts };
+      discardIncoming();
+      if (floor?.name !== name) floor = null;
+      return !name.startsWith("zone_") || !!floor;
+    }
+
+    function sendFloor(viewer) {
+      if (!floor) return viewerFloor.delete(viewer);
+      if (viewerFloor.get(viewer) === floor.name) return;
+      for (const piece of floor.parts) viewer.send(piece);
+      viewerFloor.set(viewer, floor.name);
+    }
+
+    function requestSnapshot(viewer) {
+      waiting.add(viewer);
+      if (waiting.size > 1) return;
+      if (follows) goHome();
+      else upstream.send('42["send_updates",{}]');
     }
 
     function stop() {
@@ -131,6 +174,8 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
       clearInterval(homeTimer);
       clearInterval(heartbeat);
       clearTimeout(timeout);
+      discardIncoming();
+      floor = null;
       upstream.terminate();
       for (const viewer of viewers) viewer.close();
       viewers.clear();
@@ -157,9 +202,10 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         }
         if (packet === '42["pi:wake"]') {
           if (!asleep.delete(viewer)) return;
+          if (snapshotBytes > REPLAY_LIMIT) return requestSnapshot(viewer);
           ready.add(viewer);
+          sendFloor(viewer);
           for (const frame of snapshot) viewer.send(frame);
-          if (snapshotBytes > REPLAY_LIMIT && follows) goHome();
           return;
         }
         if (upstream.readyState !== WebSocket.OPEN) return;
@@ -167,14 +213,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
           connecting = true;
           upstream.send("40");
         } else if (packet.startsWith('42["loaded"') && !ready.has(viewer) && !waiting.has(viewer) && !asleep.has(viewer) && handshake.has("welcome")) {
-          if (snapshotBytes > REPLAY_LIMIT) {
-            waiting.add(viewer);
-            if (waiting.size === 1) {
-              if (follows) goHome();
-              else upstream.send('42["send_updates",{}]');
-            }
-            return;
-          }
+          if (snapshotBytes > REPLAY_LIMIT) return requestSnapshot(viewer);
           ready.add(viewer);
           if (!loaded) {
             loaded = true;
@@ -184,12 +223,15 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
               homeTimer = setInterval(followCharacter, 200);
             }
           } else {
-            if (mapName(snapshot[0]).startsWith("zone_")) for (const piece of floor) viewer.send(piece);
+            sendFloor(viewer);
             for (const frame of snapshot) viewer.send(frame);
           }
         }
       });
-      for (const packet of handshake.values()) viewer.send(packet);
+      for (const [name, packet] of handshake) {
+        if (name === "welcome" && welcomeFloor) sendFloor(viewer);
+        viewer.send(packet);
+      }
     }
 
     feeds.set(key, attach);
@@ -211,15 +253,33 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         } else if (packet === "2") upstream.send("3");
         else if (packet === "3") return;
         else if (packet.startsWith("40")) handshake.set("40", packet);
-        else if (packet.startsWith('42["welcome"')) handshake.set("welcome", packet);
+        else if (packet.startsWith('42["welcome"')) {
+          let name;
+          try { name = JSON.parse(packet.slice(2))[1]?.map || ""; } catch { return stop(); }
+          if (typeof name !== "string" || !selectFloor(name)) return stop();
+          welcomeFloor = !!floor;
+          handshake.set("welcome", packet);
+        }
       }
       if (!binary && follows) trackCharacter(packet);
-      if (!binary && packet.startsWith('42["map_chunk"')) keepFloor(packet);
-      const protocol = !binary && (packet === "2" || packet.startsWith('42["map_chunk"') || packet.startsWith("0") ||
+      if (!binary && packet.startsWith('42["map_chunk"')) return keepFloor(packet);
+      const protocol = !binary && (packet === "2" || packet.startsWith("0") ||
         packet.startsWith("40") || packet.startsWith('42["welcome"'));
       if (!binary && (packet.startsWith('42["new_map"') || packet.startsWith('42["entities"') ||
           packet.startsWith('42["disappear"') || packet.startsWith('42["death"'))) {
         const map = packet.startsWith('42["new_map"');
+        if (map) {
+          if (!selectFloor(mapName(packet))) return stop();
+          if (welcomeFloor) {
+            const welcome = JSON.parse(handshake.get("welcome").slice(2));
+            let here;
+            try { here = JSON.parse(packet.slice(2))[1]; } catch { return stop(); }
+            if (!here?.name) return stop();
+            Object.assign(welcome[1], { map: here.name, in: here.in, x: here.x, y: here.y });
+            handshake.set("welcome", "42" + JSON.stringify(welcome));
+            welcomeFloor = !!floor;
+          }
+        }
         let full = false;
         if (packet.startsWith('42["entities"') && packet.includes('"type":"all"')) {
           try { full = JSON.parse(packet.slice(2))[1]?.type === "all"; } catch { return; }
@@ -227,7 +287,10 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         if (map || full) {
           const base = !map && snapshot[0]?.startsWith('42["new_map"') ? snapshot[0] : null;
           for (const viewer of waiting) {
-            if (base && viewer.readyState === WebSocket.OPEN) viewer.send(base);
+            if (base && viewer.readyState === WebSocket.OPEN) {
+              sendFloor(viewer);
+              viewer.send(base);
+            }
             ready.add(viewer);
           }
           waiting.clear();
@@ -242,12 +305,15 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         if (snapshotBytes <= REPLAY_LIMIT) snapshot.push(packet);
         else snapshot = snapshot[0]?.startsWith('42["new_map"') ? [snapshot[0]] : [];
       }
-      const nextMap = !binary && asleep.size ? mapName(packet) : "";
+      const nextMap = !binary ? mapName(packet) : "";
       for (const viewer of viewers) {
         if (nextMap && asleep.has(viewer) && asleep.get(viewer) !== nextMap) asleep.set(viewer, nextMap);
         else if (!protocol && !ready.has(viewer)) continue;
         if (viewer.bufferedAmount > 4 * 1024 * 1024) viewer.terminate();
-        else if (viewer.readyState === WebSocket.OPEN) viewer.send(packet, { binary });
+        else if (viewer.readyState === WebSocket.OPEN) {
+          if (nextMap || (!binary && packet.startsWith('42["welcome"'))) sendFloor(viewer);
+          viewer.send(packet, { binary });
+        }
       }
     });
   };

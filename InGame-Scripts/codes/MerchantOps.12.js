@@ -493,6 +493,56 @@ async function runMarketWithBackoff() {
     }
 }
 
+var standBuyersOff = {};
+
+/** Buy orders on the stands he can see for something he is about to sell to a vendor, when the player pays more. The best one first. */
+function standBuyers() {
+    var offers = [];
+    explicitSellCandidates().forEach(function (candidate) {
+        var index = character.items.findIndex(function (item) { return item && explicitSellIdentity(item) === candidate.identity; }), item = character.items[index];
+        if (!item || item.p) return;
+        var vendor = computedItemValue(item), most = merchantLootSellQuantity(item);
+        Object.values(parent.entities).forEach(function (player) {
+            if (!player || player.type !== "character" || !player.stand || player.map !== character.map || distance(character, player) > 1200) return;
+            Object.keys(player.slots || {}).forEach(function (slot) {
+                var order = player.slots[slot];
+                if (!/^trade/.test(slot) || !order || !order.b || order.name !== item.name || itemLevel(order) !== itemLevel(item) || !(order.price > vendor)) return;
+                if (now() < (standBuyersOff[player.name + order.rid] || 0)) return;
+                offers.push({ player: player, slot: slot, rid: order.rid, item: item, price: order.price, quantity: Math.min(most, itemQty(order)), gain: (order.price - vendor) * Math.min(most, itemQty(order)) });
+            });
+        });
+    });
+    return offers.sort(function (a, b) { return b.price - a.price; });
+}
+
+/** Sells to players what their buy orders pay better than a vendor, and goes back to the shop when he had to walk. Returns the gold. */
+async function sellToStands(owner) {
+    var earned = 0, walked = false;
+    for (var turn = 0; turn < 12; turn++) {
+        var offer = standBuyers()[0];
+        if (!offer) break;
+        merchantOperationCheckpoint(owner);
+        if (distance(character, offer.player) > 350) {
+            walked = true;
+            await merchantOperationAwait(merchantGo({ map: character.map, x: offer.player.real_x || offer.player.x, y: offer.player.real_y || offer.player.y }, { useTown: false }), owner);
+        }
+        merchantOperationCheckpoint(owner);
+        try {
+            await merchantAwait("Sale to a player", trade_sell(offer.player, offer.slot, offer.quantity), owner);
+            earned += offer.price * offer.quantity;
+            merchantActivity("market", "Sold " + offer.quantity + " x " + (G.items[offer.item.name].name || offer.item.name) + " to " + offer.player.name + " for " + offer.price.toLocaleString("en-US") + " gold each.", "success");
+            await merchantOperationAwait(sleep(300), owner);
+        } catch (error) {
+            merchantOperationCheckpoint(owner);
+            if (error && error.merchantInterrupted) throw error;
+            standBuyersOff[offer.player.name + offer.rid] = now() + 600000;
+        }
+        invalidateInventoryCaches();
+    }
+    if (walked && !merchantShopInReach()) await merchantOperationAwait(merchantGo("town", { useTown: false }), owner);
+    return earned;
+}
+
 var STAND_REQUEST_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "request", "droid_merchant_stand_request_v1");
 var STAND_STATUS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "status", "droid_merchant_stand_status_v1");
 var standJobsLook = { at: 0, jobs: [] };

@@ -714,6 +714,7 @@ async function sellCourierJunk() {
     merchantOperationCheckpoint(operationOwner);
     await merchantOperationAwait(merchantGo("town", { useTown: true }), operationOwner);
     merchantOperationCheckpoint(operationOwner);
+    if (MERCHANT_CONFIG.sellToPlayers === true) await sellToStands(operationOwner);
     var sold = 0, soldItems = 0, goldBefore = character.gold, estimatedGold = 0;
     for (var i = slots.length - 1; i >= 0; i--) {
         var slot = slots[i];
@@ -801,6 +802,7 @@ async function doOverflowCleanup(targetSlots, maxSales) {
     merchantOperationCheckpoint(operationOwner);
     await merchantOperationAwait(merchantGo("town", { useTown: true }), operationOwner);
     merchantOperationCheckpoint(operationOwner);
+    if (MERCHANT_CONFIG.sellToPlayers === true && await sellToStands(operationOwner)) candidates = overflowCandidates();
     var sold = 0;
     var soldItems = 0;
     var goldEarned = 0;
@@ -905,6 +907,7 @@ async function doExplicitSell(inPlace) {
     var shopInReach = typeof merchantShopInReach === "function" && merchantShopInReach();
     if (!inPlace && !shopInReach) await merchantOperationAwait(merchantGo("town", { useTown: true }), operationOwner);
     merchantOperationCheckpoint(operationOwner);
+    if (MERCHANT_CONFIG.sellToPlayers === true && !inPlace && await sellToStands(operationOwner)) candidates = explicitSellCandidates();
     var sold = 0, soldItems = 0, goldEarned = 0, goldBefore = character.gold;
     for (var c = 0; c < candidates.length; c++) {
         var candidate = candidates[c];

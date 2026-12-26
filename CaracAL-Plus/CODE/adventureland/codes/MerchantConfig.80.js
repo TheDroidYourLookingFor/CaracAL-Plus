@@ -221,6 +221,7 @@ var MERCHANT_CONFIG = {
     openBoxes: { weaponbox: false, armorbox: false },
 
     dismantleFireWeapons: true,
+    sellToPlayers: false,
 
     marketParcel: {
         enabled: true,
