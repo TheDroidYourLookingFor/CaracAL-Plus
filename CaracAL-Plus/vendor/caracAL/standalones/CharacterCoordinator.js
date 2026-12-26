@@ -86,7 +86,7 @@ const { createStorageAlts } = require("../src/storage-alts");
 const { createProfileReader } = require("../src/account-characters");
 const { monitorStatsResponseAsync: monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, thinSamples } = require("../src/MonitorStatsSummary");
 const monitorStatsResponseCache = new Map();
-const PROTECTED_SYNC_KEY = /^(?:CaracAL\.MarketTrends\.v1|[^.]+\.MerchantConfigUI\.(?:settings|lootRules)|cstore_droid_merchant_v[23]_settings_v1|cstore_droid_merchant_v3_loot_rules_v1_.+|[^.]+\.(?:Trio\.(?:sessionOptions|monsterHuntOptions)|Combat\.(?:monsterMode|autoTargetGoal|selectedMonster|interruptBossTypes|trainingStats|targetPerformance|monsterObservations|trainingGearSignature|autoPeakTarget))|cstore_droid_(?:monster_mode_v1|auto_target_goal_v1|selected_monster_v3|trio_interrupt_bosses_v1|training_stats_v3|target_performance_v1|monster_observations_v1|training_gear_signature_v1|auto_peak_target_v1))$/;
+const PROTECTED_SYNC_KEY = /^(?:[^.]+\.MerchantStand\.cart|CaracAL\.MarketTrends\.v1|[^.]+\.MerchantConfigUI\.(?:settings|lootRules)|cstore_droid_merchant_v[23]_settings_v1|cstore_droid_merchant_v3_loot_rules_v1_.+|[^.]+\.(?:Trio\.(?:sessionOptions|monsterHuntOptions)|Combat\.(?:monsterMode|autoTargetGoal|selectedMonster|interruptBossTypes|trainingStats|targetPerformance|monsterObservations|trainingGearSignature|autoPeakTarget))|cstore_droid_(?:monster_mode_v1|auto_target_goal_v1|selected_monster_v3|trio_interrupt_bosses_v1|training_stats_v3|target_performance_v1|monster_observations_v1|training_gear_signature_v1|auto_peak_target_v1))$/;
 const {
   SHARED_STORAGE_MODE,
   storage_paths,
@@ -2203,6 +2203,12 @@ function install_monitor_wrapper(
       });
     }
     const body = req.body && typeof req.body === "object" ? req.body : {};
+    const expected = body.expected || {};
+    const cartKeys = Object.keys(body.set || {}).filter(key => key.endsWith(".MerchantStand.cart"));
+    if (cartKeys.some(key => !Object.hasOwn(expected, key)) ||
+        Object.entries(expected).some(([key, value]) => (local_storage.get(key) ?? null) !== value)) {
+      return res.status(409).json({ ok: false, error: "The cart or pending orders changed on another device. Review the latest entries and try again." });
+    }
     if (body.clear === true && typeof local_storage.entries === "function") {
       const removed_keys = Array.from(local_storage.entries(), ([key]) => key)
         .filter((key) => !PROTECTED_SYNC_KEY.test(key));
@@ -2219,7 +2225,7 @@ function install_monitor_wrapper(
         ? mergeMarketTrendStorage(local_storage.get(key), String(value))
         : String(value);
       local_storage.set(key, string_value);
-      accepted_set[key] = string_value;
+      if (!cartKeys.includes(key)) accepted_set[key] = string_value;
     }
     if (Object.keys(accepted_set).length && typeof broadcast_local_storage === "function") {
       broadcast_local_storage({

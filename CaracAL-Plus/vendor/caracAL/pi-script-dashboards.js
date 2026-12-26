@@ -735,8 +735,9 @@
   }
   const METRICS_DASHBOARDS = new Set(["trio-combat", "trio-stats", "trio-graphs", "trio-timeline"]);
   let snapshotSeen = null;
+  let snapshotSequence = 0, onStorageSnapshot;
   async function readSnapshot() {
-    const had = snapshotSeen, open = Array.from(document.querySelectorAll("." + WINDOW_CLASS), (panel) => panel.dataset.piDashboardId), query = new URLSearchParams();
+    const sequence = ++snapshotSequence, had = snapshotSeen, open = Array.from(document.querySelectorAll("." + WINDOW_CLASS), (panel) => panel.dataset.piDashboardId), query = new URLSearchParams();
     if (!open.includes("script-storage")) query.set("metrics", open.some((id) => METRICS_DASHBOARDS.has(id)) ? "1" : "0");
     if (had) query.set("since", had.revision);
     const response = await fetch(STORAGE_ENDPOINT + "?" + query, { cache: "no-store" });
@@ -747,8 +748,12 @@
       (payload.removed || []).forEach((key) => { delete payload.entries[key]; });
     }
     snapshotSeen = { revision: payload.revision, entries: { ...payload.entries } };
+    onStorageSnapshot?.(payload, sequence);
     return payload;
   }
+  onStorageSnapshot = (snapshot, sequence) => {
+    if (!marketCheckoutBusy && sequence > marketCartApplied) marketCartApply(snapshot, sequence);
+  };
   async function readMerchantLiveState() {
     const response = await fetch(MERCHANT_LIVE_ENDPOINT, { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
@@ -1160,10 +1165,10 @@
       statusNode(panel, error.message || "The merchant action failed.", true);
     }
   }
-  async function writeEntries(set) {
+  async function writeEntries(set, expected) {
     const serialized = {};
     Object.entries(set || {}).forEach(([key, value]) => { if (SAFE_KEY_PATTERN.test(key) && !HIDDEN_KEY_PATTERN.test(key)) serialized[key] = JSON.stringify(value); });
-    const response = await fetch(SYNC_ENDPOINT, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ set: serialized }), cache: "no-store" });
+    const response = await fetch(SYNC_ENDPOINT, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ set: serialized, expected }), cache: "no-store" });
     const payload = await response.json().catch(() => ({})); if (!response.ok || !payload.ok) throw new Error(payload.error || "Shared script storage rejected the update"); activeSnapshot = payload; return payload;
   }
   async function clearAllStorage(panel, button) {
@@ -2582,7 +2587,7 @@
         statusNode(panel, "This purchase is already queued.");
         return;
       }
-      await writeEntries({ [STAND_REQUEST_KEY]: { jobs: [...jobs, { id: "stand:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), at: Date.now(), ...job }], updatedAt: Date.now() } });
+      await writeEntries({ [STAND_REQUEST_KEY]: { jobs: [...jobs, { id: "stand:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), at: Date.now(), ...job }], updatedAt: Date.now() } }, { [STAND_REQUEST_KEY]: activeSnapshot.entries[STAND_REQUEST_KEY] ?? null });
       activeSnapshot = await readSnapshot();
       renderActive(panel);
       statusNode(panel, "Sent to the Merchant. He does it when his current job is finished.");
@@ -2592,7 +2597,7 @@
   async function standCancel(panel, id) {
     try {
       activeSnapshot = await readSnapshot();
-      await writeEntries({ [STAND_REQUEST_KEY]: { jobs: standOrders().open.filter((job) => job.id !== id), updatedAt: Date.now() } });
+      await writeEntries({ [STAND_REQUEST_KEY]: { jobs: standOrders().open.filter((job) => job.id !== id), updatedAt: Date.now() } }, { [STAND_REQUEST_KEY]: activeSnapshot.entries[STAND_REQUEST_KEY] ?? null });
       activeSnapshot = await readSnapshot();
       renderActive(panel);
     } catch (error) { statusNode(panel, error.message || "Could not reach the Merchant.", true); }
@@ -2843,6 +2848,70 @@
   const marketCart = new Map();
   let marketCheckoutBusy = false;
 
+  const MARKET_CART_KEY = MERCHANT_NAME + ".MerchantStand.cart";
+  let marketCartRaw = null, marketCartApplied = 0;
+
+  /** Store only quoted slots, never the rest of the market or executable stand orders. */
+  function marketCartRecord(lines) {
+    return { updatedAt: Date.now(), items: [...lines.values()].map(({ group, offer, job }) => ({
+      name: group.name, level: group.level, p: group.p, label: group.label, q: job.q,
+      seller: offer.seller, region: offer.region, realm: offer.realm, map: offer.map,
+      x: offer.x, y: offer.y, price: offer.price,
+      listings: offer.listings.map(({ slot, rid, quantity }) => ({ slot, rid, quantity }))
+    })) };
+  }
+
+  function marketCartApply(snapshot, sequence = ++snapshotSequence) {
+    marketCartApplied = sequence;
+    const raw = signedOut() ? null : snapshot.entries?.[MARKET_CART_KEY] ?? null;
+    if (raw === marketCartRaw) return;
+    const saved = parseJson(raw), restored = new Map();
+    for (const item of Array.isArray(saved?.items) ? saved.items : []) {
+      if (!item?.name || !item.seller || !item.region || !item.realm || item.realm === "PVP" || !item.map ||
+          !Number.isSafeInteger(item.q) || item.q < 1 || !Number.isSafeInteger(item.price) || item.price < 1 ||
+          !Number.isSafeInteger(item.price * item.q) || !Array.isArray(item.listings) ||
+          item.listings.some(row => !row || !/^trade[0-9]+$/.test(row.slot) || !Number.isSafeInteger(row.quantity) || row.quantity < 1)) continue;
+      const { name, level, p, label, q, ...offer } = item;
+      const group = { name, level, p, label, key: marketKey(item) };
+      offer.server = offer.region + " " + offer.realm;
+      offer.quantity = offer.listings.reduce((sum, listing) => sum + listing.quantity, 0);
+      if (q > offer.quantity) continue;
+      restored.set(marketCartKey(group, offer), { group, offer, job: marketBuyJob(group, offer, q) });
+    }
+    marketCartRaw = raw;
+    marketCart.clear();
+    for (const [key, line] of restored) marketCart.set(key, line);
+    marketCartRefresh();
+    document.querySelectorAll("dialog.mk-cart[open]").forEach(dialog => dialog.cartDraw?.());
+  }
+
+  async function marketCartSave(panel, key, line) {
+    if (signedOut() || marketCheckoutBusy) return;
+    const next = new Map(marketCart);
+    if (line) next.set(key, line);
+    else if (key) next.delete(key);
+    else next.clear();
+    marketCheckoutBusy = true;
+    const controls = [...document.querySelectorAll(".mk-cart-add, .mk-cart-button, dialog.mk-cart button")].filter(node => !node.disabled);
+    controls.forEach(node => { node.disabled = true; });
+    document.querySelectorAll(".mk-cart-button").forEach(node => node.textContent = "Saving cart…");
+    try {
+      const snapshot = await writeEntries({ [MARKET_CART_KEY]: marketCartRecord(next) }, { [MARKET_CART_KEY]: marketCartRaw });
+      marketCartApply(snapshot);
+    } catch (error) {
+      await readSnapshot().then(snapshot => marketCartApply(snapshot)).catch(() => {});
+      const message = error.message || "Could not save the cart.";
+      statusNode(panel, message, true);
+      const note = panel.querySelector("dialog.mk-cart [role=status]");
+      if (note) note.textContent = message;
+    } finally {
+      marketCheckoutBusy = false;
+      controls.forEach(node => { if (node.isConnected && !signedOut()) node.disabled = false; });
+      marketCartRefresh();
+      if (!marketCart.size) document.querySelectorAll("dialog.mk-cart[open]").forEach(dialog => dialog.cartDraw?.());
+    }
+  }
+
   function marketCartTotal(lines) {
     return lines.reduce((sum, { job }) => sum + job.price * job.q, 0);
   }
@@ -2872,15 +2941,14 @@
       parts: marketPurchaseParts(offer, q) };
   }
 
-  function marketCartEdit(group, offer) {
+  function marketCartEdit(panel, group, offer) {
     if (marketCheckoutBusy || signedOut()) return;
     const key = marketCartKey(group, offer), current = marketCart.get(key);
     const q = offer.quantity === 1 && !current ? 1 : Number(window.prompt("Cart quantity for " + group.label + " from " + offer.seller +
       " on " + offer.server + " at " + formatNumber(offer.price) + " gold each (1–" + offer.quantity + ")", String(current?.job.q || 1)));
     if (!Number.isSafeInteger(q) || q < 1 || q > offer.quantity || !Number.isSafeInteger(q * offer.price)) return;
     const job = marketBuyJob(group, offer, q);
-    marketCart.set(key, { group, offer, job });
-    marketCartRefresh();
+    return marketCartSave(panel, key, { group, offer, job });
   }
 
   function marketCartPlan() {
@@ -2905,7 +2973,9 @@
       jobs.push({ ...job, cart, at, id: cart + ":" + jobs.length });
     }
     if (signedOut()) throw new Error("Sign in to check out.");
-    await writeEntries({ [STAND_REQUEST_KEY]: { jobs, updatedAt: at } });
+    const snapshot = await writeEntries({ [STAND_REQUEST_KEY]: { jobs, updatedAt: at }, [MARKET_CART_KEY]: { items: [] } },
+      { [STAND_REQUEST_KEY]: activeSnapshot.entries?.[STAND_REQUEST_KEY] ?? null, [MARKET_CART_KEY]: marketCartRaw });
+    marketCartApply(snapshot);
   }
 
   function marketPurchaseConflict(other, job) {
@@ -2921,7 +2991,7 @@
     const note = make("div", { class: "mk-dim", role: "status" });
     const total = make("strong", { class: "mk-gold" });
     const clear = themedButton("Clear cart", () => {
-      if (!marketCheckoutBusy && window.confirm("Remove all items from the cart?")) { marketCart.clear(); draw(); }
+      if (!marketCheckoutBusy && window.confirm("Remove all items from the cart?")) void marketCartSave(panel);
     });
     const checkout = loginOnly(themedButton("Check out", async () => {
       if (signedOut() || marketCheckoutBusy || !marketCart.size) return;
@@ -2935,15 +3005,15 @@
       try {
         await marketCartSend(lines);
       } catch (error) {
+        await readSnapshot().then(snapshot => marketCartApply(snapshot)).catch(() => {});
         note.textContent = (error.message || "Checkout could not be confirmed.") + " Check Merchant Stand before retrying.";
         return;
       } finally {
         marketCheckoutBusy = false;
         list.inert = false;
-        checkout.disabled = clear.disabled = close.disabled = false;
+        checkout.disabled = clear.disabled = !marketCart.size;
+        close.disabled = false;
       }
-      marketCart.clear();
-      marketCartRefresh();
       dialog.close();
       renderActive(panel);
       statusNode(panel, "Cart sent. Check Merchant Stand for pending purchases and results.");
@@ -2955,8 +3025,8 @@
       for (const [server, lines] of servers) {
         list.append(make("div", { class: "mk-header-row mk-cart-server" }, make("strong", { text: server }), formatNumber(marketCartTotal(lines)) + " gold"));
         for (const { group, offer, job } of lines) {
-          const edit = themedButton("Edit", () => { marketCartEdit(group, offer); draw(); });
-          const remove = themedButton("Remove", () => { marketCart.delete(marketCartKey(group, offer)); draw(); });
+          const edit = themedButton("Edit", () => marketCartEdit(panel, group, offer));
+          const remove = themedButton("Remove", () => marketCartSave(panel, marketCartKey(group, offer)));
           list.append(make("div", { class: "mk-order" },
             gameIcon(gameCatalogItem(group.name)?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level }),
             make("div", { class: "mk-name", style: { flex: "1" } }, make("strong", { text: formatNumber(job.q) + " × " + group.label }),
@@ -2970,6 +3040,7 @@
       clear.disabled = !marketCart.size;
       checkout.disabled = !marketCart.size || !Number.isSafeInteger(cost);
     }
+    dialog.cartDraw = draw;
     dialog.append(make("div", { class: "mk-header-row" }, make("strong", { text: "Shopping cart" }), close), list, note,
       make("div", { class: "mk-header-row" }, total, make("div", { class: "mk-cart-actions" }, clear, checkout)));
     dialog.addEventListener("cancel", event => { if (marketCheckoutBusy) event.preventDefault(); });
@@ -3026,7 +3097,7 @@
       if (bids) line.append(loginOnly(button));
       else {
         const key = marketCartKey(group, offer);
-        const add = themedButton(marketCart.has(key) ? "Edit cart" : "+ Cart", () => marketCartEdit(group, offer));
+        const add = themedButton(marketCart.has(key) ? "Edit cart" : "+ Cart", () => marketCartEdit(panel, group, offer));
         add.classList.add("mk-cart-add");
         add.dataset.cartKey = key;
         add.disabled = button.disabled;
