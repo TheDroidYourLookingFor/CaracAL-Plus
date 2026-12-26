@@ -680,6 +680,15 @@ function mainLoop() {
     maybeInterruptForBoss();
     maybeReassessMonster();
 
+    if (trioPackHold(leader)) {
+        if (role === "priest") {
+            trioCombatPlan = { id: null, at: now() };
+            priestCombat(null);
+        }
+        set_message("Waiting outside the pack");
+        return;
+    }
+
     var formationCount = combatFormationStates().length;
     var trioReady = !trioLeads || formationCount >= trioQuorum("minimumCombatMembers");
 

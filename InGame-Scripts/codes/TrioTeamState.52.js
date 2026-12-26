@@ -443,7 +443,7 @@ function ownState() {
                     var route = [character.map];
                     for (var step of smart.plot) {
                         if (!step.transport) continue;
-                        if (route.length >= 12 || route.includes(step.map) || /^zone_/.test(step.map)) break;
+                        if (route.length >= 12 || route.includes(step.map) && route[route.length - 2] !== step.map || /^zone_/.test(step.map)) break;
                         route.push(step.map);
                     }
                     if (route[route.length - 1] === smart.map) snapshot.routeMaps = route;

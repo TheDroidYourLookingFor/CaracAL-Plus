@@ -241,10 +241,12 @@ function merchantBaseFireWeapon(item) {
     return !(goal && !goal.finishedAt && goal.name === item.name);
 }
 
+/** Those in the bank, also counted from the saved picture of it while he is elsewhere. */
 function merchantBankFireWeapons(bank) {
-    var found = [];
+    var found = [], open = bank && bank.unlocked || {};
     Object.keys(bank || {}).forEach(function (pack) {
-        if (!/^items\d+$/.test(pack) || !Array.isArray(bank[pack]) || !bank_packs[pack] || !merchantBankFloorAllowed(bank_packs[pack][0])) return;
+        if (!/^items\d+$/.test(pack) || !Array.isArray(bank[pack]) || !bank_packs[pack]) return;
+        if (character.bank ? !merchantBankFloorAllowed(bank_packs[pack][0]) : bank_packs[pack][0] !== "bank" && !open[bank_packs[pack][0]]) return;
         bank[pack].forEach(function (item, index) { if (merchantBaseFireWeapon(item)) found.push({ item: item, pack: pack, index: index, floor: bank_packs[pack][0] }); });
     });
     return found.sort(function (a, b) { return Number(b.floor === character.map) - Number(a.floor === character.map); });

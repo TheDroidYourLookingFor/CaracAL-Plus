@@ -197,6 +197,9 @@ function computeSmartPlot(from, to, options, G) {
     const restricted = corridorSettings(options, maps, G);
     const aligned = plotWithWaypoint(from, to, restricted, G, speed);
     if (aligned) return aligned;
+    const shortcut = viaShortcut(from, to, restricted, G, speed);
+    const free = shortcut && fastestIndependentPlot(from, to, { ...options, routeMaps: undefined, waypoint: undefined }, G, speed);
+    if (shortcut && (!free || routeSeconds(shortcut, from, speed) <= routeSeconds(free, from, speed) + SHORTCUT_PATIENCE_SECONDS)) return shortcut;
     options = { ...options, routeMaps: undefined, waypoint: undefined };
   }
   const direct = plotWithWaypoint(from, to, options, G, speed);
@@ -207,7 +210,37 @@ function computeSmartPlot(from, to, options, G) {
 
 function validCorridor(maps, from, to, G) {
   return maps.length >= 2 && maps.length <= 12 && maps[0] === from.map && maps.at(-1) === to.map &&
-    maps.every((m, i) => typeof m === "string" && G.maps[m] && !m.startsWith("zone_") && maps.indexOf(m) === i);
+    maps.every((m, i) => typeof m === "string" && G.maps[m] && !m.startsWith("zone_") &&
+      (maps.indexOf(m) === i || (i === maps.indexOf(m) + 2 && maps[i - 1] !== m)));
+}
+
+const SHORTCUT_PATIENCE_SECONDS = 4;
+
+/**
+ * A route through a tunnel can revisit its starting map. Avoiding other maps alone cannot force the tunnel, so the way is planned to its door
+ * and on from behind it. Whoever has already come out of it is not sent back: the caller compares with the free route.
+ */
+function viaShortcut(from, to, options, G, speed) {
+  const maps = options.routeMaps;
+  const i = maps.findIndex((m, n) => n >= 2 && m === maps[n - 2]);
+  if (i < 2) return null;
+  const tunnel = maps[i - 1];
+  if (LOCKED_MAPS.includes(tunnel) && !options.unlocked?.[tunnel]) return null;
+  let best = null, seconds = Infinity;
+  for (const door of G.maps[maps[i - 2]].doors || []) {
+    if (door[4] !== tunnel || door[7]) continue;
+    const spawn = G.maps[tunnel].spawns?.[door[5] || 0];
+    if (!spawn) continue;
+    const entry = { map: tunnel, x: spawn[0], y: spawn[1] };
+    const first = computeRoute(from, entry, { ...options, routeMaps: maps.slice(0, i), getWithin: 0 }, G);
+    if (!first?.length || first.at(-1).x !== entry.x || first.at(-1).y !== entry.y) continue;
+    const rest = computeRoute(entry, to, { ...options, routeMaps: maps.slice(i - 1), canStep: undefined }, G);
+    if (!rest?.length) continue;
+    const route = first.concat(rest);
+    const cost = routeSeconds(route, from, speed);
+    if (cost < seconds) { seconds = cost; best = route; }
+  }
+  return best;
 }
 
 function corridorSettings(options, maps, G) {
@@ -240,8 +273,9 @@ function teamPlot(from, to, options, G, speed, direct) {
   for (const [key, maps] of choices) {
     let lead, slowest = 0, sum = 0;
     for (const member of members) {
-      const plot = member.key === key ? member.plot : fastestIndependentPlot(member.from, to,
-        corridorSettings(member.options, maps, G), G, member.speed);
+      const settings = member.key === key ? null : corridorSettings(member.options, maps, G);
+      const plot = !settings ? member.plot : fastestIndependentPlot(member.from, to, settings, G, member.speed) ||
+        viaShortcut(member.from, to, settings, G, member.speed);
       if (!plot) { slowest = Infinity; break; }
       const seconds = routeSeconds(plot, member.from, member.speed);
       slowest = Math.max(slowest, seconds);

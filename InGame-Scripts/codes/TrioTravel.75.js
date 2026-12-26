@@ -873,6 +873,11 @@ function trioAlignRoute(leader) {
         is_transporting(character) || trioCaveUnderway() || typeof __caracalALPathfind !== "function") return;
     var index = maps.indexOf(character.map);
     if (index < 0 || Math.hypot(smart.x - goal.x, smart.y - goal.y) > TRIO_FOLLOWER_RETARGET_PX) return;
+    if (index === 1 && maps[0] === leader.map) {
+        if (!smart.found) return;
+        var firstDoor = (smart.plot || []).filter(function (step) { return step.transport; })[0];
+        if (firstDoor && firstDoor.map === leader.map) return;
+    }
     smart.flags.trioRoute = maps.slice(index);
     var travel = leader.travelDiagnostics;
     if (travel && travel.nativeMoving && !travel.transporting && !travel.town &&
@@ -898,6 +903,79 @@ function trioAlignRoute(leader) {
         smart.searching = smart.found = false;
         break;
     }
+}
+
+var PACK_HOLD_MS = 90000;
+var PACK_HOLD_TOGETHER_PX = 300;
+var packHold = { key: "", packs: [], since: 0, cleared: false };
+
+/** Spawns of a monster on this map that attack whoever comes near and hit hard together: { box, margin }. */
+function trioDangerousPacks(type) {
+    var key = character.map + "|" + type;
+    if (packHold.key === key) return packHold.packs;
+    var base = G.monsters[type] || {}, map = G.maps[character.map] || {};
+    var defense = base.damage_type === "pure" ? 1 : base.damage_type === "magical" ?
+        defenseMultiplier((character.resistance || 0) - (base.rpiercing || 0)) : defenseMultiplier((character.armor || 0) - (base.apiercing || 0));
+    var hits = (base.attack || 0) * defense * (base.frequency || 1);
+    packHold = { key: key, since: 0, cleared: false, packs: (map.monsters || []).filter(function (pack) {
+        return pack.type === type && pack.boundary && ((base.aggro || 0) > 0.9 || (base.rage || 0) > 0.9) && hits * pack.count * 10 > character.max_hp * 0.4;
+    }).map(function (pack) {
+        return { box: Array.isArray(pack.rage) ? pack.rage : pack.boundary, margin: Math.max(90, Math.min(300, (base.range || 0) + 60)) };
+    }) };
+    return packHold.packs;
+}
+
+/** All members that are playing stand close together. Who is paused, resting or gone is not waited for. */
+function trioTogether() {
+    return freshTeamStates().every(function (state) {
+        if (state.name === character.name || state.scriptPaused || state.resting) return true;
+        var mate = trioVisiblePlayer(state.name) || state;
+        return !mate.rip && mate.map === character.map && distance(character, mate) <= PACK_HOLD_TOGETHER_PX;
+    });
+}
+
+/**
+ * Nobody walks alone into a pack that attacks at sight: whoever is first waits just outside for the others. Once they went in together it
+ * is over until they have left the place, so nothing is lost in the fight. True while waiting.
+ */
+function trioPackHold(leader) {
+    var type = trioLeads ? selectedMonster : leader && leader.selectedMonster;
+    if (!type || TEAM.length < 2 || character.cave || character.rip || typeof bossInterruptState !== "undefined" && bossInterruptState) return false;
+    var packs = trioDangerousPacks(type);
+    if (!packs.length) return false;
+    var nearest = Infinity, near = false;
+    packs.forEach(function (pack) {
+        var away = Math.hypot(Math.max(pack.box[0] - character.x, 0, character.x - pack.box[2]), Math.max(pack.box[1] - character.y, 0, character.y - pack.box[3]));
+        nearest = Math.min(nearest, away);
+        if (away <= pack.margin) near = true;
+    });
+    if (nearest > 600) packHold.cleared = false;
+    if (!near) packHold.since = 0;
+    if (!near || packHold.cleared) return false;
+    if (nearest === 0 || !trioLeads && leader.targetId && leader.targetLive) {
+        packHold.cleared = true;
+        return false;
+    }
+    if (characterIsUnderAttack()) return false;
+    if (!trioLeads && leader.destination && leader.destination.map === leader.map && Math.hypot(leader.destination.x - leader.x, leader.destination.y - leader.y) < 60) return false;
+    var together = trioTogether();
+    if (together || packHold.since && now() - packHold.since > PACK_HOLD_MS) {
+        if (packHold.since) {
+            trioActivity("formation", together ? "The Trio is together; going in." : "The others did not come in time; going in.", together ? "success" : "warning");
+            lastTravelAt = 0;
+            lastTravelDestination = null;
+        }
+        packHold.since = 0;
+        packHold.cleared = true;
+        return false;
+    }
+    if (!packHold.since) {
+        packHold.since = now();
+        trioActivity("formation", "Waiting for the others outside the " + ((G.monsters[type] || {}).name || type) + " pack.", "info");
+    }
+    holdTrioPosition();
+    if (trioLeads) setCoordinatedHuntDestination({ map: character.map, x: character.x, y: character.y });
+    return true;
 }
 
 function travelToTeamOrMonsters(knownLeader) {
