@@ -313,6 +313,7 @@ function trioFollowerTargetMatchesWarrior(target, leader) {
 }
 
 function trioFollowerCombatTarget(target, leader) {
+    if (target && target === trioHopperInSight()) return target;
     var liveTarget = null;
     if (target && typeof get_entity === "function") {
         try { liveTarget = get_entity(target.id); } catch (_) { liveTarget = null; }

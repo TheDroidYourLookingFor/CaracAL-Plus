@@ -1353,6 +1353,7 @@ function monsterIsSafeToClaim(monster, expectedType) {
     if (!monsterIsAttackable(monster, false)) return false;
     expectedType = expectedType || selectedMonster;
     if (monster.mtype !== expectedType) return false;
+    if (monster === trioHopperInSight()) return trioMayFight(monster);
     var definition = G.monsters[monster.mtype] || {};
     var liveMonster = liveMonsterCombatStats(monster);
     var configuredXp = typeof liveMonster.xp === "number" ? liveMonster.xp : (monster.xp || 0);

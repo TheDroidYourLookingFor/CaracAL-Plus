@@ -1411,7 +1411,7 @@ function siegeFightTick(hunt) {
     caveAttack(foe);
 }
 
-var KANE_BOSSES = { crabxx: true, franky: true, grinch: true };
+var KANE_BOSSES = { crabxx: true, franky: true };
 var KANE_WAY_OUT = { main: null, level2w: { length: 1270, x: 1937, y: -12 } };
 var KANE_REACH = 200;
 var KANE_LONGEST_WAY_MS = 90000;

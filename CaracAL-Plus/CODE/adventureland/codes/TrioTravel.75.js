@@ -16,6 +16,8 @@ function clearFollowerCombatTarget() {
 
 function currentWarriorAssistTarget() {
     if (trioLeads) return null;
+    var hopper = trioHopperInSight();
+    if (hopper) return hopper;
 
     var leader = freshWarriorState();
     if (!leader || leader.name !== CONFIG.leader || !leader.readyForParty ||
@@ -32,7 +34,7 @@ function currentWarriorAssistTarget() {
 }
 
 function followerTargetMatchesWarrior(target) {
-    if (trioLeads) return true;
+    if (trioLeads || target && target === trioHopperInSight()) return true;
     var leader = freshWarriorState();
     return !!(target && leader && leader.name === CONFIG.leader &&
         leader.readyForParty && !leader.rip && leader.hp > 0 &&
@@ -94,6 +96,9 @@ function findCombatTargetUncached() {
     if (!trioLeads) {
         return currentWarriorAssistTarget();
     }
+
+    var hopper = trioHopperInSight();
+    if (hopper && monsterIsSafeToClaim(hopper, hopper.mtype)) return hopper;
 
     var nearbyCuteBee = findNearbyCombatTarget("cutebee");
     if (nearbyCuteBee) return nearbyCuteBee;
@@ -869,7 +874,8 @@ function trioRouteFollowerToWarriorTarget(position) {
         return is_moving(character) ? "traveling" : "waiting";
     }
 
-    var started = startSmartTravel({ map: position.map, x: position.x, y: position.y, sharedTurn: !!turn }, targetChanged || !!turn);
+    var started = startSmartTravel({ map: position.map, x: position.x, y: position.y, sharedTurn: !!turn }, targetChanged || !!turn ||
+        TRIO_HOPPING_EVENT_TYPES.indexOf(position.type) !== -1 && now() - lastTravelAt > 2000);
     if (started) {
         trioActivity("movement", "Pathing to Warrior target " + position.type + " (entity " +
             position.id + ") at " + position.map + " (" + Math.round(position.x) + ", " +

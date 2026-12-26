@@ -652,9 +652,10 @@ function mainLoop() {
 
     if (trioRestStep()) return;
 
-    if ((trioHolidayRoute || trioHolidayClaim) && trioHolidayStep()) return;
+    var hopper = trioHopperInSight();
+    if (!hopper && (trioHolidayRoute || trioHolidayClaim) && trioHolidayStep()) return;
     var leaderUnavailable = !leader || leader.rip || !(leader.hp > 0) || !leader.readyForParty;
-    if (!trioLeads && role !== "priest" && leaderUnavailable) {
+    if (!trioLeads && !hopper && role !== "priest" && leaderUnavailable) {
         trioLeaderMovementHandoff(null);
         set_message("Waiting for Warrior");
         return;
@@ -667,16 +668,16 @@ function mainLoop() {
 
     if (trioGrinchWait()) return;
 
-    if (!trioLeads && trioLeaderMovementHandoff(leader)) return;
+    if (!trioLeads && !hopper && trioLeaderMovementHandoff(leader)) return;
 
-    if (handleRegroupTravel()) return;
+    if (!hopper && handleRegroupTravel()) return;
 
     if (trioLeads && (!bossInterruptState || bossInterruptState.type !== "grinch") && trioLiveEvent("grinch")) maybeInterruptForBoss();
 
     if (typeof handleMonsterHuntTrip === "function" && handleMonsterHuntTrip()) return;
 
     var currentTarget = get_targeted_monster();
-    if (maintenanceNeeded() && maintenanceActivityIsClear() && (!currentTarget || currentTarget.dead) &&
+    if (!hopper && maintenanceNeeded() && maintenanceActivityIsClear() && (!currentTarget || currentTarget.dead) &&
         !characterIsUnderAttack() && !movementIsBusy() && !travelPromise) {
         runRecurringMaintenance().catch(function (error) {
             maintenanceActive = false;
@@ -687,7 +688,7 @@ function mainLoop() {
         return;
     }
 
-    if (!courierRouteActive && (!currentTarget || currentTarget.dead) && trioHolidayStep()) return;
+    if (!hopper && !courierRouteActive && (!currentTarget || currentTarget.dead) && trioHolidayStep()) return;
 
     if (is_transporting(character) || (character.c && character.c.town) || (smart.moving && smart.town)) {
         set_message("Traveling");
@@ -813,7 +814,8 @@ function mainLoop() {
     }
     if (!trioLeads) {
         var sharedWarrior = leader;
-        var sharedTargetPosition = trioFreshWarriorTargetPosition(sharedWarrior);
+        var sharedTargetPosition = target === hopper ? { id: target.id, type: target.mtype, map: character.map, instance: character.in, x: target.x, y: target.y, leader: leader } :
+            trioFreshWarriorTargetPosition(sharedWarrior);
         setPrivateCombatTarget(target);
         if (!sharedTargetPosition || sharedTargetPosition.id !== target.id) {
             if (!is_in_range(target)) holdTrioPosition();

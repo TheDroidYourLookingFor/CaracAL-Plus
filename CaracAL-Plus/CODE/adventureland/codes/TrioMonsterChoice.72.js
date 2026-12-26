@@ -702,11 +702,25 @@ function trioSettledSpot(type, spot, reachable) {
     return spot;
 }
 
+/** The living Grinch on the screen while he is the target. What a character sees counts more than any message about him. */
+function trioHopperInSight() {
+    if (character.cave || TRIO_HOPPING_EVENT_TYPES.indexOf(selectedMonster) === -1) return null;
+    return trioVisibleEntities().filter(function (entity) {
+        return entity.type === "monster" && entity.mtype === selectedMonster && !entity.dead && entity.visible !== false && entity.hp > 0 &&
+            (!entity.map || entity.map === character.map) && Number.isFinite(entity.x) && Number.isFinite(entity.y) && distance(character, entity) < 700;
+    })[0] || null;
+}
+
 /**
  * Where a live event boss is on this server, or null. The Grinch jumps to another random player about every 20 seconds, so while
  * he is where nobody can fight him, the place to wait is the town: most players are on that map, and every way starts there.
  */
 function trioLiveEvent(monsterType) {
+    var seen = monsterType === selectedMonster && trioHopperInSight();
+    if (seen) {
+        hoppingSpot = { type: monsterType, spot: { map: character.map, x: seen.x, y: seen.y }, seenAt: now(), next: null, since: 0 };
+        return hoppingSpot.spot;
+    }
     var status = typeof parent !== "undefined" && parent.S && parent.S[monsterType];
     if (!status || !status.live || !status.map || !Number.isFinite(status.x) || !Number.isFinite(status.y)) return null;
     var map = G.maps && G.maps[status.map], hopping = TRIO_HOPPING_EVENT_TYPES.indexOf(monsterType) !== -1;

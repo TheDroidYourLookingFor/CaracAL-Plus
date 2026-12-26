@@ -67,7 +67,7 @@ function availableCombatMp() {
 
 function followerCanAttackWarriorTarget(target) {
     if (target && hurtsItself(character, target)) return false;
-    if (trioLeads) return true;
+    if (trioLeads || target && target === trioHopperInSight()) return true;
     var leader = freshWarriorState();
     return !!(target && leader && leader.name === CONFIG.leader &&
         leader.readyForParty && !leader.rip && leader.hp > 0 &&
