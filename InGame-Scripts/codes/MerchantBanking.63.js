@@ -331,7 +331,7 @@ function needsBank() {
     return (hasBankable && (freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots ||
         merchantSurplusScrollsNeedStorage() || character.items.some(merchantWaitingMaterial) ||
         merchantExplicitBankPolicyItemsNeedStorage())) ||
-        character.gold > MERCHANT_CONFIG.bank.carryGold;
+        character.gold > merchantCarryGold();
 }
 
 async function doBank(forCourierSpace) {
@@ -341,7 +341,7 @@ async function doBank(forCourierSpace) {
     var forced = mrt.forceBank;
     mrt.forceBank = false;
     var canStore = hasBankableItems(forCourierSpace) && (forced || !bankItemStorageBlocked());
-    var excess = Math.max(0, character.gold - MERCHANT_CONFIG.bank.carryGold);
+    var excess = Math.max(0, character.gold - merchantCarryGold());
     if (!forced && !canStore && !excess) return 0;
     setMerchantStep(forCourierSpace ? "Banking eligible loot to make room for courier pickups" : "Depositing excess gold and eligible loot");
     merchantOperationCheckpoint(operationOwner);
@@ -349,7 +349,7 @@ async function doBank(forCourierSpace) {
     merchantOperationCheckpoint(operationOwner);
     if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
 
-    excess = Math.max(0, character.gold - MERCHANT_CONFIG.bank.carryGold);
+    excess = Math.max(0, character.gold - merchantCarryGold());
     merchantOperationCheckpoint(operationOwner);
     if (excess) {
         try {

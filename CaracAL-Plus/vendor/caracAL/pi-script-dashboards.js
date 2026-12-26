@@ -763,6 +763,7 @@
       price: listing?.price ?? listing?.item?.price,
       p: listing?.property || "",
       side: listing?.buyerOnly ? "BUY" : (listing?.item?.side || "SELL"),
+      want: listing?.want || null, giveaway: listing?.giveaway || null, joined: listing?.joined || 0,
     })).filter((item) => item.name);
     if (!force && cached) {
       merchantStandState = {
@@ -2351,7 +2352,7 @@
     return make("article", { class: "m-listing" }, icon, make("div", { style: { minWidth: "0" } }, make("div", { class: "m-listing-name", text: name, title: name }), make("div", { class: "m-listing-meta", text: listingText(item) }), make("div", { class: "m-listing-detail", text: [owner, detail, item?.slot].filter(Boolean).join(" · ") })));
   }
   const STAND_REQUEST_KEY = MERCHANT_NAME + ".MerchantStand.request";
-  const standUi = { tab: "stand", source: "all", search: "", pick: "", q: 1, price: "", prices: new Map() };
+  const standUi = { mode: "sell", want: null, wantLevel: 0, wantQ: 1, wantSearch: "", buy: "", buyLevel: 0, minutes: 60, tab: "stand", source: "all", search: "", pick: "", q: 1, price: "", prices: new Map() };
   const standProperty = (item) => item?.p || item?.metadata?.p || "";
   const standKey = (item) => [item.name, Number(item.level) || 0, standProperty(item)].join("|");
 
@@ -2394,6 +2395,103 @@
     return { options, group, vendor };
   }
 
+  /** Prices for a buy order, the suggested one first: just above the other buyers, below what a seller asks. */
+  function standBuyPrices(item) {
+    const { group, vendor } = standPrices(item), asks = group?.asks || [], bids = group?.bids || [], usual = marketUsual(standKey(item), "SELL", Date.now() - 7 * 864e5).price, options = [];
+    const add = (label, price, note) => { if (price > 0 && !options.some((option) => option.price === price)) options.push({ label, price: Math.max(1, Math.ceil(price)), note }); };
+    if (bids[0] && !(asks[0]?.price <= bids[0].price * 1.02)) add("Suggested", bids[0].price * 1.02, `just above the best of ${bids.length} buyer${bids.length === 1 ? "" : "s"} (${bids[0].seller}, ${bids[0].server})`);
+    else if (asks[0] || usual) add("Suggested", standRound(Math.min(asks[0]?.price || Infinity, usual || Infinity) * 0.85), "15% below what it costs, nobody else asks for it");
+    else add("Suggested", standRound(Math.max(1, vendor) * 1.5), "more than a vendor pays; no other price is known");
+    if (usual) add("Usual", standRound(usual), "what it cost for most of the last seven days");
+    if (asks[0]) add("Cheapest seller", asks[0].price, `${asks[0].seller} on ${asks[0].server} sells it for this now, so you can also buy it there`);
+    return { options, group, vendor };
+  }
+
+  const standLevels = (name) => { const item = gameCatalogItem(name)?.definition || {}; return Boolean(item.upgrade || item.compound); };
+  const standStacks = (name) => Boolean(gameCatalogItem(name)?.definition?.s);
+  /** What one order or listing says, for example "for Staff +8 or higher". */
+  const standWantText = (want) => `for ${Number(want.q) > 1 ? formatNumber(want.q) + " × " : ""}${marketLabel(want)}${standLevels(want.name) ? Number(want.level) > 0 ? " or higher" : " of any level" : ""}`;
+  function standJobText(job) {
+    if (job.op === "buy") return "buying for " + formatNumber(job.price) + " each";
+    if (job.op === "offer") return standWantText(job.want);
+    if (job.op === "gift") return `giveaway for ${job.minutes} minutes`;
+    return formatNumber(job.price) + " each";
+  }
+
+  /** All items of the game to choose from: what players trade right now first, then the valuable ones. */
+  function standCatalog(search, pick, chosen) {
+    const box = make("div", { style: { display: "grid", gap: "8px" } }), list = make("div", { class: "lp-list" }), traded = new Set(), input = make("input", { type: "search", class: "gx-input", placeholder: "🔍  Search all items of the game...", value: search });
+    (isObject(merchantMarketState) ? marketGroups(merchantMarketState) : new Map()).forEach((group) => traded.add(group.name));
+    const items = (Array.isArray(trioGameData.items) ? trioGameData.items : []).filter((item) => item?.id && item.id !== "placeholder"), fill = () => {
+      const wanted = input.value.trim().toLowerCase(), found = items.filter((item) => !wanted || (item.name + " " + item.id).toLowerCase().includes(wanted));
+      found.sort((a, b) => traded.has(b.id) - traded.has(a.id) || number(b.value) - number(a.value));
+      list.replaceChildren(...found.slice(0, 80).map((item) => { const line = make("button", { type: "button", class: "gx-item st-pick" + (item.id === chosen ? " pick" : "") }, gxPicture(item.id, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel({ name: item.id }) }), make("small", { text: traded.has(item.id) ? "Traded by players right now" : safeText(item.definition?.type || "") })), make("span", { class: "t-gold", text: marketGold(marketVendor({ name: item.id })), title: "What a vendor pays" })); line.addEventListener("click", () => pick(item.id)); return line; }));
+      if (!found.length) list.append(make("div", { class: "gx-label", text: "Nothing matches." }));
+      if (found.length > 80) list.append(make("div", { class: "gx-label", text: `${found.length - 80} more. Search for them.` }));
+    };
+    input.addEventListener("input", () => { standUi.wantSearch = input.value; fill(); });
+    fill();
+    box.append(input, list);
+    return box;
+  }
+  const standField = (label, value, change, { min = 1, max = "", width = 100 } = {}) => {
+    const input = make("input", { class: "gx-input", type: "number", min: String(min), max: String(max), step: "1", value, style: { width: width + "px" } });
+    input.addEventListener("input", () => change(input.value));
+    return make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: label }), input);
+  };
+  const standChips = (options, now, use) => options.map((entry) => { const chip = make("button", { type: "button", class: "gx-pill" + (entry.price === now ? " lime" : ""), title: entry.note, text: entry.label + " " + marketGold(entry.price) }); chip.addEventListener("click", () => use(entry.price)); return chip; });
+  const standOffers = (group) => { const cards = ["asks", "bids"].map((side) => group?.[side].length && make("div", { class: "gx-card st-offers" }, make("div", { class: "gx-h", text: side === "asks" ? "Sellers" : "Buyers" }), ...group[side].slice(0, 5).map((offer) => make("div", { class: "gx-line" }, make("b", { class: "t-gold", text: marketGold(offer.price), title: formatNumber(offer.price) }), make("span", { class: "t-dim", text: "× " + formatNumber(offer.quantity) }), make("span", { text: offer.seller }), make("span", { class: "t-dim", text: offer.server }))))).filter(Boolean); return cards.length ? make("div", { class: "st-two" }, ...cards) : null; };
+
+  /** Orders to buy something: any item of the game, its level, how many and for how much. */
+  function standBuyForm(top, main, panel) {
+    const name = standUi.buy;
+    if (name) {
+      const item = { name, level: standLevels(name) ? number(standUi.buyLevel) : 0, p: "" }, { options, group, vendor } = standBuyPrices(item), gold = number(characterStateFor(MERCHANT_NAME)?.gold), saved = number((entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2"))?.value?.gold);
+      if (!(Number(standUi.price) >= 1)) standUi.price = String(options[0].price);
+      const price = make("input", { class: "gx-input", type: "number", min: "1", step: "1", value: standUi.price, style: { width: "150px" } }), total = make("span", { class: "t-gold" }), hint = make("div", { class: "gx-label" }), chips = make("div", { class: "gx-line" });
+      const put = gxButton("Put the order up", () => { const job = { op: "buy", name, level: item.level, p: "", q: Math.max(1, Math.floor(number(standUi.q, 1))), price: Math.floor(Number(price.value)) }; Object.assign(standUi, { buy: "", price: "" }); void standSend(panel, job); }, "go");
+      const show = () => {
+        standUi.price = price.value;
+        const each = Math.floor(Number(price.value)), count = Math.floor(number(standUi.q)), sum = each * count, option = options.find((entry) => entry.price === each);
+        total.textContent = each >= 1 && count >= 1 ? marketGold(sum) + " in all" : "";
+        put.disabled = !(each >= 1 && each <= 99999999999 && count >= 1 && count <= (standStacks(name) ? 9999 : 99));
+        hint.textContent = (option ? option.note[0].toUpperCase() + option.note.slice(1) + ". " : each < vendor ? "A vendor pays more: " + formatNumber(Math.round(vendor)) + ". " : "Your own price. ") + (saved + gold > 0 && sum > gold + saved ? "You do not have that much gold." : "He takes the gold along from the bank and keeps it on him while the order is up. What he buys goes into the bank.");
+        chips.replaceChildren(...standChips(options, each, (value) => { price.value = String(value); show(); }));
+      };
+      price.addEventListener("input", show); show();
+      main.append(make("div", { class: "gx-card st-order" }, gxLine(gxPicture(name, 44, { box: true }), make("div", { class: "name", text: "Buy " + marketLabel(item), style: { fontWeight: "700", fontSize: "16px", flex: "1" } }), gxButton("×", () => { Object.assign(standUi, { buy: "", price: "" }); renderActive(panel); }, "small link")),
+        gxLine(standLevels(name) ? standField("Exactly level", standUi.buyLevel, (value) => { standUi.buyLevel = Math.min(12, Math.max(0, Math.floor(number(value)))); standUi.price = ""; }, { min: 0, max: 12, width: 70 }) : null, standLevels(name) ? gxButton("Show prices", () => renderActive(panel), "small") : null, standField("Amount", standUi.q, (value) => { standUi.q = value; show(); }), make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: "Price each" }), price), total, make("span", { class: "gx-grow" }), put), chips, hint, standOffers(group)));
+    }
+    main.append(standCatalog(standUi.wantSearch, (id) => { Object.assign(standUi, { buy: id, buyLevel: 0, q: 1, price: "" }); renderActive(panel); const scroll = panel.querySelector(".gx-main"); if (scroll) scroll.scrollTop = 0; }, name));
+  }
+
+  /** The order for one of his own items that is not for gold: item for item, or a giveaway. */
+  function standSpecialForm(main, panel, chosen) {
+    const most = chosen.bag + chosen.bank, gift = standUi.mode === "gift", want = standUi.want, amount = standField(gift ? "Amount" : "You give", standUi.q, (value) => { standUi.q = value; check(); }, { max: most });
+    const put = gxButton(gift ? "Give it away" : "Put the trade up", () => {
+      const job = { op: gift ? "gift" : "offer", name: chosen.name, level: chosen.level, p: chosen.p, q: Math.floor(Number(standUi.q)) };
+      if (gift) job.minutes = Math.min(600, Math.max(5, Math.floor(number(standUi.minutes, 60))));
+      else job.want = { name: want, ...(standLevels(want) && standUi.wantLevel > 0 ? { level: standUi.wantLevel } : {}), ...(standStacks(want) ? { q: Math.max(1, Math.floor(number(standUi.wantQ, 1))) } : {}) };
+      Object.assign(standUi, { pick: "", want: null });
+      void standSend(panel, job);
+    }, "go"), hint = make("div", { class: "gx-label" });
+    const check = () => {
+      const count = Math.floor(Number(standUi.q)), valid = count >= 1 && count <= most;
+      put.disabled = !valid || !gift && !want;
+      if (gift) { hint.textContent = "Players at the stand can join. When the time is up the game picks a winner. A giveaway cannot be taken back."; return; }
+      if (!want) { hint.textContent = "Choose below what you want for it."; return; }
+      const mine = standPrices(chosen).options[0].price * count, theirs = standPrices({ name: want, level: standLevels(want) ? standUi.wantLevel : 0, p: "" }).options[0].price * (standStacks(want) ? number(standUi.wantQ, 1) : 1);
+      hint.textContent = `You give about ${marketGold(mine)}, you get about ${marketGold(theirs)}. The whole lot goes to the first player who brings it. What he gets goes into the bank.`;
+    };
+    main.append(make("div", { class: "gx-card st-order" }, gxLine(gxPicture(chosen.name, 44, { box: true }), make("div", { style: { flex: "1", minWidth: "120px" } }, make("div", { class: "name", text: marketLabel(chosen), style: { fontWeight: "700", fontSize: "16px" } }), make("small", { class: "t-dim", text: `Bag ${formatNumber(chosen.bag)} · Bank ${formatNumber(chosen.bank)}` })),
+      gift || !want ? null : gxLine(make("b", { text: "⇄" }), gxPicture(want, 44, { box: true }), make("div", { class: "name", text: marketLabel({ name: want }), style: { fontWeight: "700", fontSize: "16px" } })), gxButton("×", () => { Object.assign(standUi, { pick: "", want: null }); renderActive(panel); }, "small link")),
+      gxLine(amount, gift ? standField("Minutes", standUi.minutes, (value) => { standUi.minutes = value; }, { min: 5, max: 600 }) : null,
+        !gift && want && standLevels(want) ? standField("Lowest level", standUi.wantLevel, (value) => { standUi.wantLevel = Math.min(12, Math.max(0, Math.floor(number(value)))); check(); }, { min: 0, max: 12, width: 70 }) : null,
+        !gift && want && standStacks(want) ? standField("You get", standUi.wantQ, (value) => { standUi.wantQ = value; check(); }, { max: 9999 }) : null, make("span", { class: "gx-grow" }), !gift && want ? gxButton("Other item", () => { standUi.want = null; renderActive(panel); }, "small") : null, put), hint));
+    check();
+    if (!gift && !want) main.append(make("div", { class: "gx-h", text: "What do you want for it?" }), standCatalog(standUi.wantSearch, (id) => { Object.assign(standUi, { want: id, wantLevel: 0, wantQ: 1 }); renderActive(panel); const scroll = panel.querySelector(".gx-main"); if (scroll) scroll.scrollTop = 0; }));
+  }
+
   /** Orders the Merchant has not worked off yet, and his answers to the last ones. */
   function standOrders() {
     const jobs = entry(STAND_REQUEST_KEY)?.value?.jobs, done = entry(MERCHANT_NAME + ".MerchantStand.status")?.value?.done || {};
@@ -2423,26 +2521,30 @@
   function standListings(main, panel, items, open) {
     const waiting = new Map(open.filter((job) => job.slot).map((job) => [job.slot, job]));
     items.forEach((item) => {
-      const slot = /^trade/.test(String(item.slot)) ? String(item.slot) : "trade" + item.slot, own = { name: item.name, level: Number(item.level) || 0, p: item.p || item.property || "" }, amount = Number(item.quantity ?? item.q) || 1, price = Number(item.price) || 0, buying = item.side === "BUY";
+      const slot = /^trade/.test(String(item.slot)) ? String(item.slot) : "trade" + item.slot, own = { name: item.name, level: Number(item.level) || 0, p: item.side === "BUY" ? "" : item.p || item.property || "" }, amount = Number(item.quantity ?? item.q) || 1, price = Number(item.price) || 0, buying = item.side === "BUY";
       const { group, vendor } = standPrices(own), cheapest = group?.asks[0], job = waiting.get(slot), label = marketLabel(own);
       const input = make("input", { class: "gx-input small", type: "number", min: "1", step: "1", value: standUi.prices.get(slot) ?? price, style: { width: "118px" }, "aria-label": "Price of " + label }), save = gxButton("Change", () => { standUi.prices.delete(slot); void standSend(panel, { op: "price", slot, ...own, price: Math.floor(Number(input.value)) }); }, "small");
       const check = () => { save.disabled = !(Number(input.value) >= 1) || Math.floor(Number(input.value)) === price; };
       input.addEventListener("input", () => { standUi.prices.set(slot, input.value); check(); });
       check();
-      const note = buying ? "You are looking to buy this" : cheapest ? cheapest.price < price ? `${cheapest.seller} (${cheapest.server}) asks ${marketGold(cheapest.price)}` : "Cheapest on all servers" : vendor > price ? "A vendor pays more: " + marketGold(vendor) : "Nobody else sells it right now";
-      main.append(make("div", { class: "gx-item st-item" + (job ? " now" : "") }, gxPicture(item.name, 38), make("div", { style: { minWidth: "0" } }, make("div", { class: "name" }, label, amount > 1 ? make("span", { class: "t-dim", text: " × " + formatNumber(amount) }) : null),
-        make("small", {}, make("b", { class: "t-gold", text: formatNumber(price) }), ` each${amount > 1 ? " · " + marketGold(price * amount) + " in all" : ""} · ${note}`)),
-        item.fresh ? gxPill("Just listed", "green") : job ? gxLine(gxPill(job.op === "remove" ? "Coming off" : "New price " + marketGold(job.price), "gold"), gxButton("Undo", () => void standCancel(panel, job.id), "small link")) : gxLine(buying ? null : input, buying ? null : save, gxButton("Take off", () => void standSend(panel, { op: "remove", slot, ...own }), "small"))));
+      const plain = !item.want && !item.giveaway, bid = buying && group?.bids.find((offer) => offer.seller !== MERCHANT_NAME);
+      const note = buying ? bid?.price > price ? `${bid.seller} (${bid.server}) pays ${marketGold(bid.price)}` : "You pay the most of all buyers" : cheapest ? cheapest.price < price ? `${cheapest.seller} (${cheapest.server}) asks ${marketGold(cheapest.price)}` : "Cheapest on all servers" : vendor > price ? "A vendor pays more: " + marketGold(vendor) : "Nobody else sells it right now";
+      main.append(make("div", { class: "gx-item st-item" + (job ? " now" : "") }, gxPicture(item.name, 38), make("div", { style: { minWidth: "0" } }, make("div", { class: "name" }, buying ? make("span", { class: "gx-pill lime", text: "Buying", style: { marginRight: "6px" } }) : null, label, amount > 1 ? make("span", { class: "t-dim", text: " × " + formatNumber(amount) }) : null),
+        item.want ? make("small", { class: "gx-line", style: { gap: "5px" } }, "⇄", gxPicture(item.want.name, 22), standWantText(item.want)) : item.giveaway ? make("small", { text: `Giveaway, ${item.giveaway} min left, ${item.joined || 0} joined` }) : make("small", {}, make("b", { class: "t-gold", text: formatNumber(price) }), ` each${amount > 1 ? " · " + marketGold(price * amount) + " in all" : ""} · ${note}`)),
+        item.fresh ? gxPill("Just listed", "green") : job ? gxLine(gxPill(job.op === "remove" ? "Coming off" : "New price " + marketGold(job.price), "gold"), gxButton("Undo", () => void standCancel(panel, job.id), "small link")) : gxLine(plain ? input : null, plain ? save : null, item.giveaway ? null : gxButton("Take off", () => void standSend(panel, { op: "remove", slot, ...own }), "small"))));
     });
     if (!items.length) main.append(make("div", { class: "gx-card gx-label", text: "Nothing is on the stand. Choose something under Add items." }));
     main.append(make("div", { class: "gx-label", text: "What you put on the stand stays there until it is sold or you take it off, here or in the game. A piece that comes off stays in his bag; stacks follow the loot rules again." }));
   }
 
+  const STAND_MODES = [["sell", "Sell for gold"], ["buy", "Buy"], ["trade", "Trade for an item"], ["gift", "Give away"]];
   function standAdd(top, main, panel) {
+    top.append(gxTabs(STAND_MODES, standUi.mode, (mode) => { Object.assign(standUi, { mode, pick: "", want: null, buy: "", price: "", q: 1, wantSearch: "" }); renderActive(panel); }, true));
+    if (standUi.mode === "buy") return standBuyForm(top, main, panel);
     const stock = standStock(), rows = [...stock.values()].filter((row) => standUi.source === "all" || row[standUi.source] > 0), list = make("div", { class: "lp-list" });
     const search = make("input", { type: "search", class: "gx-input", placeholder: "🔍  Search his bag and the bank...", value: standUi.search, style: { flex: "1", minWidth: "180px" } });
     const chosen = stock.get(standUi.pick);
-    const choose = (row) => { standUi.pick = row.key; standUi.q = row.bag || row.bank; standUi.price = String(standPrices(row).options[0].price); renderActive(panel); const scroll = panel.querySelector(".gx-main"); if (scroll) scroll.scrollTop = 0; };
+    const choose = (row) => { standUi.pick = row.key; standUi.q = standUi.mode === "sell" ? row.bag || row.bank : 1; standUi.price = String(standPrices(row).options[0].price); renderActive(panel); const scroll = panel.querySelector(".gx-main"); if (scroll) scroll.scrollTop = 0; };
     const fill = () => {
       const wanted = standUi.search.trim().toLowerCase(), shown = rows.filter((row) => !wanted || (marketLabel(row) + " " + row.name).toLowerCase().includes(wanted)).map((row) => ({ ...row, worth: standPrices(row).options[0].price })).sort((a, b) => b.worth * (b.bag + b.bank) - a.worth * (a.bag + a.bank));
       list.replaceChildren(...shown.slice(0, 200).map((row) => { const line = make("button", { type: "button", class: "gx-item st-pick" + (row.key === standUi.pick ? " pick" : "") }, gxPicture(row.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(row) }), make("small", { text: [row.bag ? "Bag " + formatNumber(row.bag) : "", row.bank ? "Bank " + formatNumber(row.bank) : ""].filter(Boolean).join(" · ") })), make("span", { class: "t-gold", text: marketGold(row.worth), title: "Suggested price for one" })); line.addEventListener("click", () => choose(row)); return line; }));
@@ -2450,8 +2552,11 @@
       if (shown.length > 200) list.append(make("div", { class: "gx-label", text: `The ${shown.length - 200} least valuable are not shown. Search for them.` }));
     };
     search.addEventListener("input", () => { standUi.search = search.value; fill(); });
-    top.append(gxLine(search, gxTabs([["all", "All"], ["bag", "Bag"], ["bank", "Bank"]], standUi.source, (source) => { standUi.source = source; renderActive(panel); }, true)));
-    if (chosen) {
+    if (!chosen || standUi.mode !== "trade" || standUi.want) top.append(gxLine(search, gxTabs([["all", "All"], ["bag", "Bag"], ["bank", "Bank"]], standUi.source, (source) => { standUi.source = source; renderActive(panel); }, true)));
+    if (chosen && standUi.mode !== "sell") {
+      standSpecialForm(main, panel, chosen);
+      if (standUi.mode === "trade" && !standUi.want) return;
+    } else if (chosen) {
       const { options, group, vendor } = standPrices(chosen), most = chosen.bag + chosen.bank, price = make("input", { class: "gx-input", type: "number", min: "1", step: "1", value: standUi.price, style: { width: "150px" } }), amount = make("input", { class: "gx-input", type: "number", min: "1", max: String(most), step: "1", value: standUi.q, style: { width: "100px" } });
       const total = make("span", { class: "t-gold" }), hint = make("div", { class: "gx-label" }), chips = make("div", { class: "gx-line" }), put = gxButton("Put on the stand", () => { const job = { op: "list", name: chosen.name, level: chosen.level, p: chosen.p, q: Math.min(most, Math.max(1, Math.floor(Number(amount.value)))), price: Math.floor(Number(price.value)) }; standUi.pick = ""; void standSend(panel, job); }, "go");
       const show = () => {
@@ -2460,12 +2565,11 @@
         total.textContent = each >= 1 && count >= 1 ? marketGold(each * count) + " in all" : "";
         hint.textContent = option ? option.note[0].toUpperCase() + option.note.slice(1) + "." : each < vendor ? "A vendor pays more: " + formatNumber(Math.round(vendor)) + "." : "Your own price.";
         put.disabled = !(each >= 1 && count >= 1 && count <= most);
-        chips.replaceChildren(...options.map((entry) => { const chip = make("button", { type: "button", class: "gx-pill" + (entry.price === each ? " lime" : ""), title: entry.note, text: entry.label + " " + marketGold(entry.price) }); chip.addEventListener("click", () => { price.value = String(entry.price); show(); }); return chip; }));
+        chips.replaceChildren(...standChips(options, each, (value) => { price.value = String(value); show(); }));
       };
       price.addEventListener("input", show); amount.addEventListener("input", show); show();
-      const offers = ["asks", "bids"].map((side) => group?.[side].length && make("div", { class: "gx-card st-offers" }, make("div", { class: "gx-h", text: side === "asks" ? "Sellers" : "Buyers" }), ...group[side].slice(0, 5).map((offer) => make("div", { class: "gx-line" }, make("b", { class: "t-gold", text: marketGold(offer.price), title: formatNumber(offer.price) }), make("span", { class: "t-dim", text: "× " + formatNumber(offer.quantity) }), make("span", { text: offer.seller }), make("span", { class: "t-dim", text: offer.server }))))).filter(Boolean);
       main.append(make("div", { class: "gx-card st-order" }, gxLine(gxPicture(chosen.name, 44, { box: true }), make("div", { style: { flex: "1", minWidth: "120px" } }, make("div", { class: "name", text: marketLabel(chosen), style: { fontWeight: "700", fontSize: "16px" } }), make("small", { class: "t-dim", text: `Bag ${formatNumber(chosen.bag)} · Bank ${formatNumber(chosen.bank)} · vendor pays ${formatNumber(Math.round(vendor))}` })), gxButton("×", () => { standUi.pick = ""; renderActive(panel); }, "small link")),
-        gxLine(make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: "Amount" }), amount), make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: "Price each" }), price), total, make("span", { class: "gx-grow" }), put), chips, hint, offers.length ? make("div", { class: "st-two" }, ...offers) : null));
+        gxLine(make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: "Amount" }), amount), make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: "Price each" }), price), total, make("span", { class: "gx-grow" }), put), chips, hint, standOffers(group)));
     }
     main.append(list);
     fill();
@@ -2476,15 +2580,15 @@
     const known = Number(state.listingUpdatedAt || state.updatedAt) || 0, jobs = entry(STAND_REQUEST_KEY)?.value?.jobs;
     (Array.isArray(jobs) ? jobs : []).forEach((job) => {
       const answer = done.find((item) => item.id === job.id);
-      if (job.op === "list" && answer?.ok && answer.at > known) items.push({ slot: "trade?", name: job.name, level: job.level, p: job.p, q: job.q, price: job.price, fresh: true });
+      if (!job.slot && answer?.ok && answer.at > known) items.push({ slot: "trade?", name: job.name, level: job.level, p: job.p, q: job.q, price: job.price, side: job.op === "buy" ? "BUY" : "SELL", want: job.want, giveaway: job.op === "gift" ? job.minutes : null, fresh: true });
     });
-    const selling = items.filter((item) => item.side !== "BUY"), worth = selling.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity ?? item.q) || 1), 0), isOpen = state.stand === "Open";
+    const selling = items.filter((item) => item.side !== "BUY"), worth = selling.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity ?? item.q) || 1), 0), isOpen = state.stand === "Open", priced = items.some((item) => Number(item.price) > 0);
     gxSide(panel, gxPill(isOpen ? "Open" : "Closed", isOpen ? "green" : "red"), gxPill(items.length + " / " + slots + " slots"));
     const top = make("div", { class: "gx-top" }), main = make("div", { class: "gx-main" });
-    top.append(make("div", { class: "gx-stats" }, gxStat("Asked for everything", marketGold(worth), "t-gold"), gxStat("Merrit's gift", items.length ? isOpen ? "Ready" : "Stand is closed" : "Needs a listing", items.length && isOpen ? "t-lime" : "t-red", "", true), gxStat("Place", state.map ? `${state.map} ${Math.round(state.x)}, ${Math.round(state.y)}` : "—", "", "", true)),
+    top.append(make("div", { class: "gx-stats" }, gxStat("Asked for everything", marketGold(worth), "t-gold"), gxStat("Merrit's gift", priced ? isOpen ? "Ready" : "Stand is closed" : "Needs a priced listing", priced && isOpen ? "t-lime" : "t-red", "", true), gxStat("Place", state.map ? `${state.map} ${Math.round(state.x)}, ${Math.round(state.y)}` : "—", "", "", true)),
       gxTabs([["stand", `On the stand (${items.length})`], ["add", "Add items"]], standUi.tab, (tab) => { standUi.tab = gxTab["merchant-stand"] = tab; renderActive(panel); }));
-    const news = open.filter((job) => job.op === "list");
-    if (news.length) main.append(...news.map((job) => make("div", { class: "gx-item now st-item" }, gxPicture(job.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(job) + " × " + formatNumber(job.q) }), make("small", { text: formatNumber(job.price) + " each · goes on the stand when the Merchant has fetched it and finished his job" })), gxButton("Cancel", () => void standCancel(panel, job.id), "small link"))));
+    const news = open.filter((job) => !job.slot);
+    if (news.length) main.append(...news.map((job) => make("div", { class: "gx-item now st-item" }, gxPicture(job.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(job) + (job.q > 1 ? " × " + formatNumber(job.q) : "") }), make("small", { text: standJobText(job) + " · goes on the stand when the Merchant has fetched it and finished his job" })), gxButton("Cancel", () => void standCancel(panel, job.id), "small link"))));
     if (done[0] && Date.now() - done[0].at < 600000) main.append(make("div", { class: "gx-strip" }, make("span", { class: done[0].ok ? "t-lime" : "t-red", text: done[0].ok ? "✓ " : "✕ " }), done[0].message));
     if (standUi.tab === "add") standAdd(top, main, panel);
     else standListings(main, panel, items, open);
@@ -2522,7 +2626,7 @@
     const groups = new Map();
     (Array.isArray(state.playerStands) ? state.playerStands : []).forEach((stand) => (stand.listings || []).forEach((item) => {
       const price = Number(item.pricePerItem ?? item.price);
-      if (!item.name || !Number.isFinite(price)) return;
+      if (!item.name || item.want || item.giveaway || !Number.isFinite(price)) return;
       const key = marketKey(item);
       if (!groups.has(key)) groups.set(key, { key, name: item.name, level: Number(item.level) || 0, p: item.p || "", label: marketLabel(item), vendor: marketVendor(item), asks: [], bids: [] });
       groups.get(key)[item.side === "BUY" ? "bids" : "asks"].push({ price, quantity: Math.max(1, Number(item.quantity) || 1), seller: stand.name, server: marketServer(stand),

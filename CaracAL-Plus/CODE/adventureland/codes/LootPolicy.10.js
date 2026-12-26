@@ -482,8 +482,8 @@ function merchantLootRule(name) {
 
 function merchantLootRuleAction(item) {
     var name = typeof item === "string" ? item : item && item.name;
-    var rule = merchantLootRule(name);
-    return rule ? rule.action : "auto";
+    var rule = merchantLootRule(name), action = rule ? rule.action : "auto";
+    return (action === "sell" || action === "auto") && item && item.name && typeof standAskedFor === "function" && standAskedFor(item) ? "bank" : action;
 }
 
 function merchantLootExcessAction(item) {

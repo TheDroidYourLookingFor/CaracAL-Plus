@@ -947,7 +947,7 @@ async function runCourierTrip(operationOwner) {
 
 function courierPostCleanupBankNeeded() {
     if (!MERCHANT_CONFIG.bank.enabled) return false;
-    if (mrt.forceBank || character.gold > MERCHANT_CONFIG.bank.carryGold) return true;
+    if (mrt.forceBank || character.gold > merchantCarryGold()) return true;
     return !bankItemStorageBlocked() && hasBankableItems(false);
 }
 

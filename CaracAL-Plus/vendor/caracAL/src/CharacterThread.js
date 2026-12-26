@@ -654,6 +654,7 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
             price: item.price === undefined ? null : item.price,
             level: item.level === undefined ? null : item.level,
             giveaway: item.giveaway || null,
+            want: item.want || null,
           };
         };
         const describeSlots = (owner, slots, ownerId) => {

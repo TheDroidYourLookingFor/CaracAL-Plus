@@ -342,7 +342,7 @@ async function runMerchantRogueTrip(trip, mode) {
         if (mrt.sessionDeliveries > deliveriesBefore) await restockMerchantPotionReserve("Rogue courier return");
         merchantCheckpoint();
         var bankNeeded = MERCHANT_CONFIG.bank.enabled && (
-            mrt.forceBank || character.gold > MERCHANT_CONFIG.bank.carryGold ||
+            mrt.forceBank || character.gold > merchantCarryGold() ||
             (!bankItemStorageBlocked() && freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots && hasBankableItems(false))
         );
         if (bankNeeded) await doBank();

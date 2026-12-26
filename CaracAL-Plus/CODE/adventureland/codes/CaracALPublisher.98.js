@@ -1661,7 +1661,9 @@ function caracalV2StandRecord() {
             pricePerItem: price,
             currency: caracalText(listing.currency || listing.currencyType),
             property: caracalText(listing.p), rid: caracalText(listing.rid),
-            buyerOnly: listing.b === undefined ? null : !!listing.b
+            buyerOnly: listing.b === undefined ? null : !!listing.b,
+            want: listing.want && listing.want.name ? { name: String(listing.want.name), level: Number(listing.want.level) || 0, p: listing.want.p || "", q: Number(listing.want.q) || 1 } : null,
+            giveaway: Number(listing.giveaway) || null, joined: Array.isArray(listing.list) ? listing.list.length : null
         });
     });
     var map = null, x = null, y = null, open = null;

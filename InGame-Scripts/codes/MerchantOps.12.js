@@ -371,7 +371,7 @@ function dynamicMarketListings() {
 
     for (var slotIndex = 1; slotIndex <= cap; slotIndex++) {
         var listed = character.slots["trade" + slotIndex];
-        if (!listed || listed.b || !allowed[listed.name]) continue;
+        if (!listed || listed.b || listed.want || listed.giveaway || !allowed[listed.name]) continue;
         var listedKey = listed.name + "|" + itemLevel(listed) + "|" + listed.price;
         if (existing[listedKey]) continue;
         existing[listedKey] = true;
@@ -497,13 +497,13 @@ var STAND_REQUEST_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", 
 var STAND_STATUS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "status", "droid_merchant_stand_status_v1");
 var standJobsLook = { at: 0, jobs: [] };
 
-/** What the user ordered in the Merchant Stand window and is not done yet: list, price or remove. */
+/** What the user ordered in the Merchant Stand window and is not done yet: list (sell), buy, offer (item for item), gift, price or remove. */
 function standJobs() {
     if (now() - standJobsLook.at < 1000) return standJobsLook.jobs;
     var request = get(STAND_REQUEST_KEY), done = (get(STAND_STATUS_KEY) || {}).done || {};
     standJobsLook = { at: now(), jobs: (request && Array.isArray(request.jobs) ? request.jobs : []).filter(function (job) {
         return job && typeof job.id === "string" && !done[job.id] && now() - Number(job.at) < 24 * 3600 * 1000 && G.items[job.name] &&
-            (job.op === "remove" || Number(job.price) >= 1);
+            (job.op === "remove" || (job.op === "offer" ? job.want && G.items[job.want.name] : job.op === "gift" || Number(job.price) >= 1));
     }) };
     return standJobsLook.jobs;
 }
@@ -529,7 +529,45 @@ function standKept() {
 
 /** An item that is on its way to the stand, or a piece that came off it. No other job may sell, bank or upgrade it. */
 function standJobHolds(item) {
-    return standKept().some(function (piece) { return standJobMatches(piece, item); }) || standJobs().some(function (job) { return job.op === "list" && standJobMatches(job, item); });
+    return standKept().some(function (piece) { return standJobMatches(piece, item); }) || standJobs().some(function (job) { return STAND_FROM_BAG[job.op] && standJobMatches(job, item); });
+}
+
+var STAND_FROM_BAG = { list: true, offer: true, gift: true };
+var STAND_WANTED_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "wanted", "droid_merchant_stand_wanted_v1");
+var standWantedLook = { at: 0, list: [] };
+
+/** What the stand asks for, in buy orders and trades, and the gold the buy orders can cost. Kept for a day after the listing is gone. */
+function standWanted() {
+    if (now() - standWantedLook.at < 5000) return standWantedLook.list;
+    var saved = get(STAND_WANTED_KEY) || [], list = saved.filter(function (entry) { return now() - entry.seen < 24 * 3600 * 1000; });
+    if (character.stand) {
+        list = list.map(function (entry) { return Object.assign({}, entry, { gold: 0 }); });
+        Object.keys(character.slots).filter(function (slot) { return /^trade/.test(slot); }).forEach(function (slot) {
+            var listing = character.slots[slot], asked = listing && (listing.b ? listing : listing.want);
+            if (!asked) return;
+            var known = list.find(function (entry) { return entry.name === asked.name && entry.level === itemLevel(asked); });
+            if (!known) list.push(known = { name: asked.name, level: itemLevel(asked), gold: 0, seen: 0 });
+            known.gold += listing.b ? Number(listing.price) * itemQty(listing) : 0;
+            if (now() - known.seen > 600000) known.seen = now();
+        });
+        if (JSON.stringify(list) !== JSON.stringify(saved)) set(STAND_WANTED_KEY, list);
+    }
+    standWantedLook = { at: now(), list: list };
+    return list;
+}
+
+/** What came in through a buy order or a trade is put in the bank, whatever the rules say about such drops. */
+function standAskedFor(item) {
+    return standWanted().some(function (entry) { return entry.name === item.name && itemLevel(item) >= entry.level; });
+}
+
+function standBuyGold() {
+    return standWanted().reduce(function (sum, entry) { return sum + entry.gold; }, 0);
+}
+
+/** The gold he keeps on him: the set amount and what the buy orders on the stand can cost. */
+function merchantCarryGold() {
+    return MERCHANT_CONFIG.bank.carryGold + standBuyGold();
 }
 
 function standJobsNeeded() {
@@ -575,6 +613,13 @@ async function standFetch(job, owner) {
     if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
 }
 
+/** Puts one listing on the stand: for gold, for another item, or as a giveaway. */
+function standListing(job, index, slotName, amount) {
+    if (job.op === "offer") return trade_offer(index, slotName, job.want, amount);
+    if (job.op === "gift") return giveaway(slotName, index, amount, Math.min(600, Math.max(5, Math.floor(Number(job.minutes)) || 60)));
+    return trade(index, slotName, Math.floor(Number(job.price)), amount);
+}
+
 async function standPut(job, slotName, quantity, owner) {
     var best = -1;
     character.items.forEach(function (item, index) {
@@ -582,7 +627,7 @@ async function standPut(job, slotName, quantity, owner) {
     });
     if (best < 0) throw new Error("the item is neither in his bag nor in the bank");
     var amount = Math.min(quantity, itemQty(character.items[best]));
-    await merchantAwait("Stand listing", trade(best, slotName, Math.floor(Number(job.price)), amount), owner);
+    await merchantAwait("Stand listing", standListing(job, best, slotName, amount), owner);
     for (var until = now() + 2500; !character.slots[slotName] && now() < until;) await merchantOperationAwait(sleep(100), owner);
     if (!character.slots[slotName]) throw new Error("the game did not take the listing");
     invalidateInventoryCaches();
@@ -608,21 +653,64 @@ async function standTakeDown(job, owner) {
     return quantity;
 }
 
+function standLabel(item) {
+    return (Number(item.q) > 1 ? item.q + " x " : "") + (item.p ? String(item.p) + " " : "") + (G.items[item.name].name || item.name) + (Number(item.level) > 0 ? " +" + item.level : "");
+}
+
+/** Fetches the gold a buy order can cost and puts the order on the stand, on its own slot when only the price changes. */
+async function standBuy(job, slotName, owner) {
+    var price = Math.floor(Number(job.price)), quantity = Math.max(1, Math.floor(Number(job.q) || 1)), old = slotName && character.slots[slotName];
+    var need = standBuyGold() + price * quantity - (old && old.b ? Number(old.price) * itemQty(old) : 0);
+    if (character.gold < need && MERCHANT_CONFIG.bank.enabled) {
+        await merchantRefreshBank("market", owner);
+        var short = Math.min(need - character.gold, Number(character.bank && character.bank.gold) || 0);
+        if (short > 0) await merchantAwait("Bank withdrawal", bank_withdraw(Math.ceil(short)), owner);
+        merchantOperationCheckpoint(owner);
+    }
+    if (character.gold < price) throw new Error("there is not enough gold for even one");
+    if (!character.stand) await openStand();
+    var slot = slotName || firstFreeSlot(slotCapacity());
+    if (slot === -1) throw new Error("every slot of the stand is taken");
+    await merchantAwait("Stand listing", wishlist(slot, job.name, price, Number(job.level) || 0, quantity), owner);
+    standWantedLook.at = 0;
+    standWanted();
+}
+
 /** Does one order and returns what to tell the user. */
 async function standJobRun(job, owner) {
-    var label = (G.items[job.name].name || job.name) + (Number(job.level) > 0 ? " +" + job.level : "");
+    var label = (G.items[job.name].name || job.name) + (Number(job.level) > 0 ? " +" + job.level : ""), gold = Math.floor(Number(job.price)).toLocaleString("en-US");
+    if (job.op === "buy") {
+        await standBuy(job, null, owner);
+        return "Buying " + (Number(job.q) || 1) + " x " + label + " for " + gold + " gold each.";
+    }
     if (job.op === "remove") {
         await standTakeDown(job, owner);
         return label + " was taken off the stand.";
     }
     if (job.op === "price") {
+        if (!character.stand) await openStand();
+        var order = character.slots[job.slot];
+        if (order && order.b && order.name === job.name) {
+            await standBuy(Object.assign({}, job, { q: itemQty(order) }), job.slot, owner);
+            return "Now paying " + gold + " gold each for " + label + ".";
+        }
         var old = await standTakeDown(job, owner);
         await standPut(job, job.slot, old, owner);
-        return label + " now costs " + Math.floor(Number(job.price)).toLocaleString("en-US") + " gold each.";
+        return label + " now costs " + gold + " gold each.";
     }
     await standFetch(job, owner);
     if (!standHeld(job)) throw new Error("the item is neither in his bag nor in the bank");
     if (!character.stand) await openStand();
+    if (job.op !== "list") {
+        var place = firstFreeSlot(slotCapacity()), whole = Math.max(1, Math.floor(Number(job.q) || 1));
+        if (place === -1) throw new Error("every slot of the stand is taken");
+        if (!character.items.some(function (item) { return standJobMatches(job, item) && itemQty(item) >= whole; })) throw new Error("he has no single stack of " + whole);
+        await standPut(job, "trade" + place, whole, owner);
+        standWantedLook.at = 0;
+        standWanted();
+        var lot = standLabel({ name: job.name, level: job.level, p: job.p, q: whole });
+        return job.op === "gift" ? lot + " is given away." : lot + " is offered for " + standLabel(job.want) + (Number(job.want.level) > 0 ? " or higher" : "") + ".";
+    }
     var left = Math.min(Math.max(1, Math.floor(Number(job.q) || 1)), standHeld(job)), listed = 0;
     while (left > 0) {
         merchantOperationCheckpoint(owner);
@@ -632,12 +720,12 @@ async function standJobRun(job, owner) {
         listed += amount;
         left -= amount;
     }
-    return listed + " x " + label + " listed for " + Math.floor(Number(job.price)).toLocaleString("en-US") + " gold each.";
+    return listed + " x " + label + " listed for " + gold + " gold each.";
 }
 
 /** Works off the orders of the Merchant Stand window, one after the other. */
 async function runStandJobs() {
-    var owner = merchantOperationOwner(), jobs = standJobs().slice().sort(function (a, b) { return Number(a.op === "list") - Number(b.op === "list"); });
+    var owner = merchantOperationOwner(), jobs = standJobs().slice().sort(function (a, b) { return Number(a.op !== "remove") - Number(b.op !== "remove"); });
     for (var job of jobs) {
         merchantOperationCheckpoint(owner);
         setMerchantStep("Merchant stand: " + (G.items[job.name].name || job.name));
