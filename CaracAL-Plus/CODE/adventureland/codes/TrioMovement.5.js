@@ -669,6 +669,8 @@ function mainLoop() {
 
     if (handleRegroupTravel()) return;
 
+    if (trioLeads && (!bossInterruptState || bossInterruptState.type !== "grinch") && trioLiveEvent("grinch")) maybeInterruptForBoss();
+
     if (typeof handleMonsterHuntTrip === "function" && handleMonsterHuntTrip()) return;
 
     var currentTarget = get_targeted_monster();

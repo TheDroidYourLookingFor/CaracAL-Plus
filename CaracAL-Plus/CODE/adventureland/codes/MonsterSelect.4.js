@@ -690,6 +690,13 @@ function trioRaidRestTick(leader) {
     return true;
 }
 
+/** True while the Grinch is here to be fought or about to appear within a minute and a half: he comes before every other event, boss and gathering. */
+function trioGrinchFirst() {
+    if (enabledInterruptBossTypes().indexOf("grinch") === -1 || !CONFIG.joinLiveEvents) return false;
+    var status = parent.S && parent.S.grinch, left = status && !status.live && status.spawn ? new Date(status.spawn).getTime() - now() : Infinity;
+    return !!trioLiveEvent("grinch") || left > -10000 && left < 90000;
+}
+
 function maybeInterruptForBoss() {
     if (!trioLeads) return;
     trioWitchPublish();
@@ -700,6 +707,10 @@ function maybeInterruptForBoss() {
 
         if (monsterMode !== bossInterruptState.type) {
             bossInterruptState = null;
+            return;
+        }
+        if (bossInterruptState.type !== "grinch" && trioGrinchFirst()) {
+            resumeFromBossInterrupt(true);
             return;
         }
         if (bossInterruptState.event) {
@@ -744,7 +755,9 @@ function maybeInterruptForBoss() {
 
     if (isTrioListedBossType(monsterMode)) return;
 
-    var watchList = enabledInterruptBossTypes();
+    var grinchFirst = trioGrinchFirst();
+    if (grinchFirst && !trioLiveEvent("grinch")) return;
+    var watchList = grinchFirst ? [] : enabledInterruptBossTypes();
     for (var i = 0; i < watchList.length; i++) {
         var bossType = watchList[i];
         if (TRIO_RAID_BOSS_TYPES.indexOf(bossType) === -1 && trioNearbyMonster(bossType)) {
@@ -893,6 +906,7 @@ function trioEventGuarded(type) {
 function nextTrioLiveEvent() {
     var types = TRIO_EASY_EVENT_TYPES.concat(enabledInterruptBossTypes());
     watchTrioLiveEvents(types);
+    if (trioGrinchFirst()) types = ["grinch"];
     if (!CONFIG.joinLiveEvents || combatFormationStates().length < trioQuorum("minimumCombatMembers")) return null;
     if (ratio(character.hp, character.max_hp) < CONFIG.minimumPullHpRatio) return null;
     for (var i = 0; i < types.length; i++) {

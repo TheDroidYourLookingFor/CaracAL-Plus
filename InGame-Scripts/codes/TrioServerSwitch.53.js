@@ -551,7 +551,7 @@ function grinchWorth(row, place) {
     if (!home && place.here === place.home && !place.tired && place.homeSpawn > now() - 60000 && place.homeSpawn - now() < left + GRINCH_FATIGUE_MS) return 0;
     var sickFor = home ? 0 : here ? place.sickFor : GRINCH_SICK_MS + 30000;
     var worth = home ? place.tired ? 5 : 12 : sickFor <= Math.max(0, starts) + 120000 ? 5 : 1;
-    return worth / Math.max(180000, left) * (here ? 1.5 : 1);
+    return worth / Math.max(180000, left) * (here ? 1.5 : 1) * (row.hp ? 100 : 1);
 }
 
 /** The best server for the Grinch now, or null. What was seen on this server and on earlier visits counts more than the list. */
@@ -568,7 +568,12 @@ function grinchChoice(rows, known, place) {
 
 function grinchMayTravel() {
     return !scriptPaused && !character.rip && !maintenanceActive && setupComplete && !trioCaveUnderway() && !character.cave && !trioInArena() && !trioInGooBrawl() &&
-        !(parent.S.abtesting || parent.S.goobrawl) && (!bossInterruptState || bossInterruptState.type === "grinch") && !characterHasQueuedAction();
+        !characterHasQueuedAction();
+}
+
+/** Ends what the Trio does on this server before it hops, so that it does not go on with it over there. */
+function grinchDropOthers() {
+    if (bossInterruptState && bossInterruptState.type !== "grinch") resumeFromBossInterrupt(true);
 }
 
 /**
@@ -593,6 +598,7 @@ function trioGrinchTick() {
     var best = wanted ? grinchChoice(rows, known, { here: here, home: home.key, tired: away || !!effects.realmfatigue,
         sickFor: effects.hopsickness ? effects.hopsickness.ms || 0 : 0, homeSpawn: known[home.key] || homeRow && homeRow.spawn || 0 }) : null;
     var soon = wanted && rows.some(function (row) { return row.id !== "PVP" && !row.hp && row.spawn > now() && row.spawn < now() + GRINCH_FATIGUE_MS; });
+    if (wanted && status && status.live) best = { region: server.region, id: server.id, hp: status.hp || 1 };
     var target = best || (away && !soon ? { region: home.region, id: home.id } : null);
     if (!target || target.region + target.id === here) {
         var next = away ? { region: server.region, id: server.id, until: now() + 180000, left: true, hoppedAt: trip.hoppedAt, known: known } : { hoppedAt: trip.hoppedAt, known: known };
@@ -603,6 +609,7 @@ function trioGrinchTick() {
     set(TRIO_GRINCH_KEY, { region: target.region, id: target.id, until: now() + 180000, left: true, hoppedAt: now(), known: known });
     trioActivity("movement", best ? "Going to " + target.region + " " + target.id + " for the Grinch: " + (best.hp ? "he is there with " + Math.round(best.hp / 1e6) + "M HP left." :
         "he appears in about " + Math.max(1, Math.round((best.spawn - now()) / 60000)) + " min.") : "No Grinch within reach: going home to " + target.region + " " + target.id + ".", "info");
+    grinchDropOthers();
     serverChangeRequested = true;
     change_server(target.region, target.id);
 }
