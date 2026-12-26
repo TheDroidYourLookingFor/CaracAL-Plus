@@ -2388,11 +2388,17 @@
   const standProperty = (item) => item?.p || item?.metadata?.p || "";
   const standKey = (item) => [item.name, Number(item.level) || 0, standProperty(item)].join("|");
 
+  /** What the storage characters hold, unless the Merchant may not ask for it. */
+  function storedItems() {
+    const record = storageRecord();
+    return record && record.auto !== false ? record.characters.flatMap((character) => character.items) : [];
+  }
+  const standWhere = (row) => [row.bag ? "Bag " + formatNumber(row.bag) : "", row.bank ? "Bank " + formatNumber(row.bank) : "", row.stored ? "Storage characters " + formatNumber(row.stored) : ""].filter(Boolean).join(" \u00b7 ");
   /** What the Merchant carries and what the bank holds, one line for each kind and level. Locked pieces cannot be sold. */
   function standStock() {
     const found = new Map(), add = (place) => (item) => {
       if (!item?.name || item.l || item.b || item.locked || item.bound || item.name === "placeholder" || gameCatalogItem(item.name)?.definition?.stand) return;
-      const key = standKey(item), known = found.get(key) || { key, name: item.name, level: Number(item.level) || 0, p: standProperty(item), bag: 0, bank: 0 };
+      const key = standKey(item), known = found.get(key) || { key, name: item.name, level: Number(item.level) || 0, p: standProperty(item), bag: 0, bank: 0, stored: 0 };
       known[place] += Number(item.q ?? item.quantity) || 1;
       found.set(key, known);
     };
@@ -2400,6 +2406,7 @@
     if (Array.isArray(bank?.tabs)) bank.tabs.forEach((tab) => bankTabSlots(tab).forEach(add("bank")));
     else Object.keys(saved).filter((key) => /^items\d+$/.test(key) && Array.isArray(saved[key])).forEach((key) => saved[key].forEach(add("bank")));
     (characterStateFor(MERCHANT_NAME)?.inventory?.slots || []).forEach(add("bag"));
+    storedItems().forEach(add("stored"));
     return found;
   }
 
@@ -2500,7 +2507,7 @@
 
   /** The order for one of his own items that is not for gold: item for item, or a giveaway. */
   function standSpecialForm(main, panel, chosen) {
-    const most = chosen.bag + chosen.bank, gift = standUi.mode === "gift", want = standUi.want, amount = standField(gift ? "Amount" : "You give", standUi.q, (value) => { standUi.q = value; check(); }, { max: most });
+    const most = chosen.bag + chosen.bank + chosen.stored, gift = standUi.mode === "gift", want = standUi.want, amount = standField(gift ? "Amount" : "You give", standUi.q, (value) => { standUi.q = value; check(); }, { max: most });
     const put = gxButton(gift ? "Give it away" : "Put the trade up", () => {
       const job = { op: gift ? "gift" : "offer", name: chosen.name, level: chosen.level, p: chosen.p, q: Math.floor(Number(standUi.q)) };
       if (gift) job.minutes = Math.min(600, Math.max(5, Math.floor(number(standUi.minutes, 60))));
@@ -2575,22 +2582,22 @@
     top.append(gxTabs(STAND_MODES, standUi.mode, (mode) => { Object.assign(standUi, { mode, pick: "", want: null, buy: "", price: "", q: 1, wantSearch: "" }); renderActive(panel); }, true));
     if (standUi.mode === "buy") return standBuyForm(top, main, panel);
     const stock = standStock(), rows = [...stock.values()].filter((row) => standUi.source === "all" || row[standUi.source] > 0), list = make("div", { class: "lp-list" });
-    const search = make("input", { type: "search", class: "gx-input", placeholder: "🔍  Search his bag and the bank...", value: standUi.search, style: { flex: "1", minWidth: "180px" } });
+    const search = make("input", { type: "search", class: "gx-input", placeholder: "🔍  Search his items...", value: standUi.search, style: { flex: "1", minWidth: "180px" } });
     const chosen = stock.get(standUi.pick);
-    const choose = (row) => { standUi.pick = row.key; standUi.q = standUi.mode === "sell" ? row.bag || row.bank : 1; standUi.price = String(standPrices(row).options[0].price); renderActive(panel); const scroll = panel.querySelector(".gx-main"); if (scroll) scroll.scrollTop = 0; };
+    const choose = (row) => { standUi.pick = row.key; standUi.q = standUi.mode === "sell" ? row.bag || row.bank || row.stored : 1; standUi.price = String(standPrices(row).options[0].price); renderActive(panel); const scroll = panel.querySelector(".gx-main"); if (scroll) scroll.scrollTop = 0; };
     const fill = () => {
       const wanted = standUi.search.trim().toLowerCase(), shown = rows.filter((row) => !wanted || (marketLabel(row) + " " + row.name).toLowerCase().includes(wanted)).map((row) => ({ ...row, worth: standPrices(row).options[0].price })).sort((a, b) => b.worth * (b.bag + b.bank) - a.worth * (a.bag + a.bank));
-      list.replaceChildren(...shown.slice(0, 200).map((row) => { const line = make("button", { type: "button", class: "gx-item st-pick" + (row.key === standUi.pick ? " pick" : "") }, gxPicture(row.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(row) }), make("small", { text: [row.bag ? "Bag " + formatNumber(row.bag) : "", row.bank ? "Bank " + formatNumber(row.bank) : ""].filter(Boolean).join(" · ") })), make("span", { class: "t-gold", text: marketGold(row.worth), title: "Suggested price for one" })); line.addEventListener("click", () => choose(row)); return line; }));
+      list.replaceChildren(...shown.slice(0, 200).map((row) => { const line = make("button", { type: "button", class: "gx-item st-pick" + (row.key === standUi.pick ? " pick" : "") }, gxPicture(row.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(row) }), make("small", { text: standWhere(row) })), make("span", { class: "t-gold", text: marketGold(row.worth), title: "Suggested price for one" })); line.addEventListener("click", () => choose(row)); return line; }));
       if (!shown.length) list.append(make("div", { class: "gx-label", text: "Nothing matches." }));
       if (shown.length > 200) list.append(make("div", { class: "gx-label", text: `The ${shown.length - 200} least valuable are not shown. Search for them.` }));
     };
     search.addEventListener("input", () => { standUi.search = search.value; fill(); });
-    if (!chosen || standUi.mode !== "trade" || standUi.want) top.append(gxLine(search, gxTabs([["all", "All"], ["bag", "Bag"], ["bank", "Bank"]], standUi.source, (source) => { standUi.source = source; renderActive(panel); }, true)));
+    if (!chosen || standUi.mode !== "trade" || standUi.want) top.append(gxLine(search, gxTabs([["all", "All"], ["bag", "Bag"], ["bank", "Bank"], ...(storedItems().length ? [["stored", "Storage"]] : [])], standUi.source, (source) => { standUi.source = source; renderActive(panel); }, true)));
     if (chosen && standUi.mode !== "sell") {
       standSpecialForm(main, panel, chosen);
       if (standUi.mode === "trade" && !standUi.want) return;
     } else if (chosen) {
-      const { options, group, vendor } = standPrices(chosen), most = chosen.bag + chosen.bank, price = make("input", { class: "gx-input", type: "number", min: "1", step: "1", value: standUi.price, style: { width: "150px" } }), amount = make("input", { class: "gx-input", type: "number", min: "1", max: String(most), step: "1", value: standUi.q, style: { width: "100px" } });
+      const { options, group, vendor } = standPrices(chosen), most = chosen.bag + chosen.bank + chosen.stored, price = make("input", { class: "gx-input", type: "number", min: "1", step: "1", value: standUi.price, style: { width: "150px" } }), amount = make("input", { class: "gx-input", type: "number", min: "1", max: String(most), step: "1", value: standUi.q, style: { width: "100px" } });
       const total = make("span", { class: "t-gold" }), hint = make("div", { class: "gx-label" }), chips = make("div", { class: "gx-line" }), put = gxButton("Put on the stand", () => { const job = { op: "list", name: chosen.name, level: chosen.level, p: chosen.p, q: Math.min(most, Math.max(1, Math.floor(Number(amount.value)))), price: Math.floor(Number(price.value)) }; standUi.pick = ""; void standSend(panel, job); }, "go");
       const show = () => {
         standUi.price = price.value; standUi.q = amount.value;
@@ -2601,7 +2608,7 @@
         chips.replaceChildren(...standChips(options, each, (value) => { price.value = String(value); show(); }));
       };
       price.addEventListener("input", show); amount.addEventListener("input", show); show();
-      main.append(make("div", { class: "gx-card st-order" }, gxLine(gxPicture(chosen.name, 44, { box: true }), make("div", { style: { flex: "1", minWidth: "120px" } }, make("div", { class: "name", text: marketLabel(chosen), style: { fontWeight: "700", fontSize: "16px" } }), make("small", { class: "t-dim", text: `Bag ${formatNumber(chosen.bag)} · Bank ${formatNumber(chosen.bank)} · vendor pays ${formatNumber(Math.round(vendor))}` })), gxButton("×", () => { standUi.pick = ""; renderActive(panel); }, "small link")),
+      main.append(make("div", { class: "gx-card st-order" }, gxLine(gxPicture(chosen.name, 44, { box: true }), make("div", { style: { flex: "1", minWidth: "120px" } }, make("div", { class: "name", text: marketLabel(chosen), style: { fontWeight: "700", fontSize: "16px" } }), make("small", { class: "t-dim", text: `${standWhere(chosen)} · vendor pays ${formatNumber(Math.round(vendor))}` })), gxButton("×", () => { standUi.pick = ""; renderActive(panel); }, "small link")),
         gxLine(make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: "Amount" }), amount), make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: "Price each" }), price), total, make("span", { class: "gx-grow" }), put), chips, hint, standOffers(group)));
     }
     main.append(list);
@@ -4202,7 +4209,7 @@
           fontSize: "11px",
         },
       }, make("span", { text: "Max hunt" }), maxHuntInput, make("span", { class: "pi-muted", text: "min" }));
-      const tokens = leoCraftStock().get("monstertoken+0") || 0;
+      const tokens = leoCraftStock(false).get("monstertoken+0") || 0;
       const daisyBody = make("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, daisyChip, maxHuntWrap,
         themedButton("HUNT GUIDE", () => window.caracalHuntGuide?.(dashboardWindowZIndex)),
         make("span", { class: "pi-muted", title: "In the bank and the Merchant's bags. A Network Card costs 2,000 Monster Tokens at Daisy.",
@@ -6269,10 +6276,14 @@
         parts: recipe.items.map((part) => ({ q: Number(part[0]) || 1, name: String(part[1]), level: Number(part[2]) || 0 })) }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }
-  function leoCraftStock() {
+  function leoCraftStock(withStored = true) {
     const stock = new Map();
     [...merchantDeliverLoadSourceItems("inventory"), ...merchantDeliverLoadSourceItems("bank")].forEach((item) => {
       if (!item.locked) stock.set(item.name + "+" + item.level, (stock.get(item.name + "+" + item.level) || 0) + item.q);
+    });
+    if (withStored) storedItems().forEach((item) => {
+      const key = item.name + "+" + (Number(item.level) || 0);
+      if (!item.l) stock.set(key, (stock.get(key) || 0) + (Number(item.q) || 1));
     });
     return stock;
   }
