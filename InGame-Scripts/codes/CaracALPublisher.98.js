@@ -1767,6 +1767,12 @@ function caracalPublishAll() {
     } catch (_) { }
 }
 
+/** Writes every record at once, for something the user is waiting to see. */
+function caracalPublishNow() {
+    CARACAL_WRITE_AT = {};
+    caracalPublishAll();
+}
+
 var caracalPublisherLifecycle = typeof alLifecycleState === "function" ? alLifecycleState() : null;
 if (!CARACAL_PUBLISHER_RUNTIME || CARACAL_PUBLISHER_RUNTIME.version < 2 ||
     CARACAL_PUBLISHER_RUNTIME.lifecycle !== caracalPublisherLifecycle ||

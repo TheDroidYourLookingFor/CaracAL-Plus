@@ -587,10 +587,11 @@ function merchantLootPolicyAllowsBank(item) {
         merchantUpgradeExcessAction(item) === "bank" && !merchantUpgradePolicyActive(item));
 }
 
+/** "Sell" is meant for what the monsters drop. A piece somebody has upgraded or combined never goes to a vendor by that rule. */
 function merchantLootPolicyAllowsSell(item) {
     if (merchantNeverSellItem(item)) return false;
     var action = merchantLootRuleAction(item);
-    return action === "sell" || (action === "bank" && merchantBankLimitExcess(item) > 0) ||
+    return (action === "sell" && !(itemLevel(item) > 0)) || (action === "bank" && merchantBankLimitExcess(item) > 0) ||
         (action === "upgrade" && merchantUpgradeExcessAction(item) === "sell");
 }
 

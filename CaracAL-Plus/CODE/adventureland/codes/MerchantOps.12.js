@@ -630,4 +630,5 @@ async function runStandJobs() {
         }
     }
     mrt.standJobsRetryAt = now() + 1500;
+    if (jobs.length && typeof caracalPublishNow === "function") caracalPublishNow();
 }

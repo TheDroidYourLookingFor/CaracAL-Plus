@@ -763,7 +763,7 @@ function _computeOverflowCandidates() {
         var lootAction = merchantLootRuleAction(it);
         if (cfg.neverSell && cfg.neverSell[it.name] && lootAction !== "upgrade") continue;
         if (lootAction === "sell") {
-            candidates.push(i);
+            if (merchantLootPolicyAllowsSell(it)) candidates.push(i);
             continue;
         }
         if (lootAction !== "upgrade" || merchantUpgradeExcessAction(it) !== "sell") continue;
