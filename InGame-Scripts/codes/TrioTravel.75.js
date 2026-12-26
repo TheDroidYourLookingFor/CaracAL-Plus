@@ -474,9 +474,22 @@ function trioReplanHurriedTrip() {
     if (is_transporting(character) || smart.town || (character.c && character.c.town) ||
         (trip.map === character.map && now() - trip.at < 1500)) return false;
     if (!trioTripMayUseTown(trip.destination)) return false;
+    var remaining = null;
+    if (typeof TEAM !== "undefined" && TEAM.length > 1 && smart.found && smart.plot?.length &&
+        trip.destination.map !== character.map && typeof __caracalALPathfind === "function") {
+        remaining = [character.map];
+        for (var step of smart.plot) {
+            if (step.transport) remaining.push(step.map);
+        }
+        if (remaining.length > 12 || remaining[remaining.length - 1] !== trip.destination.map) remaining = null;
+    }
     trioHurriedTrip = null;
     cancelSmartTravel();
     var restarted = startSmartTravel(trip.destination, true, trip.huntTransition);
+    if (restarted && smart.flags && remaining && smart.moving && smart.map === trip.destination.map) {
+        smart.flags.trioRoute = remaining;
+        delete smart.flags.trioPeers;
+    }
     if (restarted && smart.flags && trip.map !== character.map) smart.flags.trioRecheckedAt = now();
     return restarted;
 }
@@ -545,7 +558,7 @@ function trioJoinWalkingLeg(leader, plot) {
 function trioWaitAtTurn(step, flags) {
     if (!step || character.targets || character.cave || character.rip || step.town ||
         typeof teamState === "undefined" || typeof TEAM === "undefined" || TEAM.length < 2 ||
-        (typeof bossInterruptState !== "undefined" && bossInterruptState)) return false;
+        (!step.transport && typeof bossInterruptState !== "undefined" && bossInterruptState)) return false;
     var time = now();
     var crossing = step.transport && !step.leave && step.map && step.map !== character.map && !/^zone_/.test(step.map);
     var key = crossing ? step : step.id ?? step;
