@@ -561,6 +561,10 @@ function trioWaitAtTurn(step, flags) {
         (!step.transport && typeof bossInterruptState !== "undefined" && bossInterruptState)) return false;
     var time = now();
     var crossing = step.transport && !step.leave && step.map && step.map !== character.map && !/^zone_/.test(step.map);
+    if (crossing && typeof freshTeamStates === "function" && (!flags.trioRefreshAt || time - flags.trioRefreshAt >= 300)) {
+        flags.trioRefreshAt = time;
+        freshTeamStates();
+    }
     if (crossing && flags.trioPace && !flags.trioRoute && typeof trioLeads !== "undefined" && !trioLeads &&
         typeof trioAlignRoute === "function") {
         var leader = teamState[CONFIG.leader];
@@ -592,7 +596,7 @@ function trioWaitAtTurn(step, flags) {
         }
         var mate = trioVisiblePlayer(name) || state;
         var gap = Math.hypot(mate.x - character.x, mate.y - character.y);
-        if (crossing && gap > 110 && Number.isFinite(gap) && !mate.rip && !state.targets && state.setupComplete !== false) {
+        if (crossing && gap > 110 && Number.isFinite(gap) && !mate.rip && state.setupComplete !== false) {
             flags.trioDoorHoldAt = time;
             return true;
         }
@@ -994,6 +998,7 @@ function trioFollowHoppingEvent() {
 
 /** Prefer visible players, then recent same-realm positions when planning a crossing. */
 function trioRouteMembers() {
+    if (typeof freshTeamStates === "function") freshTeamStates();
     var peers = [];
     for (var name of TEAM) {
         if (name === character.name) continue;
