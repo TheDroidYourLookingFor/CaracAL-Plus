@@ -437,11 +437,15 @@ var trioHurriedTrip = null;
 
 /** Let the planner compare Town with walking when the spawn saves more than a cast and a small margin. */
 function trioTownShortcut(destination) {
-    if (!destination || destination.map !== "main" || character.map !== "main") return false;
-    var spawn = G.maps.main && G.maps.main.spawns && G.maps.main.spawns[0];
+    if (!destination || destination.map !== character.map || character.map === "jail" ||
+        /^zone_/.test(character.map) || character.targets > 5) return false;
+    var map = G.maps[character.map];
+    var spawn = map && !map.event && !map.generated && map.spawns && map.spawns[0];
     if (!spawn) return false;
     var remaining = Math.hypot(destination.x - spawn[0], destination.y - spawn[1]);
-    return distance(character, destination) - remaining > Math.max(300, (character.speed || 70) * 4.5);
+    var castMs = character.c && character.c.town && character.c.town.ms;
+    var seconds = (Number.isFinite(castMs) ? Math.max(0, Math.min(3000, castMs)) : 3000) / 1000 + 0.2;
+    return distance(character, destination) - remaining > (character.speed || 70) * seconds;
 }
 
 /** NPC and recovery trips do not go through startSmartTravel. Set their Town policy every time. */
@@ -454,7 +458,9 @@ function trioServiceTravel(destination) {
 
 /** True when a trip may start with a Town cast: a long one, outside the cave, with nobody hitting him, because a hit ends the cast. */
 function trioTripMayUseTown(destination) {
-    return now() >= trioTownTripBlockedUntil && !trioCaveUnderway() && !characterIsUnderAttack() &&
+    var map = G.maps[character.map];
+    return character.map !== "jail" && !/^zone_/.test(character.map) && !(map && (map.event || map.generated)) &&
+        !(character.targets > 5) && now() >= trioTownTripBlockedUntil && !trioCaveUnderway() && !characterIsUnderAttack() &&
         !is_on_cooldown("use_town") &&
         (destination.map !== character.map || distance(character, destination) > TRIO_TOWN_TRIP_PX || trioTownShortcut(destination));
 }

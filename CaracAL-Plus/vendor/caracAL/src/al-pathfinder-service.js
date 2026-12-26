@@ -142,11 +142,18 @@ function convertNodesToSmartPlot(nodes, startMap) {
   return plot.length ? plot : null;
 }
 
-/** Seconds a route takes: walking, 3.2 for a Town cast, a third of a second for each change of map. */
+const TOWN_SECONDS = 3 + 0.2;
+
+function townAllowed(map, options, G) {
+  return options?.useTown !== false && map !== "jail" && !map.startsWith("zone_") &&
+    !G.maps[map]?.event && !G.maps[map]?.generated && !(options?.targets > 5);
+}
+
+/** Score trimmed walks and map transitions. Town takes three seconds plus an estimated 200 ms for the response and runner tick. */
 function routeSeconds(plot, from, speed) {
   let at = from, seconds = 0;
   for (const step of plot) {
-    seconds += step.town ? 3.2 : step.transport ? .35 : Math.hypot(step.x - at.x, step.y - at.y) / speed;
+    seconds += step.town ? TOWN_SECONDS : step.transport ? .35 : Math.hypot(step.x - at.x, step.y - at.y) / speed;
     at = step;
   }
   return seconds;
@@ -157,11 +164,38 @@ function routeSeconds(plot, from, speed) {
  * that can send the "leave" command (canLeave), and only taken when it saves time.
  */
 function computeSmartPlot(from, to, options, G) {
-  const plot = computeRoute(from, to, options, G);
-  if (!plot || !plot.some(step => step.leave) || LEAVE_MAPS.includes(String(from.map))) return plot;
-  const other = computeRoute(from, to, { ...options, canLeave: false }, G);
-  const speed = Number(options?.speed) || 50;
-  return other && routeSeconds(other, from, speed) <= routeSeconds(plot, from, speed) ? other : plot;
+  if (!from || !to || !G?.maps) return null;
+  if (from.map !== to.map && LOCKED_MAPS.includes(to.map) && G.maps[to.map]?.mount &&
+      !options?.unlocked?.[to.map]) return null;
+  const speed = Number(options?.speed) > 0 ? Number(options.speed) : 50;
+  let best = computeRoute(from, to, options, G);
+  if (!best) return null;
+  let seconds = routeSeconds(best, from, speed);
+  function consider(candidate) {
+    if (!candidate?.length) return;
+    const cost = routeSeconds(candidate, from, speed);
+    if (cost < seconds || (cost === seconds && !candidate.some(s => s.town))) {
+      best = candidate;
+      seconds = cost;
+    }
+  }
+  if (best.some(step => step.leave) && !LEAVE_MAPS.includes(from.map)) {
+    consider(computeRoute(from, to, { ...options, canLeave: false }, G));
+  }
+  if (!options?.useTown || seconds <= TOWN_SECONDS || !townAllowed(String(from.map), options, G)) return best;
+  if (best.some(step => step.town)) consider(computeRoute(from, to, { ...options, useTown: false }, G));
+  const spawn = G.maps[from.map]?.spawns?.[0];
+  if (!spawn || best[0].town || !Number.isFinite(spawn[0]) || !Number.isFinite(spawn[1]) ||
+      Math.hypot(from.x - spawn[0], from.y - spawn[1]) < 1) return best;
+  if (best.length === 1 && !best[0].transport &&
+      TOWN_SECONDS + Math.hypot(to.x - spawn[0], to.y - spawn[1]) / speed >= seconds) return best;
+  const warp = {map:from.map, x:spawn[0], y:spawn[1], town:true};
+  if (to.map === from.map && to.x === warp.x && to.y === warp.y) consider([warp]);
+  else {
+    const rest = computeRoute({ ...from, x:warp.x, y:warp.y }, to, { ...options, canStep: undefined }, G);
+    if (rest?.length && !rest[0].town) consider([warp, ...rest]);
+  }
+  return best;
 }
 
 function computeRoute(from, to, options, G) {
@@ -232,7 +266,7 @@ function planSmartPlot(from, to, options, G) {
   if (options && Number.isFinite(Number(options.speed)) && Number(options.speed) > 0) {
     opts.speed = Number(options.speed);
   }
-  if (options && options.useTown === false || G.maps[mapFrom]?.event) {
+  if (!townAllowed(mapFrom, options, G)) {
     opts.avoidTown = true;
   }
   if (options && options.getWithin !== undefined && Number.isFinite(Number(options.getWithin)) && Number(options.getWithin) >= 0) {
@@ -241,17 +275,20 @@ function planSmartPlot(from, to, options, G) {
   if (options && Array.isArray(options.avoidMaps) && options.avoidMaps.length) {
     opts.avoidMaps = options.avoidMaps;
   }
-  if (G.maps.bank_b && mapFrom !== "bank_u" && mapTo !== "bank_u") {
-    const locked = LOCKED_MAPS.filter(name => name !== mapFrom && name !== mapTo);
+  if (G.maps.bank_b || G.maps.bank_u) {
+    const locked = LOCKED_MAPS.filter(name => name !== mapFrom && name !== mapTo && !options?.unlocked?.[name]);
     if (locked.length) opts.avoidMaps = (opts.avoidMaps || []).concat(locked);
   }
   if (G.maps.cyberland && !options?.canLeave && mapFrom !== "cyberland" && mapTo !== "cyberland") opts.avoidMaps = (opts.avoidMaps || []).concat("cyberland");
   const convert = nodes => {
     const plot = convertNodesToSmartPlot(nodes, mapFrom);
-    return plot && !options?.canLeave && plot.some(step => step.leave) ? null : plot;
+    if (!plot || plot.some(step => (step.leave && !options?.canLeave) ||
+        (step.town && !townAllowed(step.map, options, G)) ||
+        (step.transport && LOCKED_MAPS.includes(step.map) && G.maps[step.map]?.mount && !options?.unlocked?.[step.map]))) return null;
+    return plot;
   };
   try {
-    if (Array.isArray(options?.keys)) opts.keys = options.keys.filter(key => typeof key === "string");
+    opts.keys = [];
     if (typeof from.in === "string" && from.in) opts.fromInstance = from.in;
     if (typeof to.in === "string" && to.in) opts.toInstance = to.in;
     if (mapFrom.startsWith("zone_") || mapTo.startsWith("zone_")) {
@@ -294,7 +331,7 @@ function planSmartPlot(from, to, options, G) {
     if (mapFrom === mapTo || mapFrom.startsWith("zone_") || mapTo.startsWith("zone_") ||
         (from.in && from.in !== mapFrom) || (to.in && to.in !== mapTo)) return null;
     const spawn = G.maps[mapFrom]?.spawns?.[0];
-    if (options?.useTown === true && Number.isFinite(spawn?.[0]) && Number.isFinite(spawn[1]) &&
+    if (!opts.avoidTown && options?.useTown === true && Number.isFinite(spawn?.[0]) && Number.isFinite(spawn[1]) &&
         Math.hypot(xFrom - spawn[0], yFrom - spawn[1]) > 20) {
       const route = convert(pf.getPath(mapFrom, spawn[0], spawn[1], mapTo, xTo, yTo,
         { ...opts, avoidTown: true }));

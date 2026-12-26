@@ -517,12 +517,13 @@ async function merchantGo(destination, options) {
         var townDestination = destination === "town" || destination === "bank" ||
             (destination && typeof destination === "object" &&
              (destination.to === "town" || destination.to === "bank"));
-        if (townDestination && options && options.useTown === true) {
+        var plannedTrip = typeof __caracalALPathfind === "function";
+        if (!plannedTrip && townDestination && options && options.useTown === true) {
             var townResult = await merchantGoTown(destination);
             merchantClearMovementFailure(destination);
             return townResult;
         }
-        if (townDestination && !(options && options.townShortcut === false) &&
+        if (!plannedTrip && townDestination && !(options && options.townShortcut === false) &&
             character.map !== "main" && !/^bank/.test(String(character.map)) &&
             merchantTownShortcutMap(destination) !== character.map) {
             var shortcutMap = merchantTownShortcutMap(destination) === "bank" ? "main" : merchantTownShortcutMap(destination);
@@ -532,7 +533,7 @@ async function merchantGo(destination, options) {
         }
 
         merchantCheckpoint();
-        if (!options || (!options.mluckPatrolSeen && (!options.arrivalCheck || options.stopInReach) && options.townShortcut !== false)) await merchantTownFirst(destination);
+        if (!plannedTrip && (!options || (!options.mluckPatrolSeen && (!options.arrivalCheck || options.stopInReach) && options.townShortcut !== false))) await merchantTownFirst(destination);
         merchantCheckpoint();
 
         var patrolSeen = (options && options.mluckPatrolSeen) || {};
@@ -542,6 +543,12 @@ async function merchantGo(destination, options) {
             Number.isFinite(Number(destination.y)) && typeof can_move_to === "function" &&
             typeof move === "function" &&
             can_move_to(Number(destination.x), Number(destination.y));
+        if (plannedTrip && directRoute && !(options && (options.mluckPatrolSeen || options.townShortcut === false))) {
+            var map = G.maps[character.map];
+            var spawn = map && !map.event && !map.generated && map.spawns && map.spawns[0];
+            if (spawn && Math.hypot(destination.x - character.x, destination.y - character.y) -
+                Math.hypot(destination.x - spawn[0], destination.y - spawn[1]) > (character.speed || 70) * 3.2) directRoute = false;
+        }
         if (!directRoute) merchantAllowRouteTown(options);
         var movePromise = Promise.resolve(directRoute ?
             move(Number(destination.x), Number(destination.y)) : smart_move(destination));
@@ -751,7 +758,8 @@ async function merchantTownFirst(destination) {
             await merchantWalkUntilMap("main", merchantDestinationText(destination));
         }
         if (character.map !== "main" ||
-            Math.hypot(target.x - character.x, target.y - character.y) - fromTown < MERCHANT_TOWN_SAVES) return false;
+            Math.hypot(target.x - character.x, target.y - character.y) - fromTown <=
+                (character.speed > 0 ? character.speed * 3.2 : MERCHANT_TOWN_SAVES)) return false;
         var result = await merchantCastTown("Using Town instead of walking back");
         if (result && (result.failed || result.success === false)) throw result;
         return true;

@@ -1,5 +1,17 @@
 /** Runs inside the character's runner. One position and one failed step survive route resets. */
 function createPathGuard() {
+  const unlocked = { bank_b: false, bank_u: false };
+  const entryKeys = new Map();
+  for (const [name, map] of Object.entries(G.maps)) {
+    for (const door of map.doors || []) {
+      if (door[7] === "key" && door[8]) entryKeys.set(door[4], { key: door[8], map: name, spawn: door[6] });
+    }
+  }
+  function readBank() {
+    const account = character.bank?.unlocked || character.user?.unlocked;
+    if (account?.bank_b || character.map === "bank_b") unlocked.bank_b = true;
+    if (account?.bank_u || character.map === "bank_u") unlocked.bank_u = true;
+  }
   const stats = globalThis.__caracalPathStats ||= { plans: 0, rejected: 0, lost: 0, stalls: 0, fallbacks: 0, recovered: 0 };
   let map, instance, x, y, since, failed, failures = 0, townFailures = 0, retryAt = 0, pending = false, active = false;
   function observe(now) {
@@ -34,7 +46,43 @@ function createPathGuard() {
     }
   }
   return {
-    stats, fail,
+    stats, fail, unlocked,
+    /** A bank key must be redeemed in the bank. Instance keys are spent by enter, never by transport. */
+    accessIssue() {
+      readBank();
+      const target = smart.map;
+      if (target === character.map) return null;
+      const bankKey = target === "bank_b" ? "bkey" : target === "bank_u" ? "ukey" : null;
+      if (bankKey && unlocked[target]) return null;
+      const entry = entryKeys.get(target);
+      const key = bankKey || entry?.key;
+      if (!key) return null;
+      const carried = (character.items || []).some(item => item?.name === key && item.q !== 0);
+      if (entry && (carried || (smart.in && smart.in !== target))) {
+        const spot = G.maps[entry.map].spawns?.[entry.spawn];
+        const reason = "entry_required:" + target;
+        if (!spot || (character.map === entry.map && Math.hypot(character.real_x - spot[0], character.real_y - spot[1]) <= 120)) return reason;
+        const done = smart.on_done;
+        smart.map = entry.map;
+        smart.in = undefined;
+        smart.x = spot[0];
+        smart.y = spot[1];
+        smart.on_done = (ok, failure) => done(false, ok ? reason : failure);
+        return null;
+      }
+      if (carried) return "unlock_required:" + key;
+      if (bankKey && !character.bank && !character.user) return "bank_access_unverified:" + target;
+      return "missing_key:" + key;
+    },
+    doorAllowed(door) {
+      if (door[7] === "key") return false;
+      if (door[7] === "ulocked" && G.maps[door[4]]?.mount) return !!unlocked[door[4]];
+      return door[8] !== "complicated" || door[7] === "ulocked";
+    },
+    townAllowed(name) {
+      return name !== "jail" && !name.startsWith("zone_") && !G.maps[name]?.event &&
+        !G.maps[name]?.generated && !(character.targets > 5);
+    },
     /** A Town cast that a hit or a skill ended: the route goes on with a new plan from here, without Town after the second time. */
     townFailed() {
       if (character.rip) return false;
@@ -89,6 +137,7 @@ function createPathGuard() {
     },
     rejected() { stats.rejected++; pending = true; },
     tick() {
+      if (character.bank) readBank();
       const now = Date.now();
       if (!smart.moving) {
         active = pending = false;
@@ -128,6 +177,9 @@ function optimizeRunnerPathfinding(source) {
   if (source.split(goal).length !== 2 || source.split(edge).length !== 2) return source;
 
   let out = source
+    .replace(/if \(\(smart\.map != "bank" && door\[4\] == "bank" && !G\.maps\[current\.map\]\.mount\) \|\| door\[8\] == "complicated"\) return;/,
+      'if (globalThis.__caracalPathGuard && !globalThis.__caracalPathGuard.doorAllowed(door)) return; if (door[4] === "bank" && !G.maps[current.map].mount && !["bank", "bank_b", "bank_u"].includes(smart.map)) return;')
+    .replace("if (smart.use_town) qpush(", "if (smart.use_town && (!globalThis.__caracalPathGuard || globalThis.__caracalPathGuard.townAllowed(current.map))) qpush(")
     .replace("if (mssince(timer) > ((!parent.is_hidden() && 40) || 500)) return;",
       "if (mssince(timer) > 40) return;")
     .replace(goal, `if (c_dist < smart.edge ||
@@ -144,12 +196,18 @@ function optimizeRunnerPathfinding(source) {
       const indent = bfsMatch[1];
       const absIdx = startIdx + bfsMatch.index;
       const alpfHook = `${indent}var _guard = globalThis.__caracalPathGuard || (globalThis.__caracalPathGuard = (${createPathGuard.toString().replace(/\n/g, "\n\t")})());
+${indent}var _issue = _guard.accessIssue();
+${indent}if (_issue) {
+${indent}\tsmart.searching = smart.moving = false;
+${indent}\tsmart.on_done(false, _issue);
+${indent}\treturn;
+${indent}}
 ${indent}if (_guard.begin() && typeof __caracalALPathfind === "function") {
 ${indent}\ttry {
 ${indent}\t\tvar _alpfFrom = function (x, y) { return __caracalALPathfind(
 ${indent}\t\t\t{ map: character.map, in: character.in, x: x, y: y },
 ${indent}\t\t\t{ map: smart.map, in: smart.in, x: smart.x, y: smart.y },
-${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, routeMaps: smart.flags && smart.flags.trioRoute, getWithin: smart.edge, canLeave: true, canStep: typeof can_move_to === "function" ? can_move_to : null, keys: (character.items || []).filter(Boolean).map(function (item) { return item.name; }) }
+${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, targets: character.targets, unlocked: _guard.unlocked, routeMaps: smart.flags && smart.flags.trioRoute, getWithin: smart.edge, canLeave: true, canStep: typeof can_move_to === "function" ? can_move_to : null }
 ${indent}\t\t); };
 ${indent}\t\tvar _alpfWalks = function (x, y, step) { return step.town || step.transport || step.map !== character.map ||
 ${indent}\t\t\tcan_move({ map: character.map, x: x, y: y, going_x: step.x, going_y: step.y, base: character.base }); };

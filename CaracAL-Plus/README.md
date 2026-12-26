@@ -180,7 +180,11 @@ The headless runner prepares map geometry before login so the first trip can use
 
 CaracAL+ uses ALPathfinder 0.8.0 for headless movement and falls back to the game’s search when a route cannot be followed. Run the start script after updating to refresh the installed packages.
 
-On the main map, the Trio lets the planner compare Town with a clear walking route when teleporting would save enough distance to cover the cast. The Trio keeps walking under attack and can reconsider Town once clear.
+The Trio and Merchant compare walking time at their current speed with Town's three-second cast, an estimated 200 ms for the response, and the walk from spawn. The Trio can reconsider Town once attackers are clear. The planner excludes Town in jail, generated zones and event maps.
+
+The runner remembers bank floors confirmed unlocked during the current session. Visit the ordinary bank to refresh access if a floor reports `bank_access_unverified`. Carrying a bank key is not proof of access. Redeem it yourself before requesting the locked floor.
+
+For a keyed dungeon, a missing key ends the trip with `missing_key`. With the key in inventory the runner routes to the entrance and reports `entry_required`. The caller decides whether to enter. Navigation never consumes the key.
 
 ### Character latency and pathfinding
 
