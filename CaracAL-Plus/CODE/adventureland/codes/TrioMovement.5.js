@@ -144,7 +144,7 @@ function trioLeaderMovementHandoff(leader) {
             !isFinite(followerX) || !isFinite(followerY) ||
             Math.sqrt(Math.pow(followerX - trioLeaderHandoffPosition.x, 2) +
                 Math.pow(followerY - trioLeaderHandoffPosition.y, 2)) >= 20;
-        if (moved || !trioLeaderHandoffProgressAt) {
+        if (moved || !trioLeaderHandoffProgressAt || (typeof smart !== "undefined" && smart.moving && timestamp - smart.flags?.trioDoorHoldAt < 1000)) {
             trioLeaderHandoffProgressAt = timestamp;
             trioLeaderHandoffPosition = { map: followerMap, x: followerX, y: followerY };
         }

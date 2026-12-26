@@ -345,6 +345,8 @@ function ownState() {
         instance: character.in,
         x: character.x,
         y: character.y,
+        speed: character.speed,
+        targets: character.targets || 0,
         setupComplete: setupComplete,
         readyForParty: readyForParty(),
         resting: typeof trioResting !== "undefined" && trioResting,

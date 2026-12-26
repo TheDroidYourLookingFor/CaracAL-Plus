@@ -377,7 +377,7 @@ function watchTrioWarriorTravel() {
         var searching = typeof smart !== "undefined" && smart.moving && !smart.found;
         var moved = position.map !== character.map || position.instance !== character.in ||
             Math.hypot(Number(character.x) - position.x, Number(character.y) - position.y) >= 20;
-        if (transporting || moved) {
+        if (transporting || moved || (typeof smart !== "undefined" && smart.moving && timestamp - smart.flags?.trioDoorHoldAt < 1000)) {
             progressAt = timestamp;
             position = { map: character.map, instance: character.in,
                 x: Number(character.x), y: Number(character.y) };
@@ -483,7 +483,7 @@ function trioReplanHurriedTrip() {
 
 /** Use the leader's reachable turn instead of choosing another corridor to the same room. */
 function trioSharedTurn(leader, goal) {
-    if (!leader || leader.rip || leader.scriptPaused || leader.resting || character.cave ||
+    if (!leader || leader.monsterHunt?.visit?.id || leader.rip || leader.scriptPaused || leader.resting || character.cave ||
         leader.map !== character.map || leader.instance !== character.in || goal.map !== character.map ||
         (goal.instance !== undefined && goal.instance !== character.in) ||
         !leader.updatedAt || now() - leader.updatedAt > 2500 || typeof can_move_to !== "function" ||
@@ -547,10 +547,11 @@ function trioWaitAtTurn(step, flags) {
         typeof teamState === "undefined" || typeof TEAM === "undefined" || TEAM.length < 2 ||
         (typeof bossInterruptState !== "undefined" && bossInterruptState)) return false;
     var time = now();
-    var key = step.id ?? step;
+    var crossing = step.transport && !step.leave && step.map && step.map !== character.map && !/^zone_/.test(step.map);
+    var key = crossing ? step : step.id ?? step;
     if (flags.waitStep !== key) {
         flags.waitStep = key;
-        flags.waitUntil = time + 2200;
+        flags.waitUntil = time + (crossing ? 22000 : 2200);
         if (flags.trioPace && !trioLeads && !step.transport && smart.plot && smart.plot.length) {
             trioJoinWalkingLeg(teamState[CONFIG.leader], smart.plot);
             step = flags.waitStep = smart.plot[0];
@@ -561,14 +562,19 @@ function trioWaitAtTurn(step, flags) {
         var state = teamState[name];
         if (name === character.name || !state || state.rip || state.hp === 0 || state.scriptPaused ||
             (state.selectedMonster && typeof selectedMonster !== "undefined" && state.selectedMonster !== selectedMonster) ||
-            state.resting || !state.updatedAt || time - state.updatedAt > 2500) continue;
+            state.resting || !state.updatedAt || Math.abs(time - state.updatedAt) > 2500 ||
+            (typeof server !== "undefined" && (state.serverRegion !== server.region || state.serverId !== server.id))) continue;
         if (state.map !== character.map || state.instance !== character.in) {
-            if (flags.lastMap && flags.lastMap !== character.map && state.map === flags.lastMap) return true;
+            if (flags.lastMap && flags.lastMap !== character.map && state.map === flags.lastMap && !crossing) return true;
             continue;
         }
         var mate = trioVisiblePlayer(name) || state;
         var gap = Math.hypot(mate.x - character.x, mate.y - character.y);
-        if (!(gap > 110) || gap > 550 || mate.rip) continue;
+        if (crossing && gap > 110 && Number.isFinite(gap) && !mate.rip && !state.targets && state.setupComplete !== false) {
+            flags.trioDoorHoldAt = time;
+            return true;
+        }
+        if (!(gap > 110) || gap > 550 || mate.rip || crossing) continue;
         if (step.transport || (step.x - character.x) * (mate.x - character.x) +
             (step.y - character.y) * (mate.y - character.y) < 0) return true;
     }
@@ -964,18 +970,21 @@ function trioFollowHoppingEvent() {
     return true;
 }
 
-/** Sample visible teammates only when starting a cross-map trip. */
+/** Prefer visible players, then recent same-realm positions when planning a crossing. */
 function trioRouteMembers() {
     var peers = [];
     for (var name of TEAM) {
         if (name === character.name) continue;
         var player = trioVisiblePlayer(name);
         var state = typeof teamState !== "undefined" && teamState[name];
-        if (!player || player.rip || (state && (state.scriptPaused || state.resting)) ||
+        if (!player && state && typeof server !== "undefined" && state.serverRegion === server.region &&
+            state.serverId === server.id && state.map === character.map && state.instance === character.in &&
+            state.hp > 0 && Number.isFinite(state.updatedAt) && Math.abs(now() - state.updatedAt) <= 2500) player = state;
+        if (!player || player.rip || (state && (state.scriptPaused || state.resting || state.setupComplete === false)) ||
             (player.map ?? state?.map) !== character.map || (player.in ?? state?.instance) !== character.in ||
             !Number.isFinite(player.x) || !Number.isFinite(player.y) || !(player.speed > 0)) continue;
         peers.push({name: name, map: character.map, in: character.in, x: player.x, y: player.y, speed: player.speed,
-            useTown: !player.targets && !(player.c && player.c.town)});
+            useTown: !player.targets && !player.town && !(player.c && player.c.town)});
     }
     return peers;
 }
@@ -1191,7 +1200,9 @@ function travelToTeamOrMonsters(knownLeader) {
             set_message("Waiting for a valid Warrior destination");
             return;
         }
-        var turn = !leaderIsEngaged && leaderDestination && leaderDestination.map === destination.map &&
+        var onSharedPath = travelPromise && smart.moving && smart.map === destination.map &&
+            Math.hypot(smart.x - destination.x, smart.y - destination.y) < TRIO_FOLLOWER_RETARGET_PX;
+        var turn = !onSharedPath && !leaderIsEngaged && leaderDestination && leaderDestination.map === destination.map &&
             Math.hypot(leaderDestination.x - destination.x, leaderDestination.y - destination.y) < 60 &&
             trioSharedTurn(leader, destination);
         if (turn) destination = turn;
