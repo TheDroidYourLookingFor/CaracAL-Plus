@@ -497,6 +497,8 @@ function installHubActiveGate() {
   let parkedId = 0;
   let parkTimer = 0;
   let busy = 0;
+  let drawing = 0;
+  let focused = "?";
   const nextFrame = window.requestAnimationFrame.bind(window);
   const cancelFrame = window.cancelAnimationFrame.bind(window);
   const run = (callback) => (time) => {
@@ -567,7 +569,9 @@ function installHubActiveGate() {
     const render = window.renderer.render;
     window.renderer.render = function () {
       if (!active) return;
+      const started = performance.now();
       const result = render.apply(this, arguments);
+      drawing += performance.now() - started;
       if (wakeReady) {
         wakeMs = Math.round(performance.now() - wakeAt);
         wakeReady = false;
@@ -629,14 +633,25 @@ function installHubActiveGate() {
   }
   let quietUntil = 15000;
   let sentAt = 0;
-  function report(text) {
+  function report(text, more) {
     if (!active || document.hidden || performance.now() < quietUntil || performance.now() - sentAt < 3000) return;
     sentAt = performance.now();
     const seen = Object.values(window.entities || {}).length;
-    fetch("/pi-perf", { method: "POST", body: `${window.observing?.name || "?"} on ${window.current_map || "?"}, ${seen} around, ${window.innerWidth}x${window.innerHeight}: ${text}`.slice(0, 1400) }).catch(() => {});
+    fetch("/pi-perf", { method: "POST", body: `${window.observing?.name || "?"} on ${window.current_map || "?"}, ${seen} around, ${window.innerWidth}x${window.innerHeight}: ${text}${more ? more() : ""}`.slice(0, 1400) }).catch(() => {});
+  }
+  /** What a drop needs to be explained: drawing time, a fixed sum that shows a slowed processor, focus and browser. */
+  function circumstances() {
+    const started = performance.now();
+    let sum = 0;
+    for (let i = 0; i < 2000000; i++) sum += i % 7;
+    const speed = performance.now() - started;
+    return `drawing ${(drawing / frames).toFixed(1)}ms, ${window.renderer?.type === 1 ? "WebGL" : "canvas"}, ${window.map?.children?.length} on the map, test sum ${speed.toFixed(1)}ms${sum ? "" : "?"}, window in focus: ${focused}, ${/(Firefox|Edg|OPR|Chrome)\/\d+/.exec(navigator.userAgent)?.[0] || "?"}`;
   }
   let page = "";
   let pageAt = 0;
+  window.addEventListener("message", (event) => {
+    if (event.source === window.parent && event.data?.type === "caracal-page-focus") focused = event.data.focused ? "yes" : "no";
+  });
   window.addEventListener("message", (event) => {
     if (event.source !== window.parent || !event.data || event.data.type !== "caracal-slow-frame") return;
     page = String(event.data.text || "");
@@ -672,7 +687,7 @@ function installHubActiveGate() {
   }
   function startDiagnostics() {
     countedAt = shownAt = tickAt = diagnosticsAt = performance.now();
-    frames = best = busy = busyAtLast = total = stuck = samples = 0;
+    frames = best = busy = drawing = busyAtLast = total = stuck = samples = 0;
     ticker = setInterval(tick, 20);
     counter = nextFrame(count);
   }
@@ -693,8 +708,8 @@ function installHubActiveGate() {
     if (time - countedAt >= 1000) {
       const rate = frames * 1000 / (time - countedAt);
       if (time > quietUntil) best = Math.max(best * 0.999, rate);
-      if (rate < best * 0.6) report(`${Math.round(rate)} FPS instead of ${Math.round(best)}; this view's own work ${Math.round(busy / frames)}ms per frame`);
-      frames = 0;
+      if (rate < best * 0.6) report(`${Math.round(rate)} FPS instead of ${Math.round(best)}; this view's own work ${Math.round(busy / frames)}ms per frame; `, circumstances);
+      frames = drawing = 0;
       total += busy;
       busy = 0;
       countedAt = time;

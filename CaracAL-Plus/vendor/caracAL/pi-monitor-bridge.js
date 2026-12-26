@@ -246,6 +246,13 @@
     const frame = document.querySelector(".clive-hub-frame.is-active");
     try { frame?.contentWindow?.postMessage({ type: "caracal-slow-frame", text }, new URL(frame.src).origin); } catch (_) {}
   }
+  /** The views name it in their report when the page is behind another window, where a system may slow it down. */
+  function tellPageFocus() {
+    document.querySelectorAll(".clive-hub-frame").forEach((frame) => {
+      try { frame.contentWindow?.postMessage({ type: "caracal-page-focus", focused: document.hasFocus() }, new URL(frame.src).origin); } catch (_) {}
+    });
+  }
+  window.setInterval(() => { if (!document.hidden) tellPageFocus(); }, 2000);
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
@@ -17220,7 +17227,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-163";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-164";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
