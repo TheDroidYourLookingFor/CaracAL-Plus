@@ -428,7 +428,7 @@ function caveFightTick() {
     var wait = 500;
     try {
         var besieging = !character.cave && siegeHunt();
-        if ((character.cave || trioInArena() || trioInGooBrawl() || besieging) && !scriptPaused) drinkPotion();
+        if ((character.cave || trioInArena() || trioInGooBrawl() || besieging) && !scriptPaused && typeof drinkPotion === "function") drinkPotion();
         if (character.cave) { wait = 70; caveFightTick(); }
         else if (trioInArena()) { wait = 70; arenaFightTick(); }
         else if (trioInGooBrawl()) { wait = 70; brawlFightTick(); }
