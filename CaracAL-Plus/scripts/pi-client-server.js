@@ -298,6 +298,14 @@ function isPublicHubMinimapRequest(req) {
 function installHubNameplates() {
   const plates = new Map();
   let party, colors, timer, font;
+  window.__piPlateActivity = function (active) {
+    clearInterval(timer);
+    timer = null;
+    if (active && party?.size && font?.status === "loaded") {
+      update();
+      timer = setInterval(update, 150);
+    }
+  };
   function restore(tag, plate) {
     if (!plate.native._destroyed) plate.native.renderable = plate.original;
     if (!plate.graphic._destroyed) plate.graphic.destroy({ children: true });
@@ -354,7 +362,7 @@ function installHubNameplates() {
       document.fonts.add(font);
     }
     try { await font.load(); } catch { return; }
-    if (!timer && party.size) timer = setInterval(update, 150);
+    if (!timer && party.size && !window.__piViewPaused) window.__piPlateActivity(true);
   });
 }
 
@@ -458,12 +466,30 @@ function installHubActiveGate() {
       parkTimer = 0;
     }
   };
-  let hiddenAt = 0;
+  let hiddenAt = 0, meterSocket, visibleBytes = 0, hiddenBytes = 0;
+  function measurePacket({data}) {
+    let bytes = typeof data === "string" ? data.length : data?.byteLength ?? data?.size ?? 0;
+    if (typeof data === "string") {
+      for (let i = data.search(/[^\x00-\x7f]/); i >= 0 && i < data.length; i++) {
+        const code = data.codePointAt(i);
+        if (code > 65535) { bytes += 2; i++; }
+        else if (code > 127) bytes += code > 2047 ? 2 : 1;
+      }
+    }
+    if (active) visibleBytes += bytes;
+    else hiddenBytes += bytes;
+  }
   let asleepOn = "";
   let selected = true;
   setInterval(() => {
     const socket = window.socket;
-    if (active || !socket?.connected || asleepOn === socket.id || performance.now() - hiddenAt < 3000 || !patched || !Object.keys(window.entities || {}).length) return;
+    const ws = socket?.io?.engine?.transport?.ws;
+    if (ws !== meterSocket) {
+      meterSocket?.removeEventListener?.("message", measurePacket);
+      meterSocket = ws;
+      ws?.addEventListener?.("message", measurePacket);
+    }
+    if (active || !socket?.connected || asleepOn === socket.id || performance.now() - hiddenAt < 3000 || !patched || (!window.game_loaded && !Object.keys(window.entities || {}).length)) return;
     asleepOn = socket.id;
     socket.emit("pi:sleep");
   }, 1000);
@@ -486,6 +512,8 @@ function installHubActiveGate() {
     const next = selected && !document.hidden;
     if (next === active) return;
     active = next;
+    window.__piViewPaused = !active;
+    window.__piPlateActivity?.(active);
     patch();
     if (!active) {
       hiddenAt = performance.now();
@@ -571,7 +599,7 @@ function installHubActiveGate() {
     const recent = gaps.slice(0, Math.min(samples, gaps.length)).sort();
     const percentile = (p) => recent[Math.ceil(recent.length * p) - 1] ?? null;
     window.parent.postMessage({ type: "caracal-hub-diagnostics", wakeMs,
-      p95Ms: percentile(.95), medianMs: percentile(.5) }, "*");
+      visibleBytes, hiddenBytes, p95Ms: percentile(.95), medianMs: percentile(.5) }, "*");
   }
   function startDiagnostics() {
     countedAt = shownAt = tickAt = diagnosticsAt = performance.now();

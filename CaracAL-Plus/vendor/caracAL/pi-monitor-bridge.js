@@ -17728,7 +17728,7 @@
   window.addEventListener("message", ({ data, source }) => {
     if (data?.type !== "caracal-hub-diagnostics" || !Array.from(document.querySelectorAll(".clive-hub-frame")).some((frame) => frame.contentWindow === source)) return;
     const whole = (value) => (Number.isFinite(value) ? Math.round(value) : null);
-    characterLatencyPanel.drawing = { at: Date.now(), medianMs: whole(data.medianMs), p95Ms: whole(data.p95Ms), wakeMs: whole(data.wakeMs) };
+    characterLatencyPanel.drawing = { at: Date.now(), medianMs: whole(data.medianMs), p95Ms: whole(data.p95Ms), wakeMs: whole(data.wakeMs), visible: whole(data.visibleBytes), hidden: whole(data.hiddenBytes) };
   });
   function characterLatencyPanel() {
     const box = style(document.createElement("section"), {
@@ -17752,6 +17752,8 @@
       const lines = [], drawing = characterLatencyPanel.drawing, rate = (bytes) => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB/s" : (bytes / 1024).toFixed(1) + " KB/s";
       if (network) lines.push("Data sent, before compression: Live view " + rate(network.streamBytesPerSec) + " · saved data " + rate(network.storageBytesPerSec) + " · other " + rate(network.otherBytesPerSec) + " · " + network.viewers + (network.viewers === 1 ? " viewer" : " viewers") + (network.pendingViewers ? ", " + network.pendingViewers + " with a slow connection" : ""));
       if (drawing && Date.now() - drawing.at < 15000) lines.push("Game view: usually " + drawing.medianMs + " ms between pictures, 95% within " + drawing.p95Ms + " ms" + (drawing.wakeMs == null ? "" : " · " + drawing.wakeMs + " ms to come back after a pause"));
+      if (drawing?.visible != null && Date.now() - drawing.at < 15000) lines.push("Selected view · received since load · active " +
+        (drawing.visible / 1024).toFixed(1) + " KB · background " + (drawing.hidden / 1024).toFixed(1) + " KB (WebSocket payloads)");
       traffic.hidden = !lines.length;
       traffic.textContent = "";
       for (const line of lines) traffic.append(Object.assign(document.createElement("div"), { textContent: line }));
@@ -17790,6 +17792,15 @@
           const lines = [], time = (value) => value == null ? "—" : value + " s", route = p.route;
           if (route) lines.push((route.took == null ? "Now: " : "Last trip: ") + (route.maps || route.to) + " · " + route.reason + " · planned " + time(route.seconds) +
             (route.took == null ? "" : ", took " + time(route.took)) + (route.slowest ? " · slowest is " + route.slowest + " with " + time(route.team) : ""));
+          if (p.hold) lines.push(p.hold);
+          if (p.crossed) lines.push("Crossed " + p.crossed.from + " → " + p.crossed.map + " in " + time(p.crossed.seconds) + " at " + new Date(p.crossed.at).toLocaleTimeString());
+          if (p.arrival) {
+            const a = p.arrival;
+            const times = rows.map(r => r.paths?.arrival).filter(b => b?.map === a.map && Math.abs(a.at-b.at) < 60000 && Math.hypot(a.x-b.x,a.y-b.y) <= 60).map(b => b.at);
+            lines.push("Arrived " + a.map + " (" + a.x + ", " + a.y + ") at " + new Date(a.at).toLocaleTimeString() + " after " + time(a.seconds) +
+              (times.length > 1 ? " · " + times.length + " nearby arrivals within " + time(((Math.max(...times)-Math.min(...times))/1000).toFixed(1)) : ""));
+          }
+          for (const h of p.history || []) lines.push("Fallback " + new Date(h.at).toLocaleTimeString() + " · " + h.from + " → " + h.map + " · " + h.reason);
           if (p.trips) lines.push(p.trips + (p.trips === 1 ? " trip" : " trips") + " · planned " + time(p.planned) + " on average, took " + time(p.took) + " (waiting for the team included)");
           if (p.town || p.door) lines.push("Measured: Town " + time(p.town) + " · door " + time(p.door) + ". The planner counts with these.");
           for (const line of lines) paths.append(style(Object.assign(document.createElement("div"), { textContent: line }), { color: "var(--clive-muted,#98a1b6)" }));

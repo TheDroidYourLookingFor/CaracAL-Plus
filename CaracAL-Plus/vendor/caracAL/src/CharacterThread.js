@@ -1231,6 +1231,14 @@ function reportPathfinding(sample, runner) {
       seconds: seconds(route.seconds), team: seconds(route.team), took: seconds(route.took) };
     if (trips > 0) Object.assign(paths, { trips, planned: seconds(planned / trips), took: seconds(took / trips) });
     if (times) Object.assign(paths, { town: usual(times.town), door: usual(times.door) });
+    for (const key of ["arrival", "crossed"]) {
+      const event = counters[key];
+      if (event && Number.isSafeInteger(event.at)) paths[key] = { at: event.at, map: String(event.map).slice(0,40), seconds: seconds(event.seconds),
+        ...(key === "arrival" ? { x: Math.round(event.x), y: Math.round(event.y) } : { from: String(event.from).slice(0,40) }) };
+    }
+    if (Array.isArray(counters.history)) paths.history = counters.history.slice(0,3).map(h => ({ at: Number(h.at),
+      from: String(h.from).slice(0,40), map: String(h.map).slice(0,40), reason: String(h.reason).slice(0,60) }));
+    if (runner.packHold?.since && !runner.packHold.cleared) paths.hold = "Regrouping outside " + String(runner.selectedMonster || "pack").slice(0,32);
     sample.paths = paths;
   } catch (_) {}
 }

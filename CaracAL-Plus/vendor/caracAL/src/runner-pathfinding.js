@@ -23,6 +23,7 @@ function createPathGuard() {
     else if (casting) crossing.cast = true;
     else if (is_transporting(character)) return;
     else if (crossing.town ? crossing.cast : character.map !== crossing.map) {
+      if (!crossing.town) stats.crossed = { at: now, map: character.map, from: crossing.map, seconds };
       const list = travelTimes[crossing.town ? "town" : "door"];
       if (crossing.town ? seconds >= 3 : (G.maps[crossing.map]?.doors || []).some(door => door[4] === character.map)) list.push(seconds);
       if (list.length > 9) list.shift();
@@ -35,12 +36,14 @@ function createPathGuard() {
   }
   /** Compares the planned time of a finished trip with the time it took. */
   function endTrip(now) {
-    if (trip?.seconds > 0 && character.map === smart.map && Math.hypot(character.real_x - smart.x, character.real_y - smart.y) <= Math.max(60, (smart.edge || 0) + 20)) {
+    if (trip?.seconds > 0 && !character.rip && trip.map === smart.map && trip.x === smart.x && trip.y === smart.y && character.map === smart.map && Math.hypot(character.real_x - smart.x, character.real_y - smart.y) <= Math.max(60, trip.edge + 20)) {
+      stats.arrival = { at: now, map: trip.map, x: trip.x, y: trip.y, seconds: (now - trip.at) / 1000 };
       stats.route = { ...trip.route, took: (now - trip.at) / 1000 };
       stats.trips = (stats.trips || 0) + 1;
       stats.planned = (stats.planned || 0) + trip.seconds;
       stats.took = (stats.took || 0) + (now - trip.at) / 1000;
     }
+    if (trip && stats.route?.took == null) stats.route = null;
     trip = null;
   }
   let map, instance, x, y, since, failed, failures = 0, townFailures = 0, retryAt = 0, pending = false, active = false;
@@ -85,8 +88,8 @@ function createPathGuard() {
     /** Keeps why the planner chose this route. The first plan of a trip is the one its time is compared with. */
     planned(report, peers) {
       const now = Date.now(), route = { to: smart.map, maps: report.maps.join(" > "), reason: report.reason, seconds: report.ownSeconds,
-        slowest: report.slowest < 0 ? "" : peers?.[report.slowest]?.name || "", team: report.slowest < 0 ? null : report.seconds };
-      if (!trip || trip.x !== smart.x || trip.y !== smart.y || trip.map !== smart.map) trip = { at: now, map: smart.map, x: smart.x, y: smart.y, seconds: report.ownSeconds, route };
+        slowest: report.slowest < 0 ? (report.group ? character.name : "") : peers?.[report.slowest]?.name || "", team: !report.group && report.slowest < 0 ? null : report.seconds };
+      if (!trip || trip.x !== smart.x || trip.y !== smart.y || trip.map !== smart.map) trip = { at: now, edge: smart.edge || 0, map: smart.map, x: smart.x, y: smart.y, seconds: report.ownSeconds, route };
       stats.route = route;
     },
     /** A bank key must be redeemed in the bank. Instance keys are spent by enter, never by transport. */
@@ -127,6 +130,7 @@ function createPathGuard() {
     },
     /** A Town cast that a hit or a skill ended: the route goes on with a new plan from here, without Town after the second time. */
     townFailed() {
+      crossing = null;
       if (character.rip) return false;
       if (++townFailures >= 2) smart.use_town = false;
       smart.plot = [];
@@ -259,7 +263,8 @@ ${indent}\tsmart.searching = smart.moving = false;
 ${indent}\tsmart.on_done(false, _issue);
 ${indent}\treturn;
 ${indent}}
-${indent}if (_guard.begin() && typeof __caracalALPathfind === "function") {
+${indent}var _guardReady = _guard.begin() && typeof __caracalALPathfind === "function", _alpfErrReason;
+if (_guardReady) {
 ${indent}\ttry {
 ${indent}\t\tvar _trioPeers = smart.flags && smart.flags.trioPeers;
 ${indent}\t\tif (_trioPeers) delete smart.flags.trioPeers;
@@ -309,9 +314,12 @@ ${indent}\t\t\tsmart.searching = false;
 ${indent}\t\t\tif (code_settings.log_smart_move !== false) game_log(parent.phrase("code.path_found"), "#C882D1");
 ${indent}\t\t\treturn;
 ${indent}\t\t}
-${indent}\t} catch (_alpfErr) {}
+${indent}\t} catch (_alpfErr) { _alpfErrReason = "planner error"; }
 ${indent}}
 ${indent}_guard.stats.fallbacks++;
+var _history = _guard.stats.history || (_guard.stats.history = []);
+_history.unshift({ at: Date.now(), from: character.map, map: smart.map, reason: !_guardReady ? "retry delay or unavailable" : _alpfErrReason || (_alpfReport && !_alpfReport.maps?.length ? _alpfReport.reason : "no usable route") });
+if (_history.length > 3) _history.pop();
 ${indent}bfs();`;
       out = out.slice(0, absIdx) + alpfHook + out.slice(absIdx + bfsMatch[0].length);
     }

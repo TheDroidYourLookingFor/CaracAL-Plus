@@ -1517,10 +1517,11 @@ function lite_storage_entries(entries) {
 
 const storage_versions = {
   known: new Map(),
-  changes(snapshot, since, scope = "") {
+  changes(snapshot, since, scope = "", previous) {
     const revision = scope + snapshot.revision;
+    const prior = previous && this.known.get(scope + previous.revision);
     const prints = this.known.get(revision) || new Map(Object.entries(snapshot.entries).map(([key, value]) =>
-      [key, crypto.createHash("sha1").update(value).digest("base64")]));
+      [key, prior && previous.entries[key] === value && prior.has(key) ? prior.get(key) : crypto.createHash("sha1").update(value).digest("base64")]));
     const before = typeof since === "string" && this.known.get(scope + since);
     this.known.delete(revision);
     this.known.set(revision, prints);
@@ -1547,13 +1548,15 @@ function create_storage_reader(publicEntries) {
       mode = storageMode;
       account = owner;
     }
+    const view = query.lite === "1" ? "lite" : query.metrics === undefined ? "full" : query.metrics === "1" ? "metrics" : "windows";
+    const scope = (authenticated ? "private:" : "public:") + view + ":";
     const current = store.generation;
+    let previous;
     if (!Number.isSafeInteger(current) || generation !== current) {
+      previous = projections.get(scope);
       projections.clear();
       generation = current;
     }
-    const view = query.lite === "1" ? "lite" : query.metrics === undefined ? "full" : query.metrics === "1" ? "metrics" : "windows";
-    const scope = (authenticated ? "private:" : "public:") + view + ":";
     let snapshot = projections.get(scope);
     if (!snapshot) {
       snapshot = local_storage_snapshot(store, storageMode, entries => {
@@ -1567,7 +1570,7 @@ function create_storage_reader(publicEntries) {
       const { entries, ...metadata } = snapshot;
       return { ok: true, ...metadata, changed: false };
     }
-    return { ok: true, ...snapshot, ...versions.changes(snapshot, query.since, scope), changed: true };
+    return { ok: true, ...snapshot, ...versions.changes(snapshot, query.since, scope, previous), changed: true };
   };
 }
 
