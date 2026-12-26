@@ -905,6 +905,7 @@ async function fetchRemote(remotePath, init) {
   throw lastError || new Error("Remote Adventure Land request failed");
 }
 
+/** Sends the page's game connection through this server, to whichever game server it asks for: a character who hops is followed there. */
 function rewriteCharacterSocket(html) {
   const match = html.match(
     /var server_address=(['"])([^'"]*)\1,server_path=(['"])([^'"]*)\3;/,
@@ -918,12 +919,14 @@ function rewriteCharacterSocket(html) {
 (function () {
   var piOrigin = location.origin;
   var piPath = ${JSON.stringify(localPath)};
-  var remoteHost = ${JSON.stringify(remoteHost)};
   if (typeof window.io === "function") {
     var originalIo = window.io;
     window.io = function (url, options) {
-      if (url === remoteHost || url === "https://" + remoteHost || url === "http://" + remoteHost) url = piOrigin;
-      options = Object.assign({}, options || {}, { path: piPath });
+      var host = /^(?:(?:https?|wss?):)?(?:\\/\\/)?([a-z0-9.-]+\\.adventure\\.land)\\/?$/i.exec(String(url || ""));
+      var path = options && options.path;
+      if (host) url = piOrigin;
+      path = host && path ? "/_pi_game_ws/" + encodeURIComponent(host[1]) + "/" + String(path).replace(/^\\/+/, "") : piPath;
+      options = Object.assign({}, options || {}, { path: path });
       return originalIo(url, options);
     };
   }
