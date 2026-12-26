@@ -643,6 +643,15 @@ function trioGrinchTrip() {
     return trip && trip.region && trip.id && trip.until > now() ? trip : null;
 }
 
+var TRIO_GRINCH_NEXT_KEY = "droid_trio_grinch_next_v1";
+
+/** True on a trip for the Grinch, and while one the Trio will go to is up or due within the given time: nothing that takes long may start then. */
+function trioGrinchSoon(ms) {
+    if (trioGrinchTrip()) return true;
+    var next = get(TRIO_GRINCH_NEXT_KEY);
+    return !!next && now() - next.seen < 300000 && next.at - now() < ms;
+}
+
 var TRIO_CAVE_KEY = "droid_trio_cave_v1";
 function trioCaveUnderway() {
     var run = get(TRIO_CAVE_KEY);

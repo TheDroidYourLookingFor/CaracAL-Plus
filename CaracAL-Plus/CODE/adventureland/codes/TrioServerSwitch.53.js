@@ -569,6 +569,16 @@ function grinchChoice(rows, known, place) {
     return best;
 }
 
+/** Tells all three when the next one is up anywhere, so that nobody starts a cave run, an arena or a Goo Brawl that would cost a kill. */
+function grinchNoteNext(rows, known) {
+    var at = rows.reduce(function (soonest, row) {
+        if (row.id === "PVP") return soonest;
+        if (row.hp) return known[row.region + row.id] > now() ? soonest : Math.min(soonest, now());
+        return row.spawn > now() - GRINCH_FIGHT_MS ? Math.min(soonest, row.spawn) : soonest;
+    }, Infinity), last = get(TRIO_GRINCH_NEXT_KEY);
+    if (at < Infinity && (!last || now() - last.seen > 60000 || Math.abs(last.at - at) > 30000)) set(TRIO_GRINCH_NEXT_KEY, { at: at, seen: now() });
+}
+
 function grinchMayTravel() {
     return !scriptPaused && !character.rip && !maintenanceActive && setupComplete && !trioCaveUnderway() && !character.cave && !trioInArena() && !trioInGooBrawl() &&
         !characterHasQueuedAction();
@@ -619,6 +629,7 @@ function trioGrinchTick() {
     if (status && status.live) { delete known[here]; grinchNoteHp(here, status.hp, now()); }
     var rows = grinchList.rows.filter(function (row) { return row.region + row.id !== here && homeServerSyncServerForKey(row.region + row.id); });
     if (status) rows.push({ region: server.region, id: server.id, hp: status.live ? status.hp || 1 : 0, spawn: spawn, seen: now() });
+    if (wanted) grinchNoteNext(rows, known);
     var best = wanted ? grinchChoice(rows, known, { here: here, away: away }) : null;
     var soon = wanted && rows.some(function (row) { return row.id !== "PVP" && !row.hp && row.spawn > now() && row.spawn < now() + GRINCH_FATIGUE_MS; });
     if (wanted && status && (status.live || away && spawn > now() - 60000 && spawn - now() <= GRINCH_STAY_MS)) best = { region: server.region, id: server.id, hp: status.live ? status.hp || 1 : 0, spawn: spawn };

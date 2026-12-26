@@ -68,6 +68,7 @@ function caveClashesWithRaid() {
 function caveNotNow() {
     if (!CONFIG.dailyCave) return "switched off";
     if (trioGrinchTrip()) return "the Trio is away for the Grinch";
+    if (trioGrinchSoon(45 * 60000)) return "a Grinch is due within 45 minutes";
     if (typeof cave_info !== "function" || TEAM.length !== 3) return "needs exactly three members";
     if (!setupComplete || scriptPaused || maintenanceActive || character.rip) return "Warrior is busy";
     if (bossInterruptState || (character.s && character.s.hopsickness) || parent.S && (parent.S.abtesting || parent.S.goobrawl)) return "event running";
@@ -1145,7 +1146,7 @@ function trioArenaInside() {
 /** Latecomers are refused two minutes after the start, so everybody goes at once, by himself: the game picks the teams by lot. */
 function trioArenaJoin() {
     var event = parent.S && parent.S.abtesting;
-    if (!event || !event.end || !CONFIG.joinLiveEvents || arenaRefusedId === (event.id || event.end) || now() < arenaJoinAt) return false;
+    if (!event || !event.end || !CONFIG.joinLiveEvents || arenaRefusedId === (event.id || event.end) || now() < arenaJoinAt || trioGrinchSoon(25 * 60000)) return false;
     if (character.rip || scriptPaused || !setupComplete || character.s && character.s.hopsickness || trioCaveUnderway() || typeof join !== "function") return false;
     arenaJoinAt = now() + 4000;
     if (!(character.esize > 0)) trioActivity("targeting", "A/B Testing: the bag is full, so there is no room for the prize.", "warning");
@@ -1256,7 +1257,7 @@ function trioBrawlTick() {
         change_target(null);
     }
     var event = parent.S && parent.S.goobrawl;
-    if (!event || !(new Date(event.end).getTime() - now() > 30000) || !CONFIG.joinLiveEvents || now() < brawlJoinAt || character.rip || scriptPaused ||
+    if (!event || !(new Date(event.end).getTime() - now() > 30000) || !CONFIG.joinLiveEvents || now() < brawlJoinAt || trioGrinchSoon(25 * 60000) || character.rip || scriptPaused ||
         !setupComplete || character.s && character.s.hopsickness || trioCaveUnderway() || typeof join !== "function") return false;
     brawlJoinAt = now() + 5000;
     trioActivity("targeting", "Joining live event Goo Brawl.", "info");
