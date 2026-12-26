@@ -126,7 +126,7 @@ var MERCHANT_TRIO_OPTION_GROUPS = [
         { key: "minimumCombatMembers", label: "Members needed to fight", min: 1, max: 3, step: 1, integer: true },
         { key: "joinLiveEvents", label: "Join live events (Snowman, A/B Testing etc.)", type: "boolean" },
         { key: "grinchHop", label: "Hop servers for the Grinch (needs Grinch ticked)", type: "boolean" },
-        { key: "witchGather", label: "Gather for the Witch's Cipher (leaves the target for about 20 min a day)", type: "boolean" },
+        { key: "witchCipher", label: "Witch's Cipher first (gathers its ingredients before hunts)", type: "boolean" },
         { key: "dailyCave", label: "Run the daily cave (Cave of Many Dreams)", type: "boolean" }
     ]},
     { title: "Healing and potions", fields: [
@@ -153,7 +153,7 @@ var MERCHANT_TRIO_OPTION_GROUPS = [
 var MERCHANT_TRIO_OPTION_DEFAULTS = {
     minMonsterXp: 100, maxMonsterAttack: 300, preferredKillSeconds: 2.5, maxQuickKillSeconds: 45,
     minimumKillsBeforePromotion: 5, maximumProgressionHpMultiplier: 8, requiredReadyMembers: 3,
-    minimumCombatMembers: 2, allowMultiTargetSkills: false, joinLiveEvents: true, grinchHop: true, witchGather: false, dailyCave: true, enableWarcry: true, enablePriestRevive: true, minimumPullHpRatio: 0.70,
+    minimumCombatMembers: 2, allowMultiTargetSkills: false, joinLiveEvents: true, grinchHop: true, witchCipher: true, dailyCave: true, enableWarcry: true, enablePriestRevive: true, minimumPullHpRatio: 0.70,
     priestHealingDutyFraction: 0.40, priestMinimumHealCasts: 3, healBelow: 0.90,
     priestHealingReserveMp: 400, allowPriestAbsorb: false, potionHpBelow: 0.70, potionMpBelow: 0.80,
     retreatBelow: 0.22, potionRestockAt: 1500, potionTarget: 5000, courierEnabled: true,

@@ -57,7 +57,7 @@ var CONFIG = {
     pullPressureVeto: false,
     joinLiveEvents: true,
     grinchHop: true,
-    witchGather: false,
+    witchCipher: true,
     dailyCave: true,
     liveEventMaxMs: 20 * 60 * 1000,
     liveEventRestMs: 60 * 60 * 1000,
@@ -145,7 +145,7 @@ var SESSION_OPTION_GROUPS = [
             { key: "pullPressureVeto", label: "Pause extra pulls under sustained damage", type: "boolean" },
             { key: "joinLiveEvents", label: "Join live events (Snowman, A/B Testing etc.)", type: "boolean" },
             { key: "grinchHop", label: "Hop servers for the Grinch (needs Grinch ticked)", type: "boolean" },
-            { key: "witchGather", label: "Gather for the Witch's Cipher (leaves the target for about 20 min a day)", type: "boolean" },
+            { key: "witchCipher", label: "Witch's Cipher first (gathers its ingredients before hunts)", type: "boolean" },
             { key: "dailyCave", label: "Run the daily cave (Cave of Many Dreams)", type: "boolean" }
         ]
     },

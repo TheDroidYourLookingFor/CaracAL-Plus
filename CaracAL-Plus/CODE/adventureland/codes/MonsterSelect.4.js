@@ -787,11 +787,10 @@ function trioWitchPrey(types, states) {
     return best;
 }
 
-/** While the Witch's ingredients drop, the Trio farms whichever is short, each once per round, and then goes back to its target. A Monster Hunt in hand and the visit to Daisy are finished first. */
+/** While the Witch's ingredients drop, the Trio farms whichever is short, each once per round, and then goes back to its target. It comes before Monster Hunts; the hunt in hand goes on afterwards. */
 function trioWitchGather() {
     var round = witchRound();
-    if (!round || !(round.gather_end - now() > 120000) || !CONFIG.joinLiveEvents || !CONFIG.witchGather || now() < witchLookAt || typeof monsterHuntEstimate !== "function") return;
-    if (monsterHuntEnabled() && (monsterHuntState.handled || monsterHuntRuntime.visit)) return;
+    if (!round || !(round.gather_end - now() > 120000) || !CONFIG.joinLiveEvents || !CONFIG.witchCipher || now() < witchLookAt || typeof monsterHuntEstimate !== "function") return;
     witchLookAt = now() + 5000;
     if (witchVisited.round !== round.id) witchVisited = { round: round.id, kinds: {} };
     var short = G.events.witchcipher.ingredients.map(function (entry) { return { name: entry[0], types: entry[1], stock: trioWitchStock(entry[0]) }; })
@@ -813,7 +812,7 @@ function trioWitchGather() {
 
 function trioWitchGatherTick() {
     var round = witchRound();
-    if (!round || now() >= round.gather_end || !CONFIG.joinLiveEvents || !CONFIG.witchGather || now() - bossInterruptState.startedAt > WITCH_SPELL_MS ||
+    if (!round || now() >= round.gather_end || !CONFIG.joinLiveEvents || !CONFIG.witchCipher || now() - bossInterruptState.startedAt > WITCH_SPELL_MS ||
         trioWitchStock(bossInterruptState.gather) >= WITCH_STOCK_GOAL || nextTrioLiveEvent()) {
         resumeFromBossInterrupt();
         witchLookAt = 0;
