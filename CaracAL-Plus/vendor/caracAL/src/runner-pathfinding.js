@@ -157,6 +157,11 @@ function createPathGuard() {
         since = now;
         return false;
       }
+      const flags = smart.flags;
+      if (flags?.trioCheckTown && character.map !== flags.trioCheckMap && smart.plot.length) {
+        flags.trioCheckMap = character.map;
+        if (flags.trioCheckTown()) return true;
+      }
       if (now - since < 6000) return false;
       fail(smart.plot[0], true);
       return true;

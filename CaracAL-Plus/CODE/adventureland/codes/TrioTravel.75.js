@@ -478,7 +478,9 @@ function trioReplanHurriedTrip() {
     if (!trioTripMayUseTown(trip.destination)) return false;
     trioHurriedTrip = null;
     cancelSmartTravel();
-    return startSmartTravel(trip.destination, true, trip.huntTransition);
+    var restarted = startSmartTravel(trip.destination, true, trip.huntTransition);
+    if (restarted && smart.flags && trip.map !== character.map) smart.flags.trioRecheckedAt = now();
+    return restarted;
 }
 
 function startSmartTravel(destination, force, huntTransition) {
@@ -541,6 +543,10 @@ function startSmartTravel(destination, force, huntTransition) {
         trioHurriedTrip = !walkingTo && !withTown && !trioCaveUnderway() &&
             (destination.map !== character.map || characterIsUnderAttack() || trioTownShortcut(destination)) ?
             { destination: destination, at: now(), map: character.map, attempt: attempt || true, huntTransition: huntTransition } : null;
+        if (trioHurriedTrip && smart.flags && destination.map !== character.map && typeof __caracalALPathfind === "function") {
+            smart.flags.trioCheckMap = character.map;
+            smart.flags.trioCheckTown = trioReplanHurriedTrip;
+        }
     } catch (error) {
         recordTrioTravelFailure(error);
         return false;
@@ -871,6 +877,7 @@ function trioAlignRoute(leader) {
         !smart.flags || smart.flags.trioRoute || smart.map !== goal.map || smart.map === character.map ||
         maps[maps.length - 1] !== smart.map || smart.town || (character.c && character.c.town) ||
         is_transporting(character) || trioCaveUnderway() || typeof __caracalALPathfind !== "function") return;
+    if (smart.flags.trioRecheckedAt && leader.updatedAt <= smart.flags.trioRecheckedAt) return;
     var index = maps.indexOf(character.map);
     if (index < 0 || Math.hypot(smart.x - goal.x, smart.y - goal.y) > TRIO_FOLLOWER_RETARGET_PX) return;
     if (index === 1 && maps[0] === leader.map) {
