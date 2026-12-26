@@ -12572,9 +12572,14 @@
     }
     const label = (spot, text, fill) => add("text", { x: spot.x, y: spot.y - 11 * unit, fill, "font-size": 10 * unit, "text-anchor": "middle",
       stroke: "#0c0f13", "stroke-width": 3 * unit, "paint-order": "stroke" }, text);
-    const lead = status.team.find((mate) => /War/i.test(mate.name)) || status.team[0];
-    const goal = status.rooms.find((room) => room.id === status.goal && !room.done);
-    if (lead && goal) add("line", { x1: lead.x, y1: lead.y, x2: goal.x, y2: goal.y, stroke: "#d7ff3e", "stroke-width": unit, "stroke-dasharray": `${4 * unit}` });
+    const route = status.route;
+    if (Array.isArray(route) && route.length > 1 && route.every(p =>
+      Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) {
+      const points = route.map(([x, y]) => x + "," + y).join(" ");
+      const path = { points, fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round", "pointer-events": "none" };
+      add("polyline", { ...path, stroke: "#10141b", "stroke-width": 3.5 * unit, opacity: .8 });
+      add("polyline", { ...path, stroke: "#d7ff3e", "stroke-width": 1.8 * unit, "stroke-dasharray": 4 * unit + " " + 3 * unit });
+    }
     status.doors.forEach((door) => {
       add("rect", { x: door.x - 6 * unit, y: door.y - 6 * unit, width: 12 * unit, height: 12 * unit, fill: door.locked ? "#7a3b3b" : "#3d7ad6" });
       label(door, door.down ? (door.locked ? "stairs (locked)" : "stairs") : "way back", "#9fb6d8");

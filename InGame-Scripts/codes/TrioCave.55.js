@@ -85,10 +85,16 @@ function publishCaveRun(phase, forMs) {
 
 /** For the Cave window of the dashboard. */
 function caveStatus(cave) {
+    var route;
+    if (cavePath && cavePath.map === character.map && cavePath.points.length &&
+        !character.rip && !cave.paused && !scriptPaused && character.moving) {
+        route = [[Math.round(character.real_x), Math.round(character.real_y)]];
+        for (var point of cavePath.points) route.push([Math.round(point.x), Math.round(point.y)]);
+    }
     var items = {};
     Object.keys(caveRun.items).forEach(function (id) { var got = caveRun.items[id]; items[got.name] = (items[got.name] || 0) + got.q; });
     return {
-        floor: cave.floor, ends: now() + caveTimeLeft(), started: caveRun.startedAt, doing: caveRun.doing, goal: caveRun.goalId,
+        floor: cave.floor, ends: now() + caveTimeLeft(), started: caveRun.startedAt, doing: caveRun.doing, goal: caveRun.goalId, route: route,
         amber: caveRun.amber, gold: cave.gold || 0, deaths: caveRun.deaths, items: items, log: caveRun.log,
         day: cave.limits ? [cave.limits.amber_spawned || 0, cave.limits.amber || 0] : null,
         choice: cave.choice && !cave.choice.resolved ? cave.choice.title : null,
