@@ -409,7 +409,7 @@ function potionMaintenanceNeeded(hp, mp) {
     var target = Math.max(0, Math.floor(CONFIG.potionTarget || 0));
     var tolerance = Math.max(500, Math.floor(CONFIG.courierTopOffTolerance || 0));
     if (hp === undefined) hp = quantity("hpot0");
-    if (mp === undefined) mp = quantity("mpot0");
+    if (mp === undefined) mp = quantity(trioManaPotion());
     return (hp <= CONFIG.potionRestockAt && Math.max(0, target - hp) >= tolerance) ||
         (mp <= CONFIG.potionRestockAt && Math.max(0, target - mp) >= tolerance);
 }
@@ -422,10 +422,10 @@ function courierPotionNeed(itemName, triggered, held) {
     return missing >= tolerance ? missing : 0;
 }
 
-function criticallyLowOnPotions(hp, mp) {
+function criticallyLowOnPotions(hp) {
     var critical = Math.max(trioHasMerchant() ? 0 : 200, CONFIG.courierCriticalPotionCount || 0);
     return (hp === undefined ? quantity("hpot0") : hp) <= critical ||
-        (mp === undefined ? quantity("mpot0") : mp) <= critical;
+        quantity("mpot0") + quantity("mpot1") <= critical;
 }
 
 function inventoryNearlyFull() {

@@ -15646,8 +15646,8 @@
           void liveClientOpen(s.name);
         });
         const classBtn = makeClassSettingsButton(s.name, s.ctype || cState?.ctype, Boolean(cState?.storage));
-        if (classBtn) btns.append(manualBtn, classBtn, settingsBtn, toggleBtn, stopBtn);
-        else btns.append(manualBtn, settingsBtn, toggleBtn, stopBtn);
+        const wolfBtn = makeLoneWolfButton(s.name, s.ctype || cState?.ctype);
+        btns.append(manualBtn, ...[classBtn, wolfBtn].filter(Boolean), settingsBtn, toggleBtn, stopBtn);
         row.append(meta, btns);
         mBody.appendChild(row);
       });
@@ -15698,8 +15698,9 @@
           );
           const btns = operationsMake("div");
           btns.style.cssText = "display:flex;gap:5px;flex-wrap:nowrap;flex-shrink:0;";
-          const slotFull = c.storage || (c.isMerchant ? merchantUsed >= 1 : combatUsed >= 3);
-          const slotReason = c.isMerchant
+          const wolfHolds = Boolean(loneWolfName) && !c.isMerchant && c.name !== loneWolfName;
+          const slotFull = c.storage || wolfHolds || (c.isMerchant ? merchantUsed >= 1 : combatUsed >= 3);
+          const slotReason = wolfHolds ? `${loneWolfName} is playing as a Lone Wolf. Switch that off first.` : c.isMerchant
             ? c.storage ? "Tagged for storage in the Characters window" : `Merchant slot in use (${merchantUsed}/1). Stop or pause the active merchant first.`
             : `Combat slots full (${combatUsed}/3). Stop or pause a combat character first.`;
           const startBtn = operationsMake("button", "clive-ctrl-tile", "▶");
@@ -15728,13 +15729,13 @@
           settingsBtn.title = `Open ${c.name} Settings`;
           settingsBtn.setAttribute("aria-label", settingsBtn.title);
           settingsBtn.addEventListener("click", () => { closeCtrl(); openSettingsPanel(c.name); });
-          const manualFull = c.isMerchant ? merchantUsed >= 1 : combatUsed >= 3;
+          const manualFull = wolfHolds || (c.isMerchant ? merchantUsed >= 1 : combatUsed >= 3);
           const manualBtn = operationsMake("button", "clive-ctrl-tile", "🎮");
           manualBtn.type = "button";
           manualBtn.disabled = operationsViewOnly || manualFull;
           manualBtn.style.cssText = `padding:4px 8px;min-width:30px;justify-content:center;${manualFull ? "opacity:0.4;cursor:not-allowed;" : ""}`;
           manualBtn.title = operationsViewOnly ? `Manual control ${c.name} · Sign in required`
-            : manualFull ? `The game allows 3 fighters and 1 merchant at a time. Pause or stop a ${c.isMerchant ? "merchant" : "fighter"} first.`
+            : wolfHolds ? slotReason : manualFull ? `The game allows 3 fighters and 1 merchant at a time. Pause or stop a ${c.isMerchant ? "merchant" : "fighter"} first.`
               : `Manual control ${c.name}`;
           manualBtn.setAttribute("aria-label", manualBtn.title);
           manualBtn.addEventListener("click", () => {
@@ -15742,8 +15743,8 @@
             void liveClientOpen(c.name);
           });
           const classBtn = makeClassSettingsButton(c.name, c.ctype, Boolean(c.storage));
-          if (classBtn) btns.append(manualBtn, classBtn, settingsBtn, startBtn);
-          else btns.append(manualBtn, settingsBtn, startBtn);
+          const wolfBtn = makeLoneWolfButton(c.name, c.ctype);
+          btns.append(manualBtn, ...[classBtn, wolfBtn].filter(Boolean), settingsBtn, startBtn);
           row.append(meta, btns);
           inactiveGrid.appendChild(row);
         });
@@ -16187,6 +16188,37 @@
     return true;
   }
 
+  let loneWolfName = null;
+
+  /** Switches Lone Wolf on or off for this fighter. Null for merchants. */
+  function makeLoneWolfButton(name, ctype) {
+    if (!ctype || ctype === "merchant") return null;
+    const on = loneWolfName === name, button = operationsMake("button", "clive-ctrl-tile", "🐺");
+    button.type = "button";
+    button.dataset.loneWolf = name;
+    button.style.cssText = `padding:4px 8px;min-width:30px;justify-content:center;${on ? "outline:2px solid #facc15;" : ""}`;
+    button.disabled = operationsViewOnly || Boolean(loneWolfName && !on);
+    button.title = on ? `Lone Wolf is on: end it and bring the team back`
+      : loneWolfName ? `${loneWolfName} is playing as a Lone Wolf. Switch that off first.`
+        : `Lone Wolf: only ${name} and the Merchant play, for 3× gold, XP and luck${operationsViewOnly ? " · Sign in required" : ""}`;
+    button.setAttribute("aria-label", button.title);
+    button.setAttribute("aria-pressed", String(on));
+    button.addEventListener("click", async () => {
+      if (!on && !window.confirm(`Start Lone Wolf with ${name}?\n\nAll other fighters are stopped and miss bosses and events until you switch it off. The game gives the bonus (3× gold, XP and luck) within about five minutes.`)) return;
+      button.disabled = true;
+      try {
+        if (!on) controlStates.forEach((state) => { if (!state.isMerchant) liveClientRelease(state.name); });
+        await characterControlRequest(name, on ? "lonewolf-off" : "lonewolf-on");
+        showDashboardNotice(on ? "Lone Wolf is off. The team is starting." : `Lone Wolf is on. ${name} is starting.`);
+      } catch (error) {
+        showDashboardNotice(`Lone Wolf failed: ${error?.message || "unknown error"}`, true);
+      }
+      await refreshCharacterControls();
+      operationsRequestLiveRender();
+    });
+    return button;
+  }
+
   async function refreshCharacterControls() {
     if (operationsViewOnly) return;
     try {
@@ -16200,6 +16232,7 @@
       }
       if (!response.ok) return;
       const payload = await response.json();
+      loneWolfName = payload.loneWolf || null;
       reloadForNewTeam(payload.team);
       (payload.characters || []).forEach((state) => {
         if (state && state.name) controlStates.set(state.name, state);
@@ -17283,7 +17316,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-164";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-165";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

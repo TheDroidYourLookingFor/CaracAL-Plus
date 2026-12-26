@@ -317,7 +317,7 @@ function alTeam() {
     members = members.filter(function (name) { return name !== leader; });
     var ranger = first("ranger");
     if (leader !== "no-leader") members.unshift(leader);
-    var team = { merchant: merchant, members: members, leader: leader, healer: first("priest") || "no-healer", ranger: ranger || "no-ranger", classes: classes };
+    var team = { merchant: merchant, members: members, leader: leader, healer: first("priest") || "no-healer", ranger: ranger || "no-ranger", classes: classes, loneWolf: given.loneWolf === true };
     if (given.members || saved.members || roster.length) alTeamCache = team;
     return team;
 }

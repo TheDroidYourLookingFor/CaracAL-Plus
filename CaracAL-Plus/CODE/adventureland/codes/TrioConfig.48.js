@@ -29,6 +29,7 @@ var CONFIG = {
     useQuickSkill: true,
     quickMp: 0.65,
     useFan: true,
+    strongMana: false,
     leader: alTeam().leader,
     healer: alTeam().healer,
     ranger: alTeam().ranger,
@@ -214,6 +215,7 @@ var TRIO_CLASS_OPTION_FIELDS = [
     { key: "potionHpBelow", min: 1, max: 100, factor: 0.01 },
     { key: "potionMpBelow", min: 80, max: 100, factor: 0.01 },
     { key: "retreatBelow", min: 1, max: 100, factor: 0.01 },
+    { key: "strongMana", type: "boolean" },
     { key: "useTomes", type: "boolean" },
     { key: "xpTomeTarget", min: 0, max: 5, integer: true },
     { key: "xpBooster", type: "boolean" },
@@ -229,6 +231,13 @@ var TRIO_CHARACTER_OPTIONS = Object.create(null);
     TRIO_CLASS_OPTIONS[ctype] = {};
     TRIO_CLASS_OPTION_FIELDS.forEach(function (field) { TRIO_CLASS_OPTIONS[ctype][field.key] = CONFIG[field.key]; });
 });
+TRIO_CLASS_OPTIONS.rogue.strongMana = true;
+if (character.ctype === "rogue") CONFIG.strongMana = true;
+
+/** The mana potion this member restocks. */
+function trioManaPotion() {
+    return CONFIG.strongMana && G.items.mpot1 ? "mpot1" : "mpot0";
+}
 
 /** The value a member uses, for decisions the leader takes about another one: his own when he has one, else his class's. */
 function trioClassOption(ctype, key, name) {
@@ -447,6 +456,25 @@ var ROLE_BY_NAME = {};
 TEAM.forEach(function (name) { ROLE_BY_NAME[name] = alTeam().classes[name] || "warrior"; });
 
 var trioLeads = character.name === CONFIG.leader;
+
+/**
+ * The first time a fighter plays as a Lone Wolf he farms Tiny Crabs with multi-target attacks and stays away from events.
+ * Every one of these is an ordinary setting of his that can be changed afterwards.
+ */
+function trioLoneWolfStart() {
+    var key = alStorageKey(character.name, "Trio", "loneWolfSetup");
+    if (!alTeam().loneWolf || !trioLeads || get(key)) return;
+    ["joinLiveEvents", "grinchHop", "witchCipher", "dailyCave", "monsterHuntsEnabled"].forEach(function (name) { CONFIG[name] = false; });
+    CONFIG.allowMultiTargetSkills = true;
+    if (TRIO_CLASS_OPTIONS[character.ctype]) TRIO_CLASS_OPTIONS[character.ctype].allowMultiTargetSkills = true;
+    if (TRIO_CHARACTER_OPTIONS[character.name]) TRIO_CHARACTER_OPTIONS[character.name].allowMultiTargetSkills = true;
+    trioSavePersistedSessionOptions();
+    set(MONSTER_MODE_KEY, "crab");
+    set(SELECTED_MONSTER_KEY, "crab");
+    set(key, true);
+}
+
+trioLoneWolfStart();
 
 function teamStateKey(name) {
     return alStorageKey(name, "Trio", "state", TEAM_STATE_LEGACY_PREFIX + name);

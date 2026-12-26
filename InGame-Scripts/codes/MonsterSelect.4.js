@@ -559,7 +559,7 @@ var TRIO_RAID_DEFAULT_KEY = "droid_trio_raid_bosses_v1";
 function enableRaidBossesOnce() {
     if (enableRaidBossesOnce.done) return;
     enableRaidBossesOnce.done = true;
-    if (get(TRIO_RAID_DEFAULT_KEY)) return;
+    if (get(TRIO_RAID_DEFAULT_KEY) || alTeam().loneWolf) return;
     var types = Object.assign({}, interruptBossTypes);
     TRIO_RAID_BOSS_TYPES.forEach(function (type) { types[type] = true; });
     setInterruptBossTypes(types);

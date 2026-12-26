@@ -372,6 +372,18 @@ function mageDamage(target) {
     return trioPiercingWins(target, "arcane_needle") && castRoleCombatSkill("arcane_needle", target);
 }
 
+/** Fan of Knives replaces the swing as soon as it hits two. It reaches farther than the dagger, and a Rogue who leads also wakes what is too weak to hurt. */
+function rogueFan(target) {
+    if (!multiTargetSkillsAllowed() || !skillReady("fanofknives", character.mp_cost || 0) || !followerCanAttackWarriorTarget(target)) return false;
+    var pack = nearbyMonsterTargets(5, "fanofknives", target);
+    if (!pack.includes(target)) return false;
+    if (trioLeads) trioVisibleEntities().forEach(function (entity) {
+        if (pack.length < 5 && entity && entity.type === "monster" && !entity.dead && entity.visible && !entity.target && !pack.includes(entity) &&
+            currentCombatType(entity.mtype) && !trioSeasonalHold(entity) && harmlessBystander(entity) && is_in_range(entity, "fanofknives")) pack.push(entity);
+    });
+    return pack.length >= 2 && castRoleCombatSkill("fanofknives", pack, character.mp_cost || 0);
+}
+
 /** Use independent Rogue cooldowns between swings. Fan replaces a swing only on a safe pack. */
 function rogueDamage(target) {
     if (!followerCanAttackWarriorTarget(target)) return false;
@@ -379,10 +391,7 @@ function rogueDamage(target) {
     if (!target.immune && (target.hp <= character.attack * 0.6 || ratio(character.mp, character.max_mp) > 0.60)) {
         castRoleCombatSkill("mentalburst", target, reserve);
     }
-    if (multiTargetSkillsAllowed() && skillReady("fanofknives", reserve)) {
-        var pack = nearbyMonsterTargets(5, "fanofknives", target).filter(approvedExtraTarget);
-        if (pack.length >= 2 && pack.includes(target) && castRoleCombatSkill("fanofknives", pack, reserve)) return true;
-    }
+    if (rogueFan(target)) return true;
     if (!target.immune && target.hp > character.attack && ratio(availableCombatMp(), character.max_mp) >= CONFIG.quickMp) {
         if (!castRoleCombatSkill("quickstab", target, reserve)) castRoleCombatSkill("quickpunch", target, reserve);
     }
@@ -1463,8 +1472,10 @@ function leaderCombat(target) {
             return;
         }
     }
-    if (!is_in_range(target)) moveToward(target, Math.max(10, character.range * (character.range > 60 ? 0.85 : 0.65)), true);
-    else {
+    if (!is_in_range(target)) {
+        if (role === "rogue") rogueFan(target);
+        moveToward(target, Math.max(10, character.range * (character.range > 60 ? 0.85 : 0.65)), true);
+    } else {
         mageKite(target);
         if (role === "ranger") rangerStrike(target);
         else if (role === "priest") priestDamage(target);
@@ -1681,6 +1692,7 @@ function rogueTrioCombat(target) {
     var d = distance(character, target);
     var inReach = d <= rogueAttackReach() && is_in_range(target);
     if (inReach && rogueDamage(target)) return;
+    if (!inReach) rogueFan(target);
     if (inReach && followerCanAttackWarriorTarget(target) && can_attack(target) && availableCombatMp() >= (character.mp_cost || 0)) {
         performCombatAction("attack", function () {
             var request = attack(target);

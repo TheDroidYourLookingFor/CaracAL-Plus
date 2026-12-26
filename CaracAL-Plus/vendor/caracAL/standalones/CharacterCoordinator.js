@@ -1198,6 +1198,7 @@ function read_pi_monitor_settings() {
         parsed && parsed.characters && typeof parsed.characters === "object"
           ? parsed.characters
           : {},
+      ...(parsed && parsed.lone_wolf && Array.isArray(parsed.lone_wolf.members) && { lone_wolf: parsed.lone_wolf }),
     };
   } catch (_) {
     return empty_pi_monitor_settings();
@@ -2402,6 +2403,7 @@ function install_monitor_wrapper(
       characters: controls.list(),
       slots: typeof controls.slots === "function" ? controls.slots() : undefined,
       team: JSON.parse(process.env.CARACAL_TEAM || "{}").members,
+      loneWolf: controls.lone_wolf(),
     });
   });
   wrapper.get("/pi-client-update/check", async (req, res) => {
@@ -2572,7 +2574,7 @@ function read_trio_map_details(map_id) {
     const controls = get_monitor_controls && get_monitor_controls();
     if (!controls) return res.status(503).json({ ok: false, error: "Controls are not ready" });
     const action = req.params.action;
-    if (action !== "pause" && action !== "resume" && action !== "stop") {
+    if (action !== "pause" && action !== "resume" && action !== "stop" && action !== "lonewolf-on" && action !== "lonewolf-off") {
       return res.status(400).json({ ok: false, error: "Unknown character control" });
     }
     try {
@@ -2749,7 +2751,10 @@ function read_trio_map_details(map_id) {
   const sess = process.env.AL_SESSION || cfg.session;
   const my_acc = await account_info(sess);
   const default_realm = my_acc.response.servers[0];
-  process.env.CARACAL_TEAM = JSON.stringify(site_config.team(my_acc.response.characters));
+  const publish_team = () => {
+    process.env.CARACAL_TEAM = JSON.stringify({ ...site_config.team(my_acc.response.characters), ...(pi_monitor_settings.lone_wolf && { loneWolf: true }) });
+  };
+  publish_team();
 
   const character_manage = cfg.characters;
   pi_monitor_stats_collector = start_monitor_stats_collector(localStorage, character_manage);
@@ -3264,7 +3269,12 @@ function read_trio_map_details(map_id) {
   function assert_slot_available(char_name) {
     if (storage_alts) storage_alts.assertPlayable(char_name);
     const meta = character_account_meta(char_name);
-    const usage = active_slot_usage(char_name);
+    const usage = active_slot_usage(char_name), lone_wolf = pi_monitor_settings.lone_wolf;
+    if (lone_wolf && !meta.isMerchant && char_name !== lone_wolf.name) {
+      const error = new Error(`${lone_wolf.name} is playing as a Lone Wolf. Switch Lone Wolf off first.`);
+      error.statusCode = 409;
+      throw error;
+    }
     if (meta.isMerchant && usage.merchant >= MAX_MERCHANT_SLOTS) {
       const error = new Error(`Merchant slot is already in use (${usage.merchant}/${MAX_MERCHANT_SLOTS}). Stop or pause the active merchant first.`);
       error.statusCode = 409;
@@ -3439,6 +3449,61 @@ function read_trio_map_details(map_id) {
     });
   }
 
+  function save_team(merchant, members) {
+    process.env.TEAM_MERCHANT = merchant === "no-merchant" ? "none" : merchant;
+    process.env.TEAM_TRIO = members.join(",") || "none";
+    publish_team();
+    try {
+      require("../../../scripts/setup-core").save({ TEAM_MERCHANT: process.env.TEAM_MERCHANT, TEAM_TRIO: process.env.TEAM_TRIO }, { managed: !process.env.CARACAL_LAUNCHER });
+    } catch (error) {
+      console.error("Could not save the new team", error);
+    }
+    console.log(`Team is now ${process.env.TEAM_TRIO}`);
+  }
+
+  let lone_wolf_change = false;
+
+  /**
+   * On: every other fighter is stopped, and this one plays alone with the Merchant for the game's Lone Wolf bonus. Off: the team
+   * from before comes back, and those who played then start again. The Merchant starts again both times to know the new team.
+   */
+  async function set_lone_wolf(char_name, on) {
+    const refuse = (message, code = 409) => { throw Object.assign(new Error(message), { statusCode: code }); };
+    const block = character_manage[char_name], meta = character_account_meta(char_name), before = pi_monitor_settings.lone_wolf;
+    if (!block) throw missing_character_error(char_name);
+    if (lone_wolf_change) refuse("Lone Wolf is just being switched");
+    if (on ? before : !before) return character_control_state(char_name, block);
+    if (on && (!meta.ctype || meta.isMerchant)) refuse("Only a fighter can be a Lone Wolf", 400);
+    if (storage_alts && storage_alts.record().order) refuse("A storage trip is running. Try again when the Merchant is back.");
+    const active = (name) => { const entry = character_manage[name]; return Boolean(entry && entry.enabled !== false && !entry.paused && !entry.stopped); };
+    const fighters = Object.keys(character_manage).filter((name) => active(name) && !character_account_meta(name).isMerchant);
+    const { merchant, members } = JSON.parse(process.env.CARACAL_TEAM);
+    lone_wolf_change = true;
+    try {
+      for (const name of on ? fighters : [before.name]) if (active(name)) await stop_character(name);
+      if (on) {
+        pi_monitor_settings.lone_wolf = { name: char_name, members, running: fighters };
+        const mates = [merchant, ...members].map((name) => character_manage[name]).filter(Boolean);
+        Object.assign(block, { typescript: null, realm: (mates.find((entry) => entry.realm) || block).realm,
+          script: mates.map((entry) => entry.script).find((script) => /Trio[^/]*\.js$/.test(script || "")) || team_script(false) });
+      } else delete pi_monitor_settings.lone_wolf;
+      write_pi_monitor_settings(pi_monitor_settings);
+      save_team(merchant, on ? [char_name] : before.members);
+      if (active(merchant)) {
+        await with_control_lock(merchant, async () => {
+          await softkill_block(character_manage[merchant]);
+          if (!character_manage[merchant].instance) start_char(merchant);
+        });
+      }
+      for (const name of on ? [char_name] : before.running) {
+        if (character_manage[name]) await resume_character(name).catch((error) => console.error(`Could not start ${name}`, error));
+      }
+    } finally {
+      lone_wolf_change = false;
+    }
+    return character_control_state(char_name, block);
+  }
+
   /**
    * A fighter who is switched on joins the team: on a free place, else on the place of a member who is switched off. The
    * others start again to know him. One who runs a script of his own stays by himself.
@@ -3452,16 +3517,8 @@ function read_trio_map_details(map_id) {
     if (place < 0) return;
     const mates = [merchant, ...members.filter((name, index) => index !== place)].filter(active);
     members[place] = char_name;
-    process.env.TEAM_MERCHANT = merchant === "no-merchant" ? "none" : merchant;
-    process.env.TEAM_TRIO = members.join(",");
-    process.env.CARACAL_TEAM = JSON.stringify(site_config.team(my_acc.response.characters));
+    save_team(merchant, members);
     block.script = mates.map((name) => character_manage[name].script).find((script) => /Trio[^/]*\.js$/.test(script || "")) || team_script(false);
-    try {
-      require("../../../scripts/setup-core").save({ TEAM_MERCHANT: process.env.TEAM_MERCHANT, TEAM_TRIO: process.env.TEAM_TRIO }, { managed: !process.env.CARACAL_LAUNCHER });
-    } catch (error) {
-      console.error("Could not save the new team", error);
-    }
-    console.log(`Team is now ${process.env.TEAM_TRIO}`);
     for (const name of mates) {
       with_control_lock(name, async () => {
         if (!active(name)) return;
@@ -3639,6 +3696,7 @@ function read_trio_map_details(map_id) {
     for (const name of new Set([...Object.keys(character_manage), ...Object.keys(saved)])) {
       if (!names.includes(name)) saved[name] = { ...saved[name], enabled: false, stopped: true };
     }
+    delete pi_monitor_settings.lone_wolf;
     write_pi_monitor_settings(pi_monitor_settings);
   }
 
@@ -3788,6 +3846,9 @@ function read_trio_map_details(map_id) {
     slots: () => active_slot_usage(),
     pause: pause_character,
     resume: resume_character,
+    "lonewolf-on": (name) => set_lone_wolf(name, true),
+    "lonewolf-off": (name) => set_lone_wolf(name, false),
+    lone_wolf: () => pi_monitor_settings.lone_wolf?.name || null,
     stop: stop_character,
     stop_all: stop_all_characters,
     runner_action,

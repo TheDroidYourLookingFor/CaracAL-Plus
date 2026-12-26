@@ -200,8 +200,13 @@ function courierShoppingPlan(requests) {
             buyMp += extraMp;
         }
     }
+    var strongPrice = (G.items.mpot1 && G.items.mpot1.g) || 0;
+    var desiredStrongMp = strongPrice ? Math.max(0, (totals.mpot1 || 0) - quantity("mpot1")) : 0;
+    var buyStrongMp = strongPrice ? Math.min(desiredStrongMp, Math.max(0, Math.floor((budget - buyHp * hpPrice - buyMp * mpPrice) / strongPrice))) : 0;
 
     return {
+        desiredStrongMp: desiredStrongMp,
+        buyStrongMp: buyStrongMp,
         totals: totals,
         potionRefillRequested: potionRefillRequested,
         onHandHp: onHandHp,
@@ -210,8 +215,8 @@ function courierShoppingPlan(requests) {
         desiredMp: desiredMp,
         buyHp: buyHp,
         buyMp: buyMp,
-        fullCost: fullCost,
-        purchaseCost: buyHp * hpPrice + buyMp * mpPrice
+        fullCost: fullCost + desiredStrongMp * strongPrice,
+        purchaseCost: buyHp * hpPrice + buyMp * mpPrice + buyStrongMp * strongPrice
     };
 }
 
@@ -220,22 +225,23 @@ async function buyCourierPotions(requests, operationOwner) {
     merchantOperationCheckpoint(operationOwner);
     var plan = courierShoppingPlan(requests);
     merchantActivity("courier", "Combined potion need: " + plan.totals.hpot0 + " HP / " +
-        plan.totals.mpot0 + " MP; on hand: " + plan.onHandHp + " HP / " + plan.onHandMp + " MP.", "info");
+        plan.totals.mpot0 + " MP" + (plan.totals.mpot1 ? " / " + plan.totals.mpot1 + " large MP" : "") + "; on hand: " + plan.onHandHp + " HP / " + plan.onHandMp + " MP.", "info");
 
-    if (!plan.desiredHp && !plan.desiredMp) {
+    if (!plan.desiredHp && !plan.desiredMp && !plan.desiredStrongMp) {
         merchantActivity("courier", "On-hand potion stock covers the route; shopping skipped.", "success");
         return plan;
     }
-    if (!plan.buyHp && !plan.buyMp) {
+    if (!plan.buyHp && !plan.buyMp && !plan.buyStrongMp) {
         merchantActivity("courier", "Courier shopping budget is unavailable; continuing with on-hand stock.", "warning");
         return plan;
     }
-    if (plan.buyHp < plan.desiredHp || plan.buyMp < plan.desiredMp) {
+    var strongText = plan.buyStrongMp ? " / " + plan.buyStrongMp + " large MP" : "";
+    if (plan.buyHp < plan.desiredHp || plan.buyMp < plan.desiredMp || plan.buyStrongMp < plan.desiredStrongMp) {
         merchantActivity("courier", "Buying a budget-limited order of " + plan.buyHp + " HP / " +
-            plan.buyMp + " MP potions, then continuing with on-hand stock.", "warning");
+            plan.buyMp + " MP" + strongText + " potions, then continuing with on-hand stock.", "warning");
     } else {
         merchantActivity("courier", "Buying " + plan.buyHp + " HP / " + plan.buyMp +
-            " MP potions for " + plan.purchaseCost.toLocaleString() + " gold.", "info");
+            " MP" + strongText + " potions for " + plan.purchaseCost.toLocaleString() + " gold.", "info");
     }
 
     publishCourierState("shopping", null, plan.totals);
@@ -248,6 +254,8 @@ async function buyCourierPotions(requests, operationOwner) {
         merchantOperationCheckpoint(operationOwner);
         merchantOperationCheckpoint(operationOwner);
         if (plan.buyMp) await merchantAwait("Courier MP purchase", buy("mpot0", plan.buyMp), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        if (plan.buyStrongMp) await merchantAwait("Courier large MP purchase", buy("mpot1", plan.buyStrongMp), operationOwner);
         merchantOperationCheckpoint(operationOwner);
     } catch (error) {
         merchantOperationCheckpoint(operationOwner);
@@ -604,7 +612,7 @@ async function serviceCourierMember(request, operationOwner) {
     merchantOperationCheckpoint(operationOwner);
     merchantOperationCheckpoint(operationOwner);
     var mpSent = await merchantOperationAwait(sendCourierItem(
-        name, "mpot0", courierPotionNeedForVisit(latest, "mpot0"), 0
+        name, courierManaPotion(latest), courierPotionNeedForVisit(latest, "mpot0"), 0
     , operationOwner).catch(function (error) {
         merchantOperationCheckpoint(operationOwner);
         if (error && error.merchantInterrupted) throw error;

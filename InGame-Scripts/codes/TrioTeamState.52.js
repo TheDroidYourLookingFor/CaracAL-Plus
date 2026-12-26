@@ -276,14 +276,14 @@ function ownState() {
     }
     var courierItems = cachedStateCourierItems;
     var primary = configuredVitalityElixirName(), fallback = configuredVitalityFallbackElixirName();
-    var hpCount = 0, mpCount = 0, primaryCount = 0, fallbackCount = 0, tomes = 0;
+    var manaPotion = trioManaPotion(), hpCount = 0, mpCount = 0, primaryCount = 0, fallbackCount = 0, tomes = 0;
     var items = character.items;
     for (var i = 0; i < items.length; i++) {
         var item = items[i];
         if (!item) continue;
         var qty = item.q || 1;
         if (item.name === "hpot0") hpCount += qty;
-        if (item.name === "mpot0") mpCount += qty;
+        if (item.name === manaPotion) mpCount += qty;
         if (item.name === primary) primaryCount += qty;
         if (fallback && item.name === fallback) fallbackCount += qty;
         if (item.name === "xptome") tomes += qty;
@@ -391,7 +391,8 @@ function ownState() {
             trigger: needsPotions || vitalityNeed > 0 || nearlyFull,
             potionTrigger: needsPotions,
             hpNeeded: courierPotionNeed("hpot0", needsPotions, hpCount),
-            mpNeeded: courierPotionNeed("mpot0", needsPotions, mpCount),
+            mpNeeded: courierPotionNeed(manaPotion, needsPotions, mpCount),
+            mpItem: manaPotion,
             vitalityElixirName: primary,
             vitalityElixirCount: primaryCount,
             vitalityElixirFallbackName: fallback,
@@ -406,7 +407,7 @@ function ownState() {
             tomeTarget: CONFIG.useTomes ? Math.max(0, Math.floor(CONFIG.xpTomeTarget || 0)) : 0,
             vitalityElixirTrigger: vitalityNeed > 0,
             vitalityElixirNeed: vitalityNeed,
-            critical: criticallyLowOnPotions(hpCount, mpCount),
+            critical: criticallyLowOnPotions(hpCount),
             pickupCount: courierItems.length,
             pickupItems: courierItems,
             gearEquipped: sessionCourierEquips,

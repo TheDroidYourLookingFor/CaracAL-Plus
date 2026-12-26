@@ -160,7 +160,7 @@ function buildTrioStatusHtml() {
 
         if (isSelf) {
             var hpots = quantity("hpot0");
-            var mpots = quantity("mpot0");
+            var mpots = quantity(trioManaPotion());
             var slots = character.esize || 0;
             var hpotClass = hpots <= CONFIG.potionRestockAt ? "low" : "ok";
             var mpotClass = mpots <= CONFIG.potionRestockAt ? "low" : "ok";

@@ -861,11 +861,15 @@ function mainLoop() {
 
 async function stock_up() {
     var hpNeeded = Math.max(0, CONFIG.potionTarget - quantity("hpot0"));
-    var mpNeeded = Math.max(0, CONFIG.potionTarget - quantity("mpot0"));
+    var mana = trioManaPotion(), price = G.items[mana].g || 1, mpNeeded = Math.max(0, CONFIG.potionTarget - quantity(mana));
+    if (mana !== "mpot0") {
+        mpNeeded = Math.min(mpNeeded, Math.floor((character.gold - CONFIG.maintenanceGoldReserve) / price));
+        if (mpNeeded < 100) { mana = "mpot0"; mpNeeded = Math.max(0, CONFIG.potionTarget - quantity(mana)); }
+    }
     if (!hpNeeded && !mpNeeded) return false;
 
     await alGoToNpc("fancypots");
     if (hpNeeded) await buy("hpot0", hpNeeded);
-    if (mpNeeded) await buy("mpot0", mpNeeded);
+    if (mpNeeded) await buy(mana, mpNeeded);
     return true;
 }
