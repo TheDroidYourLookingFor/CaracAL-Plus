@@ -1366,11 +1366,12 @@ async function make_game(proc_args, reusedVisit = false) {
   vm.runInContext(
     `
   (function() {
-    const old_add_log = add_log; 
+    const old_add_log = add_log;
+    const routine = /^[\\d,.]+ gold$| killed an? /;
     add_log = function(msg, col) {
       old_add_log(msg,col);
       for(let [msg, col] of game_logs) {
-        caracAL.log.info({col:col, type:"game_logs"}, msg);
+        if (!routine.test(msg)) caracAL.log.info({col:col, type:"game_logs"}, msg);
       }
       game_logs = [];
     }

@@ -488,6 +488,16 @@
   let activeSnapshot = null;
   const refreshTimers = new WeakMap();
   let settingsDirty = false;
+  const dirtyWindows = new Set();
+  /** Whether this window has changes that are not saved. Changes in one window do not hold up the others. */
+  const unsavedIn = (id) => settingsDirty && (!dirtyWindows.size || dirtyWindows.has(id));
+  ["input", "change", "click"].forEach((name) => document.addEventListener(name, (event) => {
+    const id = event.target?.closest?.("." + WINDOW_CLASS)?.dataset.piDashboardId || "";
+    window.setTimeout(() => {
+      if (!settingsDirty) dirtyWindows.clear();
+      else if (id && id !== "merchant-stand" && (!dirtyWindows.size || name !== "click")) dirtyWindows.add(id);
+    });
+  }, true));
   let trioInventoryScale = 0.7;
   let storageEditorKey = "";
   let trioGameData = { version: null, monsters: [], bestiary: [], items: [], dropInfo: [], skills: [], classes: [], bossTiers: [] };
@@ -2093,7 +2103,7 @@
     const header = make("div", { class: "pi-head" });
     const heading = make("div", { class: "pi-title", text: title });
     const pontyViewButton = merchantPonty ? themedButton("PONTY LOG", () => { merchantPontyView = merchantPontyView === "log" ? "items" : "log"; heading.textContent = merchantPontyView === "log" ? "Merchant V3 Ponty Log" : "Merchant V3 Ponty Items"; pontyViewButton.textContent = merchantPontyView === "log" ? "PONTY ITEMS" : "PONTY LOG"; renderActive(panel); }) : null;
-    const refresh = themedButton("REFRESH", () => { if (settingsDirty) { statusNode(panel, "Unsaved changes are waiting. Apply or reset them before refreshing.", true); return; } loadAndRender(panel); });
+    const refresh = themedButton("REFRESH", () => { if (unsavedIn(panel.dataset.piDashboardId)) { statusNode(panel, "Unsaved changes are waiting. Apply or reset them before refreshing.", true); return; } loadAndRender(panel); });
     const close = themedButton("×", () => { panel.remove(); stopRefresh(panel); });
     refresh.className += " pi-refresh-control"; refresh.title = "Refresh"; close.title = "Close";
     const headerAction = (label, titleText, handler, color = "cyan") => {
@@ -2181,8 +2191,8 @@
     window.localStorage.setItem(layoutKeyOf(panel), JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop, width: panel.style.width === "max-content" ? null : parseFloat(size.width), height: panel.style.height === "auto" ? null : parseFloat(size.height) }));
   }
    function stopRefresh(panel) { if (!panel) return; const timer = refreshTimers.get(panel); if (timer) window.clearInterval(timer); refreshTimers.delete(panel); }
-    function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (settingsDirty) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
-   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "trio-bosses" && Date.now() - bossRadar.players > 60000) { bossRadar.players = Date.now(); await readMerchantLiveState().catch(() => {}); } if (dashboardId === "merchant-stand") { await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
+    function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (unsavedIn(dashboardId)) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
+   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (unsavedIn(dashboardId) || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "trio-bosses" && Date.now() - bossRadar.players > 60000) { bossRadar.players = Date.now(); await readMerchantLiveState().catch(() => {}); } if (dashboardId === "merchant-stand") { await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
   function section(title, className = "pi-section") { return make("section", { class: className }, make("div", { class: "pi-section-title", text: title })); }
   function bar(labelText, value, maximum, color, display) { const percent = Math.max(0, Math.min(100, maximum ? number(value) / number(maximum, 1) * 100 : 0)); return make("div", { class: "pi-bar" }, make("div", { class: "pi-bar-fill", style: { width: percent + "%", background: color } }), make("div", { class: "pi-bar-text", text: labelText + ": " + (display ?? (formatNumber(value) + "/" + formatNumber(maximum))) })); }
   function valueFrom(object, paths, fallback = "—") { for (const path of paths) { const value = getPath(object, path); if (value !== undefined && value !== null && value !== "") return value; } return fallback; }
@@ -2387,7 +2397,7 @@
   /** Orders the Merchant has not worked off yet, and his answers to the last ones. */
   function standOrders() {
     const jobs = entry(STAND_REQUEST_KEY)?.value?.jobs, done = entry(MERCHANT_NAME + ".MerchantStand.status")?.value?.done || {};
-    return { open: (Array.isArray(jobs) ? jobs : []).filter((job) => !done[job.id] && Date.now() - job.at < 864e5), done: Object.values(done).sort((a, b) => b.at - a.at) };
+    return { open: (Array.isArray(jobs) ? jobs : []).filter((job) => !done[job.id] && Date.now() - job.at < 864e5), done: Object.entries(done).map(([id, answer]) => ({ ...answer, id })).sort((a, b) => b.at - a.at) };
   }
 
   async function standSend(panel, job) {
@@ -2422,7 +2432,7 @@
       const note = buying ? "You are looking to buy this" : cheapest ? cheapest.price < price ? `${cheapest.seller} (${cheapest.server}) asks ${marketGold(cheapest.price)}` : "Cheapest on all servers" : vendor > price ? "A vendor pays more: " + marketGold(vendor) : "Nobody else sells it right now";
       main.append(make("div", { class: "gx-item st-item" + (job ? " now" : "") }, gxPicture(item.name, 38), make("div", { style: { minWidth: "0" } }, make("div", { class: "name" }, label, amount > 1 ? make("span", { class: "t-dim", text: " × " + formatNumber(amount) }) : null),
         make("small", {}, make("b", { class: "t-gold", text: formatNumber(price) }), ` each${amount > 1 ? " · " + marketGold(price * amount) + " in all" : ""} · ${note}`)),
-        job ? gxLine(gxPill(job.op === "remove" ? "Coming off" : "New price " + marketGold(job.price), "gold"), gxButton("Undo", () => void standCancel(panel, job.id), "small link")) : gxLine(buying ? null : input, buying ? null : save, gxButton("Take off", () => void standSend(panel, { op: "remove", slot, ...own }), "small"))));
+        item.fresh ? gxPill("Just listed", "green") : job ? gxLine(gxPill(job.op === "remove" ? "Coming off" : "New price " + marketGold(job.price), "gold"), gxButton("Undo", () => void standCancel(panel, job.id), "small link")) : gxLine(buying ? null : input, buying ? null : save, gxButton("Take off", () => void standSend(panel, { op: "remove", slot, ...own }), "small"))));
     });
     if (!items.length) main.append(make("div", { class: "gx-card gx-label", text: "Nothing is on the stand. Choose something under Add items." }));
     main.append(make("div", { class: "gx-label", text: "What you put on the stand stays there until it is sold or you take it off, here or in the game. A piece that comes off stays in his bag; stacks follow the loot rules again." }));
@@ -2462,14 +2472,19 @@
   }
 
   function renderMerchantStand(content, panel) {
-    const state = isObject(merchantStandState) ? merchantStandState : {}, items = Array.isArray(state.ownItems) ? state.ownItems : [], { open, done } = standOrders(), level = Number(characterStateFor(MERCHANT_NAME)?.level) || 0, slots = level >= 80 ? 30 : level >= 70 ? 24 : 16;
+    const state = isObject(merchantStandState) ? merchantStandState : {}, items = Array.isArray(state.ownItems) ? state.ownItems.slice() : [], { open, done } = standOrders(), level = Number(characterStateFor(MERCHANT_NAME)?.level) || 0, slots = level >= 80 ? 30 : level >= 70 ? 24 : 16;
+    const known = Number(state.listingUpdatedAt || state.updatedAt) || 0, jobs = entry(STAND_REQUEST_KEY)?.value?.jobs;
+    (Array.isArray(jobs) ? jobs : []).forEach((job) => {
+      const answer = done.find((item) => item.id === job.id);
+      if (job.op === "list" && answer?.ok && answer.at > known) items.push({ slot: "trade?", name: job.name, level: job.level, p: job.p, q: job.q, price: job.price, fresh: true });
+    });
     const selling = items.filter((item) => item.side !== "BUY"), worth = selling.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity ?? item.q) || 1), 0), isOpen = state.stand === "Open";
     gxSide(panel, gxPill(isOpen ? "Open" : "Closed", isOpen ? "green" : "red"), gxPill(items.length + " / " + slots + " slots"));
     const top = make("div", { class: "gx-top" }), main = make("div", { class: "gx-main" });
     top.append(make("div", { class: "gx-stats" }, gxStat("Asked for everything", marketGold(worth), "t-gold"), gxStat("Merrit's gift", items.length ? isOpen ? "Ready" : "Stand is closed" : "Needs a listing", items.length && isOpen ? "t-lime" : "t-red", "", true), gxStat("Place", state.map ? `${state.map} ${Math.round(state.x)}, ${Math.round(state.y)}` : "—", "", "", true)),
       gxTabs([["stand", `On the stand (${items.length})`], ["add", "Add items"]], standUi.tab, (tab) => { standUi.tab = gxTab["merchant-stand"] = tab; renderActive(panel); }));
     const news = open.filter((job) => job.op === "list");
-    if (news.length) main.append(...news.map((job) => make("div", { class: "gx-item now st-item" }, gxPicture(job.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(job) + " × " + formatNumber(job.q) }), make("small", { text: formatNumber(job.price) + " each · waiting for the Merchant" })), gxButton("Cancel", () => void standCancel(panel, job.id), "small link"))));
+    if (news.length) main.append(...news.map((job) => make("div", { class: "gx-item now st-item" }, gxPicture(job.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(job) + " × " + formatNumber(job.q) }), make("small", { text: formatNumber(job.price) + " each · goes on the stand when the Merchant has fetched it and finished his job" })), gxButton("Cancel", () => void standCancel(panel, job.id), "small link"))));
     if (done[0] && Date.now() - done[0].at < 600000) main.append(make("div", { class: "gx-strip" }, make("span", { class: done[0].ok ? "t-lime" : "t-red", text: done[0].ok ? "✓ " : "✕ " }), done[0].message));
     if (standUi.tab === "add") standAdd(top, main, panel);
     else standListings(main, panel, items, open);
@@ -3463,7 +3478,7 @@
      const charKey = /^trio-(?:warrior|priest|ranger|rogue|mage)-options$/.test(id) ? String(targetName || "") : "";
      const existing = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).find((panel) => panel.dataset.piDashboardId === id && (!charKey || (panel._targetCharacterName || "") === charKey));
      if (existing) { focusDashboardWindow(existing); if (id === "trio-hunt-sub") { existing.querySelector(".pi-title").textContent = dashboardTitle(id); void loadAndRender(existing); } return existing; }
-     activeDashboard = id; settingsDirty = false;
+     activeDashboard = id; if (!Array.from(document.querySelectorAll("." + WINDOW_CLASS)).some((panel) => panel.dataset.piDashboardId !== id && dirtyWindows.has(panel.dataset.piDashboardId))) { settingsDirty = false; dirtyWindows.clear(); } else dirtyWindows.delete(id);
      if (id === "skills") selectedSkillId = null;
      if (id === "merchant-loot") { merchantLootSearch = ""; merchantLootTab = "all"; merchantLootDraft = {}; lootUi.chip = "all"; lootUi.picked.clear(); }
      if (id === "merchant-ponty") { merchantPontySearch = ""; merchantPontyDraft = null; merchantPontyDraftScanAll = false; merchantPontyView = "items"; merchantPontyLogFilter = "all"; }
@@ -9591,7 +9606,7 @@
   }
 
   const TIMELINE_KINDS = { death: ["Deaths", "#ff7777"], hunt: ["Hunts", "#62d985"], drop: ["Valuable drops", "#ffd23f"], cave: ["Cave", "#c58cff"], restart: ["Restarts", "#8fdfff"] };
-  let timelineKind = "all";
+  let timelineKind = "report";
   /** What happened, newest first, put together from what the characters already save. */
   function timelineEntries() {
     const list = [], add = (at, kind, text) => { if (Number.isFinite(Number(at)) && at > 0) list.push({ at: Number(at), kind, text }); };
@@ -9607,16 +9622,87 @@
     (Array.isArray(watchdog) ? watchdog : []).forEach((item) => add(timestamp(item.at), "restart", `${item.name}: ${safeText(item.status).replaceAll("_", " ")}${item.reason ? " (" + item.reason + ")" : ""}`));
     return list.sort((a, b) => b.at - a.at);
   }
+  const AWAY_KEY = "caracal_away_v1", AWAY_MS = 45 * 60000;
+  let awayTimes = {}, awayNotedAt = 0;
+  try { awayTimes = JSON.parse(localStorage.getItem(AWAY_KEY)) || {}; } catch { }
+  /** Remembers when somebody last used this page. A break of 45 minutes or more becomes the time the report covers. */
+  function noteAwayTime() {
+    const at = Date.now();
+    if (at - awayNotedAt < 60000) return;
+    awayNotedAt = at;
+    if (awayTimes.seen && at - awayTimes.seen >= AWAY_MS) awayTimes.from = awayTimes.seen;
+    awayTimes.seen = at;
+    try { localStorage.setItem(AWAY_KEY, JSON.stringify(awayTimes)); } catch { }
+  }
+  ["pointerdown", "pointermove", "keydown", "wheel"].forEach((name) => addEventListener(name, noteAwayTime, { passive: true, capture: true }));
+
+  const report = { range: "", since: 0, at: 0, data: null, gold: null };
+  function reportSince() {
+    const from = number(awayTimes.from), hours = Number(report.range);
+    return hours ? Date.now() - hours * 3600000 : Math.max(from || Date.now() - 8 * 3600000, Date.now() - 7 * 86400000);
+  }
+  /** Asks the server for the kills, loot and gold of the chosen time, at most once a minute. */
+  function readReport(panel) {
+    if (Date.now() - report.at < 60000) return;
+    report.at = Date.now();
+    const since = report.since = Math.round(reportSince());
+    const read = (query) => fetch("/pi-monitor/stats?" + query + "=" + since, { cache: "no-store", credentials: "same-origin" }).then((response) => response.json());
+    Promise.all([read("since"), read("ledger")]).then(([data, gold]) => {
+      if (since !== report.since || !data.ok || !gold.ok) return;
+      Object.assign(report, { data, gold });
+      if (panel.isConnected) renderActive(panel);
+    }).catch(() => { });
+  }
+  /** What happened since the last visit: totals, gold, finds, kills and what went wrong. */
+  function renderReport(body, panel, all) {
+    readReport(panel);
+    const from = number(awayTimes.from), pick = (range) => { Object.assign(report, { range, at: 0, data: null }); renderActive(panel); };
+    body.append(gxTabs([["", from ? "Since you left" : "Last 8 h"], ["1", "1 h"], ["8", "8 h"], ["24", "24 h"]].filter(([id]) => from || id !== "8"), report.range, pick, true));
+    const { data, gold, since } = report;
+    if (!data) { body.append(make("div", { class: "gx-label", text: "Reading…" })); return; }
+    const total = (map) => Object.values(map || {}).reduce((sum, value) => sum + value, 0), seen = all.filter((item) => item.at >= since), hours = Math.max(0.05, (Date.now() - since) / 3600000);
+    const kills = total(data.kills), xp = total(data.xp), net = total(gold.income) - total(gold.spending), deaths = seen.filter((item) => item.kind === "death").length;
+    const hunts = (entry(LEADER_NAME + ".Trio.monsterHunt")?.value?.history || []).filter((hunt) => hunt.at >= since && hunt.outcome === "completed").reduce((sum, hunt) => sum + number(hunt.holders, 1), 0);
+    body.append(make("div", { class: "gx-label", text: `From ${clockText(since)} until now, ${merchantDuration(Date.now() - since)}` }));
+    body.append(panelTiles(panelTile("Gold", (net < 0 ? "−" : "+") + compact(Math.abs(net)), "income minus spending"), panelTile("XP", compact(xp), compact(xp / hours) + " per hour"), panelTile("Kills", compact(kills), compact(kills / hours) + " per hour"),
+      panelTile("Hunts done", hunts, "one token each"), panelTile("Deaths", deaths, deaths ? "see below" : "nobody died")));
+    const goldCard = panelCard("GOLD"), sides = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: "4px 22px" } });
+    [["income", "+", "#62d985"], ["spending", "−", "#ff9f9f"]].forEach(([side, sign, color]) => {
+      const rows = Object.entries(gold[side] || {}).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      sides.append(make("div", {}, ...(rows.length ? rows : [["No " + side, 0]]).map(([name, value]) => make("div", { style: { display: "flex", justifyContent: "space-between", padding: "2px 0" } }, make("span", { text: name }), make("b", { style: { color }, text: value ? sign + compact(value) : "" })))));
+    });
+    goldCard.append(sides);
+    const list = (title, rows, monster) => {
+      const card = panelCard(title), grid = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(170px,1fr))", gap: "4px 10px" } });
+      rows.forEach(([id, name, count, detail]) => grid.append(make("div", { style: { display: "flex", gap: "7px", alignItems: "center", minWidth: "0" } }, gxPicture(id, 28, { monster }), make("span", { style: { minWidth: "0" } }, make("div", { text: `${number(count).toLocaleString()} × ${name}` }), detail ? make("div", { class: "gx-label", text: detail }) : ""))));
+      card.append(rows.length ? grid : make("div", { class: "gx-label", text: "Nothing" }));
+      return card;
+    };
+    const finds = Object.entries(data.items).map(([id, count]) => [id, itemTitle(id), count, number(gameCatalogItem(id)?.value) * count]).sort((a, b) => b[3] - a[3]).slice(0, 12).map((row) => [...row.slice(0, 3), "worth " + compact(row[3])]);
+    const hunted = Object.entries(data.kills).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, count]) => [id, monsterTitle(id), count]);
+    const notes = seen.filter((item) => item.kind !== "hunt").slice(0, 40), noteCard = panelCard("WORTH KNOWING");
+    notes.forEach((item) => noteCard.append(timelineRow(item)));
+    if (!notes.length) noteCard.append(make("div", { class: "gx-label", text: "No deaths, valuable drops, caves or restarts." }));
+    body.append(goldCard, list("BEST FINDS", finds), list("KILLS", hunted, true), noteCard);
+  }
+  function timelineRow(item) {
+    return make("div", { style: { display: "grid", gridTemplateColumns: "76px 10px minmax(0,1fr)", gap: "8px", alignItems: "center", padding: "3px 0" } }, make("span", { class: "gx-label", text: new Date(item.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }),
+      make("span", { style: { width: "8px", height: "8px", borderRadius: "50%", background: TIMELINE_KINDS[item.kind][1] } }), make("span", { text: item.text }));
+  }
   function renderTimelinePanel(content, panel) {
     const all = timelineEntries(), body = make("div", { class: "gx-main" });
-    content.append(make("div", { class: "gx-top" }, gxTabs([["all", "All"], ...Object.entries(TIMELINE_KINDS).map(([kind, [label]]) => [kind, `${label === "Valuable drops" ? "Drops" : label} (${all.filter((item) => item.kind === kind).length})`])], timelineKind, (kind) => { timelineKind = kind; renderActive(panel); })));
+    content.append(make("div", { class: "gx-top" }, gxTabs([["report", "Report"], ["all", "All"], ...Object.entries(TIMELINE_KINDS).map(([kind, [label]]) => [kind, `${label === "Valuable drops" ? "Drops" : label} (${all.filter((item) => item.kind === kind).length})`])], timelineKind, (kind) => { timelineKind = kind; renderActive(panel); })));
+    if (timelineKind === "report") {
+      renderReport(body, panel, all);
+      content.append(body);
+      return;
+    }
     const shown = all.filter((item) => timelineKind === "all" || item.kind === timelineKind).slice(0, 150);
     let day = "";
     shown.forEach((item) => {
       const date = new Date(item.at), title = date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" });
       if (title !== day) body.append(make("div", { class: "gx-h", style: { marginTop: "8px" }, text: day = title }));
-      body.append(make("div", { style: { display: "grid", gridTemplateColumns: "76px 10px minmax(0,1fr)", gap: "8px", alignItems: "center", padding: "3px 0" } }, make("span", { class: "gx-label", text: date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }),
-        make("span", { style: { width: "8px", height: "8px", borderRadius: "50%", background: TIMELINE_KINDS[item.kind][1] } }), make("span", { text: item.text })));
+      body.append(timelineRow(item));
     });
     if (!shown.length) body.append(make("div", { class: "gx-label", text: timelineKind === "death" ? "No deaths since this window exists. They are noted from now on." : "Nothing saved yet." }));
     content.append(body);

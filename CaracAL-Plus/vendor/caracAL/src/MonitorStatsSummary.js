@@ -144,11 +144,8 @@ function restoreEarnings(store, value) {
 
 const RANGE_HOURS = { "1h": 1, "6h": 6, "24h": 24, "7d": 168, "30d": 720, "1y": 8760, All: Infinity };
 
-/**
- * Kills by monster, items looted and damage by fighter for each range. Counters only
- * grow within a session, so a range is its last value minus the value at its start.
- */
-function rangeBreakdowns(samples, now = Date.now()) {
+/** The fighters' counters of each session, oldest first. */
+function sessionPoints(samples) {
   const sessions = new Map();
   for (const sample of Array.isArray(samples) ? samples : []) {
     const at = Date.parse(sample?.at);
@@ -161,30 +158,47 @@ function rangeBreakdowns(samples, now = Date.now()) {
     }
   }
   sessions.forEach((points) => points.sort((left, right) => left.at - right.at));
-  return Object.fromEntries(Object.entries(RANGE_HOURS).map(([range, hours]) => {
-    const since = hours === Infinity ? 0 : now - hours * 3600000;
-    const result = { from: now, kills: {}, items: {}, damage: {} };
-    const add = (target, end = {}, start = {}) => Object.entries(end).forEach(([name, value]) => {
-      const before = Number(start[name]) || 0;
-      const gain = value >= before ? value - before : value;
-      if (gain > 0) target[name] = (target[name] || 0) + gain;
-    });
-    sessions.forEach((points) => {
-      const end = points[points.length - 1];
-      if (end.at < since) return;
-      const startedAt = Number(end.character.startedAt) || Date.parse(end.character.startedAt);
-      let start = null;
-      for (const point of points) { if (point.at > since) break; start = point; }
-      if (!start && !(startedAt >= since)) start = points[0];
-      result.from = Math.min(result.from, start ? start.at : startedAt);
-      add(result.kills, end.character.mobKills, start?.character.mobKills);
-      add(result.items, end.character.itemCounts, start?.character.itemCounts);
-      const name = end.character.name;
-      const dealt = (point) => ({ [name]: point?.character.damage?.[name]?.damage || 0 });
-      add(result.damage, dealt(end), dealt(start));
-    });
-    return [range, result];
-  }));
+  return sessions;
+}
+
+/**
+ * Kills by monster, items looted, damage, XP and loot gold by fighter since one moment. Counters
+ * only grow within a session, so it is the last value minus the value at the start.
+ */
+function breakdownSince(sessions, since, now) {
+  const result = { from: now, kills: {}, items: {}, damage: {}, xp: {}, loot: {} };
+  const add = (target, end = {}, start = {}) => Object.entries(end).forEach(([name, value]) => {
+    const before = Number(start[name]) || 0;
+    const gain = value >= before ? value - before : value;
+    if (gain > 0) target[name] = (target[name] || 0) + gain;
+  });
+  sessions.forEach((points) => {
+    const end = points[points.length - 1];
+    if (end.at < since) return;
+    const startedAt = Number(end.character.startedAt) || Date.parse(end.character.startedAt);
+    let start = null;
+    for (const point of points) { if (point.at > since) break; start = point; }
+    if (!start && !(startedAt >= since)) start = points[0];
+    result.from = Math.min(result.from, start ? start.at : startedAt);
+    add(result.kills, end.character.mobKills, start?.character.mobKills);
+    add(result.items, end.character.itemCounts, start?.character.itemCounts);
+    const name = end.character.name;
+    const own = (read) => [{ [name]: read(end.character) || 0 }, { [name]: start ? read(start.character) || 0 : 0 }];
+    add(result.damage, ...own((character) => character.damage?.[name]?.damage));
+    add(result.xp, ...own((character) => character.xpGained));
+    add(result.loot, ...own((character) => character.goldEarned));
+  });
+  return result;
+}
+
+function rangeBreakdowns(samples, now = Date.now()) {
+  const sessions = sessionPoints(samples);
+  return Object.fromEntries(Object.entries(RANGE_HOURS).map(([range, hours]) => [range, breakdownSince(sessions, hours === Infinity ? 0 : now - hours * 3600000, now)]));
+}
+
+/** What the Trio did since one moment. */
+function monitorStatsReport(store, since, now = Date.now()) {
+  return breakdownSince(sessionPoints(store?.samples), since, now);
 }
 
 /** Every sample for two days, one per ten minutes for seven days, then one per six hours. A session always keeps its first and last sample, so its totals stay whole. */
@@ -244,4 +258,4 @@ async function monitorStatsResponseAsync(store, options) {
   }
 }
 
-module.exports = { monitorStatsResponseAsync, monitorStatsSummary, monitorStatsSummaries, monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, rangeBreakdowns, thinSamples };
+module.exports = { monitorStatsResponseAsync, monitorStatsSummary, monitorStatsSummaries, monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, rangeBreakdowns, monitorStatsReport, thinSamples };

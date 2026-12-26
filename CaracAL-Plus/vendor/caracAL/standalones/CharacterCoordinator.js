@@ -2052,6 +2052,10 @@ function install_monitor_wrapper(
         return res.json({ ok: true, ...goldLedger.read(Number(req.query.ledger) || 0) });
       }
       const store = { ...await read_monitor_stats_store() };
+      if (Number(req.query.since) > 0) {
+        res.setHeader("Cache-Control", "no-store");
+        return res.json({ ok: true, ...require("../src/MonitorStatsSummary").monitorStatsReport(store, Number(req.query.since)) });
+      }
       if (req.query.summary === "1") {
         const now = Date.now();
         const monthStart = Number(req.query.monthStart);
