@@ -23,7 +23,7 @@ CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.j
 
 ![Combat text over a fight](CaracAL-Plus/docs/combat.gif)
 
-**Any team.** Take a Warrior, a Priest and a Ranger, three Mages, or a single character. They hunt together, pick targets by XP and gold, take Daisy's monster hunts, fight world bosses and run the Cave of Many Dreams.
+**Any team.** Take a Warrior, a Priest and a Ranger, three Mages, or a single character. They hunt together, pick targets by XP and gold, take Daisy's monster hunts, fight world bosses and run the Cave of Many Dreams. Followers use the leader's turns around obstacles. CaracAL+ briefly waits at turns and map crossings for slower teammates when safe.
 
 ![Choosing the team in the setup](CaracAL-Plus/docs/team.gif)
 

@@ -158,6 +158,13 @@ function createPathGuard() {
         return false;
       }
       const flags = smart.flags;
+      if (flags?.trioPace && !character.moving && smart.plot.length) {
+        if (flags.trioPace(smart.plot[0], flags)) {
+          since = now;
+          return true;
+        }
+        flags.lastMap = character.map;
+      }
       if (flags?.trioCheckTown && character.map !== flags.trioCheckMap && smart.plot.length) {
         flags.trioCheckMap = character.map;
         if (flags.trioCheckTown()) return true;

@@ -483,6 +483,95 @@ function trioReplanHurriedTrip() {
     return restarted;
 }
 
+/** Use the leader's reachable turn instead of choosing another corridor to the same room. */
+function trioSharedTurn(leader, goal) {
+    if (!leader || leader.rip || leader.scriptPaused || leader.resting || character.cave ||
+        leader.map !== character.map || leader.instance !== character.in || goal.map !== character.map ||
+        (goal.instance !== undefined && goal.instance !== character.in) ||
+        !leader.updatedAt || now() - leader.updatedAt > 2500 || typeof can_move_to !== "function" ||
+        can_move_to(goal.x, goal.y)) return null;
+    var travel = leader.travelDiagnostics;
+    if (!travel || travel.town || travel.transporting || !travel.observedAt || now() - travel.observedAt > 2000) return null;
+    var visible = trioVisiblePlayer(CONFIG.leader);
+    var anchor = visible && visible.map === character.map && visible.in === character.in ? visible : leader;
+    var steps = [anchor.moving && { map: anchor.map, x: anchor.going_x, y: anchor.going_y },
+        travel.characterMoving && travel.activeMoveGoal, travel.nativeMoving && travel.nextWaypoint];
+    for (var point of steps) {
+        if (!point || point.map !== character.map || point.town || point.transport || point.leave ||
+            !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+            Math.hypot(point.x - character.x, point.y - character.y) < 8 || !can_move_to(point.x, point.y)) continue;
+        return { map: character.map, x: point.x, y: point.y, sharedTurn: true };
+    }
+    if (Number.isFinite(anchor.x) && Number.isFinite(anchor.y) &&
+        (!can_move_to(anchor.x, anchor.y) || Math.hypot(anchor.x - goal.x, anchor.y - goal.y) <
+            Math.hypot(character.x - goal.x, character.y - goal.y)) &&
+        Math.hypot(anchor.x - character.x, anchor.y - character.y) > 35) {
+        return { map: character.map, x: anchor.x, y: anchor.y, sharedTurn: true };
+    }
+    return null;
+}
+
+var trioDirectPace = {};
+
+/** Rejoin the leader's side of an obstacle before the next door, keeping the validated exit and remaining plot. */
+function trioJoinWalkingLeg(leader, plot) {
+    var goal = leader && leader.destination;
+    if (!goal || goal.map !== smart.map || !(Math.hypot(goal.x - smart.x, goal.y - smart.y) < 60) ||
+        !character.base || typeof can_move !== "function" || plot.length < 2) return;
+    var end = 0;
+    while (end < plot.length && end < 8 && plot[end].map === character.map &&
+        !plot[end].transport && !plot[end].town && !plot[end].leave) end++;
+    if (end < 2) return;
+    var turn = trioSharedTurn(leader, plot[end - 1]);
+    if (!turn || !can_move_to(turn.x, turn.y) || Math.hypot(turn.x - plot[0].x, turn.y - plot[0].y) < 12) return;
+    var previous = character, original = 0, join = -1;
+    var approach = Math.hypot(turn.x - character.x, turn.y - character.y);
+    for (var i = 0; i < end; i++) {
+        var step = plot[i];
+        original += Math.hypot(step.x - previous.x, step.y - previous.y);
+        previous = step;
+        var remaining = Math.hypot(step.x - turn.x, step.y - turn.y);
+        if (remaining >= original || approach + remaining > original + 80) continue;
+        if (can_move({map: character.map, base: character.base, x: turn.x, y: turn.y,
+            going_x: step.x, going_y: step.y})) join = i;
+    }
+    if (join >= 0) plot.splice(0, join, {map: character.map, x: turn.x, y: turn.y});
+}
+
+/** Pause only at a leg boundary, with a fixed deadline even if a teammate stops responding. */
+function trioWaitAtTurn(step, flags) {
+    if (!step || character.targets || character.cave || character.rip || step.town ||
+        typeof teamState === "undefined" || typeof TEAM === "undefined" || TEAM.length < 2 ||
+        (typeof bossInterruptState !== "undefined" && bossInterruptState)) return false;
+    var time = now();
+    var key = step.id ?? step;
+    if (flags.waitStep !== key) {
+        flags.waitStep = key;
+        flags.waitUntil = time + 2200;
+        if (flags.trioPace && !trioLeads && !step.transport && smart.plot && smart.plot.length) {
+            trioJoinWalkingLeg(teamState[CONFIG.leader], smart.plot);
+            step = flags.waitStep = smart.plot[0];
+        }
+    }
+    if (time >= flags.waitUntil) return false;
+    for (var name of TEAM) {
+        var state = teamState[name];
+        if (name === character.name || !state || state.rip || state.hp === 0 || state.scriptPaused ||
+            (state.selectedMonster && typeof selectedMonster !== "undefined" && state.selectedMonster !== selectedMonster) ||
+            state.resting || !state.updatedAt || time - state.updatedAt > 2500) continue;
+        if (state.map !== character.map || state.instance !== character.in) {
+            if (flags.lastMap && flags.lastMap !== character.map && state.map === flags.lastMap) return true;
+            continue;
+        }
+        var mate = trioVisiblePlayer(name) || state;
+        var gap = Math.hypot(mate.x - character.x, mate.y - character.y);
+        if (!(gap > 110) || gap > 550 || mate.rip) continue;
+        if (step.transport || (step.x - character.x) * (mate.x - character.x) +
+            (step.y - character.y) * (mate.y - character.y) < 0) return true;
+    }
+    return false;
+}
+
 function startSmartTravel(destination, force, huntTransition) {
     if (destination && character.c && character.c.town && destination.map === character.map && !character.cave &&
         distance(character, destination) <= TRIO_TOWN_TRIP_PX && !trioTownShortcut(destination)) {
@@ -522,8 +611,8 @@ function startSmartTravel(destination, force, huntTransition) {
     trioActivity("movement", "Starting path to " + (destination.map || character.map) +
         " (" + Math.round(destination.x || 0) + ", " + Math.round(destination.y || 0) + ").", "info");
     var attempt;
-    var withTown = trioTripMayUseTown(destination);
-    var compareTown = trioTownShortcut(destination) && (withTown || characterIsUnderAttack());
+    var withTown = !destination.sharedTurn && trioTripMayUseTown(destination);
+    var compareTown = !destination.sharedTurn && trioTownShortcut(destination) && (withTown || characterIsUnderAttack());
     var directRoute = !compareTown && destination.map === character.map &&
         Number.isFinite(Number(destination.x)) && Number.isFinite(Number(destination.y)) &&
         typeof can_move_to === "function" && typeof move === "function" &&
@@ -534,13 +623,20 @@ function startSmartTravel(destination, force, huntTransition) {
         var walkingTo = directRoute ? destination : waypoint;
         smart.use_town = withTown;
         attempt = walkingTo ? move(Number(walkingTo.x), Number(walkingTo.y)) : smart_move(destination);
+        if (!walkingTo && smart.flags && !character.cave && !destination.sharedTurn &&
+            (huntTransition || (typeof selectedMonster !== "undefined" && selectedMonster &&
+                typeof trioResting !== "undefined" && !trioResting)) &&
+            typeof trioWaitAtTurn === "function" && typeof TEAM !== "undefined" && TEAM.length > 1) {
+            smart.flags.trioPace = trioWaitAtTurn;
+            smart.flags.lastMap = character.map;
+        }
         if (!walkingTo && smart.flags && destination.map && destination.map !== character.map &&
             typeof trioLeads !== "undefined" && trioLeads && typeof __caracalALPathfind === "function" &&
             typeof trioRouteMembers === "function" && !trioCaveUnderway()) {
             var peers = trioRouteMembers();
             if (peers.length) smart.flags.trioPeers = peers;
         }
-        trioHurriedTrip = !walkingTo && !withTown && !trioCaveUnderway() &&
+        trioHurriedTrip = !destination.sharedTurn && !walkingTo && !withTown && !trioCaveUnderway() &&
             (destination.map !== character.map || characterIsUnderAttack() || trioTownShortcut(destination)) ?
             { destination: destination, at: now(), map: character.map, attempt: attempt || true, huntTransition: huntTransition } : null;
         if (trioHurriedTrip && smart.flags && destination.map !== character.map && typeof __caracalALPathfind === "function") {
@@ -664,7 +760,8 @@ function trioFreshWarriorTargetPosition(leader) {
         instance: position.instance,
         x: Number(position.x),
         y: Number(position.y),
-        updatedAt: position.updatedAt
+        updatedAt: position.updatedAt,
+        leader: leader
     };
 }
 
@@ -680,8 +777,17 @@ function trioRouteFollowerToWarriorTarget(position) {
     }
 
     var stopDistance = Math.max(70, Math.min(140, (Number(character.range) || 100) * 0.75));
+    var turn = trioSharedTurn(position.leader, position);
+    if (turn) {
+        turn.id = position.id;
+        turn.instance = position.instance;
+        turn.type = position.type;
+        position = turn;
+        stopDistance = 6;
+    }
     var inRange = position.map === character.map &&
-        distance(character, { x: position.x, y: position.y }) <= stopDistance;
+        (turn ? Math.hypot(character.x - position.x, character.y - position.y) :
+            distance(character, { x: position.x, y: position.y })) <= stopDistance;
     if (inRange) {
         if (smart.moving || travelPromise || is_moving(character)) holdTrioPosition();
         trioFollowerMoveTargetChanged(null);
@@ -716,7 +822,7 @@ function trioRouteFollowerToWarriorTarget(position) {
         return is_moving(character) ? "traveling" : "waiting";
     }
 
-    var started = startSmartTravel({ map: position.map, x: position.x, y: position.y }, targetChanged);
+    var started = startSmartTravel({ map: position.map, x: position.x, y: position.y, sharedTurn: !!turn }, targetChanged || !!turn);
     if (started) {
         trioActivity("movement", "Pathing to Warrior target " + position.type + " (entity " +
             position.id + ") at " + position.map + " (" + Math.round(position.x) + ", " +
@@ -773,6 +879,8 @@ function walkTowardContinuous(entity, desiredDistance) {
     } else if (!cancelled && timestamp - lastDirectMoveAt < CONFIG.directMoveCooldownMs) {
         return;
     }
+    if (typeof trioLeads !== "undefined" && trioLeads && entity.mtype && currentDistance > character.range &&
+        typeof trioWaitAtTurn === "function" && trioWaitAtTurn(entity, trioDirectPace)) return;
     trioWalkGoal = { x: x, y: y };
     trioWalkGoalAt = timestamp;
     trySmartMove(x, y, TRIO_WALK_RETARGET_PX);
@@ -1069,10 +1177,14 @@ function travelToTeamOrMonsters(knownLeader) {
             set_message("Waiting for a valid Warrior destination");
             return;
         }
+        var turn = !leaderIsEngaged && leaderDestination && leaderDestination.map === destination.map &&
+            Math.hypot(leaderDestination.x - destination.x, leaderDestination.y - destination.y) < 60 &&
+            trioSharedTurn(leader, destination);
+        if (turn) destination = turn;
 
         var sameInstance = destination.instance === undefined || character.in === undefined ||
             String(destination.instance) === String(character.in);
-        var inRange = destination.map === character.map && sameInstance &&
+        var inRange = !turn && destination.map === character.map && sameInstance &&
             distance(character, { x: destination.x, y: destination.y }) <= trioFollowerAnchorDistance();
         if (inRange) {
             if (smart.moving || travelPromise || is_moving(character)) holdTrioPosition();
@@ -1107,7 +1219,7 @@ function travelToTeamOrMonsters(knownLeader) {
             return;
         }
 
-        if (startSmartTravel(destination, pathChanged, !!regroupDestination)) {
+        if (startSmartTravel(destination, pathChanged || !!turn, !!regroupDestination && !turn)) {
             trioAlignRoute(leader);
             set_message("Following Warrior toward " + destination.map);
         }
