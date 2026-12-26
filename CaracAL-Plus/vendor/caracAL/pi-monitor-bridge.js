@@ -7655,14 +7655,6 @@
       panel.appendChild(content);
       return panel;
     }
-    operationsStorageBags().forEach((character) => {
-      const section = operationsMake("section", "caracal-ops-bank-group");
-      section.appendChild(operationsMake("div", "caracal-ops-bank-group-title", `${character.name} · ${character.items.length}/${character.size}`));
-      const grid = operationsMake("div", "caracal-ops-bank-grid");
-      character.items.forEach((item, index) => operationsBankSlot(grid, operationsNormalizeBankItem(item), index));
-      section.appendChild(grid);
-      content.appendChild(section);
-    });
     if (operationsBankViewMode === "tab") {
       tabsData.forEach((tab) => {
         const section = operationsMake("section", "caracal-ops-bank-tab");
@@ -7697,6 +7689,14 @@
         content.appendChild(section);
       });
     }
+    operationsStorageBags().forEach((character) => {
+      const section = operationsMake("section", "caracal-ops-bank-group");
+      section.appendChild(operationsMake("div", "caracal-ops-bank-group-title", `${character.name} · ${character.items.length}/${character.size}`));
+      const grid = operationsMake("div", "caracal-ops-bank-grid");
+      character.items.forEach((item, index) => operationsBankSlot(grid, operationsNormalizeBankItem(item), index));
+      section.appendChild(grid);
+      content.appendChild(section);
+    });
     panel.appendChild(content);
     Promise.allSettled([operationsLoadCatalog(), ensureSpriteRenderer()]).then(() => {
       if (!panel.isConnected) return;
@@ -10281,7 +10281,7 @@
     const packs = operationsMake("div", "caracal-det-bank-packs");
     const bags = operationsStorageBags().map((character) => ({ name: character.name, used: character.items.length, capacity: character.size,
       slots: Array.from({ length: character.size }, (_, slot) => operationsNormalizeBankItem(character.items.find((item) => item.slot === slot))) }));
-    bags.concat(tabs).forEach((tab, idx) => {
+    tabs.concat(bags).forEach((tab, idx) => {
       const pack = operationsMake("div", "caracal-det-bank-pack");
       const pHead = operationsMake("div", "caracal-det-bank-pack-head");
       pHead.append(operationsMake("span", "", tab.name || `Pack ${idx + 1}`), operationsMake("span", "caracal-det-bank-sub", `${tab.used} / ${tab.capacity}`));
@@ -14690,24 +14690,6 @@
       mainBody.dataset.signature = JSON.stringify([q, bags, operationsViewOnly, selected?.name, selected?.equipment, bankUsed, bankCap, bankTabs.map((tab) => [tab.name, tab.slots])]);
       const previousBank = keepRight && sameTab && oldRight.querySelector(".clive-tab-body");
       const redraw = previousBank?.dataset?.signature !== mainBody.dataset.signature;
-      if (redraw) bags.forEach((character) => {
-        const items = q ? character.items.filter((item) => item.name.toLowerCase().includes(q)) : character.items;
-        if (q && !items.length) return;
-        mainBody.appendChild(operationsMake("div", "clive-section-label", `${character.name} · ${character.items.length}/${character.size}`));
-        const grid = operationsMake("div", "clive-slot-grid-7");
-        items.forEach((item) => {
-          const cell = opsSlotNode(item, selected);
-          if (!operationsViewOnly && !item.l) {
-            const pick = () => operationsOpenScriptDashboard("logistics", "Logistics", { owner: character.name, item });
-            cell.setAttribute("role", "button");
-            cell.tabIndex = 0;
-            cell.addEventListener("click", pick);
-            cell.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } });
-          }
-          grid.appendChild(cell);
-        });
-        mainBody.appendChild(grid);
-      });
       if (redraw) bankTabs.forEach((tab) => {
         const filtered = q
           ? (tab.items || []).filter((it) => String(it?.name || "").toLowerCase().includes(q))
@@ -14730,6 +14712,24 @@
           g.appendChild(cell);
         });
         mainBody.appendChild(g);
+      });
+      if (redraw) bags.forEach((character) => {
+        const items = q ? character.items.filter((item) => item.name.toLowerCase().includes(q)) : character.items;
+        if (q && !items.length) return;
+        mainBody.appendChild(operationsMake("div", "clive-section-label", `${character.name} · ${character.items.length}/${character.size}`));
+        const grid = operationsMake("div", "clive-slot-grid-7");
+        items.forEach((item) => {
+          const cell = opsSlotNode(item, selected);
+          if (!operationsViewOnly && !item.l) {
+            const pick = () => operationsOpenScriptDashboard("logistics", "Logistics", { owner: character.name, item });
+            cell.setAttribute("role", "button");
+            cell.tabIndex = 0;
+            cell.addEventListener("click", pick);
+            cell.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } });
+          }
+          grid.appendChild(cell);
+        });
+        mainBody.appendChild(grid);
       });
     } else if (selected && operationsLiveSidebarTab === "stats") {
       const statGrid = (rows) => {
