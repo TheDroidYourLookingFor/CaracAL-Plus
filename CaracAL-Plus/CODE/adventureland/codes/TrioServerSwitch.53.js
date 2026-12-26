@@ -517,12 +517,22 @@ function askForGrinch() {
     grinchList.askedAt = now();
     fetch(GRINCH_LIST_URL).then(function (response) { return response.json(); }).then(function (list) {
         if (!Array.isArray(list)) return;
+        var before = grinchList.rows;
         grinchList.rows = list.filter(function (entry) { return entry && entry.type === "grinch" && entry.serverRegion && entry.serverIdentifier; }).map(function (entry) {
             return { region: entry.serverRegion, id: entry.serverIdentifier, hp: entry.estimatedRespawn ? 0 : Number(entry.hp) || 0,
                 spawn: Date.parse(entry.estimatedRespawn) || 0, seen: Date.parse(entry.lastSeen) || 0 };
         });
+        grinchList.rows = grinchKeepFresh(before, grinchList.rows);
         grinchList.rows.forEach(function (row) { if (row.hp) grinchNoteHp(row.region + row.id, row.hp, row.seen); });
     }).catch(function () { });
+}
+
+/** The list drops a server when he appears there and shows him again only when somebody reports him: until then he counts as there. */
+function grinchKeepFresh(before, rows) {
+    return rows.concat(before.filter(function (old) {
+        return !old.hp && old.spawn && old.spawn <= now() + 60000 && old.spawn > now() - GRINCH_FIGHT_MS &&
+            !rows.some(function (row) { return row.region === old.region && row.id === old.id; });
+    }));
 }
 
 function grinchNoteHp(realm, hp, at) {
@@ -541,8 +551,8 @@ function grinchMsLeft(realm, hp, at) {
 /** What a visit to a server is worth, 0 when he cannot be reached: as many kills as possible, so the one that is dead soonest comes first. */
 function grinchWorth(row, place) {
     var realm = row.region + row.id, here = realm === place.here, starts = row.hp ? 0 : row.spawn - now();
-    if (row.id === "PVP" || !row.hp && !(row.spawn > now() - 60000 && starts <= (place.away ? GRINCH_FATIGUE_MS : GRINCH_WAIT_MS)) || row.hp && now() - row.seen > 150000) return 0;
-    var left = row.hp ? grinchMsLeft(realm, row.hp, row.seen) : Math.max(0, starts) + GRINCH_FIGHT_MS;
+    if (row.id === "PVP" || !row.hp && !(row.spawn > now() - GRINCH_FIGHT_MS && starts <= (place.away ? GRINCH_FATIGUE_MS : GRINCH_WAIT_MS)) || row.hp && now() - row.seen > 150000) return 0;
+    var left = row.hp ? grinchMsLeft(realm, row.hp, row.seen) : starts + GRINCH_FIGHT_MS;
     if (left < (here ? 0 : GRINCH_WAY_MS + 30000)) return 0;
     return 1 / Math.max(180000, left) * (here ? 1.5 : 1);
 }
