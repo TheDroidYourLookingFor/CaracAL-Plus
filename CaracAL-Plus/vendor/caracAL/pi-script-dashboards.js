@@ -1480,11 +1480,6 @@
        @media(max-width:760px){#${WINDOW_ID} .pi-trio-graphs{grid-template-columns:1fr}#${WINDOW_ID} .pi-trio-graph-summary{grid-template-columns:1fr 1fr}}
         #${WINDOW_ID} .pi-boss-tier{margin-top:5px;padding:4px 6px 5px;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:4px}
         #${WINDOW_ID} .pi-boss-tier-title{color:#d39bff;font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:.2px}
-        #${WINDOW_ID} .pi-trio-boss-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:3px 6px;margin-top:3px}
-        #${WINDOW_ID} .pi-trio-boss-chip{display:flex;align-items:center;gap:5px;min-height:32px;padding:3px 6px;border-radius:4px;cursor:pointer;font:10px var(--gx-font);line-height:1.3;box-sizing:border-box}
-        #${WINDOW_ID} .pi-trio-boss-avatar{display:flex;align-items:center;justify-content:center;flex:0 0 28px;width:28px;height:30px;overflow:hidden;image-rendering:pixelated}
-        #${WINDOW_ID} .pi-trio-boss-avatar img{max-width:none;max-height:none;image-rendering:pixelated}
-        #${WINDOW_ID} .pi-trio-active-boss{display:flex;align-items:center;gap:7px;margin-bottom:8px;padding:5px 7px;background:#292111;border:1px solid #ccaa22;border-radius:5px;color:#ffd98a;font-size:10px}
        #${WINDOW_ID} .pi-boss-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:3px 6px;margin-top:3px}
        #${WINDOW_ID} .pi-boss-chip{display:flex;align-items:center;gap:5px;padding:3px 6px;border-radius:4px;cursor:pointer;font:10px var(--gx-font);line-height:1.3}
        #${WINDOW_ID} .pi-inventory-card{background:var(--gx-card);border:1px solid #d6a844;border-radius:8px;padding:8px;min-width:0}
@@ -2010,6 +2005,9 @@
        #${WINDOW_ID}.gx-window .ev-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 14px;align-items:center}#${WINDOW_ID}.gx-window .ev-field{display:grid;gap:5px;min-width:0;color:var(--gx-dim);font-size:13px}#${WINDOW_ID}.gx-window .ev-field>*:last-child{width:100%;min-width:0}
        #${WINDOW_ID}.gx-window .ev-rows{display:grid;gap:7px}#${WINDOW_ID}.gx-window .ev-rows.ev-two{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}#${WINDOW_ID}.gx-window .ev-row{display:grid;gap:2px;padding:9px 12px;border:1px solid var(--gx-line);border-radius:8px;background:color-mix(in srgb,var(--gx-bg) 45%,var(--gx-card));font-size:14px}#${WINDOW_ID}.gx-window .ev-row span{color:var(--gx-dim);font-size:13px}
        @media(max-width:760px){#${WINDOW_ID}.gx-window .ev-status{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID}.gx-window .gx-line-tabs{flex-wrap:wrap}}
+       #${WINDOW_ID}.gx-window .th-now{display:flex;gap:11px;align-items:center;margin-bottom:10px;padding:7px 13px;border:1px solid var(--gx-line);border-left:3px solid var(--gx-lime);border-radius:9px;background:var(--gx-card);font-size:14px}#${WINDOW_ID}.gx-window .th-hero .name{font-size:17px}#${WINDOW_ID}.gx-window .ev-page>.gx-select{width:100%}
+       #${WINDOW_ID}.gx-window .th-lists{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:8px}#${WINDOW_ID}.gx-window .th-list{grid-template-columns:minmax(0,1fr);padding:9px 12px;cursor:pointer}#${WINDOW_ID}.gx-window .th-list b{display:block;font-size:14px}#${WINDOW_ID}.gx-window .th-list:hover{border-color:var(--gx-lime)}
+       #${WINDOW_ID}.gx-window .th-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:8px}#${WINDOW_ID}.gx-window .th-chip{display:flex;gap:9px;align-items:center;min-height:42px;padding:5px 11px;border:1px solid var(--gx-line);border-radius:9px;background:color-mix(in srgb,var(--gx-bg) 45%,var(--gx-card));color:var(--gx-text);font-size:14px;line-height:1.2;cursor:pointer}#${WINDOW_ID}.gx-window .th-chip:hover{border-color:rgba(148,163,196,.6)}#${WINDOW_ID}.gx-window .th-chip:has(:checked){border-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 13%,var(--gx-card));font-weight:600}#${WINDOW_ID}.gx-window .gx-pill .gx-pic{margin:-3px 5px -3px -3px;vertical-align:middle}
        @media(max-width:860px){#${WINDOW_ID}.gx-window .gx-two{grid-template-columns:1fr}#${WINDOW_ID}.gx-window .lp-row{grid-template-columns:20px 34px minmax(0,1fr)}#${WINDOW_ID}.gx-window .lp-row>:nth-child(n+4){grid-column:3}#${WINDOW_ID}.gx-window .lp-head{display:none}#${WINDOW_ID}.gx-window .lp-acts{flex-wrap:wrap}}
        #${WINDOW_ID}:not(.gx-window){background:var(--gx-bg)!important;color:var(--gx-text);border:1px solid rgba(148,163,196,.32)!important;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.62)!important;font-family:var(--gx-font)}
        #${WINDOW_ID}:not(.gx-window) .pi-head{padding:12px 16px!important;border-radius:0!important;background:none!important;border-bottom:1px solid var(--gx-line)!important}
@@ -3896,8 +3894,6 @@
       make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" }));
     content.append(form);
   }
-  let trioHuntTargetListsOpen = false;
-  const trioHuntDungeonGroupsOpen = Object.create(null);
   const DUNGEON_KEY_BY_LABEL = {
     "Lair of the Dark Mage": { keyItem: "frozenkey", map: "winter_instance", entryMap: "winterland", label: "Frozen Cave Key" },
     "The Crypt": { keyItem: "cryptkey", map: "crypt", entryMap: "cave", label: "Crypt Key" },
@@ -3939,444 +3935,102 @@
     });
     return maxMs;
   }
+  const TRIO_AUTO_GOAL_NOTES = { exp: "The most XP per second, measured or estimated", gold: "The most gold and sellable loot per second", gear: "The best wearable upgrade the Trio can farm", upgrade: "The next items of the Gear Tiers guide", tracktrix: "Kill milestones that give permanent stats" };
+  const SEASONAL_BOSS_EVENTS = { snowman: "holidayseason", grinch: "holidayseason", rudolph: "holidayseason", pinkgoo: "valentines", wabbit: "egghunt", tiger: "lunarnewyear" };
+  /** Whether the season of a boss is on. Seasonal bosses are listed only then, or while they are ticked. */
+  function huntSeasonOn(key) {
+    if (!key || (window.S || {})[key]) return true;
+    const end = Date.parse(MERCHANT_EVENT_CATALOG[key]?.endUtc || "");
+    return ["holidayseason", "halloween"].includes(key) && Date.now() < end;
+  }
+  /** How many keys there are for a dungeon, and whether somebody still has to wait. */
+  function huntKeyPill(meta) {
+    const counts = dungeonKeyCounts(meta.keyItem), wait = dungeonActiveTimerMs(meta.map), where = counts.total + "× " + meta.label + " (" + counts.locations.join(", ") + ")";
+    const pill = gxPill("", counts.total ? wait > 0 ? "gold" : "green" : "");
+    pill.append(gxPicture(meta.keyItem, 20), counts.total ? "×" + counts.total + (wait > 0 ? " · " + merchantDuration(wait) : " ✓") : "No key");
+    pill.title = !counts.total ? "Missing " + meta.label + ". Enter from " + meta.entryMap : wait > 0 ? where + ". Wait " + merchantDuration(wait) : "Ready: " + where;
+    return pill;
+  }
   function renderTrioHunt(content, panel) {
-    const warrior = stateFor(LEADER_NAME);
-    const values = trioValues(warrior);
-    const current = first(warrior.monsterMode, warrior.selectedMonster, "auto");
-    const currentMode = trioHuntModeValue(warrior);
-    const selectedBosses = isObject(warrior.interruptBossTypes) ? warrior.interruptBossTypes : {};
-    const form = make("form", { class: "pi-body" });
-    form.addEventListener("input", () => { settingsDirty = true; });
-    form.addEventListener("change", () => { settingsDirty = true; });
+    const warrior = stateFor(LEADER_NAME), values = trioValues(warrior), current = first(warrior.monsterMode, warrior.selectedMonster, "auto"), ticked = isObject(warrior.interruptBossTypes) ? warrior.interruptBossTypes : {};
+    const beasts = new Map((trioGameData.bestiary || []).map((monster) => [monster.id, monster])), fighting = warrior.bossInterruptActive ? String(warrior.bossInterruptActive) : "";
+    const form = make("form", { style: { display: "contents" } }), dirty = () => { settingsDirty = true; };
+    form.addEventListener("input", dirty);
+    form.addEventListener("change", dirty);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const bosses = {};
+      const bosses = {}, activity = collectTrioValues(form, TRIO_HUNT_ACTIVITY_GROUPS);
       form.querySelectorAll("[data-boss-type]").forEach((input) => { if (input.checked) bosses[input.dataset.bossType] = true; });
-      const activityUpdates = collectTrioValues(form, TRIO_HUNT_ACTIVITY_GROUPS);
-      const activityChanged = Object.keys(activityUpdates).some((key) => activityUpdates[key] !== values[key]);
       try {
         statusNode(panel, "Sending Trio Hunt to Warrior...");
         await sendTrioControl(panel, "hunt", { monsterMode: form.querySelector("[data-hunt-mode]").value || "auto", interruptBossTypes: bosses });
-        if (activityChanged) {
+        if (Object.keys(activity).some((key) => activity[key] !== values[key])) {
           statusNode(panel, "Sending hunt activity options (cave / events / monster hunts) to Warrior...");
-          await sendTrioControl(panel, "options", { options: Object.assign(trioSharedValues(), activityUpdates) });
+          await sendTrioControl(panel, "options", { options: Object.assign(trioSharedValues(), activity) });
         }
       } catch (error) { statusNode(panel, error.message, true); }
     });
 
-    form.append(
-      make("div", { class: "pi-headline", text: "Trio Hunt" }),
-      make("div", { class: "pi-sub", text: "Choose the Warrior's central hunting mode. The active Trio receives the change through the shared Warrior control record." }),
-    );
-    if (warrior.bossInterruptActive) {
-      const activeType = String(warrior.bossInterruptActive);
-      const activeMonster = (trioGameData.bestiary || []).find((monster) => monster.id === activeType);
-      form.append(make("div", { class: "pi-trio-active-boss" }, gameIcon(activeMonster?.skin || activeType, "pi-trio-boss-avatar"), make("span", { text: "⚡ Auto-interrupting " + (activeMonster?.name || activeType) + " · the selected hunt resumes after the kill." })));
-    }
-
-    const listsDetails = make("details", { class: "pi-form-section" });
-    listsDetails.open = trioHuntTargetListsOpen;
-    const listsSummary = make("summary", { class: "pi-form-title", text: "Target Lists (Quick Gear & Gear by slot)" });
-    Object.assign(listsSummary.style, { cursor: "pointer", userSelect: "none", marginBottom: trioHuntTargetListsOpen ? "6px" : "0" });
-    const listsBody = make("div", { style: { marginTop: "10px" } });
-    listsBody.append(make("div", { class: "pi-hunt-menu-title", text: "Gear by slot" }));
-    const slotNav = make("div", { class: "pi-hunt-navigation pi-hunt-slots" });
-    slotNav.append(trioHuntNavigationButton("quick", "Quick Gear", "Your upgrade checklist"));
-    TRIO_GEAR_SLOT_ORDER.forEach((slot) => slotNav.append(trioHuntNavigationButton("slot:" + slot, TRIO_GEAR_SLOT_LABELS[slot] || slot, "View drops by tier")));
-    listsBody.append(slotNav, make("div", { class: "pi-hunt-menu-footnote", text: "Gear-slot lists use G.drops.monsters plus G.drops.maps for matching spawn maps and global loot, including nested tables. Bosses remain separate from normal progression." }));
-    listsDetails.append(listsSummary, listsBody);
-    listsDetails.addEventListener("toggle", () => {
-      trioHuntTargetListsOpen = listsDetails.open;
-      listsSummary.style.marginBottom = listsDetails.open ? "6px" : "0";
-    });
-
-    const target = make("select", { "data-hunt-mode": "" });
+    const target = make("select", { class: "gx-select", "data-hunt-mode": "", "aria-label": "What the Trio hunts" }), manual = make("optgroup", { label: "Manual targets" }), hero = make("div", { class: "gx-item th-hero" });
     appendTrioAutoTargetOptions(target);
-    const manualGroup = make("optgroup", { label: "Manual targets" });
-    target.style.width = "100%";
-    target.style.minWidth = "0";
-    trioMonsterChoices(current).forEach((monster) => manualGroup.append(make("option", {
-      value: monster.type,
-      text: trioMonsterOptionLabel(monster),
-    })));
-    target.append(manualGroup);
-    target.value = currentMode;
-    const targetField = make("label", { class: "pi-field" }, make("span", { text: "Grinding target" }), target);
-    targetField.style.gridTemplateColumns = "1fr minmax(0, 260px)";
-    const targetSection = make("section", { class: "pi-form-section" },
-      make("div", { class: "pi-form-title", text: "Hunt Target" }),
-      targetField,
-      make("div", { class: "pi-muted", text: "Choose Auto - Exp, Auto - Gold, Auto - Gear, Auto - Upgrade, or a manual target. The selected hunt resumes when no boss below is being auto-interrupted." }));
-    form.append(targetSection, trioHuntNavigationButton("achievements", "Achievements", "Permanent stats from kills: see what is missing and hunt for it"), listsDetails);
-
-    const bossesSection = make("section", { class: "pi-form-section" },
-      make("div", { class: "pi-form-title", text: "Auto-Interrupt Bosses" }),
-      make("div", { class: "pi-sub", text: "Bosses spawn in random places after monsters die. Check any the Trio should break off to kill; it returns to the hunt target above afterward." }));
-    const monstersByType = new Map((trioGameData.bestiary || []).map((monster) => [monster.id, monster]));
-    const liveS = (typeof window !== "undefined" && window.S) || {};
-    const seasonalBossEvent = {
-      snowman: "holidayseason", grinch: "holidayseason", rudolph: "holidayseason",
-      pinkgoo: "valentines", wabbit: "egghunt", tiger: "lunarnewyear",
+    trioMonsterChoices(current).forEach((monster) => manual.append(make("option", { value: monster.type, text: monster.type === fighting ? "The hunt from before (" + monsterTitle(fighting) + " right now)" : trioMonsterOptionLabel(monster) })));
+    target.append(manual);
+    target.value = trioHuntModeValue(warrior);
+    const drawHero = () => {
+      const goal = /^auto_(.+)/.exec(target.value)?.[1], type = goal ? warrior.selectedMonster || "" : target.value, monster = beasts.get(type), before = fighting && target.value === fighting;
+      hero.replaceChildren(...[type ? gxPicture(type, 54, { box: true, monster: true }) : make("span"),
+        make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: goal ? "Auto - " + goal[0].toUpperCase() + goal.slice(1) : monsterTitle(type) }), make("small", { text: before ? "A ticked boss. The hunt from before goes on after the kill." : goal ? TRIO_AUTO_GOAL_NOTES[goal] || "" : monster ? `${formatNumber(monster.hp)} HP · ${formatNumber(monster.attack)} attack · ${formatNumber(monster.xp)} XP` : "" })),
+        before ? gxPill("BOSS NOW", "sq red") : goal && type ? gxPill("Now: " + monsterTitle(type)) : null].filter(Boolean));
     };
-    const isBossEventActive = (eventKey) => {
-      if (!eventKey) return true;
-      if (liveS[eventKey]) return true;
-      if (eventKey === "holidayseason") return Date.now() < Date.parse("2027-01-04T06:00:00.000Z");
-      if (eventKey === "halloween") return Date.now() < Date.parse("2026-11-03T00:00:00.000Z");
-      return false;
-    };
-    const tierEventKey = (tierLabel) => {
-      const l = String(tierLabel || "").toLowerCase();
-      if (l.includes("halloween")) return "halloween";
-      if (l.includes("goobrawl")) return "goobrawl";
-      return null;
-    };
-    const makeBossChip = (boss, type) => {
-      const monster = monstersByType.get(type);
-      const label = boss.types ? boss.label : (boss.label || monster?.name || type);
-      const checkbox = make("input", { type: "checkbox", checked: !!selectedBosses[type], "data-boss-type": type });
-      checkbox.style.cssText = "width:11px;height:11px;flex-shrink:0;accent-color:var(--gx-lime);margin:0";
-      const chip = make("label", { class: "pi-trio-boss-chip", title: label + " (" + type + ")" },
-        checkbox,
-        gameIcon(monster?.skin || type, "pi-trio-boss-avatar"),
-        make("span", { text: label }));
-      Object.assign(chip.style, {
-        background: checkbox.checked ? "#4a3518" : "var(--gx-tint)",
-        color: checkbox.checked ? "#ffd98a" : "var(--gx-lime)",
-        border: "1px solid " + (checkbox.checked ? "#ccaa22" : "var(--gx-lime)"),
-      });
-      checkbox.addEventListener("change", () => {
-        Object.assign(chip.style, {
-          background: checkbox.checked ? "#4a3518" : "var(--gx-tint)",
-          color: checkbox.checked ? "#ffd98a" : "var(--gx-lime)",
-          borderColor: checkbox.checked ? "#ccaa22" : "var(--gx-lime)",
-        });
-      });
-      return chip;
-    };
-    const appendBossChips = (grid, bosses, groupEvent) => {
-      (bosses || []).forEach((boss) => {
-        (boss.types || [boss.type]).filter(Boolean).forEach((type) => {
-          const bossEvent = groupEvent || seasonalBossEvent[type] || null;
-          if (bossEvent && !isBossEventActive(bossEvent) && !selectedBosses[type]) return;
-          grid.append(makeBossChip(boss, type));
-        });
-      });
-    };
-    const orderedBossTiers = (trioGameData.bossTiers || []).slice();
-    orderedBossTiers.sort((a, b) => {
-      const rank = (tier) => {
-        const l = String(tier?.label || "").toLowerCase();
-        if (l.includes("dungeon") || l.includes("keyed")) return 2;
-        if (l.includes("holiday") || l.includes("seasonal")) return 1;
-        return 0;
-      };
-      return rank(a) - rank(b);
+    target.addEventListener("change", drawHero);
+    drawHero();
+    const lists = make("div", { class: "th-lists" });
+    [["achievements", "Achievements", "Permanent stats from kills"], ["quick", "Quick Gear", "Your upgrade checklist"], ["bosses", "Boss List", "From easy to raid"], ...TRIO_GEAR_SLOT_ORDER.map((slot) => ["slot:" + slot, TRIO_GEAR_SLOT_LABELS[slot] || slot, "Who drops them"])].forEach(([view, label, note]) => {
+      const button = make("button", { type: "button", class: "gx-item th-list" }, make("span", {}, make("b", { text: label }), make("small", { text: note })));
+      button.addEventListener("click", () => openTrioHuntSubView(view));
+      lists.append(button);
     });
-    const makeActivityChip = (fieldKey, label, title, iconGlyph) => {
-      const checked = Boolean(values[fieldKey]);
-      const checkbox = make("input", { type: "checkbox", checked, "data-option-key": fieldKey });
-      checkbox.style.cssText = "width:11px;height:11px;flex-shrink:0;accent-color:var(--gx-lime);margin:0";
-      const iconBox = make("span", { text: iconGlyph });
-      Object.assign(iconBox.style, {
-        width: "24px",
-        height: "24px",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: "15px",
-        flexShrink: "0",
-      });
-      const chip = make("label", { class: "pi-trio-boss-chip", title },
-        checkbox,
-        iconBox,
-        make("span", { text: label }));
-      const paintChip = () => {
-        Object.assign(chip.style, {
-          background: checkbox.checked ? "#4a3518" : "var(--gx-tint)",
-          color: checkbox.checked ? "#ffd98a" : "var(--gx-lime)",
-          border: "1px solid " + (checkbox.checked ? "#ccaa22" : "var(--gx-lime)"),
-        });
-      };
-      paintChip();
-      checkbox.addEventListener("change", () => {
-        settingsDirty = true;
-        paintChip();
-      });
-      return chip;
-    };
-    const makeCollapsibleDungeonEntry = (groupKey, label, badgeText, badgeOn, bodyNode) => {
-      const subDetails = make("details", { class: "pi-boss-subgroup" });
-      subDetails.open = !!trioHuntDungeonGroupsOpen[groupKey];
-      Object.assign(subDetails.style, {
-        border: "1px solid rgba(169, 130, 232, 0.35)",
-        borderRadius: "6px",
-        padding: "6px 8px",
-        marginTop: "6px",
-        background: "rgba(18, 12, 32, 0.45)",
-      });
-      const arrowSpan = make("span", { text: subDetails.open ? "▾" : "▸" });
-      Object.assign(arrowSpan.style, { fontSize: "10px", opacity: "0.85", width: "10px", display: "inline-block" });
-      const leftWrap = make("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
-        arrowSpan,
-        make("span", { text: label }));
-      const statusBadge = make("span", {
-        text: badgeText,
-        style: {
-          fontSize: "10px",
-          fontWeight: "700",
-          padding: "1px 7px",
-          borderRadius: "999px",
-          lineHeight: "1.3",
-          color: badgeOn ? "#bbf7d0" : "var(--gx-dim)",
-          border: badgeOn ? "1px solid rgba(74, 222, 128, 0.55)" : "1px solid rgba(148, 163, 184, 0.3)",
-          background: badgeOn ? "rgba(22, 101, 52, 0.35)" : "rgba(15, 23, 42, 0.45)",
-        },
-      });
-      const subSummary = make("summary", { class: "pi-boss-tier-title" }, leftWrap, statusBadge);
-      Object.assign(subSummary.style, {
-        cursor: "pointer",
-        userSelect: "none",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: "8px",
-        listStyle: "none",
-        marginBottom: subDetails.open ? "6px" : "0",
-        fontSize: "11px",
-      });
-      subDetails.addEventListener("toggle", () => {
-        trioHuntDungeonGroupsOpen[groupKey] = subDetails.open;
-        arrowSpan.textContent = subDetails.open ? "▾" : "▸";
-        subSummary.style.marginBottom = subDetails.open ? "6px" : "0";
-      });
-      subDetails.append(subSummary, bodyNode);
-      return { subDetails, statusBadge };
-    };
-    const appendSpecialDungeonEntries = (block, tierLabel) => {
-      const caveChip = makeActivityChip(
-        "dailyCave",
-        "Cave of Many Dreams",
-        "Run the daily cave (Cave of Many Dreams)",
-        "🕳️",
-      );
-      const caveBody = make("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, caveChip,
-        themedButton("CAVE GUIDE", () => window.caracalCaveGuide?.(dashboardWindowZIndex)));
-      const caveEntry = makeCollapsibleDungeonEntry(
-        tierLabel + "::Cave of Many Dreams",
-        "CAVE OF MANY DREAMS",
-        values.dailyCave ? "ON" : "OFF",
-        Boolean(values.dailyCave),
-        caveBody,
-      );
-      caveChip.querySelector("input")?.addEventListener("change", (ev) => {
-        const on = !!ev.target.checked;
-        caveEntry.statusBadge.textContent = on ? "ON" : "OFF";
-        Object.assign(caveEntry.statusBadge.style, {
-          color: on ? "#bbf7d0" : "var(--gx-dim)",
-          border: on ? "1px solid rgba(74, 222, 128, 0.55)" : "1px solid rgba(148, 163, 184, 0.3)",
-          background: on ? "rgba(22, 101, 52, 0.35)" : "rgba(15, 23, 42, 0.45)",
-        });
-      });
+    const targetPage = make("div", { class: "ev-page" }, make("div", { class: "gx-h", text: "Grinding target" }), hero, target, make("div", { class: "gx-label", text: "The Trio farms this whenever no ticked boss is up." }), make("div", { class: "gx-h", text: "Find a target" }), lists);
 
-      const daisyChip = makeActivityChip(
-        "monsterHuntsEnabled",
-        "Daisy's Monster Hunts",
-        "Take Daisy's Monster Hunts first; your chosen target is farmed in between",
-        "🐾",
-      );
-      const maxHuntField = TRIO_HUNT_ACTIVITY_GROUPS[0].fields.find((f) => f.key === "monsterHuntMaxMs");
-      const maxHuntInput = makeInput(maxHuntField, values.monsterHuntMaxMs);
-      Object.assign(maxHuntInput.style, {
-        width: "52px",
-        padding: "2px 4px",
-        fontSize: "11px",
-        background: "var(--gx-bg)",
-        color: "#ffd98a",
-        border: "1px solid color-mix(in srgb,var(--gx-lime) 55%,transparent)",
-        borderRadius: "4px",
+    const check = (key, value, on) => make("input", { type: "checkbox", class: "gx-check", checked: Boolean(on), [key]: value });
+    const chips = (bosses, event) => {
+      const grid = make("div", { class: "th-chips" });
+      (bosses || []).flatMap((boss) => (boss.types || [boss.type]).filter(Boolean).map((type) => [boss.label || beasts.get(type)?.name || type, type])).forEach(([label, type]) => {
+        if (!ticked[type] && !huntSeasonOn(event || SEASONAL_BOSS_EVENTS[type])) return;
+        grid.append(make("label", { class: "th-chip", title: label + " (" + type + ")" }, check("data-boss-type", type, ticked[type]), gxPicture(type, 30, { monster: true }), make("span", { text: label })));
       });
-      const maxHuntWrap = make("label", {
-        title: "Longest Daisy Monster Hunt to attempt (5–28 min)",
-        style: {
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "5px",
-          padding: "4px 8px",
-          borderRadius: "6px",
-          background: "rgba(17, 17, 51, 0.55)",
-          border: "1px solid color-mix(in srgb,var(--gx-lime) 35%,transparent)",
-          color: "#b7e9f0",
-          fontSize: "11px",
-        },
-      }, make("span", { text: "Max hunt" }), maxHuntInput, make("span", { class: "pi-muted", text: "min" }));
-      const tokens = leoCraftStock(false).get("monstertoken+0") || 0;
-      const daisyBody = make("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, daisyChip, maxHuntWrap,
-        themedButton("HUNT GUIDE", () => window.caracalHuntGuide?.(dashboardWindowZIndex)),
-        make("span", { class: "pi-muted", title: "In the bank and the Merchant's bags. A Network Card costs 2,000 Monster Tokens at Daisy.",
-          text: `Network Card: ${tokens.toLocaleString()} of 2,000 tokens` }));
-      const daisyBadgeText = (on, mins) => (on ? "ON · " + mins + "m" : "OFF");
-      const daisyEntry = makeCollapsibleDungeonEntry(
-        tierLabel + "::Daisy's Monster Hunts",
-        "DAISY'S MONSTER HUNTS",
-        daisyBadgeText(Boolean(values.monsterHuntsEnabled), Math.round(Number(values.monsterHuntMaxMs || 1320000) / 60000)),
-        Boolean(values.monsterHuntsEnabled),
-        daisyBody,
-      );
-      const updateDaisyBadge = () => {
-        const on = !!daisyChip.querySelector("input")?.checked;
-        const mins = Math.round(Number(maxHuntInput.value || 22));
-        daisyEntry.statusBadge.textContent = daisyBadgeText(on, mins);
-        Object.assign(daisyEntry.statusBadge.style, {
-          color: on ? "#bbf7d0" : "var(--gx-dim)",
-          border: on ? "1px solid rgba(74, 222, 128, 0.55)" : "1px solid rgba(148, 163, 184, 0.3)",
-          background: on ? "rgba(22, 101, 52, 0.35)" : "rgba(15, 23, 42, 0.45)",
-        });
-      };
-      daisyChip.querySelector("input")?.addEventListener("change", updateDaisyBadge);
-      maxHuntInput.addEventListener("input", updateDaisyBadge);
-
-      block.append(caveEntry.subDetails, daisyEntry.subDetails);
+      return grid;
     };
-    orderedBossTiers.forEach((tier) => {
-      const block = make("section", { class: "pi-boss-tier" }, make("div", { class: "pi-boss-tier-title", text: tier.label }));
-      const groupEvent = tierEventKey(tier.label);
-      const isDungeonTier = /dungeon|keyed/i.test(String(tier.label || ""));
-      if (Array.isArray(tier.groups) && tier.groups.length) {
-        const sortedGroups = tier.groups.slice().sort((a, b) => String(a.label || "").localeCompare(String(b.label || "")));
-        let hasAny = false;
-        if (isDungeonTier) {
-          appendSpecialDungeonEntries(block, tier.label);
-          hasAny = true;
-        }
-        sortedGroups.forEach((group) => {
-          const grid = make("div", { class: "pi-trio-boss-grid" });
-          const sortedBosses = (group.bosses || []).slice().sort((a, b) => String(a.label || a.type || "").localeCompare(String(b.label || b.type || "")));
-          appendBossChips(grid, sortedBosses, groupEvent);
-          if (!grid.childElementCount) return;
-          hasAny = true;
-          const groupKey = tier.label + "::" + group.label;
-          const checkedCount = grid.querySelectorAll("input[data-boss-type]:checked").length;
-          const totalCount = grid.childElementCount;
-          const subDetails = make("details", { class: "pi-boss-subgroup" });
-          subDetails.open = !!trioHuntDungeonGroupsOpen[groupKey];
-          Object.assign(subDetails.style, {
-            border: "1px solid rgba(169, 130, 232, 0.35)",
-            borderRadius: "6px",
-            padding: "6px 8px",
-            marginTop: "6px",
-            background: "rgba(18, 12, 32, 0.45)",
-          });
-          const summaryText = group.label + " (" + (checkedCount ? checkedCount + "/" : "") + totalCount + ")";
-          const arrowSpan = make("span", { text: subDetails.open ? "▾" : "▸" });
-          Object.assign(arrowSpan.style, { fontSize: "10px", opacity: "0.85", width: "10px", display: "inline-block" });
-          const leftWrap = make("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
-            arrowSpan,
-            make("span", { text: summaryText }));
-          const subSummary = make("summary", { class: "pi-boss-tier-title" }, leftWrap);
-          Object.assign(subSummary.style, {
-            cursor: "pointer",
-            userSelect: "none",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "8px",
-            listStyle: "none",
-            marginBottom: subDetails.open ? "6px" : "0",
-            fontSize: "11px",
-          });
-          const keyMeta = DUNGEON_KEY_BY_LABEL[group.label] || null;
-          if (keyMeta) {
-            const counts = dungeonKeyCounts(keyMeta.keyItem);
-            const timerMs = dungeonActiveTimerMs(keyMeta.map);
-            const ready = counts.total > 0 && timerMs <= 0;
-            const iconEl = gameIcon(keyMeta.keyItem, "pi-dungeon-key-icon");
-            Object.assign(iconEl.style, {
-              width: "18px",
-              height: "18px",
-              minWidth: "18px",
-              minHeight: "18px",
-              flexShrink: "0",
-              overflow: "hidden",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: counts.total > 0 ? "1" : "0.45",
-            });
-            const innerIcon = iconEl.firstElementChild;
-            if (innerIcon) {
-              Object.assign(innerIcon.style, {
-                transform: "scale(0.44)",
-                transformOrigin: "center center",
-                flexShrink: "0",
-                background: "transparent",
-                border: "none",
-                boxShadow: "none",
-                margin: "0",
-              });
-              innerIcon.querySelectorAll("div").forEach((el) => {
-                el.style.border = "none";
-                el.style.backgroundColor = "transparent";
-              });
-            }
-            const badgeChildren = [iconEl];
-            if (counts.total > 1) {
-              badgeChildren.push(make("span", { text: "×" + counts.total, style: { fontSize: "10px", fontWeight: "700" } }));
-            } else if (counts.total === 0) {
-              badgeChildren.push(make("span", { text: "0", style: { fontSize: "10px", opacity: "0.7" } }));
-            }
-            let titleText = "";
-            let badgeStyle = {};
-            if (ready) {
-              badgeChildren.push(make("span", { text: "✓", style: { color: "#4ade80", fontWeight: "800", fontSize: "12px", lineHeight: "1" } }));
-              titleText = "Ready: " + counts.total + "× " + keyMeta.label + " (" + counts.locations.join(", ") + ") · No timer";
-              badgeStyle = { color: "#bbf7d0", border: "1px solid rgba(74, 222, 128, 0.55)", background: "rgba(22, 101, 52, 0.35)" };
-            } else if (counts.total > 0 && timerMs > 0) {
-              const totalSec = Math.ceil(timerMs / 1000);
-              const mins = Math.floor(totalSec / 60);
-              const secs = totalSec % 60;
-              const tLabel = mins > 0 ? mins + "m " + String(secs).padStart(2, "0") + "s" : secs + "s";
-              badgeChildren.push(make("span", { text: tLabel, style: { fontSize: "10px", color: "#fcd34d" } }));
-              titleText = counts.total + "× " + keyMeta.label + " (" + counts.locations.join(", ") + ") · Timer: " + tLabel;
-              badgeStyle = { color: "#fde68a", border: "1px solid rgba(251, 191, 36, 0.5)", background: "rgba(120, 53, 15, 0.35)" };
-            } else {
-              titleText = "Missing " + keyMeta.label + " (" + keyMeta.keyItem + ") · Enter from " + keyMeta.entryMap;
-              badgeStyle = { color: "var(--gx-dim)", border: "1px solid rgba(148, 163, 184, 0.3)", background: "rgba(15, 23, 42, 0.45)" };
-            }
-            const keyBadge = make("span", {
-              title: titleText,
-              style: {
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "4px",
-                padding: "1px 6px",
-                borderRadius: "999px",
-                lineHeight: "1.1",
-                ...badgeStyle,
-              },
-            }, ...badgeChildren);
-            subSummary.append(keyBadge);
-          }
-          subDetails.addEventListener("toggle", () => {
-            trioHuntDungeonGroupsOpen[groupKey] = subDetails.open;
-            arrowSpan.textContent = subDetails.open ? "▾" : "▸";
-            subSummary.style.marginBottom = subDetails.open ? "6px" : "0";
-          });
-          subDetails.append(subSummary, grid);
-          block.append(subDetails);
-        });
-        if (hasAny) bossesSection.append(block);
-        return;
-      }
-      const grid = make("div", { class: "pi-trio-boss-grid" });
-      appendBossChips(grid, tier.bosses, groupEvent);
-      if (grid.childElementCount) { block.append(grid); bossesSection.append(block); }
+    const section = (title, grid, extra) => {
+      const count = make("span", { class: "gx-label" }), show = () => { const all = grid.querySelectorAll("input[type=checkbox]"); count.textContent = Array.from(all).filter((input) => input.checked).length + " of " + all.length; };
+      grid.addEventListener("change", show);
+      show();
+      const box = panelCard("");
+      box.append(gxLine(make("span", { class: "gx-h", text: title }), count, make("span", { class: "gx-grow" }), extra || null), grid);
+      return box;
+    };
+    const activity = (title, key, label, ...more) => { const box = panelCard(""); box.append(make("span", { class: "gx-h", text: title }), gxLine(make("label", { class: "th-chip" }, check("data-option-key", key, values[key]), make("span", { text: label })), ...more)); return box; };
+    const longest = makeInput(TRIO_HUNT_ACTIVITY_GROUPS[0].fields.find((field) => field.key === "monsterHuntMaxMs"), values.monsterHuntMaxMs), tokens = leoCraftStock(false).get("monstertoken+0") || 0;
+    longest.className = "gx-input";
+    longest.style.width = "70px";
+    const bossPage = make("div", { class: "ev-page" }, make("div", { class: "gx-label", text: "When a ticked boss appears, the Trio breaks off, kills it and returns to its target." }));
+    const dungeonPage = make("div", { class: "ev-page" }, activity("Cave of Many Dreams", "dailyCave", "Run it every day", gxButton("Cave guide", () => window.caracalCaveGuide?.(dashboardWindowZIndex))),
+      activity("Daisy's Monster Hunts", "monsterHuntsEnabled", "Take her hunts first", make("label", { class: "gx-line", title: "Longest hunt to take on (5 to 28 minutes)" }, "Up to", longest, "min"), gxButton("Hunt guide", () => window.caracalHuntGuide?.(dashboardWindowZIndex)), make("span", { class: "gx-label", title: "In the bank and the Merchant's bags. A Network Card costs 2,000 Monster Tokens at Daisy.", text: `Network Card: ${formatNumber(tokens)} of 2,000 tokens` })));
+    const byLabel = (a, b) => String(a.label || a.type || "").localeCompare(String(b.label || b.type || "")), holiday = (tier) => Number(/holiday|seasonal/i.test(tier.label));
+    (trioGameData.bossTiers || []).slice().sort((a, b) => holiday(a) - holiday(b)).forEach((tier) => {
+      const label = String(tier.label || ""), event = /halloween/i.test(label) ? "halloween" : /goobrawl/i.test(label) ? "goobrawl" : null, page = /dungeon|keyed/i.test(label) ? dungeonPage : bossPage;
+      (tier.groups?.length ? tier.groups.slice().sort(byLabel) : [tier]).forEach((group) => {
+        const grid = chips(group.bosses?.slice().sort(byLabel), event), key = DUNGEON_KEY_BY_LABEL[group.label];
+        if (grid.childElementCount) page.append(section(group.label, grid, key && huntKeyPill(key)));
+      });
     });
-    if (!bossesSection.querySelector(".pi-boss-tier")) bossesSection.append(make("div", { class: "pi-muted", text: "Boss data is unavailable in the cached game catalog." }));
-    form.append(bossesSection);
-    form.append(footer(panel,
-      themedButton("APPLY", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"),
-      sourceNote(entry(TRIO_CONTROL_KEY)?.key || TRIO_CONTROL_KEY, "Trio hunt control request")));
+    if (!(trioGameData.bossTiers || []).length) bossPage.append(make("div", { class: "gx-label", text: "Boss data is unavailable in the cached game catalog." }));
+
+    const tabs = gxPages("gx-line-tabs", "trio-hunt", [["target", "Target", false, targetPage], ["bosses", "Bosses", false, bossPage], ["dungeons", "Dungeons & Hunts", false, dungeonPage]]), top = make("div", { class: "gx-top" });
+    if (fighting) top.append(make("div", { class: "th-now" }, gxPicture(fighting, 34, { monster: true }), make("span", {}, "Fighting ", make("b", { text: monsterTitle(fighting) }), " now. The hunt goes on after the kill.")));
+    top.append(tabs.bar);
+    form.append(top, make("div", { class: "gx-main" }, targetPage, bossPage, dungeonPage), make("div", { class: "gx-foot" }, make("span", { class: "gx-grow" }), gxButton("Close", () => panel.remove()), gxButton("Apply", () => form.requestSubmit(), "go")));
+    tabs.show(gxTab["trio-hunt"] || "target");
     content.append(form);
   }
   const TRIO_QUICK_GEAR_TARGETS = [
@@ -7050,13 +6704,6 @@
     const choice = (options, value) => { const select = make("select", { class: "gx-select" }, ...options.map(([id, label]) => make("option", { value: id, text: label }))); select.value = value; return select; };
     const card = (title, ...parts) => { const box = panelCard(title); box.append(...parts); return box; }, grid = (...parts) => make("div", { class: "ev-grid" }, ...parts);
     const row = (name, note) => make("div", { class: "ev-row" }, make("b", { text: name }), make("span", { text: note }));
-    /** Buttons that show one of several pages. The others only hide, so what was typed there stays. */
-    const pages = (kind, id, list, shown) => {
-      const bar = make("div", { class: kind, role: "tablist" }, ...list.map(([key, label, live]) => { const button = make("button", { type: "button", role: "tab" }, live ? make("i", { class: "ev-live", title: "Running now" }) : null, label); button.addEventListener("click", () => { show(key); main.scrollTop = 0; }); return button; }));
-      const show = (key) => { gxTab[id] = key; list.forEach(([name, , , page], index) => { page.hidden = name !== key; bar.children[index].classList.toggle("on", name === key); bar.children[index].setAttribute("aria-selected", String(name === key)); }); shown?.(key); };
-      return { bar, show };
-    };
-
     const holidayOn = toggle(h.enabled !== false, "Turn them in by himself (Jayson, Santa, Faith)"), minimum = numberBox(Math.max(10, Number(h.minimumExchanges) || 20), 10, 500), every = numberBox(Math.max(1, Math.round((Number(h.checkEveryMs) || 120000) / 60000)), 1, 120), longest = numberBox(Math.max(1, Math.round((Number(h.maxRunMs) || 600000) / 60000)), 1, 60);
     const keep = Object.fromEntries(["ornament", "candycane", "mistletoe"].map((name) => [name, numberBox(Number(h.reserves?.[name]) || 0, 0)]));
     const holiday = merchantEventPage("holidayseason", counts);
@@ -7074,7 +6721,7 @@
     const automation = make("div", { class: "ev-page" }, card("What he does by himself", grid(enabled, visit, craft, open, autoCompound)), card("Limits", grid(field("Act every (min)", interval), field("Gold to keep", reserve), field("Free slots to keep", slots))));
     const crafting = make("div", { class: "ev-page" }, card("Craft and open", grid(field("Recipe", recipe), field("Reward to open", openItem)), gxLine(action("Craft recipe", "craft", () => ({ recipe: recipe.value })), action("Open reward", "open", () => ({ item: openItem.value })), action("Visit featured player", "visit"))),
       card("Compound", grid(field("Item", compoundItem), field("Scroll", scroll)), preview, make("div", { class: "gx-label", text: "A preview only calculates the chance. It uses up no copies and no scrolls." }), gxLine(action("Preview compound", "preview"), action("Compound now", "compound"))));
-    const parts = pages("gx-chips", "merchant-events-part", [["status", "Overview", false, overview], ["auto", "Automation", false, automation], ["craft", "Craft & Compound", false, crafting]]);
+    const parts = gxPages("gx-chips", "merchant-events-part", [["status", "Overview", false, overview], ["auto", "Automation", false, automation], ["craft", "Craft & Compound", false, crafting]]);
     const anniversary = make("div", { class: "ev-page" }, make("div", { style: { justifySelf: "start" } }, parts.bar), overview, automation, crafting);
 
     const halloween = merchantEventPage("halloween", counts);
@@ -7096,7 +6743,7 @@
         if (ack?.ok) statusNode(panel, "Events settings saved and applied to the Merchant runtime.");
       } catch (error) { statusNode(panel, error.message || "Unable to save event settings.", true); }
     }, "go");
-    const main = make("div", { class: "gx-main" }, ...list.map((entry) => entry[3])), tabs = pages("gx-line-tabs", "merchant-anniversary", list, (key) => { save.hidden = !["holidayseason", "anniversary"].includes(key); });
+    const main = make("div", { class: "gx-main" }, ...list.map((entry) => entry[3])), tabs = gxPages("gx-line-tabs", "merchant-anniversary", list, (key) => { save.hidden = !["holidayseason", "anniversary"].includes(key); });
     content.append(make("div", { class: "gx-top" }, tabs.bar), main, make("div", { class: "gx-foot" }, make("span", { class: "gx-grow" }), gxButton("Close", () => panel.remove()), save));
     parts.show(gxTab["merchant-events-part"] || "status");
     tabs.show(gxTab["merchant-anniversary"] || list.find((entry) => entry[2])?.[0] || "holidayseason");
@@ -7217,6 +6864,20 @@
   }
   function merchantPontyLogText(entries) {
     return entries.map((record) => new Date(Number(record.at) || Date.now()).toLocaleString() + " [" + (record.source || record.kind || "ponty") + "] " + merchantPontyLogSummary(record)).join("\n");
+  }
+  /** Buttons that show one of several pages. The others only hide, so what was typed there stays. Each entry: id, label, whether it runs now, page. */
+  function gxPages(kind, id, list, shown) {
+    const bar = make("div", { class: kind, role: "tablist" }, ...list.map(([key, label, live]) => {
+      const button = make("button", { type: "button", role: "tab" }, live ? make("i", { class: "ev-live", title: "Running now" }) : null, label);
+      button.addEventListener("click", () => { show(key); const main = bar.closest(".pi-content")?.querySelector(".gx-main"); if (main) main.scrollTop = 0; });
+      return button;
+    }));
+    const show = (key) => {
+      gxTab[id] = key;
+      list.forEach(([name, , , page], index) => { page.hidden = name !== key; bar.children[index].classList.toggle("on", name === key); bar.children[index].setAttribute("aria-selected", String(name === key)); });
+      shown?.(key);
+    };
+    return { bar, show };
   }
   const gxLineTabs = (panel, id, list) => make("div", { class: "gx-line-tabs", role: "tablist" }, ...list.map(([tab, label, count]) => {
     const button = make("button", { type: "button", role: "tab", class: gxTab[id] === tab ? "on" : "" }, label, count === undefined ? null : make("b", { text: String(count) }));
@@ -9467,6 +9128,7 @@
   const gxTab = {};
   const GX_WINDOWS = {
     "merchant-loot": ["", "Merchant Loot Policies", 1010, "min(86vh,820px)"], "merchant-upgrade": ["⚒️", "Merchant Upgrades & Compound Lab", 960, "min(86vh,800px)"], "merchant-stand": ["🛒", "Merchant Stand", 760, "min(84vh,760px)"],
+    "trio-hunt": ["🎯", "Trio Hunt", 760, "min(86vh,760px)"],
     "merchant-ponty": ["", "Ponty — Auto-Buy & Server Sweep", 830, "min(86vh,780px)"], "merchant-anniversary": ["🎪", "Events", 900, "min(86vh,720px)"],
     "trio-combat": ["⚔️", "Combat & XP", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 1060, "min(88vh,860px)"],
     "trio-map": ["🗺️", "World Map", 1060, "min(86vh,720px)"], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session & Loot", 760, "min(80vh,720px)"],
