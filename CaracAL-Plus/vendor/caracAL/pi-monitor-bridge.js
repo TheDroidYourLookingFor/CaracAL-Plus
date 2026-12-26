@@ -15150,6 +15150,10 @@
         if (groupKey === "Merchant") {
           items.push({ id: "merchant-stand", label: "Inspect stand", shortLabel: "Inspect stand", icon: "🛒", group: "Merchant" });
         }
+        if (groupKey === "Trio") {
+          items.push({ id: "cave-guide", label: "Cave of Many Dreams guide", shortLabel: "Cave Guide", icon: "🕳️", open: () => window.caracalCaveGuide() },
+            { id: "hunt-guide", label: "Daisy's Monster Hunts guide", shortLabel: "Hunt Guide", icon: "📋", open: () => window.caracalHuntGuide() });
+        }
         const rank = (d) => d.shortLabel === "Dashboard" ? 0 : (d.shortLabel === "Options" || d.shortLabel === "Settings") ? 1 : 2;
         items.sort((a, b) => rank(a) - rank(b) || String(a.shortLabel || a.label).localeCompare(String(b.shortLabel || b.label)));
         if (!items.length) return;
@@ -15169,7 +15173,8 @@
           tile.append(operationsMake("span", "", d.icon || "•"), operationsMake("span", "", locked ? `${d.shortLabel || d.label} 🔒` : (d.shortLabel || d.label)));
           tile.addEventListener("click", () => {
             closeCtrl();
-            operationsOpenScriptDashboard(d.id, d.label);
+            if (d.open) d.open();
+            else operationsOpenScriptDashboard(d.id, d.label);
           });
           return tile;
         };

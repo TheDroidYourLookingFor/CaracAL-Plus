@@ -420,6 +420,7 @@ function monsterHuntPublicState() {
             since: tracked.activatedAt || 0
         } : null;
         state.siege = siegeHunt();
+        state.caveFirst = caveComesFirst();
         state.options = runtime.lastChoice;
         var teamTokens = stats.tokens;
         TEAM.forEach(function (name) {

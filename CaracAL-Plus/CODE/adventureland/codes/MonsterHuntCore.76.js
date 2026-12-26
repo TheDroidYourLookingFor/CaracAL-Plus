@@ -242,6 +242,7 @@ function monsterHuntOwnWant(quiet) {
         if (hunt.c > 0 || hunt.ms <= 5000) return null;
         want = "turnin";
     } else {
+        if (caveComesFirst()) return null;
         want = "request";
     }
     if (typeof character.esize === "number" && character.esize < 1) {

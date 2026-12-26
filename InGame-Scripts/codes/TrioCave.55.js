@@ -2,6 +2,7 @@ var CAVE_DORR = { map: "main", x: 816, y: 1200 };
 var CAVE_GATHER_MS = 6 * 60 * 1000;
 var CAVE_RETRY_MS = 60 * 60 * 1000;
 var CAVE_VISIT_CHECK_MS = 10 * 60 * 1000;
+var CAVE_HUNTS_FIRST_MS = 60 * 60 * 1000;
 var CAVE_FLOOR_ENDS_AT_MS = [16.5 * 60 * 1000, 9 * 60 * 1000, 0];
 var CAVE_HISTORY_KEY = "droid_trio_cave_history_v1";
 var CAVE_CELL = 16;
@@ -15,6 +16,8 @@ var caveVisitBusy = false;
 var caveEnterBusy = false;
 var caveEnterTries = 0;
 var caveGatherAt = 0;
+var caveDueSince = 0;
+var caveHuntSeenAt = 0;
 var caveResumeCheckAt = 0;
 var caveResumeUntil = 0;
 var caveWasInside = false;
@@ -128,15 +131,41 @@ function noteCaveVisit() {
     })).then(function () { caveVisitBusy = false; }, function () { caveVisitBusy = false; });
 }
 
+/** The daily cave is open but the hunts in hand are finished first, an hour at most: nobody asks Daisy for a new one meanwhile. */
+function caveComesFirst() {
+    if (!trioLeads) {
+        var leader = freshWarriorState();
+        return !!(leader && leader.monsterHunt && leader.monsterHunt.caveFirst);
+    }
+    return !!caveDueSince && CONFIG.dailyCave && now() - caveDueSince < CAVE_HUNTS_FIRST_MS;
+}
+
+/** Whether a hunt is still being fought or turned in: a run takes about 25 of the 30 minutes a hunt has. */
+function caveHuntsRunning() {
+    if (typeof monsterHuntState === "undefined" || !monsterHuntEnabled()) return false;
+    if (caveDueSince && now() - caveDueSince >= CAVE_HUNTS_FIRST_MS) return false;
+    if (monsterHuntState.handled || monsterHuntRuntime.visit || monsterHuntTeamHoldings(true).some(function (hunt) { return hunt.c <= 0; })) caveHuntSeenAt = now();
+    return now() - caveHuntSeenAt < 8000;
+}
+
 /** Warrior: look once in a while whether today's visit is still open, and call the Trio together. */
 function considerCave() {
     noteCaveVisit();
     if (now() < caveNextTryAt || caveVisitBusy) return;
     if (caveNotNow()) { caveNextTryAt = now() + 15000; return; }
+    if (caveDueSince && caveHuntsRunning()) { caveNextTryAt = now() + 2000; return; }
     caveVisitBusy = true;
     caveNextTryAt = now() + CAVE_VISIT_CHECK_MS;
     cave_info().then(function (visit) {
-        if (!visit || !visit.available || caveNotNow()) return;
+        if (!visit || !visit.available) { caveDueSince = 0; return; }
+        if (caveNotNow()) return;
+        if (caveHuntsRunning()) {
+            if (!caveDueSince) caveLog("The daily cave is open. The hunts in hand are finished first.");
+            caveDueSince = caveDueSince || now();
+            caveNextTryAt = now() + 2000;
+            return;
+        }
+        caveDueSince = 0;
         caveGatherAt = now();
         caveEnterTries = 0;
         publishCaveRun("gather", CAVE_GATHER_MS);
