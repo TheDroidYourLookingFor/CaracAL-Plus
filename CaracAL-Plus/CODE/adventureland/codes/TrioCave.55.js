@@ -67,6 +67,7 @@ function caveClashesWithRaid() {
 /** Why the run cannot start now, or null. */
 function caveNotNow() {
     if (!CONFIG.dailyCave) return "switched off";
+    if (trioGrinchTrip()) return "the Trio is away for the Grinch";
     if (typeof cave_info !== "function" || TEAM.length !== 3) return "needs exactly three members";
     if (!setupComplete || scriptPaused || maintenanceActive || character.rip) return "Warrior is busy";
     if (bossInterruptState || (character.s && character.s.hopsickness) || parent.S && (parent.S.abtesting || parent.S.goobrawl)) return "event running";

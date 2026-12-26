@@ -19,6 +19,7 @@
 function monsterHuntVisitBlockedReason() {
     if (!monsterHuntEnabled()) return "disabled";
     if (bossInterruptState) return "a boss fight is in progress";
+    if (trioGrinchTrip()) return "the Trio is away for the Grinch";
     if (!setupComplete || maintenanceActive || scriptPaused || character.rip) return "busy";
     if (character.in && character.in !== character.map) return "in an instance";
     if (now() < monsterHuntRuntime.nextTripAt) return "cooling down";

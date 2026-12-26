@@ -256,7 +256,7 @@ function requestTrioServerSwitch(region, id) {
 
 /** The followers go where the Warrior is, so during a Ponty sweep he has to be on the home server himself. */
 function warriorHoldsHomeServer() {
-    if (!trioMerchantPontySweepState()) return true;
+    if (trioGrinchTrip() || !trioMerchantPontySweepState()) return true;
     var home = typeof homeServerSyncOwnHome === "function" ? homeServerSyncOwnHome() : null;
     if (!home || !home.region || !home.id || (server.region === home.region && server.id === home.id)) {
         serverChangeRequested = false;
@@ -274,6 +274,16 @@ function warriorHoldsHomeServer() {
 function ensureWarriorServer() {
     if (trioLeads) return warriorHoldsHomeServer();
 
+    var trip = trioGrinchTrip();
+    if (trip && (server.region !== trip.region || server.id !== trip.id)) {
+        set_message("Going to " + trip.region + " " + trip.id + " for the Grinch");
+        if (!serverChangeRequested) {
+            serverChangeRequested = true;
+            change_server(trip.region, trip.id);
+        }
+        return false;
+    }
+
     var leader = freshWarriorState();
     if (!leader) {
         set_message("Waiting for Warrior");
@@ -288,7 +298,7 @@ function ensureWarriorServer() {
         }
     }
 
-    var pontySweep = trioMerchantPontySweepState();
+    var pontySweep = trip ? null : trioMerchantPontySweepState();
     var pontyHome = pontySweep ? trioMerchantPontySweepHome(leader) : null;
     var switchRequest = pontySweep ? null : recentServerSwitchRequest();
     if (switchRequest && switchRequest.cancelled) switchRequest = null;
@@ -488,4 +498,110 @@ function maintainParty() {
             }
         }
     }
+}
+
+var GRINCH_LIST_URL = "https://aldata.earthiverse.ca/monsters/grinch";
+var GRINCH_FIGHT_MS = 6 * 60000;
+var GRINCH_WAIT_MS = 16 * 60000;
+var GRINCH_WAY_MS = 90000;
+var GRINCH_SICK_MS = 12 * 60000;
+var GRINCH_FATIGUE_MS = 30 * 60000;
+var grinchList = { askedAt: 0, rows: [] };
+var grinchPace = {};
+var grinchTickAt = 0;
+
+/** Asks ALData once a minute where other players saw the Grinch. */
+function askForGrinch() {
+    if (now() - grinchList.askedAt < 60000 || typeof fetch !== "function") return;
+    grinchList.askedAt = now();
+    fetch(GRINCH_LIST_URL).then(function (response) { return response.json(); }).then(function (list) {
+        if (!Array.isArray(list)) return;
+        grinchList.rows = list.filter(function (entry) { return entry && entry.type === "grinch" && entry.serverRegion && entry.serverIdentifier; }).map(function (entry) {
+            return { region: entry.serverRegion, id: entry.serverIdentifier, hp: entry.estimatedRespawn ? 0 : Number(entry.hp) || 0,
+                spawn: Date.parse(entry.estimatedRespawn) || 0, seen: Date.parse(entry.lastSeen) || 0 };
+        });
+        grinchList.rows.forEach(function (row) { if (row.hp) grinchNoteHp(row.region + row.id, row.hp, row.seen); });
+    }).catch(function () { });
+}
+
+function grinchNoteHp(realm, hp, at) {
+    var seen = grinchPace[realm] || [], last = seen[seen.length - 1];
+    if (last && at <= last.at) return;
+    grinchPace[realm] = (last && hp > last.hp ? [] : seen).concat({ hp: hp, at: at }).slice(-5);
+}
+
+/** Milliseconds until he is dead there, from how fast he lost health lately, else from how long he usually lasts. */
+function grinchMsLeft(realm, hp, at) {
+    var seen = grinchPace[realm] || [], first = seen[0], last = seen[seen.length - 1];
+    var pace = last && last.at - first.at >= 20000 && last.hp < first.hp ? (first.hp - last.hp) / (last.at - first.at) : G.monsters.grinch.hp / GRINCH_FIGHT_MS;
+    return hp / pace - (now() - at);
+}
+
+/**
+ * What a visit to a server is worth for the time it takes, 0 when he cannot be reached. At home our damage counts five times as much and
+ * there is a second roll of the drops, unless a member was elsewhere in the last half hour. Elsewhere Hop Sickness takes most of the
+ * luck and three quarters of the damage share for the first twelve minutes, so it pays to arrive that long before he appears.
+ */
+function grinchWorth(row, place) {
+    var realm = row.region + row.id, here = realm === place.here, home = realm === place.home;
+    var starts = row.hp ? 0 : row.spawn - now();
+    if (row.id === "PVP" || !row.hp && !(row.spawn > now() - 60000 && starts <= GRINCH_WAIT_MS) || row.hp && now() - row.seen > 150000) return 0;
+    var left = row.hp ? grinchMsLeft(realm, row.hp, row.seen) : Math.max(0, starts) + GRINCH_FIGHT_MS;
+    if (left < (here ? 0 : GRINCH_WAY_MS + 30000)) return 0;
+    if (!home && place.here === place.home && !place.tired && place.homeSpawn > now() - 60000 && place.homeSpawn - now() < left + GRINCH_FATIGUE_MS) return 0;
+    var sickFor = home ? 0 : here ? place.sickFor : GRINCH_SICK_MS + 30000;
+    var worth = home ? place.tired ? 5 : 12 : sickFor <= Math.max(0, starts) + 120000 ? 5 : 1;
+    return worth / Math.max(180000, left) * (here ? 1.5 : 1);
+}
+
+/** The best server for the Grinch now, or null. What was seen on this server and on earlier visits counts more than the list. */
+function grinchChoice(rows, known, place) {
+    var best = null, most = 0;
+    rows.forEach(function (row) {
+        var realm = row.region + row.id, own = known[realm];
+        if (own && realm !== place.here && own > now() + 300000) row = Object.assign({}, row, { hp: 0, spawn: own });
+        var worth = grinchWorth(row, place);
+        if (worth > most) { most = worth; best = row; }
+    });
+    return best;
+}
+
+function grinchMayTravel() {
+    return !scriptPaused && !character.rip && !maintenanceActive && setupComplete && !trioCaveUnderway() && !character.cave && !trioInArena() && !trioInGooBrawl() &&
+        !(parent.S.abtesting || parent.S.goobrawl) && (!bossInterruptState || bossInterruptState.type === "grinch") && !characterHasQueuedAction();
+}
+
+/**
+ * The Warrior takes the Trio from server to server for the Grinch, and home again when there is none within reach. A server the user
+ * picked himself is left alone. The Merchant stays at home.
+ */
+function trioGrinchTick() {
+    if (!trioLeads || now() - grinchTickAt < 5000) return;
+    grinchTickAt = now();
+    var home = homeServerSyncOwnHome(), here = server.region + server.id, trip = get(TRIO_GRINCH_KEY) || {};
+    if (!home.key || !home.region || !parent.S) return;
+    var away = here !== home.key, wanted = CONFIG.grinchHop && !!parent.S.holidayseason && !!(interruptBossTypes && interruptBossTypes.grinch);
+    if (away && !trip.left) return;
+    if (!wanted && !away) return;
+    if (wanted) askForGrinch();
+    var known = Object.assign({}, trip.known), status = parent.S.grinch, spawn = status && !status.live && Date.parse(status.spawn) || 0;
+    if (spawn) known[here] = spawn;
+    if (status && status.live) { delete known[here]; grinchNoteHp(here, status.hp, now()); }
+    var rows = grinchList.rows.filter(function (row) { return row.region + row.id !== here && homeServerSyncServerForKey(row.region + row.id); });
+    if (status) rows.push({ region: server.region, id: server.id, hp: status.live ? status.hp || 1 : 0, spawn: spawn, seen: now() });
+    var effects = character.s || {}, homeRow = rows.filter(function (row) { return row.region + row.id === home.key; })[0];
+    var best = wanted ? grinchChoice(rows, known, { here: here, home: home.key, tired: away || !!effects.realmfatigue,
+        sickFor: effects.hopsickness ? effects.hopsickness.ms || 0 : 0, homeSpawn: known[home.key] || homeRow && homeRow.spawn || 0 }) : null;
+    var target = best || (away ? { region: home.region, id: home.id } : null);
+    if (!target || target.region + target.id === here) {
+        var next = away ? { region: server.region, id: server.id, until: now() + 180000, left: true, hoppedAt: trip.hoppedAt, known: known } : { hoppedAt: trip.hoppedAt, known: known };
+        if (away || trip.left || spawn && spawn !== trip.known?.[here]) set(TRIO_GRINCH_KEY, next);
+        return;
+    }
+    if (now() - (trip.hoppedAt || 0) < 60000 || !grinchList.rows.length && wanted || !grinchMayTravel()) return;
+    set(TRIO_GRINCH_KEY, { region: target.region, id: target.id, until: now() + 180000, left: true, hoppedAt: now(), known: known });
+    trioActivity("movement", best ? "Going to " + target.region + " " + target.id + " for the Grinch: " + (best.hp ? "he is there with " + Math.round(best.hp / 1e6) + "M HP left." :
+        "he appears in about " + Math.max(1, Math.round((best.spawn - now()) / 60000)) + " min.") : "No Grinch within reach: going home to " + target.region + " " + target.id + ".", "info");
+    serverChangeRequested = true;
+    change_server(target.region, target.id);
 }

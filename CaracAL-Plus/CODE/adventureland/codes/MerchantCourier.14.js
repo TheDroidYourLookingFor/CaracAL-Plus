@@ -954,7 +954,7 @@ function courierPostCleanupBankNeeded() {
 function ensureCourierServer() {
     if (!MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer) return false;
 
-    if (merchantServerSwitchRequest()) return false;
+    if (merchantServerSwitchRequest() || trioGrinchTrip()) return false;
     var warrior = get(MERCHANT_CONFIG.courier.warriorStateKey);
     if (!warrior || !warrior.updatedAt || now() - warrior.updatedAt > MERCHANT_CONFIG.courier.requestFreshMs ||
         !warrior.serverRegion || !warrior.serverId) return false;

@@ -635,6 +635,14 @@ function computedItemValue(item) {
 var TRIO_RAID_BOSS_TYPES = ["franky", "icegolem", "crabxx"];
 var TRIO_HOPPING_EVENT_TYPES = ["grinch"];
 
+var TRIO_GRINCH_KEY = "droid_trio_grinch_trip_v1";
+
+/** The server the Trio is on or on its way to for the Grinch, or null. */
+function trioGrinchTrip() {
+    var trip = get(TRIO_GRINCH_KEY);
+    return trip && trip.region && trip.id && trip.until > now() ? trip : null;
+}
+
 var TRIO_CAVE_KEY = "droid_trio_cave_v1";
 function trioCaveUnderway() {
     var run = get(TRIO_CAVE_KEY);

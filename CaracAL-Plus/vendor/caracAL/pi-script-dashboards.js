@@ -332,6 +332,7 @@
     { title: "Cave, Events & Monster Hunts", fields: [
       { key: "dailyCave", label: "Run the daily cave (Cave of Many Dreams)", type: "boolean" },
       { key: "joinLiveEvents", label: "Join live events (Snowman, A/B Testing etc.)", type: "boolean" },
+      { key: "grinchHop", label: "Hop servers for the Grinch (needs Grinch ticked)", type: "boolean" },
       { key: "monsterHuntsEnabled", label: "Take Daisy's Monster Hunts", type: "boolean" },
       { key: "monsterHuntMaxMs", label: "Longest hunt to attempt", min: 5, max: 28, step: 1, factor: 60000, unit: "min" },
     ]},
@@ -464,7 +465,7 @@
     preferredKillSeconds: 2.5, maxQuickKillSeconds: 45,
     minimumKillsBeforePromotion: 5, maximumProgressionHpMultiplier: 8, requiredReadyMembers: 3,
     minimumCombatMembers: 2, allowMultiTargetSkills: false, pullPressureVeto: false,
-    joinLiveEvents: true, dailyCave: true, enableWarcry: true, enablePriestRevive: true, minimumPullHpRatio: 0.70,
+    joinLiveEvents: true, grinchHop: true, dailyCave: true, enableWarcry: true, enablePriestRevive: true, minimumPullHpRatio: 0.70,
     healBelow: 0.90, priestHealingReserveMp: 400, allowPriestAbsorb: false,
     potionHpBelow: 0.95, potionMpBelow: 0.80, retreatBelow: 0.22,
     potionRestockAt: 1500, potionTarget: 5000,
@@ -9481,7 +9482,7 @@
     drawWorldMap(canvas, name, people, redraw);
   }
 
-  const PARTY_AI_SHARED = ["pullPressureVeto", "allowPriestAbsorb", "enablePriestRevive", "enableWarcry", "joinLiveEvents", "dailyCave", "monsterHuntsEnabled", "courierEnabled", "autoEquipCourierUpgrades", "minimumPullHpRatio", "healBelow", "minimumCombatMembers"];
+  const PARTY_AI_SHARED = ["pullPressureVeto", "allowPriestAbsorb", "enablePriestRevive", "enableWarcry", "joinLiveEvents", "grinchHop", "dailyCave", "monsterHuntsEnabled", "courierEnabled", "autoEquipCourierUpgrades", "minimumPullHpRatio", "healBelow", "minimumCombatMembers"];
   function renderPartyAiPanel(content, panel) {
     const values = trioValues(stateFor(LEADER_NAME)), form = make("form", { class: "gx-main" }), fields = TRIO_OPTION_GROUPS.flatMap((group) => group.fields).filter((field, index, all) => PARTY_AI_SHARED.includes(field.key) && all.findIndex((other) => other.key === field.key) === index);
     const shared = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup({ title: "Whole team", fields }, values));
