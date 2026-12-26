@@ -838,12 +838,34 @@ function standTrip(job) {
     return job.op === "sellto" || job.op === "buyfrom";
 }
 
-/** Buy the confirmed slot once. Never substitute a different listing after travelling. */
+/** Check each live slot against the order and pin its listing ID before spending. */
+function standCheckPurchase(job, player, part) {
+    var item = player.slots && player.slots[part.tradeSlot];
+    if (!standSaleHere(job) || player.map !== character.map || !(distance(character, player) <= 400) || !player.stand ||
+        !item || !item.rid || (part.rid && item.rid !== part.rid) || item.want || item.giveaway || !standJobMatches(job, item) ||
+        Number(item.price) !== job.price || itemQty(item) < part.q) throw new Error("the listing changed or is no longer available");
+    part.rid = item.rid;
+}
+
+/** Check for room in a matching partial stack when the last empty slot was just filled. */
+function standPurchaseFits(job, quantity) {
+    var limit = Number(G.items[job.name].s) || 1;
+    return freeSlots() * limit >= quantity || character.items.some(function (item) {
+        return standJobMatches(job, item) && limit - itemQty(item) >= quantity;
+    });
+}
+
+/** One trip and one withdrawal for all confirmed slots. Older orders describe a single slot. */
 async function standBuyFrom(job, owner) {
-    var total = job.price * job.q;
+    var total = job.price * job.q, parts = job.parts || [job], seen = new Set(), bought = 0;
+    if (!Array.isArray(parts) || parts.some(function (part) {
+        if (!part || !/^trade[0-9]+$/.test(part.tradeSlot) || seen.has(part.tradeSlot) || !Number.isSafeInteger(part.q) || part.q < 1) return true;
+        seen.add(part.tradeSlot);
+        return false;
+    }) || parts.reduce(function (sum, part) { return sum + part.q; }, 0) !== job.q) throw new Error("invalid market quantities");
     if (!Number.isSafeInteger(job.price) || job.price < 1 || !Number.isSafeInteger(job.q) || job.q < 1 || !Number.isSafeInteger(total) ||
-        !/^trade[0-9]+$/.test(job.tradeSlot) || !job.seller || job.seller === character.name || !standSaleHere(job) || job.server === "PVP") throw new Error("invalid market order");
-    if (freeSlots() < 1) throw new Error("no free inventory slot");
+        !job.seller || job.seller === character.name || !standSaleHere(job) || job.server === "PVP") throw new Error("invalid market order");
+    if (!standPurchaseFits(job, job.q)) throw new Error("not enough free inventory slots");
     var need = total + standBuyGold();
     if (character.gold < need && MERCHANT_CONFIG.bank.enabled) {
         await merchantRefreshBank("market", owner);
@@ -863,14 +885,24 @@ async function standBuyFrom(job, owner) {
     merchantOperationCheckpoint(owner);
     standJobsLook.at = 0;
     if (!standJobs().some(function (entry) { return entry.id === job.id; })) throw new Error("order cancelled");
-    var item = player.slots && player.slots[job.tradeSlot];
-    if (!standSaleHere(job) || !(distance(character, player) <= 400) || !player.stand || !item || !item.rid || (job.rid && item.rid !== job.rid) ||
-        item.want || item.giveaway || !standJobMatches(job, item) || Number(item.price) !== job.price || itemQty(item) < job.q)
-        throw new Error("the listing changed or is no longer available");
-    if (freeSlots() < 1 || character.gold < total + standBuyGold()) throw new Error("not enough room or available gold");
-    standJobDone(job, false, "Purchase sent to " + job.seller + ". Check inventory before retrying.", true);
-    await merchantAwait("Market purchase", trade_buy(player, job.tradeSlot, job.q), owner);
-    invalidateInventoryCaches();
+    parts.forEach(function (part) { standCheckPurchase(job, player, part); });
+    if (character.gold < total + standBuyGold()) throw new Error("not enough available gold");
+    for (var part of parts) {
+        try {
+            merchantOperationCheckpoint(owner);
+            player = Object.values(parent.entities).find(function (entity) { return entity && entity.type === "character" && entity.name === job.seller; });
+            if (!player) throw new Error("seller left");
+            standCheckPurchase(job, player, part);
+            if (!standPurchaseFits(job, part.q) || character.gold < job.price * part.q + standBuyGold()) throw new Error("not enough room or available gold");
+            standJobDone(job, false, bought + " of " + job.q + " confirmed. Purchase sent to " + job.seller + ". Check inventory before retrying.", true);
+            await merchantAwait("Market purchase", trade_buy(player, part.tradeSlot, part.q), owner);
+            bought += part.q;
+            invalidateInventoryCaches();
+        } catch (error) {
+            if (!bought || error && error.merchantInterrupted) throw error;
+            throw new Error("Bought " + bought + " of " + job.q + " for " + (bought * job.price).toLocaleString("en-US") + " gold. Stopped: " + (error && (error.reason || error.message) || "check inventory"));
+        }
+    }
     return "Bought " + job.q + " x " + (G.items[job.name].name || job.name) + " from " + job.seller + " for " + total.toLocaleString("en-US") + " gold.";
 }
 

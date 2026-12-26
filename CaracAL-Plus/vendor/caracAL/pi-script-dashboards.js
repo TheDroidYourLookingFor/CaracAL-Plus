@@ -2568,7 +2568,7 @@
     try {
       activeSnapshot = await readSnapshot();
       const jobs = standOrders().open.filter((other) => !(other.slot && other.slot === job.slot));
-      if (job.op === "buyfrom" && jobs.some(other => other.op === "buyfrom" && other.seller === job.seller && other.tradeSlot === job.tradeSlot)) {
+      if (job.op === "buyfrom" && jobs.some(other => other.op === "buyfrom" && other.seller === job.seller && (other.parts || [other]).some(old => (job.parts || [job]).some(part => part.tradeSlot === old.tradeSlot)))) {
         statusNode(panel, "This purchase is already queued.");
         return;
       }
@@ -2804,20 +2804,31 @@
     const quantity = Math.min(most, Math.floor(Number(answer) || 0));
     if (quantity > 0) void standSend(panel, { op: "sellto", name: group.name, level: group.level, p: group.p, q: quantity, price: offer.price, buyer: offer.seller, region: offer.region, server: offer.realm, map: offer.map, x: offer.x, y: offer.y });
   }
-  /** Combine display quantities only. Buying still targets one real slot and its original listing ID. */
+  /** Group matching offers while retaining each source slot for purchase verification. */
   function marketBook(offers) {
     const rows = new Map();
     for (const offer of offers) {
       const key = JSON.stringify([offer.seller, offer.server, offer.price]);
       const row = rows.get(key);
-      if (!row) rows.set(key, { ...offer, slots: 1, slotOffer: offer });
+      if (!row) rows.set(key, { ...offer, slots: 1, listings: [offer] });
       else {
         row.quantity += offer.quantity;
         row.slots++;
-        if (offer.quantity > row.slotOffer.quantity) row.slotOffer = offer;
+        row.listings.push(offer);
       }
     }
     return Array.from(rows.values());
+  }
+  /** Use the fewest slots, with a partial last stack when necessary. */
+  function marketPurchaseParts(offer, quantity) {
+    const parts = [];
+    for (const listing of offer.listings.slice().sort((a, b) => b.quantity - a.quantity)) {
+      const q = Math.min(quantity, listing.quantity);
+      parts.push({ tradeSlot: listing.slot, rid: listing.rid, q });
+      quantity -= q;
+      if (!quantity) break;
+    }
+    return parts;
   }
   function marketOffers(panel, group, side, count, orders = marketBook(group[side])) {
     const bids = side === "bids";
@@ -2826,7 +2837,7 @@
     const table = make("div", { class: "mk-orders" });
     const open = standOrders().open;
     for (const offer of orders) {
-      const slot = offer.slotOffer;
+      const slot = offer;
       const age = offer.seenAt ? Math.max(0, Math.floor((Date.now() - offer.seenAt) / 60000)) : null;
       const info = make("div", { class: "mk-name" },
         make("div", { class: "mk-line" }, make("strong", { text: offer.seller }), make("span", { class: "mk-chip", text: offer.server })),
@@ -2836,16 +2847,17 @@
       const line = make("div", { class: "mk-order" }, info);
       let button;
       if (!bids) {
-        const ordered = open.some(job => job.op === "buyfrom" && job.seller === slot.seller && job.tradeSlot === slot.slot);
+        const ordered = open.some(job => job.op === "buyfrom" && job.seller === slot.seller && (job.parts || [job]).some(part => offer.listings.some(listing => listing.slot === part.tradeSlot)));
         button = themedButton(ordered ? "Ordered" : "Buy", () => {
           if (signedOut() || button.disabled) return;
-          const q = slot.quantity === 1 ? 1 : Number(window.prompt("How many " + group.label + " from this slot (1–" + slot.quantity + ")?", "1"));
+          const q = slot.quantity === 1 ? 1 : Number(window.prompt("How many " + group.label + " from " + slot.seller + " (1–" + slot.quantity + " across " + offer.slots + (offer.slots === 1 ? " slot" : " slots") + ")?", "1"));
           if (!Number.isSafeInteger(q) || q < 1 || q > slot.quantity || !Number.isSafeInteger(q * slot.price)) return;
+          const parts = marketPurchaseParts(offer, q);
           if (!window.confirm("Buy " + q + " × " + group.label + " from " + slot.seller + " on " + slot.server + " for " +
-            formatNumber(q * slot.price) + " gold total?\n\nThe Merchant will use bank gold if needed, travel to the stand and return. He will verify the item and price in this slot before buying.")) return;
+            formatNumber(q * slot.price) + " gold total across " + parts.length + (parts.length === 1 ? " slot?" : " slots?") + "\n\nThe Merchant will use bank gold if needed and verify each slot on arrival. Purchases are made one slot at a time. If a later slot changes, completed purchases stand.")) return;
           button.disabled = true;
           void standSend(panel, { op: "buyfrom", name: group.name, level: group.level, p: group.p, q, price: slot.price,
-            seller: slot.seller, region: slot.region, server: slot.realm, map: slot.map, x: slot.x, y: slot.y, tradeSlot: slot.slot, rid: slot.rid })
+            seller: slot.seller, region: slot.region, server: slot.realm, map: slot.map, x: slot.x, y: slot.y, parts })
             .finally(() => { if (button.isConnected && !signedOut()) button.disabled = false; });
         }, "primary");
         if (ordered || !slot.region || !slot.realm || slot.realm === "PVP" || slot.seller === MERCHANT_NAME || !slot.map || !slot.slot || !(slot.price > 0)) {
