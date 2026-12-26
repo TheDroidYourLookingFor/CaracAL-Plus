@@ -23,12 +23,17 @@ function normalize_stands(chars, own_names = []) {
   const stands = [];
   for (const char of Array.isArray(chars) ? chars : []) {
     if (!char || !char.name || own_names.includes(char.name)) continue;
-    const listings = [];
+    const listings = [], trades = [];
     for (const [slot, raw] of Object.entries(char.slots || {})) {
       if (!/^trade\d+$/.test(slot)) continue;
       let item = raw;
       if (typeof raw === "string") {
         try { item = JSON.parse(raw); } catch (_) { continue; }
+      }
+      if (item && item.name && !item.giveaway && item.want && item.want.name) {
+        trades.push({ name: String(item.name), level: number(item.level) || 0, p: item.p || "", quantity: number(item.q) || 1,
+          want: { name: String(item.want.name), level: number(item.want.level) || 0, p: item.want.p || "", q: number(item.want.q) || 1 } });
+        continue;
       }
       const price = number(item && item.price);
       if (!item || !item.name || item.giveaway || item.want || item.name === "placeholder" || !(price >= 0)) continue;
@@ -38,9 +43,9 @@ function normalize_stands(chars, own_names = []) {
       if (item.p) listing.p = item.p;
       listings.push(listing);
     }
-    if (!listings.length) continue;
+    if (!listings.length && !trades.length) continue;
     stands.push({ name: String(char.name), level: number(char.level) || null, afk: Boolean(char.afk), map: char.map || null,
-      x: Math.round(number(char.x) || 0), y: Math.round(number(char.y) || 0), server: server_parts(char.server), ...(char.seenAt && { seenAt: char.seenAt }), listings });
+      x: Math.round(number(char.x) || 0), y: Math.round(number(char.y) || 0), server: server_parts(char.server), ...(char.seenAt && { seenAt: char.seenAt }), listings, ...(trades.length && { trades }) });
   }
   return stands.sort((left, right) => left.name.localeCompare(right.name));
 }

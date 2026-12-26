@@ -2776,6 +2776,20 @@
   function openPlayerMarketModal() {
     openDashboard("merchant-market");
   }
+  /** Items that players offer for another item, the ones he can fill first. */
+  function marketTrades(stands, owned, server, query) {
+    const worth = (item, amount) => standPrices({ name: item.name, level: item.level || 0, p: "" }).options[0].price * amount;
+    const have = (want) => Array.from(owned).reduce((sum, [key, count]) => { const [name, level, p] = key.split("|"); return sum + (name === want.name && Number(level) >= (want.level || 0) && (!want.p || p === want.p) ? count : 0); }, 0);
+    return stands.filter((stand) => !server || marketServer(stand) === server).flatMap((stand) => (stand.trades || []).map((offer) => ({ stand, offer, owned: have(offer.want) })))
+      .filter(({ stand, offer }) => !query || [stand.name, offer.name, offer.want.name, marketLabel(offer), marketLabel(offer.want)].some((text) => String(text).toLowerCase().includes(query)))
+      .map((row) => ({ ...row, gain: worth(row.offer, row.offer.quantity) - worth(row.offer.want, row.offer.want.q) })).sort((a, b) => (b.owned >= b.offer.want.q) - (a.owned >= a.offer.want.q) || b.gain - a.gain);
+  }
+  function marketTradeRow({ stand, offer, owned, gain }) {
+    const side = (item, amount) => [gameIcon(gameCatalogItem(item.name)?.skin || item.name, "m-listing-icon", { name: item.name, level: item.level }), make("strong", { text: (amount > 1 ? formatNumber(amount) + " × " : "") + marketLabel(item) })];
+    return make("div", { class: "mk-row" }, make("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 10px", padding: "8px 10px" } }, make("span", { class: "mk-dim", text: "You get" }), ...side(offer, offer.quantity), make("span", { class: "mk-dim", text: "for" }), ...side(offer.want, offer.want.q),
+      standLevels(offer.want.name) && offer.want.level > 0 ? make("span", { class: "mk-dim", text: "or higher" }) : null, make("div", { class: "mk-figure", style: { marginLeft: "auto" } }, make("div", { class: gain > 0 ? "mk-up" : "mk-dim", text: gain > 0 ? "about +" + marketGold(gain) + " for you" : gain < 0 ? "about −" + marketGold(-gain) + " for you" : "about even", title: "Compares the usual or lowest prices of both" })),
+      make("div", { class: "mk-dim", style: { flexBasis: "100%" }, text: `${stand.name} · ${marketServer(stand)} · ${stand.map || "?"} ${stand.x}, ${stand.y}${stand.seenAt ? " · seen " + merchantDuration(Date.now() - stand.seenAt) + " ago" : ""} · ${owned >= offer.want.q ? "You have " + formatNumber(owned) : owned ? "You have only " + formatNumber(owned) : "You do not have it"}` })));
+  }
   function renderRealmMarket(content, panel, options = {}) {
     const state = isObject(merchantMarketState) ? merchantMarketState : {};
     const stands = Array.isArray(state.playerStands) ? state.playerStands : [];
@@ -2787,8 +2801,9 @@
     const query = merchantMarketFilter.query.trim().toLowerCase();
     const mine = groups.filter((group) => owned.has(group.key)).map((group) => ({ group, count: owned.get(group.key), sale: marketSale(group, owned.get(group.key), here(group.bids)) })).filter(({ sale }) => sale.count);
     const bargains = groups.filter((group) => !server || group.asks[0]?.server === server).map((group) => ({ group, deals: marketDeals(group) })).filter(({ deals }) => deals.length);
-    const tabs = [["mine", "Sell mine", mine.length], ["deals", "Bargains", bargains.length], ["asks", "For sale", groups.filter((group) => here(group.asks).length).length], ["bids", "Wanted", groups.filter((group) => here(group.bids).length).length]];
-    const rows = marketTab === "mine" ? mine : marketTab === "deals" ? bargains : groups.filter((group) => here(group[marketTab]).length).map((group) => ({ group }));
+    const trades = marketTrades(stands, owned, server, query);
+    const tabs = [["mine", "Sell mine", mine.length], ["deals", "Bargains", bargains.length], ["asks", "For sale", groups.filter((group) => here(group.asks).length).length], ["bids", "Wanted", groups.filter((group) => here(group.bids).length).length], ["trades", "Trades", trades.length]];
+    const rows = marketTab === "mine" ? mine : marketTab === "deals" ? bargains : marketTab === "trades" ? [] : groups.filter((group) => here(group[marketTab]).length).map((group) => ({ group }));
     const value = ({ group, sale, deals }) => (sale ? sale.total : deals ? deals[0].profit || deals[0].saving : here(group[marketTab])[0].price);
     const found = rows.filter(({ group }) => !query || [group.label, group.name, ...group.asks.concat(group.bids).map((offer) => offer.seller)].some((text) => String(text).toLowerCase().includes(query)))
       .sort((a, b) => (marketSort === "name" ? 0 : marketSort === "low" ? value(a) - value(b) : value(b) - value(a)) || a.group.label.localeCompare(b.group.label) || a.group.level - b.group.level);
@@ -2807,8 +2822,9 @@
       marketSelect("Sort", [["best", marketTab === "mine" ? "Most gold" : marketTab === "deals" ? "Best deal" : "Highest price"], ["low", marketTab === "mine" ? "Least gold" : marketTab === "deals" ? "Smallest deal" : "Lowest price"], ["name", "Name"]], marketSort, (next) => { marketSort = next; redraw(); }));
     if (!options.embedded) bar.append(themedButton("PRICE HISTORY", () => openDashboard("merchant-market-trends")));
     body.append(tabBar, bar);
-    body.append(make("div", { class: "mk-dim", text: { mine: "Players buying what is in your bank and bags, for more than a vendor pays.", deals: "Cheaper than a vendor or another player pays, or well below the usual price.", asks: "The cheapest offer for each item. Open a row for every seller.", bids: "The highest bid for each item. Open a row for every buyer." }[marketTab] }));
-    if (!found.length) body.append(make("div", { class: "m-stand-empty", text: query || server ? "Nothing matches this search." : "Nothing here right now." }));
+    body.append(make("div", { class: "mk-dim", text: { mine: "Players buying what is in your bank and bags, for more than a vendor pays.", deals: "Cheaper than a vendor or another player pays, or well below the usual price.", asks: "The cheapest offer for each item. Open a row for every seller.", bids: "The highest bid for each item. Open a row for every buyer.", trades: "Players who want an item instead of gold. What you can fill comes first. Your own trades go up in the Merchant Stand window." }[marketTab] }));
+    if (marketTab === "trades") body.append(...trades.map(marketTradeRow));
+    if (!found.length && !(marketTab === "trades" && trades.length)) body.append(make("div", { class: "m-stand-empty", text: query || server ? "Nothing matches this search." : "Nothing here right now." }));
     found.slice(0, merchantMarketLimit).forEach(({ group, count, sale, deals }) => {
       const offers = here(group[marketTab === "mine" || marketTab === "bids" ? "bids" : "asks"]);
       const have = owned.get(group.key) || 0;
