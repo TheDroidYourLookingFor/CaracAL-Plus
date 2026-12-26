@@ -15669,7 +15669,7 @@
         const inactiveGrid = operationsMake("div", "clive-other-chars-grid");
         Object.assign(inactiveGrid.style, {
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fill, minmax(min(290px, 100%), 1fr))",
           gap: "8px",
           marginTop: "4px",
         });
