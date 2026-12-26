@@ -114,10 +114,11 @@ const PI_LAYOUT_STYLE = `<style id="pi-layout-fix">
 
 const PI_HUB_MINIMAP_STYLE = `<style id="pi-hub-minimap-mode">
   html, body { width: 100% !important; height: 100% !important; min-width: 0 !important; min-height: 0 !important; overflow: hidden !important; background: #05080d !important; }
-  #toprightcorner, #bottomrightcorner, #bottomleftcorner, #bottomleftcorner2, #topmid, #bottommid, #topleftcornerui, #progressui,
+  #toprightcorner, #bottomrightcorner, #bottomleftcorner, #bottomleftcorner2, #topmid, #bottommid, #topleftcornerui,
   .gamebutton, button, input, select, textarea, [role="button"], .game-controls, #comm-chat, #comm {
     display: none !important; visibility: hidden !important; pointer-events: none !important;
   }
+  #progressui { opacity: .01 !important; pointer-events: none !important; }
   canvas { display: block !important; max-width: 100vw !important; max-height: 100vh !important; }
 </style>`;
 
