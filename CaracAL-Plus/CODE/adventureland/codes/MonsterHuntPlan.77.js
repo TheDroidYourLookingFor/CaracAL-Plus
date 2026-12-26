@@ -288,7 +288,7 @@ function monsterHuntMinutes(seconds) {
     return Math.max(1, Math.round(seconds / 60));
 }
 
-/** The gentlest pack of monsters that all attack at once whoever steps into their area: one that never levels, then the smallest. */
+/** The gentlest pack of monsters that all attack at once whoever steps into their area: one that grows, since its levels add less than half the damage, then the smallest. */
 function monsterHuntRagePack(type) {
     var best = null;
     for (var mapName in G.maps) {
@@ -297,11 +297,26 @@ function monsterHuntRagePack(type) {
         (map.monsters || []).forEach(function (pack) {
             if (!pack || pack.type !== type || !pack.count || !pack.boundary || !pack.rage) return;
             var place = { map: mapName, x: (pack.boundary[0] + pack.boundary[2]) / 2, y: (pack.boundary[1] + pack.boundary[3]) / 2,
-                count: pack.count, grow: !!pack.grow, rage: true };
-            if (!best || place.grow < best.grow || place.grow === best.grow && place.count < best.count) best = place;
+                count: pack.count, grow: !!pack.grow, rage: true, box: Array.isArray(pack.rage) ? pack.rage.slice() : pack.boundary.slice() };
+            if (!best || place.grow > best.grow || place.grow === best.grow && place.count < best.count) best = place;
         });
     }
     return best;
+}
+
+/**
+ * How a pack like that is fought one by one from outside its area: { map, x, y, box }, or null when the Trio is not made for it. It takes a
+ * Warrior who taunts, a Priest who heals well more than one of them deals, a second one who shoots, and a Jack-o Lantern on everybody.
+ */
+function monsterHuntSiege(place, monster, states, fight) {
+    var of = function (type) { return states.filter(function (state) { return state.ctype === type; })[0]; };
+    var warrior = of("warrior"), priest = of("priest");
+    if (!warrior || warrior.name !== CONFIG.leader || !priest || states.filter(function (state) { return state.range >= 100; }).length < 2) return null;
+    if (!states.every(function (state) { var orb = state.equipment && state.equipment.orb; return orb && orb.name === "jacko"; })) return null;
+    var dps = monster.damage_type === "pure" ? (monster.attack || 0) * (monster.frequency || 1) : fight.incomingDps;
+    if (dps > (priest.heal || 0) * (priest.frequency || 1) * 0.6 || monster.attack > warrior.max_hp * 0.1) return null;
+    var spot = siegeSpot(place);
+    return spot && { map: place.map, x: spot.x, y: spot.y, box: place.box };
 }
 
 /** Whether the tank outlives a pack that attacks as one while it is killed one by one. */
@@ -369,7 +384,8 @@ function monsterHuntAssess(hunt) {
         return { ok: false, transient: false, reason: "the Trio cannot fight it safely (damage, evasion or reflection)" };
     }
     var fight = combatProjection(monster, ideal.states);
-    if (destination.rage && !monsterHuntSurvivesPack(monster, destination.count, fight)) {
+    var siege = destination.rage && hunt.c <= MONSTER_HUNT_FEW_KILLS && hunt.c <= destination.count ? monsterHuntSiege(destination, monster, ideal.states, fight) : null;
+    if (destination.rage && !siege && !monsterHuntSurvivesPack(monster, destination.count, fight)) {
         return { ok: false, transient: false, reason: "all " + destination.count + " attack at once there, more than the Trio survives" };
     }
     var regained = fight.incomingDps * (monster.lifesteal || 0) / 100 * fight.seconds / monster.hp;
@@ -390,7 +406,7 @@ function monsterHuntAssess(hunt) {
             monsterHuntMinutes(estimate.totalSeconds) + " min but only " + monsterHuntMinutes(limitSeconds) +
             " min are usable", detail: detail };
     }
-    return { ok: true, summary: detail + (careful ? ", one at a time" : ""), careful: careful, estimate: estimate, destination: destination };
+    return { ok: true, summary: detail + (siege ? ", one by one from outside" : careful ? ", one at a time" : ""), careful: careful, siege: siege, estimate: estimate, destination: destination };
 }
 
 /** Mode handling */
@@ -728,6 +744,7 @@ function monsterHuntActivate(entry, optionCount) {
         decision: "hunt",
         reason: entry.verdict.summary || "",
         careful: entry.verdict.careful === true,
+        siege: entry.verdict.siege || null,
         activatedAt: timestamp,
         deathsAtStart: monsterHuntDeaths(),
         modeOwned: true,

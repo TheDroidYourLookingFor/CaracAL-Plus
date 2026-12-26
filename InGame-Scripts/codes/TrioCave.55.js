@@ -391,10 +391,12 @@ function caveFightTick() {
 (function caveFightLoop() {
     var wait = 500;
     try {
-        if ((character.cave || trioInArena() || trioInGooBrawl()) && !scriptPaused) drinkPotion();
+        var besieging = !character.cave && siegeHunt();
+        if ((character.cave || trioInArena() || trioInGooBrawl() || besieging) && !scriptPaused) drinkPotion();
         if (character.cave) { wait = 70; caveFightTick(); }
         else if (trioInArena()) { wait = 70; arenaFightTick(); }
         else if (trioInGooBrawl()) { wait = 70; brawlFightTick(); }
+        else if (besieging) { wait = 70; siegeFightTick(besieging); }
     } catch (error) {
         wait = 1000;
         console.log("cave fight failed", error);
@@ -1227,6 +1229,148 @@ function trioBrawlTick() {
         trioActivity("targeting", "Goo Brawl: could not join (" + caveWhy(error) + ").", "warning");
     });
     return true;
+}
+
+var SIEGE_GAP = 70;
+var siegeSpots = {};
+var siegePullAt = 0;
+var siegeLast = null;
+
+function siegeGap(box, x, y) {
+    return Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(box[1] - y, 0, y - box[3]));
+}
+
+/** The closest a way on this map comes to the pack's area. Within 64 px of a monster it can turn on somebody, in the area all of them do. */
+function siegeWayGap(place, from, steps) {
+    var closest = Infinity, at = from;
+    (steps || []).forEach(function (step) {
+        if (!step.transport && !step.town && step.map === place.map && at.map === step.map) {
+            var parts = Math.max(1, Math.ceil(Math.hypot(step.x - at.x, step.y - at.y) / 8));
+            for (var i = 0; i <= parts; i++) closest = Math.min(closest, siegeGap(place.box, at.x + (step.x - at.x) * i / parts, at.y + (step.y - at.y) * i / parts));
+        }
+        at = step;
+    });
+    return closest;
+}
+
+/** Where to stand just outside a pack's area with as much of it as possible in reach, on a way from every entrance of the map that keeps clear of it. */
+function siegeSpot(place) {
+    var key = place.map + place.box.join();
+    if (siegeSpots[key] !== undefined) return siegeSpots[key];
+    if (typeof __caracalALPathfind !== "function") return null;
+    var box = place.box, best = null, doors = (G.maps[place.map].spawns || []).map(function (spawn) { return { map: place.map, x: spawn[0], y: spawn[1] }; });
+    var plan = function (from, to) { return __caracalALPathfind(from, to, { speed: 60, useTown: false, exact: true }); };
+    for (var x = box[0] - 120; x <= box[2] + 120; x += 24) for (var y = box[1] - 120; y <= box[3] + 120; y += 24) {
+        var gap = siegeGap(box, x, y), reach = 0;
+        if (gap < SIEGE_GAP + 2 || gap > 115) continue;
+        for (var inX = box[0] + 10; inX < box[2]; inX += 20) for (var inY = box[1] + 10; inY < box[3]; inY += 20) if (Math.hypot(inX - x, inY - y) <= 190) reach++;
+        if (best && reach <= best.reach) continue;
+        var spot = { map: place.map, x: x, y: y }, safe = doors.every(function (door) {
+            var way = plan(door, spot), last = way && way[way.length - 1];
+            if (!last || Math.hypot(last.x - x, last.y - y) > 8) return false;
+            return siegeWayGap(place, door, way) >= SIEGE_GAP - 8;
+        });
+        if (safe) best = { x: x, y: y, reach: reach };
+    }
+    return siegeSpots[key] = best;
+}
+
+/**
+ * The hunt that is fought one by one from outside the pack's area now, as { type, map, x, y, box, leaving }, the same on every member.
+ * When it is over it holds on, with `leaving`, until nothing of the pack is after them: otherwise the Warrior walks up to the next one.
+ */
+function siegeHunt() {
+    if (!trioLeads) {
+        var leader = freshWarriorState();
+        return leader && !leader.bossInterruptActive && leader.monsterHunt && leader.monsterHunt.siege || null;
+    }
+    var tracked = monsterHuntState.handled;
+    if (bossInterruptState) return siegeLast = null;
+    if (tracked && tracked.siege && tracked.modeOwned && monsterMode === tracked.type) return siegeLast = Object.assign({ type: tracked.type, leaving: false }, tracked.siege);
+    if (!siegeLast) return null;
+    if (!siegeLast.leaving) siegeLast = Object.assign({}, siegeLast, { leaving: now() });
+    if (now() - siegeLast.leaving > 30000 || character.rip || monsterMode !== siegeLast.type && !siegeFoes(siegeLast).some(function (foe) { return foe.target === character.name; })) siegeLast = null;
+    return siegeLast;
+}
+
+function siegeArrived(hunt) {
+    return character.map === hunt.map && Math.hypot(character.x - hunt.x, character.y - hunt.y) <= 30;
+}
+
+function siegeFoes(hunt) {
+    return Object.keys(parent.entities).map(function (id) { return parent.entities[id]; }).filter(function (entity) {
+        return entity && entity.type === "monster" && entity.mtype === hunt.type && !entity.dead && entity.hp > 0;
+    });
+}
+
+/** All there, healthy, with mana for the Priest and the lanterns ready: only then the next one is called. */
+function siegeReady(hunt) {
+    if (now() < siegePullAt || !skillReady("scare", 200)) return false;
+    var states = freshTeamStates();
+    return TEAM.every(function (name) {
+        var mate = name === character.name ? character : trioVisiblePlayer(name), state = states.filter(function (entry) { return entry.name === name; })[0];
+        return mate && !mate.rip && state && !state.scriptPaused && Math.hypot(mate.x - hunt.x, mate.y - hunt.y) <= 60 && ratio(mate.hp, mate.max_hp) >= 0.85 &&
+            (name !== CONFIG.healer || ratio(state.mp, state.max_mp) >= 0.4);
+    });
+}
+
+/** Movement of a siege: to the spot by a way that keeps clear of the pack, and then not one step. True while it has this character. */
+function trioSiegeTick() {
+    var hunt = character.cave ? null : siegeHunt();
+    if (!hunt) return false;
+    trioCombatPlan = null;
+    if (character.rip) return true;
+    if (trioLeads) setCoordinatedHuntDestination({ map: hunt.map, x: hunt.x, y: hunt.y });
+    var here = { map: character.map, x: character.x, y: character.y };
+    if (siegeArrived(hunt)) {
+        if (smart.moving || travelPromise || is_moving(character)) holdTrioPosition();
+        if (trioLeads) {
+            var held = siegeFoes(hunt).filter(function (foe) { return foe.target && isTeammate(foe.target); })[0];
+            leaderTargetId = held ? held.id : null;
+            if (hunt.leaving) processPendingMonsterModeChange();
+        }
+        set_message("Calling them out one by one");
+        return true;
+    }
+    if (smart.moving && smart.found && siegeGap(hunt.box, character.x, character.y) >= SIEGE_GAP - 8 && siegeWayGap(hunt, here, smart.plot) < SIEGE_GAP - 12) {
+        holdTrioPosition();
+        set_message("No safe way to the pack");
+        return true;
+    }
+    set_message("Going to the edge of the pack");
+    if (is_transporting(character) || trioTownCasting() || smart.moving || travelPromise) return true;
+    if (character.map === hunt.map && siegeWayGap(hunt, here, [{ map: hunt.map, x: hunt.x, y: hunt.y }]) < SIEGE_GAP - 12 && can_move_to(hunt.x, hunt.y)) return true;
+    startSmartTravel({ map: hunt.map, x: hunt.x, y: hunt.y });
+    return true;
+}
+
+/** The Warrior taunts one that is in reach and it comes to him; all hit it there. Too many or too little life left: the lantern makes them let go. */
+function siegeFightTick(hunt) {
+    if (character.rip || scriptPaused) return;
+    var foes = siegeFoes(hunt), life = ratio(character.hp, character.max_hp);
+    var onMe = foes.filter(function (foe) { return foe.target === character.name; }).length;
+    if ((onMe >= 3 || onMe === 2 && life < 0.6 || onMe && life < 0.45 || onMe && hunt.leaving) && caveCast("scare")) {
+        siegePullAt = now() + 5000;
+        return;
+    }
+    if (role === "priest" && arenaHeal(brawlMates())) return;
+    if (!siegeArrived(hunt)) return;
+    var ours = foes.filter(function (foe) { return foe.target && isTeammate(foe.target); }).sort(function (a, b) { return a.hp - b.hp; });
+    if (role === "warrior") {
+        var stray = ours.filter(function (foe) { return foe.target !== character.name && is_in_range(foe, "taunt"); })[0];
+        if (stray && caveCast("taunt", stray)) return;
+        if (!ours.length && !hunt.leaving && siegeReady(hunt)) {
+            var next = foes.filter(function (foe) { return !foe.target && is_in_range(foe, "taunt"); }).sort(function (a, b) { return distance(character, a) - distance(character, b); })[0];
+            if (next && caveCast("taunt", next)) siegePullAt = now() + 3000;
+            return;
+        }
+    }
+    var foe = ours.filter(function (entry) { return entry.target === CONFIG.leader; })[0];
+    if (!foe) return;
+    if (role === "warrior" && !(character.s && character.s.warcry) && caveCast("warcry", null, 300)) return;
+    if (role === "priest" && !(foe.s && foe.s.cursed) && caveCast("curse", foe, 1200)) return;
+    if (role === "ranger" && (!(foe.s && foe.s.marked) && foe.hp > character.attack * 4 && caveCast("huntersmark", foe) || caveCast("supershot", foe))) return;
+    caveAttack(foe);
 }
 
 var KANE_BOSSES = { crabxx: true, franky: true, grinch: true };

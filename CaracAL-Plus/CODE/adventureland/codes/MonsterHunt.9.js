@@ -419,6 +419,7 @@ function monsterHuntPublicState() {
             total: tracked.initialCount,
             since: tracked.activatedAt || 0
         } : null;
+        state.siege = siegeHunt();
         state.options = runtime.lastChoice;
         var teamTokens = stats.tokens;
         TEAM.forEach(function (name) {

@@ -680,6 +680,8 @@ function mainLoop() {
     maybeInterruptForBoss();
     maybeReassessMonster();
 
+    if (trioSiegeTick()) return;
+
     if (trioPackHold(leader)) {
         if (role === "priest") {
             trioCombatPlan = { id: null, at: now() };
