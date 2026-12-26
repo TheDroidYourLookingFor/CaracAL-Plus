@@ -13735,6 +13735,61 @@
   }
   setInterval(() => { void alertsTick(); }, 5000);
 
+  const WINDOW_GROUPS = [
+    { title: "📚 Compendium", tabs: [["bestiary", "Bestiary"], ["catalog", "Catalog"], ["drop-calculator", "Drops"], ["skills", "Skills"]] },
+    { title: "🛡️ Gear", tabs: [["trio-gear", "Equipped"], ["gear-tiers", "Gear Tiers"]] },
+    { title: "🧳 Characters & Storage", tabs: [["alts", "Characters"], ["logistics", "Logistics"]] },
+    { title: "UI & Alerts", tabs: [["ui", "Appearance & HUD", () => liveUiSettingsOpen(), "caracal-ui-settings"], ["alerts", "Alerts & Rules", () => alertsOpen(), "caracal-alerts"]] },
+    { title: "System", tabs: [["resources", "Resources", () => openResourcePanel(), "pi-resource-panel"], ["update", "Updates", () => openClientUpdateCheck(), "pi-client-update-panel"], ["script-storage", "Storage"]] },
+  ];
+  /** Puts the window of another tab in the place of this one, just as big. */
+  async function switchWindow(panel, [id, label, opener, elementId]) {
+    const find = () => elementId ? document.getElementById(elementId) : document.querySelector(`.pi-script-dashboard-window[data-pi-dashboard-id="${id}"]`);
+    const { left, top, width, height } = panel.getBoundingClientRect();
+    find()?.remove();
+    if (opener) opener();
+    else operationsOpenScriptDashboard(id, label);
+    let next = find();
+    for (let tries = 0; !next && tries < 100; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      next = find();
+    }
+    if (!next) return;
+    Object.assign(next.style, { transform: "none", right: "auto", bottom: "auto", margin: "0", left: left + "px", top: top + "px", width: width + "px", height: height + "px" });
+    const now = next.getBoundingClientRect();
+    Object.assign(next.style, { width: 2 * width - now.width + "px", height: 2 * height - now.height + "px" });
+    if (panel.id === RESOURCE_PANEL_ID) closeResourcePanel();
+    else panel.remove();
+  }
+  /** The tabs of the group a window belongs to, for its title bar, or null. */
+  function windowTabs(id, panel) {
+    const group = WINDOW_GROUPS.find(({ tabs }) => tabs.some((tab) => tab[0] === id));
+    if (!group) return null;
+    if (!document.getElementById("caracal-window-tabs")) {
+      const sheet = operationsMake("style", "", `.caracal-tabs{display:flex;gap:3px;margin:0 auto 0 14px;padding:3px;border-radius:9px;background:rgba(148,163,196,.12)}
+        .caracal-tabs>button{box-sizing:border-box!important;height:auto!important;min-width:0!important;padding:5px 11px!important;border:0!important;border-radius:6px!important;background:none!important;box-shadow:none!important;color:var(--clive-muted,#98a1b6)!important;font:600 13px/1.25 var(--clive-font,system-ui),sans-serif!important;letter-spacing:normal!important;text-transform:none!important;white-space:nowrap;cursor:pointer}
+        .caracal-tabs>button:hover{color:var(--clive-text,#eef1f8)!important}.caracal-tabs>button:focus-visible{outline:2px solid var(--clive-accent,#d4f84a)}
+        .caracal-tabs>button[aria-selected=true]{background:var(--clive-accent,#d4f84a)!important;color:#14170a!important}`);
+      sheet.id = "caracal-window-tabs";
+      document.head.append(sheet);
+    }
+    const strip = operationsMake("div", "caracal-tabs");
+    strip.setAttribute("role", "tablist");
+    strip.title = group.title;
+    for (const tab of group.tabs) {
+      const button = operationsMake("button", "", tab[1]);
+      button.type = "button";
+      button.dataset.visitorMay = "";
+      button.dataset.windowTab = tab[0];
+      button.setAttribute("role", "tab");
+      button.setAttribute("aria-selected", String(tab[0] === id));
+      button.addEventListener("click", () => { if (tab[0] !== id) void switchWindow(panel, tab); });
+      strip.append(button);
+    }
+    return strip;
+  }
+  window.caracalWindowTabs = windowTabs;
+
   function alertsOpen() {
     document.getElementById("caracal-alerts")?.remove();
     const panel = operationsMake("section", "clive-ui-settings clive-cave-guide"), head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), body = operationsMake("div", "clive-ui-body");
@@ -13742,7 +13797,7 @@
     close.type = "button";
     close.title = "Close";
     close.addEventListener("click", () => panel.remove());
-    head.append(operationsMake("strong", "", "Alerts"), close);
+    head.append(operationsMake("strong", "", "UI & Alerts"), windowTabs("alerts", panel), close);
     const settings = alertSettings(), save = () => { opsWriteStorage(ALERTS_KEY, JSON.stringify(settings)); alertsPrevious = null; };
     const option = (label, checked, change) => {
       const row = operationsMake("label"), box = operationsMake("input");
@@ -13808,7 +13863,7 @@
     close.type = "button";
     close.title = "Close";
     close.addEventListener("click", () => panel.remove());
-    head.append(operationsMake("strong", "", "UI Settings"), close);
+    head.append(operationsMake("strong", "", "UI & Alerts"), windowTabs("ui", panel), close);
     const fill = () => {
       const scroll = panel.querySelector(".clive-ui-body")?.scrollTop || 0;
       const text = liveUi.text;
@@ -15676,28 +15731,47 @@
       addDashboardGroup("Trio Dashboards", "Trio");
       addDashboardGroup("Merchant Dashboards", "Merchant");
 
+      const quickLabel = operationsMake("div", "clive-section-label", "Quick Actions"), quickGrid = operationsMake("div", "clive-ctrl-grid");
+      quickLabel.style.marginTop = "12px";
+      quickGrid.style.gridTemplateColumns = "repeat(auto-fit,minmax(110px,1fr))";
+      [
+        ["regroup", "Regroup", "🏠", "All three go to town, wait for each other and return to their target together", "Call the Trio back to town? They go on with their target from there."],
+        ["bags", "Refresh Bags", "🎒", "Reads the bags of the Trio again"],
+        ["courier", "Send Courier", "📦", "The Merchant goes to the Trio now", "Send the Merchant to the Trio now? He buys missing potions with his gold."],
+        ["patrol", "Luck Patrol", "🍀", "The Merchant gives players around him his luck"],
+      ].forEach(([action, label, icon, title, question]) => {
+        const tile = operationsMake("button", "clive-ctrl-tile");
+        tile.type = "button";
+        tile.disabled = operationsViewOnly;
+        tile.title = operationsViewOnly ? title + " · Sign in required" : title;
+        tile.append(operationsMake("span", "", icon), operationsMake("span", "", label));
+        tile.addEventListener("click", async () => {
+          if (question && !window.confirm(question)) return;
+          showDashboardNotice(label + "…");
+          try {
+            await loadScriptDashboardHost();
+            const result = await window.PiScriptDashboards.quick(action);
+            showDashboardNotice(result?.message || label + " was sent.", Boolean(result?.error));
+          } catch (error) { showDashboardNotice(error.message || label + " did not work.", true); }
+        });
+        quickGrid.appendChild(tile);
+      });
+      mBody.append(quickLabel, quickGrid);
       const refLbl = operationsMake("div", "clive-section-label", "Reference & Info");
       refLbl.style.marginTop = "12px";
       mBody.appendChild(refLbl);
       const refGrid = operationsMake("div", "clive-ctrl-grid");
       [
         ["Timers", "◷", openBossTimers],
-        ["Bestiary", "▤", () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
         ["Boss Radar", "📡", () => operationsOpenScriptDashboard("trio-bosses", "Boss Radar")],
-        ["Catalog", "▦", () => operationsOpenScriptDashboard("catalog", "Catalog")],
-        ["Characters", "🧳", () => operationsOpenScriptDashboard("alts", "Characters")],
-        ["Drops", "🎲", () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
-        ["Gear Tiers", "⚔", () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
+        ["Characters & Storage", "🧳", () => operationsOpenScriptDashboard("alts", "Characters")],
+        ["Compendium", "▤", () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
         ["Ledger", "📒", () => { operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
-        ["Logistics", "🚚", () => operationsOpenScriptDashboard("logistics", "Logistics")],
-        ["Loot Feed", "💎", () => operationsOpenScriptDashboard("trio-loot-feed", "Loot Feed")],
         ["Mail", "✉", () => operationsOpenScriptDashboard("mail", "Mail")],
         ["Market trends", "📈", () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
-        ["Session Replay", "🕒", () => operationsOpenScriptDashboard("trio-timeline", "Session Replay")],
-        ["Skills", "✦", () => operationsOpenScriptDashboard("skills", "Skills")],
+        ["Session & Loot", "🕒", () => operationsOpenScriptDashboard("trio-timeline", "Session & Loot")],
         ["Tracktrix", "🐾", () => { operationsLiveTrackerModalOpen = true; operationsRequestLiveRender(); }],
         ["World Map", "🗺️", () => operationsOpenScriptDashboard("trio-map", "World Map")],
-        ["XP Planner", "📐", () => operationsOpenScriptDashboard("trio-xp-planner", "XP Planner")],
       ].forEach(([label, icon, handler]) => {
         const tile = operationsMake("button", "clive-ctrl-tile");
         tile.type = "button";
@@ -15716,43 +15790,21 @@
       mBody.appendChild(spacer);
       const grid = operationsMake("div", "clive-ctrl-grid");
       [
-        ["Alerts & Rules", "🔔", alertsOpen],
-        ["Client Mode", "🧩", null],
-        ["Combat & DPS", "⚔️", () => operationsOpenScriptDashboard("trio-combat", "Combat & DPS")],
-        ["Gear & Loadout", "🛡️", () => operationsOpenScriptDashboard("trio-gear", "Gear & Loadout")],
-        ["Ping", "📶", () => openServerLatencyPanel()],
-        ["Quick Actions", "⚡", () => operationsOpenScriptDashboard("trio-quick", "Quick Actions")],
-        ["Resources", "📈", () => openResourcePanel()],
-        ["Server", "🌐", () => operationsOpenScriptDashboard("merchant-server", "Switch Trio Server")],
+        ["Combat & XP", "⚔️", () => operationsOpenScriptDashboard("trio-combat", "Combat & XP")],
+        ["Gear", "🛡️", () => operationsOpenScriptDashboard("trio-gear", "Gear")],
+        ["Server & Ping", "📶", () => openServerLatencyPanel()],
         ["Settings", "⚙", () => openSettingsPanel()],
-        ["Setup", "🧭", openSetupWindow],
-        ["Storage", "▤", () => operationsOpenScriptDashboard("script-storage", "Script Storage")],
-        ["UI Settings", "🎨", liveUiSettingsOpen],
-        ["Update", "⬆️", () => openClientUpdateCheck()],
+        ["System", "📈", () => openResourcePanel()],
+        ["UI & Alerts", "🎨", liveUiSettingsOpen],
       ].forEach(([label, icon, handler]) => {
         const tile = operationsMake("button", "clive-ctrl-tile");
         tile.type = "button";
-        if (label === "Client Mode") {
-          const syncClientModeTile = () => {
-            const shortMode = clientLaunchMode === "official" ? "Official" : "Custom";
-            const text = `Client Mode: ${shortMode}`;
-            tile.title = clientLaunchModeTitle();
-            tile.setAttribute("aria-pressed", String(clientLaunchMode === "official"));
-            tile.replaceChildren(operationsMake("span", "", icon), operationsMake("span", "", text));
-          };
-          syncClientModeTile();
-          tile.addEventListener("click", () => {
-            setClientLaunchMode(null);
-            syncClientModeTile();
-          });
-        } else {
-          tile.title = label;
-          tile.append(operationsMake("span", "", icon), operationsMake("span", "", label));
-          tile.addEventListener("click", () => {
-            closeCtrl();
-            handler();
-          });
-        }
+        tile.title = label;
+        tile.append(operationsMake("span", "", icon), operationsMake("span", "", label));
+        tile.addEventListener("click", () => {
+          closeCtrl();
+          handler();
+        });
         grid.appendChild(tile);
       });
       mBody.appendChild(grid);
@@ -16990,7 +17042,7 @@
     let paused = false, level = 0;
     pause.type = close.type = "button";
     close.addEventListener("click", closeResourcePanel);
-    header.append(make("strong", "", "Machine resources"), pill, when, pause, close);
+    header.append(make("strong", "", "System"), windowTabs("resources", panel), pill, when, pause, close);
     panel.append(make("style", "", RESOURCE_STYLE), header, body);
     document.body.appendChild(panel);
     resizableWindow(panel, header, "caracal-window-machine");
@@ -17194,7 +17246,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-158";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-159";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
@@ -17250,8 +17302,8 @@
       left: "50%",
       top: "12vh",
       transform: "translateX(-50%)",
-      width: "min(520px, calc(100vw - 24px))",
-      maxHeight: "76vh",
+      width: "min(930px, calc(100vw - 24px))",
+      maxHeight: "88vh",
       overflowY: "auto",
       zIndex: "2147483647",
       boxSizing: "border-box",
@@ -17275,9 +17327,9 @@
       color: "var(--clive-accent,#d4f84a)",
       font: "bold 15px system-ui, sans-serif",
     });
-    title.textContent = "Adventure Land client cache";
+    title.textContent = "System";
     const close = settingsPanelButton("Close", () => panel.remove(), true);
-    header.append(title, close);
+    header.append(title, windowTabs("update", panel), close);
 
     const status = style(document.createElement("div"), {
       minHeight: "18px",
@@ -17298,7 +17350,7 @@
     panel.append(header, status, body, actions);
     document.body.appendChild(panel);
     lockForVisitors(panel);
-    resizableWindow(panel, header, "caracal-window-update");
+    resizableWindow(panel, header, "caracal-window-updates");
 
     async function runCheck() {
       checkAgain.disabled = true;
@@ -17830,7 +17882,7 @@
       color: "var(--clive-accent,#d4f84a)",
       font: "bold 15px system-ui, sans-serif",
     });
-    title.textContent = "Adventure Land latency";
+    title.textContent = "Server & Ping";
     const close = settingsPanelButton("Close", () => panel.remove(), true);
     header.append(title, close);
     const status = style(document.createElement("div"), {
@@ -17858,8 +17910,17 @@
     const diagnostics = characterLatencyPanel();
     const serverHeading = style(document.createElement("strong"), { color: "var(--clive-accent,#d4f84a)", font: "bold 13px system-ui, sans-serif" });
     serverHeading.textContent = "Server TCP latency";
-    panel.append(header, diagnostics.box, serverHeading, status, body, actions);
+    const switcher = style(document.createElement("div"), { display: "flex", flexWrap: "wrap", gap: "6px 12px", alignItems: "center", margin: "0 0 12px" });
+    panel.append(header, switcher, diagnostics.box, serverHeading, status, body, actions);
     document.body.appendChild(panel);
+    loadScriptDashboardHost().then(() => window.PiScriptDashboards.serverSwitch()).then((row) => {
+      const label = style(document.createElement("strong"), { color: "var(--clive-accent,#d4f84a)", font: "bold 13px system-ui, sans-serif" });
+      label.textContent = "Move the team to";
+      style(row.firstChild, { display: "flex", gap: "8px" });
+      row.querySelectorAll("select, button").forEach((control) => style(control, { padding: "7px 12px", border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)", borderRadius: "7px", background: "var(--clive-window-2,#181c28)", color: "var(--clive-text,#eef1f8)", font: "600 13px system-ui, sans-serif", cursor: "pointer" }));
+      switcher.append(label, row);
+      lockForVisitors(switcher);
+    }).catch(() => { switcher.textContent = "The server list is there again when the Merchant runs."; });
     resizableWindow(panel, header, "caracal-window-ping");
     diagnostics.update();
     const characterTimer = window.setInterval(() => {
@@ -17871,7 +17932,7 @@
       selectedServerKey = null;
       diagnostics.box.hidden = serverHeading.hidden = false;
       diagnostics.update();
-      title.textContent = "Adventure Land latency";
+      title.textContent = "Server & Ping";
       if (latestPayload) renderServerLatency(body, latestPayload, showHistory);
     };
     const showHistory = (server) => {
@@ -18337,6 +18398,12 @@
     );
     setupSection.appendChild(settingsPanelButton("Open setup", openSetupWindow));
 
+    const launchSection = settingsSection("Client launches", "Which game client opens from this page: the CaracAL+ one with the shared storage, or the official one with its own.");
+    const launchButton = settingsPanelButton("Launch clients: " + clientLaunchModeLabel(), () => setClientLaunchMode(launchButton));
+    launchButton.title = clientLaunchModeTitle();
+    launchButton.dataset.visitorMay = "";
+    launchSection.appendChild(launchButton);
+
     const codeSyncSection = settingsSection(
       "CODE downloads",
       "Download the latest CODE slots and libraries from Adventure Land into CaracAL's local CODE tree. This never uploads local files, and running characters are not restarted automatically.",
@@ -18420,7 +18487,7 @@
     if (characterOnly) {
       form.append(characterSection, securityNote, actions);
     } else {
-      form.append(setupSection, characterSection, globalSection, optionalMenusSection, codeSyncSection, securityNote, actions);
+      form.append(setupSection, characterSection, globalSection, optionalMenusSection, launchSection, codeSyncSection, securityNote, actions);
     }
     body.appendChild(form);
   }

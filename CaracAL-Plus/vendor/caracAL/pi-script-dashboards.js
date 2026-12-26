@@ -733,7 +733,7 @@
       targetType: target.type,
     };
   }
-  const METRICS_DASHBOARDS = new Set(["trio-combat", "trio-stats", "trio-graphs", "trio-loot-feed", "trio-xp-planner"]);
+  const METRICS_DASHBOARDS = new Set(["trio-combat", "trio-stats", "trio-graphs", "trio-timeline"]);
   let snapshotSeen = null;
   async function readSnapshot() {
     const had = snapshotSeen, open = Array.from(document.querySelectorAll("." + WINDOW_CLASS), (panel) => panel.dataset.piDashboardId), query = new URLSearchParams();
@@ -2115,7 +2115,7 @@
       (trioOptions ? " pi-trio-options-window" : "") + (trioHunt ? " pi-trio-hunt-window" : "") + (trioHuntMenu ? " pi-trio-hunt-menu-window" : "") + (trioHuntSub ? " pi-trio-hunt-sub-window" : "") +
       (trioInventory ? " pi-trio-inventory-window" : "") + (trioRuntime ? " pi-trio-runtime-window" : "") +
       (trioStats ? " pi-trio-stats-window" : "") + (trioGraphs ? " pi-trio-graphs-window" : "") + (companionPanel ? " pi-companion-window" : "");
-    const width = TRIO_PANELS[dashboardId] ? `min(${TRIO_PANELS[dashboardId][1]}px, calc(100vw - 30px))` : gearTiers ? "min(760px, calc(100vw - 24px))" : dashboardId === "bestiary" ? "min(1040px, calc(100vw - 30px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(540px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
+    const width = ["catalog", "skills", "drop-calculator"].includes(dashboardId) ? "min(1040px, calc(100vw - 30px))" : TRIO_PANELS[dashboardId] ? `min(${TRIO_PANELS[dashboardId][1]}px, calc(100vw - 30px))` : gearTiers ? "min(1060px, calc(100vw - 30px))" : dashboardId === "bestiary" ? "min(1040px, calc(100vw - 30px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(540px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
       trioInventory ? "max-content" : trioRuntime ? "min(610px, calc(100vw - 30px))" : trioStats ? "min(640px, calc(100vw - 30px))" : trioGraphs ? "min(1100px, calc(100vw - 30px))" :
       merchantConfig ? "min(720px, calc(100vw - 30px))" : merchantLoot ? "min(430px, calc(100vw - 30px))" :
       merchantPonty ? "min(680px, calc(100vw - 30px))" : dashboardId === "merchant-route" ? "min(640px, calc(100vw - 30px))" : merchantUpgrade ? "min(760px, calc(100vw - 30px))" :
@@ -2185,6 +2185,8 @@
     panel.addEventListener("mouseup", () => persistLayout(panel)); panel.addEventListener("mousedown", () => focusDashboardWindow(panel));
     document.body.append(panel);
     if (GX_WINDOWS[dashboardId]) gxDress(panel, dashboardId);
+    const group = window.caracalWindowTabs?.(dashboardId, panel);
+    if (group) { heading.textContent = group.title; heading.style.flex = "none"; heading.after(group); }
     scaleWithWidth(panel, dashboardId, GX_WINDOWS[dashboardId] ? `min(${GX_WINDOWS[dashboardId][2]}px, calc(100vw - 30px))` : width);
     focusDashboardWindow(panel);
     return panel;
@@ -2377,10 +2379,26 @@
     paint();
   }
   function renderMerchantLog(content) { renderMerchantActivity(content); }
+  /** The choice of server with its SWITCH button. It moves the whole team. */
+  function merchantServerRow(panel, state, servers) {
+    const row = make("div", { class: "m-server-row" }); const select = make("select", {}); servers.forEach((server) => { const value = safeText(server.region) + "|" + safeText(server.id); const label = safeText(server.region) + " " + safeText(server.id) + (server.players == null ? "" : " · " + server.players + " players"); select.append(make("option", { value, text: label })); });
+    const current = state.currentServer ? safeText(state.currentServer.region) + "|" + safeText(state.currentServer.id) : ""; if (current && servers.some((server) => safeText(server.region) + "|" + safeText(server.id) === current)) select.value = current; row.append(select, themedButton("SWITCH", async () => { const parts = String(select.value || "").split("|"); if (parts.length !== 2 || !parts[0] || !parts[1]) return statusNode(panel, "No server is available from the live merchant runtime.", true); await sendMerchantAction(panel, "server", { region: parts[0], id: parts[1] }); }, "primary")); return row;
+  }
+  /** The server switch for the ping window. */
+  async function serverSwitch() {
+    const state = await readMerchantLiveState(), box = make("div"), servers = Array.isArray(state?.servers) ? state.servers : [];
+    box.append(merchantServerRow(box, state || {}, servers), make("div", { "data-pi-dashboard-status": "", style: { display: "none", marginTop: "6px", font: "12px system-ui,sans-serif" } }));
+    return box;
+  }
+  /** One of the quick actions of the Controls window. Answers with what came of it. */
+  async function quick(action) {
+    const panel = make("div");
+    await ({ regroup: () => sendTrioControl(panel, "regroup", {}), bags: () => sendTrioInventoryControl(panel, "syncAll"), courier: () => sendMerchantAction(panel, "courier"), patrol: () => sendMerchantAction(panel, "patrol") })[action]();
+    return panel.__piDashboardNotice;
+  }
   function renderMerchantServer(content, panel) {
     const state = isObject(merchantLiveState) ? merchantLiveState : {}; const body = make("div", { class: "m-body" }); const servers = Array.isArray(state.servers) ? state.servers : []; body.append(make("div", { class: "m-title", text: "Merchant Server" }), make("div", { class: "m-muted", text: "This uses the same coordinated server-switch request as the in-game SERVER panel." }));
-    const row = make("div", { class: "m-server-row" }); const select = make("select", {}); servers.forEach((server) => { const value = safeText(server.region) + "|" + safeText(server.id); const label = safeText(server.region) + " " + safeText(server.id) + (server.players == null ? "" : " · " + server.players + " players"); select.append(make("option", { value, text: label })); });
-    const current = state.currentServer ? safeText(state.currentServer.region) + "|" + safeText(state.currentServer.id) : ""; if (current && servers.some((server) => safeText(server.region) + "|" + safeText(server.id) === current)) select.value = current; row.append(select, themedButton("SWITCH", async () => { const parts = String(select.value || "").split("|"); if (parts.length !== 2 || !parts[0] || !parts[1]) return statusNode(panel, "No server is available from the live merchant runtime.", true); await sendMerchantAction(panel, "server", { region: parts[0], id: parts[1] }); }, "primary")); body.append(row); if (!servers.length) body.append(make("div", { class: "m-muted", text: "The server list is unavailable until the merchant runtime is connected." })); body.append(sourceNote(MERCHANT_LIVE_ENDPOINT, "Live CaracAL merchant runtime")); content.append(body);
+    const row = merchantServerRow(panel, state, servers); body.append(row); if (!servers.length) body.append(make("div", { class: "m-muted", text: "The server list is unavailable until the merchant runtime is connected." })); body.append(sourceNote(MERCHANT_LIVE_ENDPOINT, "Live CaracAL merchant runtime")); content.append(body);
   }
   function listingText(item) {
     const quantity = Number(item?.quantity);
@@ -3438,7 +3456,6 @@
     const targets = sets[aoe ? 1 : 0].split(" ").map(gearTierItem);
     const { classBest, teamBest } = gearTierEquippedMap(className);
     const title = panel.querySelector(".pi-title");
-    if (title) { title.textContent = "⚔ GEAR TIERS & PROGRESSION"; title.style.color = color; }
     panel.style.borderColor = color;
     panel.style.borderRadius = "9px";
     panel.style.boxShadow = `0 0 28px ${color}33,inset 0 0 24px rgba(255,255,255,.02)`;
@@ -3657,7 +3674,21 @@
   }
   /** Placeholder class options window for storage/bank characters. */
   function dashboardTitle(id) { return TRIO_PANELS[id]?.[0] || ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", logistics: "Logistics", "drop-calculator": "Drop Calculator", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
+  /** Shows another tab of the same window. */
+  function switchTab(panel, id) {
+    const tab = panel.querySelector(`[data-window-tab="${id}"]`);
+    if (tab) tab.click();
+    else openDashboard(id);
+  }
+  const DASHBOARD_TABS = { "trio-xp-planner": ["trio-combat", () => { gxTab["trio-combat"] = "planner"; }], "trio-loot-feed": ["trio-timeline", () => { timelineKind = "loot"; }] };
   function openDashboard(id, targetName = "") {
+     if (DASHBOARD_TABS[id]) {
+       const [parent, choose] = DASHBOARD_TABS[id], open = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).some((panel) => panel.dataset.piDashboardId === parent);
+       choose();
+       const panel = openDashboard(parent);
+       if (open) renderActive(panel);
+       return panel;
+     }
      const charKey = /^trio-(?:warrior|priest|ranger|rogue|mage)-options$/.test(id) ? String(targetName || "") : "";
      const existing = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).find((panel) => panel.dataset.piDashboardId === id && (!charKey || (panel._targetCharacterName || "") === charKey));
      if (existing) { focusDashboardWindow(existing); if (id === "trio-hunt-sub") { existing.querySelector(".pi-title").textContent = dashboardTitle(id); void loadAndRender(existing); } return existing; }
@@ -8426,7 +8457,7 @@
     const record = storageRecord(), characters = record?.characters || [], body = make("div", { class: "pi-body" }), line = storageTripLine(panel);
     if (line) body.append(line);
     if (!characters.length) {
-      body.append(make("div", { class: "pi-sub", text: "No storage character yet. Open Characters, choose a merchant that you do not play, and tick \u201cUse only for storage\u201d. Its bag then shows up here and in the Bank window." }), themedButton("OPEN CHARACTERS", () => open("alts"), "primary"));
+      body.append(make("div", { class: "pi-sub", text: "No storage character yet. Open Characters, choose a merchant that you do not play, and tick \u201cUse only for storage\u201d. Its bag then shows up here and in the Bank window." }), themedButton("OPEN CHARACTERS", () => switchTab(panel, "alts"), "primary"));
       return content.append(body);
     }
     if (!characters.some((character) => character.name === logistics.target)) logistics.target = characters[0].name;
@@ -8495,7 +8526,7 @@
       body.append(make("div", { style: { display: "flex", flexWrap: "wrap", gap: "18px" } },
         make("div", {}, make("div", { class: "pi-section-title", text: "Gear" }), gear),
         make("div", {}, make("div", { class: "pi-section-title", text: "Bag \u00b7 " + profile.inventory.filter(Boolean).length + "/" + profile.inventory.length }), bag)));
-      if (current?.tagged) body.append(make("div", { style: { marginTop: "12px" } }, themedButton("MOVE ITEMS (LOGISTICS)", () => open("logistics"), "primary")));
+      if (current?.tagged) body.append(make("div", { style: { marginTop: "12px" } }, themedButton("MOVE ITEMS (LOGISTICS)", () => switchTab(panel, "logistics"), "primary")));
     }
     content.append(body);
   }
@@ -9199,7 +9230,7 @@
       make("button", { type: "button", class: "bs-btn", text: "Drop Calc" }),
     );
     searchRow.children[2].addEventListener("click", () => openDashboard("trio-hunt-menu"));
-    searchRow.children[3].addEventListener("click", () => openDashboard("drop-calculator"));
+    searchRow.children[3].addEventListener("click", () => switchTab(panel, "drop-calculator"));
 
     const chipsRow = make("div", { class: "bs-chips" });
     top.append(searchRow, chipsRow);
@@ -9604,8 +9635,8 @@
   const GX_WINDOWS = {
     "merchant-loot": ["", "Merchant Loot Policies", 1010, "min(86vh,820px)"], "merchant-upgrade": ["⚒️", "Merchant Upgrades & Compound Lab", 960, "min(86vh,800px)"], "merchant-stand": ["🛒", "Merchant Stand", 760, "min(84vh,760px)"],
     "merchant-ponty": ["", "Ponty — Auto-Buy & Server Sweep", 830, "min(86vh,780px)"],
-    "trio-combat": ["⚔️", "Trio Combat & DPS", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 1060, "min(88vh,860px)"],
-    "trio-map": ["🗺️", "World Map", 1060, "min(86vh,720px)"], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session Replay", 640, "min(80vh,720px)"],
+    "trio-combat": ["⚔️", "Combat & XP", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 1060, "min(88vh,860px)"],
+    "trio-map": ["🗺️", "World Map", 1060, "min(86vh,720px)"], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session & Loot", 760, "min(80vh,720px)"],
     "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600],
   };
   /** Gives a window the look of the new design: its icon and title, a place for pills, and its size. */
@@ -9662,7 +9693,13 @@
   }
   const gxPanelTabs = (panel, id, list) => gxTabs(list, gxTab[id] ||= list[0][0], (tab) => { gxTab[id] = tab; renderActive(panel); });
 
+  const COMBAT_TABS = [["dps", "Live DPS"], ["xp", "XP & Gold"], ["planner", "XP Planner"], ["potions", "Potions"]];
   function renderCombatPanel(content, panel) {
+    if (gxTab["trio-combat"] === "planner") {
+      content.append(make("div", { class: "gx-top" }, gxPanelTabs(panel, "trio-combat", COMBAT_TABS)));
+      renderXpPlanner(content, panel);
+      return;
+    }
     const records = new Map(), team = activeTrioTeam().map((member) => ({ ...member, data: trioStatsRecord(member.name), state: stateFor(member.name) })), limits = trioValues(stateFor(LEADER_NAME));
     team.forEach(({ data }) => Object.entries(isObject(data?.damage) ? data.damage : {}).forEach(([name, value]) => {
       const at = timestamp(data.updatedAt), damage = number(value.damage) + number(value.damageReturn) + number(value.reflect);
@@ -9677,7 +9714,7 @@
     });
     const sum = (key) => rows.reduce((total, row) => total + (row[key] || 0), 0), next = rows.filter((row) => row.eta).sort((a, b) => a.eta - b.eta)[0], tab = gxTab["trio-combat"] || "dps";
     const pots = (row) => [number(row.state.hpPotionCount), number(row.state.mpPotionCount)], supply = Math.min(100, ...rows.flatMap(pots).map((count) => count / Math.max(1, limits.potionTarget) * 100));
-    const main = gxFrame(content, gxPanelTabs(panel, "trio-combat", [["dps", "Live DPS"], ["xp", "XP & Gold"], ["potions", "Potions"]])), line = (row, pill, value, share, color, extra) => make("div", { style: { display: "flex", gap: "13px", alignItems: "center" } }, gxAvatar(row.name, 42),
+    const main = gxFrame(content, gxPanelTabs(panel, "trio-combat", COMBAT_TABS)), line = (row, pill, value, share, color, extra) => make("div", { style: { display: "flex", gap: "13px", alignItems: "center" } }, gxAvatar(row.name, 42),
       make("div", { style: { flex: "1", minWidth: "0" } }, make("div", { class: "gx-line", style: { marginBottom: "6px" } }, make("b", { text: `${className(row.ctype) || row.name} · Lv.${row.state.level || "?"}`, title: row.name }), pill, make("span", { class: "gx-grow" }), make("b", { text: value, style: { fontFamily: "ui-monospace,Consolas,monospace" } }), extra ? make("span", { class: "t-dim", text: extra }) : null), gxBar(share, color)));
     main.append(make("div", { class: "gx-stats" }, gxStat("Party DPS", formatNumber(Math.round(sum("dps"))) + " /s", "t-lime", rows.every((row) => row.live) ? "" : "average until a minute is measured"), gxStat("XP / Hour", compact(sum("xp")), "t-cyan", next ? `Lv.${number(next.state.level) + 1} in ${merchantDuration(next.eta)}` : ""), gxStat("Gold / Hour", compact(sum("gold")), "t-gold")));
     if (tab === "potions") {
@@ -9849,7 +9886,7 @@
     const classId = (name) => { const ctype = characterStateFor(name).ctype || stateFor(name).ctype; return ["warrior", "priest", "ranger", "rogue", "mage"].includes(ctype) ? ["trio-" + ctype + "-options", className(ctype)] : null; };
     content.append(make("div", { class: "gx-main" }, make("div", { class: "gl-cols" }, ...team.map((name) => gearColumn(name, slots)))), make("div", { class: "gx-foot" },
       ...team.map(classId).filter(Boolean).map(([id, label]) => gxButton(label + " Options", () => openDashboard(id))), make("span", { class: "gx-grow" }),
-      gxButton("Gear Tiers", () => openDashboard("gear-tiers")), gxButton("Upgrades", () => openDashboard("merchant-upgrade")), gxButton("Deliver Gear", () => openDashboard("merchant-deliver"), "go")));
+      gxButton("Gear Tiers", () => switchTab(panel, "gear-tiers")), gxButton("Upgrades", () => openDashboard("merchant-upgrade")), gxButton("Deliver Gear", () => openDashboard("merchant-deliver"), "go")));
   }
 
   const worldMap = { chosen: "", data: new Map(), tiles: new Map(), scene: null, sceneKey: "", zoom: 1, center: null, shown: "", frame: null, sceneFrame: null, settle: 0, touched: false, layers: { spawns: true, paths: true, bosses: true, ...(parseJson(window.localStorage.getItem("caracal-world-map-layers") || "null") || {}) } };
@@ -10168,7 +10205,11 @@
   }
   function renderTimelinePanel(content, panel) {
     const all = timelineEntries(), body = make("div", { class: "gx-main" });
-    content.append(make("div", { class: "gx-top" }, gxTabs([["report", "Report"], ["all", "All"], ...Object.entries(TIMELINE_KINDS).map(([kind, [label]]) => [kind, `${label === "Valuable drops" ? "Drops" : label} (${all.filter((item) => item.kind === kind).length})`])], timelineKind, (kind) => { timelineKind = kind; renderActive(panel); })));
+    content.append(make("div", { class: "gx-top" }, gxTabs([["report", "Report"], ["loot", "Loot Feed"], ["all", "All"], ...Object.entries(TIMELINE_KINDS).map(([kind, [label]]) => [kind, `${label === "Valuable drops" ? "Drops" : label} (${all.filter((item) => item.kind === kind).length})`])], timelineKind, (kind) => { timelineKind = kind; renderActive(panel); })));
+    if (timelineKind === "loot") {
+      renderLootFeed(content, panel);
+      return;
+    }
     if (timelineKind === "report") {
       renderReport(body, panel, all);
       content.append(body);
@@ -10231,8 +10272,8 @@
   }
 
   const TRIO_PANELS = {
-    "trio-combat": ["Combat & DPS", 560, renderCombatPanel], "trio-dungeons": ["Cave & Crypt", 640, renderDungeonPanel], "trio-bosses": ["Boss Radar", 640, renderBossPanel], "trio-gear": ["Gear & Loadout", 900, renderGearPanel],
-    "trio-map": ["World Map", 900, renderMapPanel], "trio-ai": ["Party AI", 520, renderPartyAiPanel], "trio-timeline": ["Session Replay", 560, renderTimelinePanel],
+    "trio-combat": ["Combat & XP", 560, renderCombatPanel], "trio-dungeons": ["Cave & Crypt", 640, renderDungeonPanel], "trio-bosses": ["Boss Radar", 640, renderBossPanel], "trio-gear": ["Gear & Loadout", 900, renderGearPanel],
+    "trio-map": ["World Map", 900, renderMapPanel], "trio-ai": ["Party AI", 520, renderPartyAiPanel], "trio-timeline": ["Session & Loot", 560, renderTimelinePanel],
     "trio-loot-feed": ["Loot Feed", 520, renderLootFeed], "trio-xp-planner": ["XP Planner", 640, renderXpPlanner], "trio-quick": ["Quick Actions", 520, renderQuickActions],
   };
 
@@ -10326,5 +10367,5 @@
   }
   /** Draws every open window again, after signing in or out. */
   function refresh() { document.querySelectorAll("." + WINDOW_CLASS).forEach((panel) => { void loadAndRender(panel); }); }
-  window.PiScriptDashboards = { open, closeAll, refresh };
+  window.PiScriptDashboards = { open, closeAll, refresh, serverSwitch, quick };
 })();
