@@ -665,6 +665,8 @@ function mainLoop() {
         return;
     }
 
+    if (trioGrinchWait()) return;
+
     if (!trioLeads && trioLeaderMovementHandoff(leader)) return;
 
     if (handleRegroupTravel()) return;

@@ -504,7 +504,7 @@ var GRINCH_LIST_URL = "https://aldata.earthiverse.ca/monsters/grinch";
 var GRINCH_FIGHT_MS = 6 * 60000;
 var GRINCH_WAIT_MS = 19 * 60000;
 var GRINCH_WAY_MS = 90000;
-var GRINCH_SICK_MS = 12 * 60000;
+var GRINCH_STAY_MS = 6 * 60000;
 var GRINCH_FATIGUE_MS = 30 * 60000;
 var grinchList = { askedAt: 0, rows: [] };
 var grinchPace = {};
@@ -537,21 +537,13 @@ function grinchMsLeft(realm, hp, at) {
     return hp / pace - (now() - at);
 }
 
-/**
- * What a visit to a server is worth for the time it takes, 0 when he cannot be reached. At home our damage counts five times as much and
- * there is a second roll of the drops, unless a member was elsewhere in the last half hour. Elsewhere Hop Sickness takes most of the
- * luck and three quarters of the damage share for the first twelve minutes, so it pays to arrive that long before he appears.
- */
+/** What a visit to a server is worth, 0 when he cannot be reached: as many kills as possible, so the one that is dead soonest comes first. */
 function grinchWorth(row, place) {
-    var realm = row.region + row.id, here = realm === place.here, home = realm === place.home;
-    var starts = row.hp ? 0 : row.spawn - now();
+    var realm = row.region + row.id, here = realm === place.here, starts = row.hp ? 0 : row.spawn - now();
     if (row.id === "PVP" || !row.hp && !(row.spawn > now() - 60000 && starts <= GRINCH_WAIT_MS) || row.hp && now() - row.seen > 150000) return 0;
     var left = row.hp ? grinchMsLeft(realm, row.hp, row.seen) : Math.max(0, starts) + GRINCH_FIGHT_MS;
     if (left < (here ? 0 : GRINCH_WAY_MS + 30000)) return 0;
-    if (!home && place.here === place.home && !place.tired && place.homeSpawn > now() - 60000 && place.homeSpawn - now() < left + GRINCH_FATIGUE_MS) return 0;
-    var sickFor = home ? 0 : here ? place.sickFor : GRINCH_SICK_MS + 30000;
-    var worth = home ? place.tired ? 5 : 12 : sickFor <= Math.max(0, starts) + 120000 ? 5 : 1;
-    return worth / Math.max(180000, left) * (here ? 1.5 : 1) * (row.hp ? 100 : 1);
+    return 1 / Math.max(180000, left) * (here ? 1.5 : 1);
 }
 
 /** The best server for the Grinch now, or null. What was seen on this server and on earlier visits counts more than the list. */
@@ -569,6 +561,26 @@ function grinchChoice(rows, known, place) {
 function grinchMayTravel() {
     return !scriptPaused && !character.rip && !maintenanceActive && setupComplete && !trioCaveUnderway() && !character.cave && !trioInArena() && !trioInGooBrawl() &&
         !characterHasQueuedAction();
+}
+
+/**
+ * On a server the Trio hopped to for the Grinch it does nothing but him: until he appears it stands in town, without hunts, gathering or
+ * other bosses. A server is never left while he lives there or is due within six minutes. True while they wait.
+ */
+function trioGrinchWait() {
+    var trip = trioGrinchTrip();
+    if (!trip || trip.region !== server.region || trip.id !== server.id) return false;
+    if (trioLiveEvent("grinch") || trioNearbyMonster("grinch")) return false;
+    if (trioLeads && bossInterruptState) resumeFromBossInterrupt(true);
+    leaderTargetId = null;
+    var spawn = G.maps.main.spawns[0], town = { map: "main", x: spawn[0], y: spawn[1] };
+    set_message("Waiting for the Grinch");
+    if (trioReplanHurriedTrip()) return true;
+    if (character.map !== "main" || distance(character, town) > 150) {
+        if (travelPromise && lastTravelDestination !== town.map + "|" + town.x + "|" + town.y) cancelSmartTravel();
+        if (!travelPromise && !movementIsBusy()) startSmartTravel(town);
+    }
+    return true;
 }
 
 /** Ends what the Trio does on this server before it hops, so that it does not go on with it over there. */
@@ -594,11 +606,9 @@ function trioGrinchTick() {
     if (status && status.live) { delete known[here]; grinchNoteHp(here, status.hp, now()); }
     var rows = grinchList.rows.filter(function (row) { return row.region + row.id !== here && homeServerSyncServerForKey(row.region + row.id); });
     if (status) rows.push({ region: server.region, id: server.id, hp: status.live ? status.hp || 1 : 0, spawn: spawn, seen: now() });
-    var effects = character.s || {}, homeRow = rows.filter(function (row) { return row.region + row.id === home.key; })[0];
-    var best = wanted ? grinchChoice(rows, known, { here: here, home: home.key, tired: away || !!effects.realmfatigue,
-        sickFor: effects.hopsickness ? effects.hopsickness.ms || 0 : 0, homeSpawn: known[home.key] || homeRow && homeRow.spawn || 0 }) : null;
+    var best = wanted ? grinchChoice(rows, known, { here: here }) : null;
     var soon = wanted && rows.some(function (row) { return row.id !== "PVP" && !row.hp && row.spawn > now() && row.spawn < now() + GRINCH_FATIGUE_MS; });
-    if (wanted && status && status.live) best = { region: server.region, id: server.id, hp: status.hp || 1 };
+    if (wanted && status && (status.live || away && spawn > now() - 60000 && spawn - now() <= GRINCH_STAY_MS)) best = { region: server.region, id: server.id, hp: status.live ? status.hp || 1 : 0, spawn: spawn };
     var target = best || (away && !soon ? { region: home.region, id: home.id } : null);
     if (!target || target.region + target.id === here) {
         var next = away ? { region: server.region, id: server.id, until: now() + 180000, left: true, hoppedAt: trip.hoppedAt, known: known } : { hoppedAt: trip.hoppedAt, known: known };
