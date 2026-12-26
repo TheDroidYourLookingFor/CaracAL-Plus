@@ -561,6 +561,15 @@ function trioWaitAtTurn(step, flags) {
         (!step.transport && typeof bossInterruptState !== "undefined" && bossInterruptState)) return false;
     var time = now();
     var crossing = step.transport && !step.leave && step.map && step.map !== character.map && !/^zone_/.test(step.map);
+    if (crossing && flags.trioPace && !flags.trioRoute && typeof trioLeads !== "undefined" && !trioLeads &&
+        typeof trioAlignRoute === "function") {
+        var leader = teamState[CONFIG.leader];
+        if (leader && leader.map === character.map && leader.instance === character.in && !leader.rip &&
+            !leader.scriptPaused && Math.abs(time - leader.updatedAt) <= 2500 && leader.destination?.routeMaps?.[1] !== step.map) {
+            trioAlignRoute(leader);
+            if (!smart.found) return true;
+        }
+    }
     var key = crossing ? step : step.id ?? step;
     if (flags.waitStep !== key) {
         flags.waitStep = key;
@@ -574,7 +583,7 @@ function trioWaitAtTurn(step, flags) {
     for (var name of TEAM) {
         var state = teamState[name];
         if (name === character.name || !state || state.rip || state.hp === 0 || state.scriptPaused ||
-            (state.selectedMonster && typeof selectedMonster !== "undefined" && state.selectedMonster !== selectedMonster) ||
+            (!crossing && state.selectedMonster && typeof selectedMonster !== "undefined" && state.selectedMonster !== selectedMonster) ||
             state.resting || !state.updatedAt || Math.abs(time - state.updatedAt) > 2500 ||
             (typeof server !== "undefined" && (state.serverRegion !== server.region || state.serverId !== server.id))) continue;
         if (state.map !== character.map || state.instance !== character.in) {
@@ -646,7 +655,7 @@ function startSmartTravel(destination, force, huntTransition) {
         smart.use_town = withTown;
         attempt = walkingTo ? move(Number(walkingTo.x), Number(walkingTo.y)) : smart_move(destination);
         if (!walkingTo && smart.flags && !character.cave && !destination.sharedTurn &&
-            (huntTransition || (typeof selectedMonster !== "undefined" && selectedMonster &&
+            (huntTransition || (destination.map && destination.map !== character.map && !trioCaveUnderway()) || (typeof selectedMonster !== "undefined" && selectedMonster &&
                 typeof trioResting !== "undefined" && !trioResting)) &&
             typeof trioWaitAtTurn === "function" && typeof TEAM !== "undefined" && TEAM.length > 1) {
             smart.flags.trioPace = trioWaitAtTurn;

@@ -440,7 +440,7 @@ function ownState() {
                 };
                 if (smart.moving && smart.found && smart.map === destination.map &&
                     character.map !== smart.map && Array.isArray(smart.plot) &&
-                    !is_transporting(character) && !trioCaveUnderway()) {
+                    (!is_transporting(character) || smart.town || character.c?.town) && !trioCaveUnderway()) {
                     var route = [character.map];
                     for (var step of smart.plot) {
                         if (!step.transport) continue;
