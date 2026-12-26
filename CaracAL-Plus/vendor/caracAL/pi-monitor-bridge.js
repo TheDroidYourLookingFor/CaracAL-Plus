@@ -12666,6 +12666,31 @@
     return liveScrolls.get(element);
   }
 
+  /** Every scrolled part of a window: its place among the children, how far it is scrolled, and for a list the line on top. */
+  function scrolledParts(root) {
+    const found = [];
+    const look = (node, path) => {
+      if (node.scrollTop > 0) {
+        const line = Array.from(node.children).find((child) => child.offsetTop + child.offsetHeight > node.offsetTop + node.scrollTop);
+        found.push({ path, top: node.scrollTop, line: line?.textContent, into: line ? node.scrollTop - line.offsetTop : 0 });
+      }
+      Array.from(node.children).forEach((child, index) => look(child, path.concat(index)));
+    };
+    look(root, []);
+    return found;
+  }
+
+  /** Puts the parts back. New lines above the one that was on top do not move it. */
+  function scrollBack(root, parts) {
+    parts.forEach(({ path, top, line, into }) => {
+      const node = path.reduce((parent, index) => parent?.children[index], root);
+      if (!node) return;
+      const same = line && node.children.length > 20 && Array.from(node.children).find((child) => child.textContent === line);
+      const wanted = same ? same.offsetTop + into : top;
+      if (Math.abs(node.scrollTop - wanted) > 1) node.scrollTop = wanted;
+    });
+  }
+
   let opsLiveExpandedModal = null;
   const opsLiveExpandedRanges = {};
   function opsLiveGetExpandedRange(panelKey, allowed) {
@@ -15067,7 +15092,7 @@
       const swap = (previous, next) => {
         if (previous.outerHTML !== next.outerHTML) previous.replaceWith(next);
       };
-      const [oldModal, newModal] = [old.firstElementChild, backdrop.firstElementChild];
+      const [oldModal, newModal] = [old.firstElementChild, backdrop.firstElementChild], places = scrolledParts(oldModal);
       const [oldBody, newBody] = [oldModal, newModal].map((modal) => modal.querySelector(".clive-modal-body"));
       Array.from(newModal.children).forEach((part, index) => { if (part !== newBody) swap(oldModal.children[index], part); });
       const [before, after] = [Array.from(oldBody.children), Array.from(newBody.children)];
@@ -15075,22 +15100,16 @@
         const oldKey = before[0]?.dataset?.renderKey;
         const newKey = after[0]?.dataset?.renderKey;
         if (oldKey && oldKey === newKey) return;
-        const scroll = oldBody.scrollTop;
         oldBody.replaceChildren(...after);
-        oldBody.scrollTop = scroll;
       } else if (before.length === after.length && kind === "controls") before.forEach((line, index) => swap(line, after[index]));
       else if (before.length === after.length && kind === "ledger") before.forEach((line, index) => {
-        if (!line.matches(".clive-ledger-rows") || !after[index].matches(".clive-ledger-rows")) return swap(line, after[index]);
-        if (line.innerHTML === after[index].innerHTML) return;
-        const scroll = line.scrollTop;
-        line.replaceChildren(...after[index].childNodes);
-        line.scrollTop = scroll;
+        const [rows, next] = [line, after[index]].map((part) => part.querySelector(".clive-ledger-rows"));
+        if (!rows || !next) return swap(line, after[index]);
+        swap(rows.previousElementSibling, next.previousElementSibling);
+        if (rows.innerHTML !== next.innerHTML) rows.replaceChildren(...next.childNodes);
       });
-      else if (oldBody.innerHTML !== newBody.innerHTML) {
-        const scroll = oldBody.scrollTop;
-        oldBody.replaceChildren(...after);
-        oldBody.scrollTop = scroll;
-      }
+      else if (oldBody.innerHTML !== newBody.innerHTML) oldBody.replaceChildren(...after);
+      scrollBack(oldModal, places);
     };
     const opsLiveLogNameColor = (charName) => {
       const n = String(charName || "").toLowerCase();
@@ -17347,7 +17366,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-143";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-144";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

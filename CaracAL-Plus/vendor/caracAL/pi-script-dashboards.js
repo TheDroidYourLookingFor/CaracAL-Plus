@@ -2184,7 +2184,7 @@
   }
    function stopRefresh(panel) { if (!panel) return; const timer = refreshTimers.get(panel); if (timer) window.clearInterval(timer); refreshTimers.delete(panel); }
     function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (settingsDirty) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
-   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "trio-bosses" && Date.now() - bossRadar.players > 60000) { bossRadar.players = Date.now(); await readMerchantLiveState().catch(() => {}); } if (dashboardId === "merchant-stand") await readMerchantStandState(); if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel, true); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
+   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "trio-bosses" && Date.now() - bossRadar.players > 60000) { bossRadar.players = Date.now(); await readMerchantLiveState().catch(() => {}); } if (dashboardId === "merchant-stand") await readMerchantStandState(); if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
   function section(title, className = "pi-section") { return make("section", { class: className }, make("div", { class: "pi-section-title", text: title })); }
   function metric(title, value, detail = "") { return make("div", { class: "pi-metric" }, make("div", { class: "pi-label", text: title }), make("div", { class: "pi-value", text: safeText(value) }), detail ? make("div", { class: "pi-muted", text: detail }) : null); }
   function bar(labelText, value, maximum, color, display) { const percent = Math.max(0, Math.min(100, maximum ? number(value) / number(maximum, 1) * 100 : 0)); return make("div", { class: "pi-bar" }, make("div", { class: "pi-bar-fill", style: { width: percent + "%", background: color } }), make("div", { class: "pi-bar-text", text: labelText + ": " + (display ?? (formatNumber(value) + "/" + formatNumber(maximum))) })); }
@@ -5298,7 +5298,7 @@
     fetch("/pi-monitor/stats?ledger=" + new Date().setHours(0, 0, 0, 0), { cache: "no-store", credentials: "same-origin" }).then((response) => response.json()).then((payload) => {
       if (!payload.ok) return;
       merchantLabGold.spent = LAB_GOLD.reduce((sum, name) => sum + number(payload.spending?.[name]), 0);
-      if (panel.isConnected && !settingsDirty) renderActive(panel, true);
+      if (panel.isConnected && !settingsDirty) renderActive(panel);
     }).catch(() => { });
   }
   /** The next step of an item the way the Merchant does it: his scroll, the offering, the chance, and what holds it up. Follows craftRuleFor in MerchantCraftLedger.58.js. */
@@ -9042,20 +9042,28 @@
   }
   function renderLogs(content) { renderMerchantActivity(content); }
   function renderStorageEditor(content, panel) { const entries = visibleEntries(activeSnapshot); const body = make("div", { class: "pi-body" }); body.append(make("div", { class: "pi-headline", text: "Script Storage" }), make("div", { class: "pi-sub", text: "Advanced editor for project script records. Authentication and session records are intentionally hidden." })); const select = make("select", {}); entries.forEach((item) => select.append(make("option", { value: item.key, text: item.key }))); storageEditorKey = entries.some((item) => item.key === storageEditorKey) ? storageEditorKey : (entries[0]?.key || ""); select.value = storageEditorKey; const area = make("textarea", { style: { minHeight: "420px" } }); const load = () => { storageEditorKey = select.value; const item = entries.find((candidate) => candidate.key === storageEditorKey); area.value = item ? JSON.stringify(item.value, null, 2) : ""; }; select.addEventListener("change", load); body.append(make("label", { class: "pi-field full" }, make("span", { text: "Storage record" }), select), area); const save = themedButton("SAVE JSON", async () => { try { const value = JSON.parse(area.value); statusNode(panel, "Saving " + storageEditorKey + "..."); await writeEntries({ [storageEditorKey]: value }); settingsDirty = false; statusNode(panel, "Saved to shared CaracAL storage."); } catch (error) { statusNode(panel, error.message || "Invalid JSON.", true); } }, "primary"); const clear = themedButton("STOP ALL CLIENTS + CLEAR STORAGE", () => { void clearAllStorage(panel, clear); }, "danger"); clear.title = "Stop every configured CaracAL+ client, then clear all shared localStorage records"; body.append(footer(panel, save, clear, sourceNote(storageEditorKey))); content.append(body); load(); }
-   /** Everything in a window that is scrolled down: its place among the children, and how far. */
+   /** Everything in a window that is scrolled down: its place among the children, how far, and in a long list the line on top. */
    function scrollPlaces(root) {
-     const found = [];
+     const found = [], topOf = (node) => node.getBoundingClientRect().top;
      const look = (node, path) => {
-       if (node.scrollTop > 0) found.push([path, node.scrollTop]);
-       Array.from(node.children).forEach((child, index) => look(child, path.concat(index)));
+       if (node.scrollTop > 0) {
+         const list = [node, ...node.querySelectorAll("*")].find((part) => part.childElementCount > 40), edge = topOf(node);
+         const index = list ? Array.from(list.children).findIndex((line) => line.getBoundingClientRect().bottom > edge) : -1;
+         found.push({ path, top: node.scrollTop, count: list?.childElementCount, index, offset: index < 0 ? 0 : topOf(list.children[index]) - edge });
+       }
+       Array.from(node.children).forEach((child, place) => look(child, path.concat(place)));
      };
      look(root, []);
      return found;
    }
+   /** Rows out of sight have only an estimated height, so a long list is put back by its line on top, and a second time once those rows are known. */
    function restoreScroll(root, places) {
-     places.forEach(([path, top]) => {
-       const node = path.reduce((parent, index) => parent?.children[index], root);
-       if (node) node.scrollTop = top;
+     places.forEach(({ path, top, count, index, offset }) => {
+       const node = path.reduce((parent, place) => parent?.children[place], root);
+       if (!node) return;
+       node.scrollTop = top;
+       const list = index >= 0 && [node, ...node.querySelectorAll("*")].find((part) => part.childElementCount > 40);
+       if (list && list.childElementCount === count) for (let turn = 0; turn < 2; turn++) node.scrollTop += list.children[index].getBoundingClientRect().top - node.getBoundingClientRect().top - offset;
      });
    }
    const gxTabs = (list, active, pick, dark = false) => make("div", { class: "gx-tabs" + (dark ? " dark" : ""), role: "tablist" }, ...list.map(([id, label]) => {
@@ -9273,7 +9281,7 @@
   function readBossRadar(panel) {
     if (Date.now() - bossRadar.asked < 55000) return;
     bossRadar.asked = Date.now();
-    fetchBossRadar().catch((error) => { bossRadar.error = error.message; }).then(() => { if (panel.isConnected) renderActive(panel, true); });
+    fetchBossRadar().catch((error) => { bossRadar.error = error.message; }).then(() => { if (panel.isConnected) renderActive(panel); });
   }
   function renderBossPanel(content, panel) {
     readBossRadar(panel);
@@ -9587,8 +9595,8 @@
     "trio-loot-feed": ["Loot Feed", 520, renderLootFeed], "trio-xp-planner": ["XP Planner", 640, renderXpPlanner], "trio-quick": ["Quick Actions", 520, renderQuickActions],
   };
 
-   /** Draws the window again. `auto`: the page does it by itself, so everything stays scrolled where it is. */
-   function renderActive(panel, auto = false) {
+   /** Draws the window again. Within the same view everything stays scrolled where it is. */
+   function renderActive(panel) {
      const dashboardId = panel?.dataset?.piDashboardId || activeDashboard;
      activeDashboard = dashboardId;
      const content = panel.querySelector("[data-pi-dashboard-content]");
@@ -9600,9 +9608,8 @@
        if (rules && results) panel.upgradeScroll = [rules.scrollTop, results.scrollTop];
      }
      const pontyScroll = dashboardId === "merchant-ponty" ? [".m3-ponty-body", ".m3-ponty-list", ".m3-plog"].map((name) => content.querySelector(name)?.scrollTop || 0).concat(content.scrollTop) : null;
-     const view = dashboardId === "merchant-upgrade" ? merchantLabTab + merchantGoalTab : dashboardId + (gxTab[dashboardId] || "");
-     const scrolled = panel._renderedView === view ? scrollPlaces(content) : [];
-     panel._renderedView = view;
+     const view = () => dashboardId === "merchant-upgrade" ? merchantLabTab + merchantGoalTab : dashboardId + (gxTab[dashboardId] || "");
+     const scrolled = panel._renderedView === view() ? scrollPlaces(content) : [];
      content.replaceChildren();
      if (dashboardId === "merchant-dashboard") renderMerchantDashboard(content);
      else if (dashboardId === "merchant-stand") renderMerchantStand(content, panel);
@@ -9652,7 +9659,8 @@
      if (dashboardId === "merchant-stand" && typeof window.PiOperationsViewOnly === "function" && window.PiOperationsViewOnly()) {
        content.querySelectorAll("button, input, select, textarea").forEach((control) => { control.disabled = true; });
      }
-     if (auto || dashboardId === "merchant-upgrade") restoreScroll(content, scrolled);
+     panel._renderedView = view();
+     restoreScroll(content, scrolled);
      const notice = panel.__piDashboardNotice || null;
      statusNode(panel, notice?.message || "", notice?.error || false, false);
    }
