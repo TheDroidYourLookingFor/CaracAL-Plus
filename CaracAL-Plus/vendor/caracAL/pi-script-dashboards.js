@@ -508,7 +508,6 @@
   let merchantActivityCharacter = "all";
   let merchantActivitySearch = "";
   let merchantLootTab = "all";
-  let merchantLootPolicyFilters = { auto: true, keep: true, bank: true, sell: true, upgrade: true };
   let merchantLootDraft = {};
   let merchantPontySearch = "";
   let merchantPontyDraft = null;
@@ -1511,31 +1510,6 @@
          #${WINDOW_ID} .m3-actions .m3-primary{background:#173d46;color:#8ef1ff;border:1px solid #51d2e1}
           #${WINDOW_ID} .m3-actions .m3-secondary{background:#17182a;color:#d7d9e8;border:1px solid #444861}
           #${WINDOW_ID} .pi-merchant-loot-window .pi-content{padding:0 10px 12px}
-          #${WINDOW_ID} .m3-loot-body{padding:12px;color:#d7d9e8;font:11px 'Courier New',monospace}
-          #${WINDOW_ID} .m3-loot-tabs,#${WINDOW_ID} .m3-loot-policies{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px}
-          #${WINDOW_ID} .m3-loot-tab,#${WINDOW_ID} .m3-loot-policy{background:#17182a;color:#9a9db3;border:1px solid #444861;border-radius:4px;padding:5px 8px;cursor:pointer;font:10px 'Courier New',monospace}
-          #${WINDOW_ID} .m3-loot-tab.active{background:#173d46;color:#8edfff;border-color:#51d2e1}
-          #${WINDOW_ID} .m3-loot-policy.active{background:#382543;color:#e4b8ff;border-color:#a56dcc}
-          #${WINDOW_ID} .m3-loot-policy[data-policy='sell'].active{background:#3b1e27;color:#ff9eac;border-color:#c55a6b}
-          #${WINDOW_ID} .m3-loot-policy[data-policy='bank'].active{background:#3d3218;color:#ffe093;border-color:#d6a844}
-          #${WINDOW_ID} .m3-loot-policy[data-policy='keep'].active{background:#243428;color:#a7e6b0;border-color:#58a96a}
-          #${WINDOW_ID} .m3-loot-policy[data-policy='auto'].active{background:#173d46;color:#8ef1ff;border-color:#51d2e1}
-          #${WINDOW_ID} .m3-loot-policy[data-policy='upgrade'].active{background:#1e2e3d;color:#93c5fd;border-color:#4a8fd4}
-          #${WINDOW_ID} .m3-loot-filter-label{color:#777b93;font-size:9px;text-transform:uppercase;margin:3px 0}
-          #${WINDOW_ID} .m3-loot-head,#${WINDOW_ID} .m3-loot-row{display:grid;grid-template-columns:1fr 100px 112px;gap:8px;align-items:center;padding:6px 0}
-          #${WINDOW_ID} .m3-loot-head{color:#777b93;text-transform:uppercase;font-size:9px;border-bottom:1px solid #343752}
-          #${WINDOW_ID} .m3-loot-row{border-bottom:1px solid #24263a}
-          #${WINDOW_ID} .m3-loot-row select{width:100%;background:#17182a;color:#f0f1fa;border:1px solid #444861;border-radius:4px;padding:4px;font:10px 'Courier New',monospace}
-          #${WINDOW_ID} .m3-loot-limit{display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer}
-          #${WINDOW_ID} .m3-loot-limit input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#d6a844}
-          #${WINDOW_ID} .m3-loot-limit input[type=number]{width:62px;min-width:0;box-sizing:border-box;padding:4px;background:#17182a;color:#f0f1fa;border:1px solid #d6a844;border-radius:4px;font:12px 'Courier New',monospace}
-          #${WINDOW_ID} .m3-loot-limit input[hidden]{display:none}
-          #${WINDOW_ID} .m3-loot-name{color:#f0f1fa}
-          #${WINDOW_ID} .m3-loot-id{display:block;color:#777b93;font-size:8px;margin-top:2px}
-          #${WINDOW_ID} .m3-loot-help{color:#777b93;font-size:9px;line-height:1.35;margin:5px 0 8px}
-          #${WINDOW_ID} .m3-loot-io{display:none;flex:1 1 100%;gap:6px;flex-wrap:wrap;margin-top:2px}
-          #${WINDOW_ID} .m3-loot-io.is-open{display:flex}
-          #${WINDOW_ID} .m3-loot-io textarea{flex:1 1 100%;min-height:90px}
           #${WINDOW_ID} .pi-merchant-ponty-window .pi-content{padding:0 10px 12px}
           #${WINDOW_ID}.pi-merchant-ponty-window{display:flex;flex-direction:column}
           #${WINDOW_ID}.pi-merchant-ponty-window .pi-content{height:auto;flex:1 1 auto;display:flex;flex-direction:column;min-height:0;overflow:hidden}
@@ -1932,7 +1906,118 @@
        #${WINDOW_ID} .pi-log-character{color:#51d2e1;font-size:12px;font-weight:bold;margin:8px 0 4px}
        @media(max-width:620px){#${WINDOW_ID} .m-grid,#${WINDOW_ID} .m-grid-two,#${WINDOW_ID} .m-summary{grid-template-columns:1fr}}
         @media(max-width:620px){#${WINDOW_ID} .pi-grid,#${WINDOW_ID} .pi-grid.two,#${WINDOW_ID} .pi-form-grid,#${WINDOW_ID} .m3-grid{grid-template-columns:1fr}#${WINDOW_ID} .pi-field.full{grid-column:auto}#${WINDOW_ID} .merchant-log-toolbar{grid-template-columns:1fr}#${WINDOW_ID} .merchant-log-count{text-align:left}}
-      `.replaceAll("#" + WINDOW_ID, "." + WINDOW_CLASS) }));
+      
+       #${WINDOW_ID}.gx-window{--gx-lime:var(--clive-accent,#d4f84a);--gx-ink:var(--clive-accent-ink,#12150a);--gx-bg:var(--clive-window,#10131b);--gx-card:var(--clive-window-2,#181c28);--gx-line:rgba(148,163,196,.2);--gx-text:#eef1f8;--gx-dim:#98a1b6;
+         display:flex;flex-direction:column;background:var(--gx-bg);color:var(--gx-text);border:1px solid rgba(148,163,196,.32);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.62);font:14px/1.4 Inter,system-ui,"Segoe UI",sans-serif}
+       #${WINDOW_ID}.gx-window .pi-title .gx-tip{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border:1px solid var(--gx-dim);border-radius:50%;color:var(--gx-dim);font-size:12px;vertical-align:middle}
+       #${WINDOW_ID}.gx-window .pi-head{flex-shrink:0;display:flex;align-items:center;gap:10px;padding:14px 18px;background:none;border-bottom:1px solid var(--gx-line)}
+       #${WINDOW_ID}.gx-window .pi-title{flex:1;min-width:0;color:var(--gx-text);font:700 19px/1.2 Inter,system-ui,"Segoe UI",sans-serif;letter-spacing:0;text-shadow:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID}.gx-window .gx-side{display:flex;gap:7px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+       #${WINDOW_ID}.gx-window .pi-refresh-control{display:none!important}
+       #${WINDOW_ID}.gx-window .pi-head>button:last-child{width:30px;height:30px;padding:0!important;background:transparent!important;color:#c9cfdd!important;border:1px solid transparent!important;border-radius:8px!important;font:20px/1 system-ui!important}
+       #${WINDOW_ID}.gx-window .pi-head>button:last-child:hover{border-color:var(--gx-line)!important;color:#fff!important}
+       #${WINDOW_ID}.gx-window .pi-status{flex-shrink:0;padding:7px 18px;font:13px system-ui,"Segoe UI",sans-serif;background:rgba(255,255,255,.04);border:0}
+       #${WINDOW_ID}.gx-window .pi-content{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;overflow:hidden;height:auto}
+       #${WINDOW_ID}.gx-window .gx-top{flex-shrink:0;display:grid;gap:11px;padding:14px 18px 0}
+       #${WINDOW_ID}.gx-window .gx-main{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:11px;padding:13px 18px 16px;scrollbar-width:thin;scrollbar-color:#4a5268 transparent}
+       #${WINDOW_ID}.gx-window .gx-foot{flex-shrink:0;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:11px 18px;border-top:1px solid var(--gx-line);background:rgba(255,255,255,.025);color:var(--gx-dim);font-size:13px}
+       #${WINDOW_ID}.gx-window .gx-foot b{color:var(--gx-text);font-weight:600}
+       #${WINDOW_ID}.gx-window .gx-grow{flex:1}
+       #${WINDOW_ID}.gx-window .gx-tabs{display:flex;gap:3px;padding:4px;border-radius:10px;background:rgba(148,163,196,.13);border:1px solid rgba(148,163,196,.1)}
+       #${WINDOW_ID}.gx-window .gx-tabs>button{flex:1;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--gx-dim);font:600 14px/1.2 Inter,system-ui,"Segoe UI",sans-serif;white-space:nowrap;cursor:pointer}
+       #${WINDOW_ID}.gx-window .gx-tabs>button:hover{color:#fff}
+       #${WINDOW_ID}.gx-window .gx-tabs>button.on{background:var(--gx-lime);color:var(--gx-ink)}
+       #${WINDOW_ID}.gx-window .gx-tabs.dark>button{flex:0 1 auto;padding:7px 11px;font-size:13px}
+       #${WINDOW_ID}.gx-window .gx-tabs.dark>button.on{background:#0a0c12;color:#fff}
+       #${WINDOW_ID}.gx-window .gx-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:11px}
+       #${WINDOW_ID}.gx-window .gx-stat{min-width:0;padding:11px 13px;background:var(--gx-card);border:1px solid var(--gx-line);border-radius:9px}
+       #${WINDOW_ID}.gx-window .gx-stat>span{display:block;color:var(--gx-dim);font-size:12.5px}
+       #${WINDOW_ID}.gx-window .gx-stat>strong{display:block;margin-top:3px;font:700 21px/1.2 ui-monospace,"Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere}
+       #${WINDOW_ID}.gx-window .gx-stat>strong.text{font:700 17px/1.3 Inter,system-ui,"Segoe UI",sans-serif}
+       #${WINDOW_ID}.gx-window .gx-stat>small{display:block;margin-top:2px;color:var(--gx-dim);font-size:12px}
+       #${WINDOW_ID}.gx-window .t-lime{color:var(--gx-lime)}#${WINDOW_ID}.gx-window .t-cyan{color:#22d3ee}#${WINDOW_ID}.gx-window .t-gold{color:#fbbf4a}#${WINDOW_ID}.gx-window .t-green{color:#4ade80}#${WINDOW_ID}.gx-window .t-red{color:#f87171}#${WINDOW_ID}.gx-window .t-dim{color:var(--gx-dim)}#${WINDOW_ID}.gx-window .t-purple{color:#c084fc}
+       #${WINDOW_ID}.gx-window .gx-label{color:var(--gx-dim);font-size:13px}
+       #${WINDOW_ID}.gx-window .gx-h{color:var(--gx-text);font-weight:700;font-size:14px;letter-spacing:.01em;text-transform:uppercase}
+       #${WINDOW_ID}.gx-window .gx-card{padding:13px 15px;background:var(--gx-card);border:1px solid var(--gx-line);border-radius:10px;min-width:0}
+       #${WINDOW_ID}.gx-window .gx-strip{padding:10px 13px;border-radius:8px;background:rgba(148,163,196,.12);font-size:14px;color:#c6cddc}
+       #${WINDOW_ID}.gx-window .gx-strip b{color:var(--gx-lime);font-weight:600}
+       #${WINDOW_ID}.gx-window .gx-item{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 13px;align-items:center;padding:10px 13px;background:var(--gx-card);border:1px solid var(--gx-line);border-radius:10px;color:inherit;font:inherit;text-align:left}
+       #${WINDOW_ID}.gx-window button.gx-item{width:100%;cursor:pointer}#${WINDOW_ID}.gx-window button.gx-item:hover{border-color:rgba(148,163,196,.45)}
+       #${WINDOW_ID}.gx-window .gx-item.now{border-color:#e8bd4b;background:linear-gradient(90deg,rgba(232,189,75,.16),rgba(232,189,75,.06))}
+       #${WINDOW_ID}.gx-window .gx-item.pick{border-color:var(--gx-lime);background:linear-gradient(90deg,color-mix(in srgb,var(--gx-lime) 17%,transparent),color-mix(in srgb,var(--gx-lime) 7%,transparent))}
+       #${WINDOW_ID}.gx-window .gx-item.off{opacity:.55}
+       #${WINDOW_ID}.gx-window .gx-item .name{font-weight:600;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID}.gx-window .gx-item small{display:block;color:var(--gx-dim);font-size:12.5px;font-weight:400}
+       #${WINDOW_ID}.gx-window .gx-line{display:flex;flex-wrap:wrap;gap:6px 9px;align-items:center;min-width:0}
+       #${WINDOW_ID}.gx-window .gx-pic{display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;color:var(--gx-dim);font-size:10px;font-weight:700;image-rendering:pixelated}
+       #${WINDOW_ID}.gx-window .gx-pic .pi-catalog-icon{flex:none;margin:0;overflow:visible}
+       #${WINDOW_ID}.gx-window .gx-pic .pi-catalog-icon>div{border-color:transparent!important;background:transparent!important}
+       #${WINDOW_ID}.gx-window .gx-pic.box{border:1px solid var(--gx-line);border-radius:9px;background:rgba(148,163,196,.13)}
+       #${WINDOW_ID}.gx-window .gx-pic .caracal-party-portrait{width:100%!important;height:100%!important;margin:0!important;background:none!important;border:0!important}
+       #${WINDOW_ID}.gx-window .gx-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--gx-line);border-radius:999px;background:rgba(148,163,196,.12);color:#cfd6e6;font:600 12.5px/1.35 Inter,system-ui,"Segoe UI",sans-serif;white-space:nowrap}
+       #${WINDOW_ID}.gx-window .gx-pill.sq{border-radius:6px;padding:2px 8px}
+       #${WINDOW_ID}.gx-window .gx-pill.green{background:rgba(34,197,94,.2);border-color:rgba(74,222,128,.5);color:#6ee79b}#${WINDOW_ID}.gx-window .gx-pill.gold{background:rgba(234,179,8,.17);border-color:rgba(234,179,8,.55);color:#fbc84f}#${WINDOW_ID}.gx-window .gx-pill.red{background:rgba(239,68,68,.17);border-color:rgba(239,68,68,.5);color:#fb8585}#${WINDOW_ID}.gx-window .gx-pill.blue{background:rgba(59,130,246,.17);border-color:rgba(59,130,246,.5);color:#7db3ff}
+       #${WINDOW_ID}.gx-window .gx-pill.lime{background:var(--gx-lime);border-color:var(--gx-lime);color:var(--gx-ink)}#${WINDOW_ID}.gx-window .gx-pill.full{background:#fbbf3b;border-color:#fbbf3b;color:#231a04}
+       #${WINDOW_ID}.gx-window .gx-pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
+       #${WINDOW_ID}.gx-window button.gx-pill{cursor:pointer;font:600 12.5px/1.35 Inter,system-ui,"Segoe UI",sans-serif!important}
+       #${WINDOW_ID}.gx-window .lp-row .gx-pill{justify-self:start}
+       #${WINDOW_ID}.gx-window.pi-merchant-window .pi-title{text-transform:uppercase}
+       #${WINDOW_ID}.gx-window .gx-bar{height:8px;border-radius:99px;background:rgba(148,163,196,.17);overflow:hidden}
+       #${WINDOW_ID}.gx-window .gx-bar>i{display:block;height:100%;border-radius:99px;background:var(--gx-lime);transition:width .3s}
+       #${WINDOW_ID}.gx-window .gx-bar.boss{background:#5c2626}
+       #${WINDOW_ID}.gx-window .gx-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 15px;border:1px solid rgba(148,163,196,.34);border-radius:8px;background:rgba(148,163,196,.1);color:var(--gx-text);font:600 14px/1.25 Inter,system-ui,"Segoe UI",sans-serif;white-space:nowrap;cursor:pointer}
+       #${WINDOW_ID}.gx-window .gx-btn:hover:not(:disabled){border-color:rgba(148,163,196,.7);background:rgba(148,163,196,.18)}
+       #${WINDOW_ID}.gx-window .gx-btn.go{background:var(--gx-lime);border-color:var(--gx-lime);color:var(--gx-ink)}#${WINDOW_ID}.gx-window .gx-btn.go:hover:not(:disabled){filter:brightness(1.1);background:var(--gx-lime)}
+       #${WINDOW_ID}.gx-window .gx-btn.small{padding:5px 11px;font-size:13px;border-radius:6px}
+       #${WINDOW_ID}.gx-window .gx-btn:disabled{opacity:.42;cursor:default}
+       #${WINDOW_ID}.gx-window .gx-btn.link{border-color:transparent;background:none;color:var(--gx-dim);padding-inline:8px}
+       #${WINDOW_ID}.gx-window .gx-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+       #${WINDOW_ID}.gx-window .gx-switch{display:inline-flex;align-items:center;gap:9px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-align:left}
+       #${WINDOW_ID}.gx-window .gx-switch>i{flex:none;position:relative;width:36px;height:20px;border-radius:99px;background:#3b4256;transition:background .15s}#${WINDOW_ID}.gx-window .gx-switch>i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#aab2c5;transition:left .15s}
+       #${WINDOW_ID}.gx-window .gx-switch.on>i{background:#22c07a}#${WINDOW_ID}.gx-window .gx-switch.on>i::after{left:18px;background:#fff}
+       #${WINDOW_ID}.gx-window .gx-select,#${WINDOW_ID}.gx-window .gx-input{box-sizing:border-box;padding:8px 11px;border:1px solid rgba(148,163,196,.3);border-radius:8px;background:rgba(5,7,12,.45);color:var(--gx-text);font:14px/1.3 Inter,system-ui,"Segoe UI",sans-serif}
+       #${WINDOW_ID}.gx-window .gx-select option{background:#151924;color:#fff}
+       #${WINDOW_ID}.gx-window .gx-select.small,#${WINDOW_ID}.gx-window .gx-input.small{padding:5px 8px;font-size:13px;border-radius:6px}
+       #${WINDOW_ID}.gx-window .gx-check{flex:none;appearance:none;width:17px;height:17px;margin:0;border:1px solid #59627a;border-radius:4px;background:rgba(0,0,0,.3);cursor:pointer}
+       #${WINDOW_ID}.gx-window .gx-check:checked{border-color:var(--gx-lime);background:var(--gx-lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%23111' stroke-width='2.4'/%3E%3C/svg%3E")}
+       #${WINDOW_ID}.gx-window .gx-area{display:block;width:100%;height:92px}#${WINDOW_ID}.gx-window .gx-area .g{stroke:rgba(148,163,196,.2)}#${WINDOW_ID}.gx-window .gx-area .l{fill:none;stroke:var(--gx-lime);stroke-width:2;vector-effect:non-scaling-stroke}#${WINDOW_ID}.gx-window .gx-area .a{fill:color-mix(in srgb,var(--gx-lime) 17%,transparent)}
+       #${WINDOW_ID}.gx-window .gx-two{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1fr);gap:12px;align-items:start}
+       #${WINDOW_ID}.gx-window .gx-table{display:grid;align-items:stretch}
+       #${WINDOW_ID}.gx-window .gx-table>*{display:flex;align-items:center;gap:7px;min-width:0;padding:7px 12px 7px 0;border-bottom:1px solid rgba(148,163,196,.1)}#${WINDOW_ID}.gx-window .gx-table>.th{color:var(--gx-dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+       #${WINDOW_ID}.gx-window .pi-tb{padding:7px 12px!important;border-radius:7px!important;font:600 13px/1.25 Inter,system-ui,"Segoe UI",sans-serif!important;background:rgba(148,163,196,.1)!important;border-color:rgba(148,163,196,.34)!important;color:var(--gx-text)!important}
+       #${WINDOW_ID}.gx-window .pi-tb-primary{background:var(--gx-lime)!important;border-color:var(--gx-lime)!important;color:var(--gx-ink)!important}#${WINDOW_ID}.gx-window .pi-tb-danger{color:#fb8585!important;border-color:rgba(239,68,68,.5)!important}
+       #${WINDOW_ID}.gx-window>.pi-actions{padding:11px 18px;border-top:1px solid var(--gx-line);background:rgba(255,255,255,.025)}
+       #${WINDOW_ID}.gx-window .m3-upgrade-body,#${WINDOW_ID}.gx-window .m3-upgrade-body *{font-family:Inter,system-ui,"Segoe UI",sans-serif!important}
+       #${WINDOW_ID}.gx-window .m3-upgrade-body{padding:0!important;font-size:13px}
+       #${WINDOW_ID}.gx-window .m3-upgrade-title{color:var(--gx-text)!important;font-size:14px!important;font-weight:700;text-transform:uppercase}
+       #${WINDOW_ID}.gx-window .m3-upgrade-body [style*="font-size: 9px"],#${WINDOW_ID}.gx-window .m3-upgrade-body [style*="font-size: 10px"]{font-size:11.5px!important}#${WINDOW_ID}.gx-window .m3-upgrade-body [style*="font-size: 11px"]{font-size:13px!important}
+       #${WINDOW_ID}.gx-window .m3-upgrade-body input:not([type=checkbox]),#${WINDOW_ID}.gx-window .m3-upgrade-body select{border-radius:6px!important;border-color:rgba(148,163,196,.3)!important;background:rgba(5,7,12,.45)!important;font-size:13px!important}
+       #${WINDOW_ID}.gx-window .m3-upgrade-body .m3-production-head{font-size:11.5px;color:var(--gx-dim)}
+       #${WINDOW_ID}.gx-window .pi-form-section{border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card);padding:12px 14px;margin:0 0 11px}#${WINDOW_ID}.gx-window .pi-form-title{color:var(--gx-text);font:700 14px Inter,system-ui,"Segoe UI",sans-serif;margin-bottom:6px}
+       #${WINDOW_ID}.gx-window .pi-field,#${WINDOW_ID}.gx-window .pi-field *{font-family:Inter,system-ui,"Segoe UI",sans-serif}#${WINDOW_ID}.gx-window .pi-field{font-size:13.5px;color:#d7dceb}
+       #${WINDOW_ID}.gx-window input[type=checkbox]:not(.gx-check){accent-color:var(--gx-lime)}
+       #${WINDOW_ID}.gx-window .lp-row,#${WINDOW_ID}.gx-window .lp-head{display:grid;grid-template-columns:20px 34px minmax(130px,1.25fr) minmax(110px,.9fr) 322px 132px;gap:10px;align-items:center;padding:6px 13px}
+       #${WINDOW_ID}.gx-window .lp-row{border-top:1px solid rgba(148,163,196,.12);min-height:40px;content-visibility:auto;contain-intrinsic-size:auto 53px}
+       #${WINDOW_ID}.gx-window .lp-head{position:sticky;top:0;z-index:2;background:color-mix(in srgb,var(--gx-card) 88%,#fff 5%);color:var(--gx-dim);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+       #${WINDOW_ID}.gx-window .lp-row .name{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID}.gx-window .lp-row code{display:block;color:var(--gx-dim);font:12px ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID}.gx-window .lp-row.edited .name::after{content:"";display:inline-block;width:7px;height:7px;margin-left:7px;border-radius:50%;background:#fbab3b;vertical-align:middle}
+       #${WINDOW_ID}.gx-window .lp-list{border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card);overflow:clip}
+       #${WINDOW_ID}.gx-window .lp-new{flex-shrink:0;max-height:250px;overflow:auto;border:2px solid var(--gx-lime);border-radius:10px;background:color-mix(in srgb,var(--gx-lime) 11%,var(--gx-bg))}
+       #${WINDOW_ID}.gx-window .lp-new>header{display:flex;align-items:center;gap:10px;padding:8px 13px;color:var(--gx-lime);font-weight:700}
+       #${WINDOW_ID}.gx-window .lp-acts{display:flex;gap:6px}
+       #${WINDOW_ID}.gx-window .lp-act{--c:#2dd4bf;padding:4px 9px;border:1px solid color-mix(in srgb,var(--c) 48%,transparent);border-radius:6px;background:color-mix(in srgb,var(--c) 13%,transparent);color:color-mix(in srgb,var(--c) 85%,#fff);font:600 13px/1.25 Inter,system-ui,"Segoe UI",sans-serif;cursor:pointer}
+       #${WINDOW_ID}.gx-window .lp-act.keep{--c:#10b981}#${WINDOW_ID}.gx-window .lp-act.bank{--c:#f59e0b}#${WINDOW_ID}.gx-window .lp-act.sell{--c:#ef4444}#${WINDOW_ID}.gx-window .lp-act.upgrade{--c:#3b82f6}
+       #${WINDOW_ID}.gx-window .lp-act:hover{background:color-mix(in srgb,var(--c) 32%,transparent)}#${WINDOW_ID}.gx-window .lp-act.on{background:var(--c);border-color:var(--c);color:#fff}
+       #${WINDOW_ID}.gx-window .lp-chip{padding:6px 11px;border:1px solid rgba(148,163,196,.28);border-radius:8px;background:rgba(148,163,196,.07);color:#cfd6e6;font:600 13.5px/1.3 Inter,system-ui,"Segoe UI",sans-serif;cursor:pointer}
+       #${WINDOW_ID}.gx-window .lp-chip b{margin-left:5px;padding:1px 7px;border-radius:99px;background:rgba(148,163,196,.2);color:#dfe4ef;font-weight:600}
+       #${WINDOW_ID}.gx-window .lp-chip.auto{color:#4fd8c7}#${WINDOW_ID}.gx-window .lp-chip.keep{color:#34d399}#${WINDOW_ID}.gx-window .lp-chip.bank{color:#fbb23f}#${WINDOW_ID}.gx-window .lp-chip.sell{color:#fb7f7f}#${WINDOW_ID}.gx-window .lp-chip.upgrade{color:#79aefc}
+       #${WINDOW_ID}.gx-window .lp-chip.on{border-color:var(--gx-lime);box-shadow:0 0 0 1px var(--gx-lime);color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 12%,transparent)}
+       #${WINDOW_ID}.gx-window .ul-forge{display:flex;align-items:center;justify-content:center;gap:16px;padding:8px 0 4px}#${WINDOW_ID}.gx-window .ul-forge .to{position:relative;border:2px solid #f0c14b;box-shadow:0 0 18px rgba(240,193,75,.35)}
+       #${WINDOW_ID}.gx-window .ul-forge .to>b{position:absolute;right:4px;bottom:4px;padding:1px 6px;border-radius:5px;border:1px solid #f0c14b;background:#1a1608;color:#ffd978;font-size:13px}
+       #${WINDOW_ID}.gx-window .ul-forge>span{color:#f0c14b;font-size:30px;line-height:1}
+       @media(max-width:860px){#${WINDOW_ID}.gx-window .gx-two{grid-template-columns:1fr}#${WINDOW_ID}.gx-window .lp-row{grid-template-columns:20px 34px minmax(0,1fr)}#${WINDOW_ID}.gx-window .lp-row>:nth-child(n+4){grid-column:3}#${WINDOW_ID}.gx-window .lp-head{display:none}#${WINDOW_ID}.gx-window .lp-acts{flex-wrap:wrap}}
+       html[data-caracal-live-theme="cyber"] #${WINDOW_ID}.gx-window{border-color:transparent;border-radius:10px;background:linear-gradient(#0f0d22,#0f0d22) padding-box,linear-gradient(135deg,#00f0ff,#7a3cff 45%,#ff2a85) border-box;box-shadow:0 0 24px rgba(0,240,255,.2)}
+`.replaceAll("#" + WINDOW_ID, "." + WINDOW_CLASS) }));
   }
   function makeDashboardWindow(title, dashboardId, layoutName = dashboardId) {
     const panelId = WINDOW_ID + "-" + Date.now().toString(36) + "-" + (++dashboardWindowSequence);
@@ -1992,7 +2077,7 @@
     if (trioRuntime) { panel.style.left = "auto"; panel.style.right = "25%"; panel.style.top = "20px"; }
     if (trioStats) { panel.style.left = "auto"; panel.style.right = "70px"; panel.style.top = "120px"; }
     if (marketTrendWindow) { const width = Math.min(1200, Math.max(0, window.innerWidth - 30)); panel.style.left = Math.max(15, (window.innerWidth - width) / 2) + "px"; panel.style.top = "15px"; }
-    panel._layoutName = layoutName;
+    panel._layoutName = layoutName + (GX_WINDOWS[dashboardId] ? ":gx" : "");
     const saved = parseJson(window.localStorage.getItem(layoutKeyOf(panel)) || "null");
     if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) { panel.style.right = "auto"; panel.style.bottom = "auto"; panel.style.left = Math.max(0, Math.min(saved.left, window.innerWidth - 80)) + "px"; panel.style.top = Math.max(0, Math.min(saved.top, window.innerHeight - 60)) + "px"; }
     if (saved && Number.isFinite(saved.width)) panel.style.width = Math.min(window.innerWidth - 16, Math.max(260, saved.width)) + "px";
@@ -2033,6 +2118,7 @@
       header.append(heading, ...(pontyViewButton ? [pontyViewButton] : []), ...(companionPanel ? [] : [refresh]), close);
     }
     panel.append(header, make("div", { class: "pi-status", "data-pi-dashboard-status": "" }), make("div", { class: "pi-content", "data-pi-dashboard-content": "" }));
+    if (GX_WINDOWS[dashboardId]) gxDress(panel, dashboardId);
     let drag = null;
     header.addEventListener("pointerdown", (event) => { focusDashboardWindow(panel); const target = event.target; if (target === refresh || target === close || (target instanceof Element && target.closest("button, input, select, textarea, a, label, [role='button']"))) return; drag = { x: event.clientX, y: event.clientY, left: panel.offsetLeft, top: panel.offsetTop }; header.setPointerCapture(event.pointerId); });
     header.addEventListener("pointermove", (event) => { if (drag) { panel.style.right = "auto"; panel.style.bottom = "auto"; panel.style.left = Math.max(0, drag.left + event.clientX - drag.x) + "px"; panel.style.top = Math.max(0, drag.top + event.clientY - drag.y) + "px"; } });
@@ -2060,7 +2146,7 @@
   }
    function stopRefresh(panel) { if (!panel) return; const timer = refreshTimers.get(panel); if (timer) window.clearInterval(timer); refreshTimers.delete(panel); }
     function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (settingsDirty) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
-   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "merchant-stand") await readMerchantStandState(); if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel, true); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
+   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (settingsDirty || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "trio-bosses" && Date.now() - bossRadar.players > 60000) { bossRadar.players = Date.now(); await readMerchantLiveState().catch(() => {}); } if (dashboardId === "merchant-stand") await readMerchantStandState(); if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel, true); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
   function section(title, className = "pi-section") { return make("section", { class: className }, make("div", { class: "pi-section-title", text: title })); }
   function metric(title, value, detail = "") { return make("div", { class: "pi-metric" }, make("div", { class: "pi-label", text: title }), make("div", { class: "pi-value", text: safeText(value) }), detail ? make("div", { class: "pi-muted", text: detail }) : null); }
   function bar(labelText, value, maximum, color, display) { const percent = Math.max(0, Math.min(100, maximum ? number(value) / number(maximum, 1) * 100 : 0)); return make("div", { class: "pi-bar" }, make("div", { class: "pi-bar-fill", style: { width: percent + "%", background: color } }), make("div", { class: "pi-bar-text", text: labelText + ": " + (display ?? (formatNumber(value) + "/" + formatNumber(maximum))) })); }
@@ -3246,7 +3332,7 @@
      if (existing) { focusDashboardWindow(existing); if (id === "trio-hunt-sub") { existing.querySelector(".pi-title").textContent = dashboardTitle(id); void loadAndRender(existing); } return existing; }
      activeDashboard = id; settingsDirty = false;
      if (id === "skills") selectedSkillId = null;
-     if (id === "merchant-loot") { merchantLootSearch = ""; merchantLootTab = "all"; merchantLootPolicyFilters = { auto: true, keep: true, bank: true, sell: true, upgrade: true }; merchantLootDraft = {}; }
+     if (id === "merchant-loot") { merchantLootSearch = ""; merchantLootTab = "all"; merchantLootDraft = {}; lootUi.chip = "all"; lootUi.picked.clear(); }
      if (id === "merchant-ponty") { merchantPontySearch = ""; merchantPontyDraft = null; merchantPontyDraftScanAll = false; merchantPontyView = "items"; merchantPontyLogFilter = "all"; }
      if (id === "merchant-upgrade") merchantUpgradeDraft = null;
      const panel = makeDashboardWindow(dashboardTitle(id) + (charKey ? " — " + charKey : ""), id, charKey ? id + ":" + charKey : id);
@@ -4487,24 +4573,6 @@
   function merchantLootDisplayExcessAction(settings, name) { return merchantLootDraft[name]?.excessAction || merchantLootExcessAction(settings, name); }
   function merchantLootBankLimit(settings, name) { return merchantLootRule(settings, name)?.bankLimit || null; }
   function merchantLootDisplayBankLimit(settings, name) { return merchantLootDraft[name] ? merchantLootDraft[name].bankLimit || null : merchantLootBankLimit(settings, name); }
-  function merchantLootBankCount(name) {
-    const bank = entry("MerchantBankUI.BankSnapshot.v1")?.value || entry(MERCHANT_NAME + ".MerchantBankUI.bankSnapshot")?.value || {};
-    return Object.keys(bank).filter((key) => /^items\d+$/.test(key) && Array.isArray(bank[key]))
-      .reduce((total, key) => total + bank[key].reduce((sum, item) => sum + (item?.name === name ? Number(item.q) || 1 : 0), 0), 0);
-  }
-  function merchantLootAllPoliciesSelected() { return ["auto", "keep", "bank", "sell", "upgrade"].every((policy) => merchantLootPolicyFilters[policy]); }
-  function captureMerchantLootDraft(content, settings) {
-    content.querySelectorAll("[data-merchant-loot-action]").forEach((select) => {
-      const row = select.closest(".m3-loot-row");
-      const excess = row?.querySelector("[data-merchant-loot-excess]");
-      const name = select.dataset.merchantLootAction;
-      const limited = row?.querySelector("[data-merchant-loot-limited]");
-      const limit = row?.querySelector("[data-merchant-loot-limit]");
-      merchantLootDraft[name] = { action: select.value || "auto", excessAction: excess?.value || merchantLootDisplayExcessAction(settings, name),
-        bankLimit: limited ? (limited.checked ? merchantLootNormalizeBankLimit(limit?.value) : null) : merchantLootDisplayBankLimit(settings, name) };
-    });
-    merchantLootNames(settings, "all").forEach((name) => { if (!merchantLootDraft[name]) merchantLootDraft[name] = { action: merchantLootAction(settings, name), excessAction: merchantLootExcessAction(settings, name), bankLimit: merchantLootBankLimit(settings, name) }; });
-  }
   function merchantLootSetRule(settings, name, action, excessAction, bankLimit) {
     action = merchantLootNormalizeAction(action);
     delete settings.bank.keepItems[name];
@@ -4561,69 +4629,131 @@
       .filter((name) => name.toLowerCase().includes(wanted) || merchantLootItemLabel(name).toLowerCase().includes(wanted))
       .sort((left, right) => merchantLootItemLabel(left).localeCompare(merchantLootItemLabel(right)) || left.localeCompare(right));
   }
-  function renderMerchantLoot(content, panel) {
-    const { wrapper, settings } = merchantLootContext();
-    const body = make("div", { class: "m3-loot-body" });
-    body.append(make("div", { class: "m3-loot-help", text: "New finds without a policy are at the top. Use the search to set a policy for something you have not found yet. Only items set to Bank (or Upgrade with Excess: Bank) are ever banked. Tick Max beside Bank to set the most the bank may hold: new finds over it are sold, what is already banked stays. Auto keeps the merchant's conservative built-in behavior. Keep, Bank, Sell, or Upgrade explicitly overrides Auto for that item." }));
-    const search = make("input", { type: "search", placeholder: "Search every item in the game…", "data-loot-search": "", style: { width: "100%", boxSizing: "border-box", margin: "8px 0", padding: "7px 9px", background: "#0b0d16", color: "#eef", border: "1px solid #51d2e1", borderRadius: "4px", font: "14px system-ui, sans-serif" } });
-    search.value = merchantLootSearch;
-    search.addEventListener("input", () => {
-      captureMerchantLootDraft(body, settings);
-      merchantLootSearch = search.value;
-      const caret = search.selectionStart;
+  const LOOT_POLICIES = ["auto", "keep", "bank", "sell", "upgrade"], LOOT_REVIEWED_KEY = "caracal-loot-reviewed";
+  const lootUi = { chip: "all", sort: "name", picked: new Set(), more: 0 };
+  const lootReviewed = () => new Set(parseJson(window.localStorage.getItem(LOOT_REVIEWED_KEY) || "[]") || []);
+  function lootReview(names) { window.localStorage.setItem(LOOT_REVIEWED_KEY, JSON.stringify([...new Set([...lootReviewed(), ...names])])); }
+  /** Notes a change of one item, or forgets it when it is back to what is saved. */
+  function lootChange(settings, name, patch) {
+    const saved = { action: merchantLootAction(settings, name), excessAction: merchantLootExcessAction(settings, name), bankLimit: merchantLootBankLimit(settings, name) };
+    const next = { action: merchantLootDisplayAction(settings, name), excessAction: merchantLootDisplayExcessAction(settings, name), bankLimit: merchantLootDisplayBankLimit(settings, name), ...patch };
+    const same = next.action === saved.action && (next.action !== "upgrade" || next.excessAction === saved.excessAction) && (next.action !== "bank" || (next.bankLimit || null) === saved.bankLimit);
+    if (same) delete merchantLootDraft[name];
+    else merchantLootDraft[name] = next;
+    settingsDirty = Object.keys(merchantLootDraft).length > 0;
+  }
+  /** Pieces of every item in the bank and in the bags of the team. */
+  function lootStock() {
+    const stock = new Map(), add = (item, place) => { if (!item?.name) return; const own = stock.get(item.name) || { bank: 0, bag: 0 }; own[place] += Number(item.q ?? item.quantity) || 1; stock.set(item.name, own); };
+    const bank = (entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2"))?.value;
+    (Array.isArray(bank?.tabs) ? bank.tabs : []).forEach((tab) => bankTabSlots(tab).forEach((item) => add(item, "bank")));
+    [...new Set([MERCHANT_NAME, ...TEAM.map((member) => member.name)])].forEach((name) => (characterStateFor(name)?.inventory?.slots || []).forEach((item) => add(item, "bag")));
+    return stock;
+  }
+  const lootSignature = () => JSON.stringify([entry("CaracAL.Bank.v2")?.value?.updatedAt, entry(MERCHANT_LOOT_KEY)?.value?.updatedAt, entry(MERCHANT_SETTINGS_KEY)?.value?.updatedAt, characterStateFor(MERCHANT_NAME)?.inventory?.used]);
+
+  async function lootSave(panel) {
+    try {
+      const { wrapper, settings } = merchantLootContext();
+      Object.entries(merchantLootDraft).forEach(([name, draft]) => merchantLootSetRule(settings, name, draft.action, draft.excessAction, draft.bankLimit));
+      lootReview(Object.keys(merchantLootDraft));
+      const answer = await merchantLootPersist(wrapper, settings, panel, "loot");
+      merchantLootDraft = {};
+      settingsDirty = false;
       renderActive(panel);
-      const next = panel.querySelector("[data-loot-search]");
-      next?.focus();
-      next?.setSelectionRange(caret, caret);
-    });
-    body.append(search);
-    const searching = Boolean(merchantLootSearch.trim());
-    body.append(make("div", { class: "m3-loot-filter-label", text: "Item category" }));
-    const tabs = make("div", { class: "m3-loot-tabs" });
-    ["all", "armor", "weapons", "tools", "stackable", "misc"].forEach((tab) => { const button = make("button", { type: "button", class: "m3-loot-tab" + (merchantLootTab === tab ? " active" : ""), text: tab.charAt(0).toUpperCase() + tab.slice(1), "data-loot-tab": tab }); button.addEventListener("click", () => { captureMerchantLootDraft(body, settings); merchantLootTab = tab; renderActive(panel); }); tabs.append(button); });
-    body.append(tabs, make("div", { class: "m3-loot-filter-label", text: "Policy filters — select one or more" }));
-    const policies = make("div", { class: "m3-loot-policies" });
-    ["all", "auto", "keep", "bank", "sell", "upgrade"].forEach((policy) => { const active = policy === "all" ? merchantLootAllPoliciesSelected() : !!merchantLootPolicyFilters[policy]; const button = make("button", { type: "button", class: "m3-loot-policy" + (active ? " active" : ""), text: policy === "all" ? "All Policies" : policy.charAt(0).toUpperCase() + policy.slice(1), "data-policy": policy }); button.addEventListener("click", () => { captureMerchantLootDraft(body, settings); if (policy === "all") ["auto", "keep", "bank", "sell", "upgrade"].forEach((name) => { merchantLootPolicyFilters[name] = true; }); else merchantLootPolicyFilters[policy] = !merchantLootPolicyFilters[policy]; renderActive(panel); }); policies.append(button); });
-    body.append(policies, make("div", { class: "m3-loot-head" }, make("span", { text: "Item" }), make("span", { text: "Policy" }), make("span", { text: "Excess / limit" })));
-    const listed = searching ? merchantLootSearchNames(settings) : merchantLootNames(settings).filter((name) => merchantLootPolicyFilters[merchantLootDisplayAction(settings, name)]);
-    if (!searching) Object.keys(merchantLootDraft).forEach((name) => { if (!listed.includes(name) && merchantLootDraft[name].action !== merchantLootAction(settings, name)) listed.push(name); });
-    const fresh = searching ? [] : listed.filter((name) => merchantLootAction(settings, name) === "auto");
-    const rows = searching ? listed : [...fresh, ...listed.filter((name) => !fresh.includes(name))];
-    if (fresh.length) body.append(make("div", { class: "m3-loot-filter-label", text: "Found, no policy yet (" + fresh.length + ")" }));
-    if (!rows.length) body.append(make("div", { class: "m3-loot-help", text: "No items match the selected filters." }));
-    rows.forEach((name, index) => {
-      if (fresh.length && index === fresh.length) body.append(make("div", { class: "m3-loot-filter-label", text: "Policy set (" + (rows.length - fresh.length) + ")" }));
-      const action = merchantLootDisplayAction(settings, name);
-      const row = make("div", { class: "m3-loot-row" });
-      row.append(make("span", { title: "Internal item id: " + name }, make("span", { class: "m3-loot-name", text: merchantLootItemLabel(name) }), make("small", { class: "m3-loot-id", text: "[" + name + "]" })));
-      const select = make("select", { "data-merchant-loot-action": name, title: "Loot policy" });
-      [["auto", "Auto"], ["keep", "Keep"], ["bank", "Bank"], ["sell", "Sell"], ["upgrade", "Upgrade"]].forEach(([value, label]) => select.append(make("option", { value, text: label })));
-      select.value = action;
-      select.addEventListener("change", () => { captureMerchantLootDraft(body, settings); merchantLootDraft[name] = { action: select.value, excessAction: merchantLootDisplayExcessAction(settings, name), bankLimit: merchantLootDisplayBankLimit(settings, name) }; settingsDirty = true; renderActive(panel); });
-      row.append(select);
-      if (action === "upgrade") { const excess = make("select", { "data-merchant-loot-excess": name, title: "Excess action after upgrading" }); [["sell", "Excess: Sell"], ["bank", "Excess: Bank"], ["keep", "Excess: Keep"]].forEach(([value, label]) => excess.append(make("option", { value, text: label }))); excess.value = merchantLootDisplayExcessAction(settings, name); excess.addEventListener("change", () => { captureMerchantLootDraft(body, settings); merchantLootDraft[name] = { action: "upgrade", excessAction: excess.value }; settingsDirty = true; }); row.append(excess); } else if (action === "bank") {
-        const saved = merchantLootDisplayBankLimit(settings, name);
-        const held = merchantLootBankCount(name);
-        const limited = make("input", { type: "checkbox", "data-merchant-loot-limited": name, title: "Limit how many the bank may hold; anything over it is sold" });
-        const limit = make("input", { type: "number", min: "1", step: "1", "data-merchant-loot-limit": name, title: "Most to keep in the bank (now " + formatNumber(held) + ")" });
-        limited.checked = Boolean(saved);
-        limit.value = saved || "";
-        limit.hidden = !saved;
-        limited.addEventListener("change", () => {
-          limit.hidden = !limited.checked;
-          if (limited.checked && !limit.value) limit.value = String(Math.max(1, held));
-          if (limited.checked) { limit.focus(); limit.select(); }
-          settingsDirty = true;
-        });
-        limit.addEventListener("input", () => { settingsDirty = true; });
-        row.append(make("label", { class: "m3-loot-limit" }, limited, make("span", { text: "Max" }), limit));
-      } else row.append(make("span", { class: "m3-loot-id", text: "" }));
-      body.append(row);
-    });
-    const io = make("div", { class: "m3-loot-io" }); const ioArea = make("textarea", { spellcheck: false }); const ioStatus = make("div", { class: "m3-loot-help" }); const ioAction = themedButton("IMPORT TEXT", async () => { try { const parsed = merchantLootImportData(ioArea.value, settings); if (parsed.error) throw new Error(parsed.error); const names = new Set([...merchantLootNames(settings, "all"), ...Object.keys(parsed.rules)]); names.forEach((name) => { const rule = parsed.rules[name]; merchantLootSetRule(settings, name, rule ? rule.action : "auto", rule?.excessAction, rule?.bankLimit); }); await merchantLootPersist(wrapper, settings, panel, "loot"); merchantLootDraft = {}; settingsDirty = false; io.classList.remove("is-open"); renderActive(panel); statusNode(panel, "Imported " + parsed.count + " loot rules and saved to the Merchant runtime." + (parsed.skipped ? " " + parsed.skipped + " entries skipped." : "")); } catch (error) { ioStatus.textContent = error.message || "Unable to import loot rules."; } }); const ioClose = themedButton("CANCEL", () => io.classList.remove("is-open")); io.append(ioArea, ioStatus, ioAction, ioClose);
-    const actions = make("div", { class: "pi-actions", style: { flexShrink: "0", padding: "8px 12px", borderTop: "1px solid #343752", background: "#0d0d1a", marginTop: "0" } });
-    actions.append(themedButton("APPLY AND SAVE", async () => { try { captureMerchantLootDraft(body, settings); const freshContext = merchantLootContext(); const names = new Set([...merchantLootNames(freshContext.settings, "all"), ...Object.keys(merchantLootDraft)]); names.forEach((name) => { const draft = merchantLootDraft[name] || { action: merchantLootAction(freshContext.settings, name), excessAction: merchantLootExcessAction(freshContext.settings, name), bankLimit: merchantLootBankLimit(freshContext.settings, name) }; merchantLootSetRule(freshContext.settings, name, draft.action, draft.excessAction, draft.bankLimit); }); const ack = await merchantLootPersist(freshContext.wrapper, freshContext.settings, panel, "loot"); merchantLootDraft = {}; settingsDirty = false; renderActive(panel); if (ack?.ok) statusNode(panel, "Merchant V3 loot policies saved and applied to the Merchant runtime."); } catch (error) { statusNode(panel, error.message || "Unable to save Merchant V3 loot policies.", true); } }, "primary"), themedButton("CLOSE", () => panel.remove()), themedButton("EXPORT", async () => { captureMerchantLootDraft(body, settings); const text = JSON.stringify(merchantLootExportData(settings), null, 2); try { await merchantLootClipboardWrite(text); statusNode(panel, "Loot policies copied to the clipboard."); } catch (_) { ioArea.value = text; ioStatus.textContent = "Clipboard blocked. Copy the exported JSON below."; io.classList.add("is-open"); } }), themedButton("IMPORT", async () => { try { statusNode(panel, "Reading loot policies from the clipboard..."); const text = await merchantLootClipboardRead(); ioArea.value = text; ioAction.click(); } catch (_) { ioArea.value = ""; ioStatus.textContent = "Clipboard read blocked. Paste the exported JSON below."; io.classList.add("is-open"); } }));
-    content.append(body, io, actions);
+      if (answer?.ok) statusNode(panel, "Saved. The Merchant uses the new policies now.");
+    } catch (error) { statusNode(panel, error.message || "The loot policies could not be saved.", true); }
+  }
+  /** An imported list becomes unsaved changes, so it can be looked at before it is applied. */
+  function lootImport(panel, settings, text) {
+    const parsed = merchantLootImportData(text, settings);
+    if (parsed.error) return parsed.error;
+    [...new Set([...merchantLootNames(settings, "all"), ...Object.keys(parsed.rules)])].forEach((name) => lootChange(settings, name, { action: "auto", ...parsed.rules[name] }));
+    renderActive(panel);
+    statusNode(panel, `${parsed.count} rules read, ${Object.keys(merchantLootDraft).length} differ from yours${parsed.skipped ? `, ${parsed.skipped} unknown items left out` : ""}. Apply & Save keeps them.`);
+    return "";
+  }
+
+  function renderMerchantLoot(content, panel) {
+    const { settings } = merchantLootContext(), stock = lootStock(), reviewed = lootReviewed(), all = merchantLootNames(settings, "all"), wanted = merchantLootSearch.trim();
+    panel._lootSeen = lootSignature();
+    const action = (name) => merchantLootDisplayAction(settings, name), value = (name) => Number(gameCatalogItem(name)?.value) || 0, held = (name) => stock.get(name) || { bank: 0, bag: 0 };
+    const isNew = (name) => merchantLootAction(settings, name) === "auto" && !reviewed.has(name) && (held(name).bank + held(name).bag > 0) && !merchantNeverSellName(settings, name);
+    const rows = new Map(), top = make("div", { class: "gx-top" }), main = make("div", { class: "gx-main" }), chips = make("div", { class: "gx-line" }), bulk = make("div", { class: "gx-line", style: { padding: "7px 10px", border: "1px solid var(--gx-line)", borderRadius: "9px" } }), foot = make("div", { class: "gx-foot" }), list = make("div", { class: "lp-list" });
+    const count = () => LOOT_POLICIES.reduce((sum, policy) => ({ ...sum, [policy]: all.filter((name) => action(name) === policy).length }), {});
+    const fresh = all.filter(isNew);
+
+    const actions = (name) => make("div", { class: "lp-acts" }, ...LOOT_POLICIES.map((policy) => {
+      const on = action(name) === policy, button = make("button", { type: "button", class: "lp-act " + policy + (on && !(policy === "auto" && fresh.includes(name) && !merchantLootDraft[name]) ? " on" : ""), text: policy[0].toUpperCase() + policy.slice(1) });
+      button.setAttribute("aria-pressed", String(on));
+      button.addEventListener("click", () => { if (policy === "auto" && isNew(name)) { lootReview([name]); lootChange(settings, name, { action: "auto" }); renderActive(panel); return; } lootChange(settings, name, { action: policy }); redraw(name); });
+      return button;
+    }));
+    const limits = (name) => {
+      const policy = action(name);
+      if (merchantNeverSellName(settings, name)) return gxPill("Protected", "sq green");
+      if (policy === "upgrade") return gxSelect([["sell", "Excess: Sell"], ["bank", "Excess: Bank"], ["keep", "Excess: Keep"]], merchantLootDisplayExcessAction(settings, name), (excessAction) => { lootChange(settings, name, { excessAction }); redraw(name); }, true);
+      if (policy !== "bank") return make("span", { class: "t-dim", text: "—" });
+      const limit = merchantLootDisplayBankLimit(settings, name), toggle = gxSwitch(Boolean(limit), (on) => { lootChange(settings, name, { bankLimit: on ? Math.max(1, held(name).bank) : null }); redraw(name); }, limit ? "" : make("span", { class: "t-dim", text: "No limit" }), "Most the bank may hold. New finds over it are sold, what is already banked stays.");
+      if (!limit) return toggle;
+      const number = make("input", { class: "gx-input small", type: "number", min: "1", step: "1", value: limit, style: { width: "74px" }, title: "Most to keep in the bank" });
+      number.addEventListener("change", () => { lootChange(settings, name, { bankLimit: merchantLootNormalizeBankLimit(number.value) || 1 }); redraw(name); });
+      return gxLine(toggle, number);
+    };
+    const line = (name) => {
+      const own = held(name), pick = make("input", { type: "checkbox", class: "gx-check", checked: lootUi.picked.has(name), "aria-label": "Select " + merchantLootItemLabel(name) });
+      pick.addEventListener("change", () => { if (pick.checked) lootUi.picked.add(name); else lootUi.picked.delete(name); tools(); });
+      const parts = [own.bank || !own.bag ? "Bank: " + formatNumber(own.bank) : "", own.bag ? "Bags: " + formatNumber(own.bag) : "", value(name) ? compact(value(name)) + " g" : ""].filter(Boolean);
+      const row = make("div", { class: "lp-row" + (merchantLootDraft[name] ? " edited" : "") }, pick, gxPicture(name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: merchantLootItemLabel(name), title: merchantLootItemLabel(name) }), make("code", { text: name })), make("span", { text: parts.join(" · "), title: "Pieces in the bank and in the team's bags, and the item's base value" }), actions(name), limits(name));
+      rows.set(name, row);
+      return row;
+    };
+    const redraw = (name) => { const old = rows.get(name); if (old) old.replaceWith(line(name)); numbers(); bottom(); };
+    const numbers = () => {
+      const sum = count(), chip = (id, label, amount) => { const button = make("button", { type: "button", class: "lp-chip " + id + (lootUi.chip === id ? " on" : "") }, label, make("b", { text: formatNumber(amount) })); button.setAttribute("aria-pressed", String(lootUi.chip === id)); button.addEventListener("click", () => { lootUi.chip = id; lootUi.more = 0; fill(); numbers(); }); return button; };
+      chips.replaceChildren(chip("all", "All", all.length), chip("new", "New Finds", fresh.length), ...LOOT_POLICIES.map((policy) => chip(policy, policy[0].toUpperCase() + policy.slice(1), sum[policy])));
+      gxSide(panel, gxPill(formatNumber(all.length - sum.auto) + " Rules"), gxPill(sum.bank + " Bank", "gold"), gxPill(sum.sell + " Sell", "red"), gxPill(sum.upgrade + " Upgrade", "blue"));
+    };
+    const tools = () => {
+      const picked = [...lootUi.picked], set = (policy) => { picked.forEach((name) => lootChange(settings, name, { action: policy })); lootUi.picked.clear(); fill(); numbers(); bottom(); };
+      const button = (label, run) => { const node = gxButton(label, run, "small"); node.disabled = !picked.length; return node; };
+      bulk.replaceChildren(make("span", { class: "t-dim", text: picked.length + " selected" }), button("Set Keep", () => set("keep")), button("Set Bank", () => set("bank")), button("Set Sell", () => set("sell")), button("Set Upgrade", () => set("upgrade")), button("Clear", () => { lootUi.picked.clear(); fill(); }), make("span", { class: "gx-grow" }),
+        gxSelect([["name", "Sort: Name A–Z"], ["stock", "Sort: Bank stock"], ["value", "Sort: Value"], ["policy", "Sort: Policy"]], lootUi.sort, (sort) => { lootUi.sort = sort; fill(); }, true));
+    };
+    const bottom = () => {
+      const changed = Object.keys(merchantLootDraft).length, save = gxButton("Apply & Save", () => void lootSave(panel), "go");
+      save.disabled = !changed;
+      foot.replaceChildren(...(changed ? [make("span", {}, make("i", { style: { display: "inline-block", width: "8px", height: "8px", marginRight: "8px", borderRadius: "50%", background: "#fbab3b" } }), changed + " unsaved change" + (changed === 1 ? "" : "s")), gxButton("Discard", () => { merchantLootDraft = {}; settingsDirty = false; renderActive(panel); }, "link")] : [make("span", { text: "Everything is saved" })]), make("span", { class: "gx-grow" }),
+        gxButton("Import", async () => { let text = ""; try { text = await merchantLootClipboardRead(); } catch (_) { } if (lootImport(panel, settings, text)) io("", "Paste the exported list here."); }), gxButton("Export", async () => { const text = JSON.stringify(merchantLootExportData(settings), null, 2); try { await merchantLootClipboardWrite(text); statusNode(panel, "The loot policies are in your clipboard."); } catch (_) { io(text, "Copy this list."); } }), gxButton("Close", () => { panel.remove(); stopRefresh(panel); }), save);
+    };
+    const io = (text, note) => {
+      const box = make("textarea", { class: "gx-input", spellcheck: false, value: text, style: { width: "100%", minHeight: "110px" } }), hint = make("span", { class: "gx-label", text: note }), card = make("div", { class: "gx-card", style: { display: "grid", gap: "8px", flexShrink: "0" } }, hint, box, gxLine(gxButton("Read this list", () => { hint.textContent = lootImport(panel, settings, box.value) || hint.textContent; }, "go small"), gxButton("Cancel", () => card.remove(), "small")));
+      main.prepend(card);
+      box.focus();
+    };
+    const fill = () => {
+      const names = wanted ? merchantLootSearchNames(settings) : all.filter((name) => merchantLootTab === "all" || merchantLootCategory(settings, name) === merchantLootTab), listed = names.filter((name) => lootUi.chip === "all" || (lootUi.chip === "new" ? fresh.includes(name) : action(name) === lootUi.chip) || merchantLootDraft[name] && !wanted);
+      const order = { stock: (a, b) => held(b).bank - held(a).bank, value: (a, b) => value(b) - value(a), policy: (a, b) => LOOT_POLICIES.indexOf(action(a)) - LOOT_POLICIES.indexOf(action(b)) }[lootUi.sort] || (() => 0);
+      const callout = !wanted && fresh.length && ["all", "new"].includes(lootUi.chip) ? fresh.filter((name) => names.includes(name)) : [], rest = listed.filter((name) => !callout.includes(name)).sort((a, b) => order(a, b) || merchantLootItemLabel(a).localeCompare(merchantLootItemLabel(b)));
+      rows.clear();
+      list.replaceChildren(make("div", { class: "lp-head" }, make("span"), make("span"), make("span", { text: "Item" }), make("span", { text: "Stock / value" }), make("span", { text: "Policy (one-click)" }), make("span", { text: "Limit / excess" })), ...rest.map(line));
+      if (!rest.length) list.append(make("div", { class: "gx-label", style: { padding: "14px" }, text: callout.length ? "Everything else has a policy." : "No items match." }));
+      const old = main.querySelector(".lp-new");
+      if (callout.length) {
+        const box = make("section", { class: "lp-new" }, make("header", {}, make("span", { text: `NEEDS REVIEW — ${callout.length} NEW FIND${callout.length === 1 ? "" : "S"}` }), make("span", { class: "gx-grow" }), gxButton("Leave all on Auto", () => { lootReview(callout); renderActive(panel); }, "small")), ...callout.map(line));
+        if (old) old.replaceWith(box); else main.prepend(box);
+      } else old?.remove();
+      tools();
+    };
+    const search = make("input", { type: "search", class: "gx-input", placeholder: "🔍  Search every item in the game...", value: merchantLootSearch, "data-loot-search": "", style: { flex: "1", minWidth: "200px" } });
+    search.addEventListener("input", () => { merchantLootSearch = search.value; const caret = search.selectionStart; renderActive(panel); const next = panel.querySelector("[data-loot-search]"); next?.focus(); next?.setSelectionRange(caret, caret); });
+    const title = panel.querySelector(".pi-title");
+    title.title = "Only items set to Bank, or Upgrade with Excess: Bank, are ever banked. Auto keeps the Merchant's careful built-in behavior. A limit beside Bank sells new finds over it; what is already banked stays.";
+    if (!title.querySelector(".gx-tip")) title.append(make("span", { class: "gx-tip", text: "?" }));
+    top.append(gxLine(search, gxTabs([["all", "All"], ["armor", "Armor"], ["weapons", "Weapons"], ["tools", "Tools"], ["stackable", "Stackable"], ["misc", "Misc"]], merchantLootTab, (tab) => { merchantLootTab = tab; renderActive(panel); }, true)), chips);
+    main.append(bulk, list);
+    content.append(top, main, foot);
+    fill(); numbers(); bottom();
   }
   const MERCHANT_PONTY_ALWAYS = ["computer", "supercomputer"];
   function merchantPontyContext() {
@@ -4658,7 +4788,7 @@
     });
     return Array.from(names).sort((left, right) => merchantLootItemLabel(left).localeCompare(merchantLootItemLabel(right)) || left.localeCompare(right));
   }
-  let merchantUpgradeTab = "rules";
+  let merchantUpgradeTab = "stats";
   let merchantUpgradeAddSearch = "";
   const MERCHANT_EVENT_UPGRADE_PRESETS = {
     halloween: {
@@ -5115,27 +5245,135 @@
     form.style.marginBottom = "10px";
     body.append(search, form, grid);
   }
+  let merchantLabTab = "queue", merchantGoalTab = "rules";
+  const merchantLabPick = { queue: "", compound: "" }, merchantLabGold = { at: 0, spent: null };
+  const LAB_GOLD = ["Upgrade Scrolls", "Compound Scrolls", "Stat Scrolls", "Offerings", "Upgrade Goal", "Lucky Slot Search"];
+  /** What the Merchant spent on upgrades since midnight, from the ledger of the server. */
+  function labReadGold(panel) {
+    if (Date.now() - merchantLabGold.at < 60000) return;
+    merchantLabGold.at = Date.now();
+    fetch("/pi-monitor/stats?ledger=" + new Date().setHours(0, 0, 0, 0), { cache: "no-store", credentials: "same-origin" }).then((response) => response.json()).then((payload) => {
+      if (!payload.ok) return;
+      merchantLabGold.spent = LAB_GOLD.reduce((sum, name) => sum + number(payload.spending?.[name]), 0);
+      if (panel.isConnected && !settingsDirty) renderActive(panel, true);
+    }).catch(() => { });
+  }
+  /** The next step of an item the way the Merchant does it: his scroll, the offering, the chance, and what holds it up. Follows craftRuleFor in MerchantCraftLedger.58.js. */
+  function labStep(kind, id, level, rule, policy, stock) {
+    const meta = merchantItemMeta(id), grade = meta.grades.filter((from) => level >= from).length, base = MERCHANT_CRAFT_CHANCES[kind][meta.gradeAtZero][level] || 0;
+    const auto = merchantUpgradeIsAuto(rule), cheap = MERCHANT_CHEAP_ITEMS.includes(id) && auto, minimum = cheap ? 0 : number(rule.minChance ?? 1) * 100, rareOk = policy[kind === "compound" ? "allowRareCompoundScroll" : "allowRareScroll"];
+    const offering = rule.offering && !auto ? rule.offering : meta.gradeAtZero >= 2 ? MERCHANT_OFFERINGS.map(([name]) => name).find((name) => policy.offerings[name] && stock(name)) || "offeringp" : "", chance = (scroll) => Math.min(100, scroll > grade ? base * 1.2 + 1 : base);
+    let scroll = Math.max(grade, auto || offering ? (level >= 3 ? 1 : 0) : chance(grade) < number(rule.higherScrollAt) * 100 ? grade + 1 : grade);
+    while (auto && scroll < 2 && chance(scroll) < minimum && (scroll + 1 < 2 || rareOk)) scroll += 1;
+    const use = offering && chance(scroll) < 90 ? offering : "", prefix = kind === "compound" ? "cscroll" : "scroll";
+    const hold = grade > 2 ? "NEEDS T" + grade : scroll === 2 && grade === 2 && !rareOk ? "T2 IS OFF" : chance(scroll) < minimum - 0.01 && !use ? "UNDER MIN %" : scroll === 2 && !stock(prefix + 2) ? "NEED T2" : "";
+    return { scroll, item: prefix + scroll, offering: use, chance: chance(scroll), hold, minimum };
+  }
+  function labStock() {
+    const stock = lootStock();
+    return (name) => (stock.get(name)?.bank || 0) + (stock.get(name)?.bag || 0);
+  }
+  /** Everything the rules can still improve, the ready ones first. */
+  function labQueue(kind, draft) {
+    const stock = labStock(), found = new Map(), rules = new Map(draft[kind].map((rule) => [String(rule.name), rule]));
+    merchantUpgradeOwnedCounts().forEach((own, id) => own.items.forEach((item) => {
+      const rule = rules.get(id);
+      if (!rule || item.level >= number(rule.maxLevel) || !merchantItemMeta(id)) return;
+      const key = id + "+" + item.level, job = found.get(key) || { key, id, level: item.level, rule, kind, bag: 0, bank: 0 };
+      job[item.loc] += item.q;
+      found.set(key, job);
+    }));
+    return [...found.values()].map((job) => ({ ...job, count: kind === "compound" ? Math.floor((job.bag + job.bank) / 3) : job.bag + job.bank, step: labStep(kind, job.id, job.level, job.rule, draft.policy, stock) }))
+      .filter((job) => job.count > 0).sort((a, b) => Number(Boolean(a.step.hold)) - Number(Boolean(b.step.hold)) || b.step.chance - a.step.chance || merchantLootItemLabel(a.id).localeCompare(merchantLootItemLabel(b.id)));
+  }
+  const labActivity = () => { const status = savedRecord(MERCHANT_NAME + ".CaracAL.Dashboard.v2")?.status || publisherEntry(MERCHANT_NAME, "Dashboard.v2")?.value?.status; return isObject(status) ? status.text || status.phase : status; };
+  const labSignature = () => JSON.stringify([merchantLabTab, labActivity(), entry("CaracAL.Bank.v2")?.value?.updatedAt, merchantReadUpgraderStats()?.attempts, entry(UPGRADE_GOAL_STATUS_KEY)?.value?.updatedAt, entry(MERCHANT_SETTINGS_KEY)?.value?.updatedAt, characterStateFor(MERCHANT_NAME)?.inventory?.used, Math.floor(Date.now() / 60000)]);
+  /** Changes one saved setting at once, without touching what is still being edited in the rules. */
+  async function labSave(panel, change, message) {
+    try {
+      const { wrapper, settings } = merchantLootContext();
+      change(settings.production);
+      const answer = await merchantLootPersist(wrapper, settings, panel, "upgrade");
+      if (!settingsDirty) merchantUpgradeDraft = null;
+      activeSnapshot = await readSnapshot();
+      renderActive(panel);
+      if (answer?.ok) statusNode(panel, message);
+    } catch (error) { statusNode(panel, error.message || "That could not be saved.", true); }
+  }
+  function labToggle(panel, on) {
+    if (!on && !window.confirm("Pause all upgrades and compounds? The Merchant goes on with his other work.")) return;
+    void labSave(panel, (production) => { production.enabled = on; }, on ? "The Merchant upgrades again." : "Upgrades and compounds are paused.");
+  }
+  function labHeader(panel, on, activity) {
+    const toggle = make("button", { type: "button", class: "gx-pill " + (on ? "green" : "red"), title: on ? "Click to pause upgrades and compounds" : "Click to let the Merchant upgrade again" }, "Auto-Upgrade: ", make("b", { text: on ? "ON" : "OFF" }));
+    toggle.addEventListener("click", () => labToggle(panel, !on));
+    const doing = make("span", { class: "gx-pill", title: String(activity || ""), style: { maxWidth: "300px" } }, make("i", { class: "t-green" }), make("span", { text: "Merchant: " + (activity || "no report"), style: { overflow: "hidden", textOverflow: "ellipsis" } }));
+    gxSide(panel, doing, toggle);
+  }
+  function labStats(panel) {
+    labReadGold(panel);
+    const stock = labStock(), stats = merchantReadUpgraderStats(), prefix = merchantLabTab === "compound" ? "cscroll" : "scroll", today = new Date().setHours(0, 0, 0, 0), history = Array.isArray(stats?.history) ? stats.history : [], recent = history.filter((item) => number(item.t) >= today);
+    const ok = recent.filter((item) => item.ok).length, essence = stock("offering") + stock("offeringx");
+    return make("div", { class: "gx-stats" }, gxStat((prefix === "scroll" ? "Scrolls" : "Compound scrolls") + " T0 / T1 / T2", [0, 1, 2].map((grade) => formatNumber(stock(prefix + grade))).join(" · "), "", "", true),
+      gxStat("Offerings stock", make("span", {}, make("span", { class: "t-purple", text: essence + " Primordial" }), ` · ${stock("offeringp")} Primling`), "", "", true),
+      gxStat("Success today", recent.length ? `${(ok / recent.length * 100).toFixed(1)}% (${ok} / ${recent.length})` : "none yet", recent.length ? "t-green" : "t-dim", "", true),
+      gxStat("Gold spent today", merchantLabGold.spent === null ? "…" : merchantLabGold.spent ? "-" + compact(merchantLabGold.spent) : "0", merchantLabGold.spent ? "t-red" : "", "", true));
+  }
+  function labQueueRender(main, panel, draft, on) {
+    const kind = merchantLabTab === "compound" ? "compound" : "upgrade", jobs = labQueue(kind, draft), goal = entry(UPGRADE_GOAL_STATUS_KEY)?.value, running = isObject(goal) && !goal.finishedAt ? goal : null;
+    const history = (merchantReadUpgraderStats()?.history || []).filter((item) => item.k === kind), last = history[history.length - 1], fresh = last && Date.now() - number(last.t) < 90000 ? last : null;
+    const busy = (job) => running ? running.name === job.id && kind === "upgrade" : fresh && fresh.n === job.id && (fresh.l === job.level || fresh.ok && fresh.l + 1 === job.level), working = jobs.find(busy), rows = working ? [working, ...jobs.filter((job) => job !== working)] : jobs;
+    const chosen = rows.find((job) => job.key === merchantLabPick[merchantLabTab]) || rows[0], tier = (job) => "T" + job.step.scroll, name = (job) => merchantLootItemLabel(job.id);
+    const bench = make("section", { class: "gx-card", style: { display: "grid", gap: "11px" } }, make("div", { class: "gx-h", text: "Active workbench" })), list = make("section", { class: "gx-card", style: { display: "grid", gap: "8px" } }, make("div", { class: "gx-h", text: `Queue (${jobs.length} item${jobs.length === 1 ? "" : "s"})` }));
+    if (!chosen) bench.append(make("div", { class: "gx-label", text: "Nothing in the bank or the bags is ready for your rules. New finds appear here by themselves." }));
+    else {
+      const { step, id, level } = chosen, lucky = kind === "upgrade" && draft.policy.slotMode !== "off" && entry(MERCHANT_NAME + ".LuckySlotCalibration.status")?.value?.found ? 2 : 0, chance = Math.min(100, step.chance + lucky);
+      const goto = make("span", { class: "gx-pic box to", style: { width: "76px", height: "76px" } }, gxPicture(id, 58), make("b", { text: "+" + (level + 1) }));
+      bench.append(make("div", { class: "ul-forge" }, gxPicture(id, 76, { box: true }), make("span", { text: "→" }), goto), make("div", { style: { textAlign: "center" }, text: `${name(chosen)} +${level}${kind === "compound" ? " ×3" : ""}` }));
+      bench.append(make("div", { class: "gx-select gx-line", title: "The Merchant picks the scroll by your rules. Rare scrolls are allowed in Goals & Rules." }, gxPicture(step.item, 22), make("span", { class: "t-dim", text: "Scroll:" }), `${["Normal", "High-Grade", "Rare"][step.scroll] || "Legendary"} (${tier(chosen)}) · ${formatNumber(labStock()(step.item))} in stock`));
+      const offering = gxSelect([["auto", "Offering: Auto" + (step.offering && merchantUpgradeIsAuto(chosen.rule) ? " (" + merchantLootItemLabel(step.offering) + ")" : "")], ["", "Offering: None"], ...MERCHANT_OFFERINGS.map(([value, label]) => [value, "Offering: " + label])], merchantUpgradeIsAuto(chosen.rule) ? "auto" : chosen.rule.offering || "", (value) => void labSave(panel, (production) => {
+        const rule = production[kind + "Rules"].find((item) => item.name === id);
+        if (!rule) return;
+        rule.auto = value === "auto";
+        if (value && value !== "auto") rule.offering = value; else delete rule.offering;
+      }, `Offering for ${name(chosen)} saved.`));
+      offering.title = "Saved at once for this item";
+      const bar = gxBar(chance, "linear-gradient(90deg,#4ade80,var(--gx-lime))");
+      bench.append(offering, make("div", {}, make("div", { style: { marginBottom: "6px" } }, make("span", { class: "t-dim", text: "Success chance: " }), make("b", { text: "about " + chance.toFixed(1) + "%" }), lucky ? make("span", { class: "t-green", text: " (+2% lucky slot)" }) : null, step.offering ? make("span", { class: "t-green", text: " + " + merchantLootItemLabel(step.offering) }) : null), bar));
+      if (step.hold) bench.append(make("div", { class: "t-gold", text: { "T2 IS OFF": "This step needs a Rare scroll. Allow them in Goals & Rules.", "UNDER MIN %": `Under the ${Math.round(step.minimum)}% you set for it, so the Merchant leaves it.`, "NEED T2": "The Merchant buys the Rare scroll he needs, with gold from the bank." }[step.hold] || "Legendary scrolls are never used." }));
+      const banked = kind === "upgrade" ? upgradeGoalBanked().find((item) => item.name === id && item.from === level && level + 1 <= item.top) : null, once = gxButton("Upgrade Once", () => {
+        const cap = Math.ceil(upgradeGoalBankEstimate(banked, level + 1).gold * 3 / 10000) * 10000;
+        if (window.confirm(`Upgrade one ${name(chosen)} from +${level} to +${level + 1} now? The chance is about ${chance.toFixed(0)}%, a failure destroys it. Scrolls cost at most ${formatNumber(cap)} gold.`)) void upgradeGoalSend(panel, { op: "start", name: id, banked: true, from: level, level: level + 1, count: 1, maxGold: cap });
+      }, "go");
+      once.disabled = !banked || Boolean(running) || step.scroll > 2;
+      once.title = running ? "The Merchant is busy with: " + (running.step || running.name) : banked ? "One try on a piece from the bank, whatever its Min % is" : "Only plain pieces in the bank";
+      const pause = gxButton(on ? "Pause" : "Resume", () => labToggle(panel, !on)), skip = gxButton("Skip", () => { merchantLabPick[merchantLabTab] = rows[(rows.indexOf(chosen) + 1) % rows.length].key; renderActive(panel); });
+      skip.title = "Look at the next item";
+      if (kind === "compound") bench.append(make("div", { class: "gx-label", text: "The Merchant merges ready sets by himself on his next round." }));
+      const buttons = make("div", { style: { display: "grid", gap: "9px", gridTemplateColumns: kind === "upgrade" ? "minmax(0,1.6fr) auto auto" : "1fr 1fr" } }, kind === "upgrade" ? once : null, pause, skip);
+      bench.append(buttons);
+    }
+    rows.slice(0, 60).forEach((job) => {
+      const [tone, text] = busy(job) ? ["lime", "UPGRADING"] : !on ? ["", "PAUSED"] : job.step.hold ? ["gold", job.step.hold] : ["blue", "QUEUED"];
+      const row = make("button", { type: "button", class: "gx-item" + (job === chosen ? " pick" : "") }, gxPicture(job.id, 36), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: name(job) + (job.count > 1 || kind === "compound" ? ` (x${kind === "compound" ? job.count * 3 : job.count})` : "") }), make("small", { text: `+${job.level} → +${job.level + 1}` })),
+        gxLine(gxPill(`${kind === "compound" ? "Compound " : ""}${tier(job)}${job.step.offering ? " + " + (job.step.offering === "offeringp" ? "Prim." : "Off.") : ""}`, "blue"), gxPill(text, tone)));
+      row.addEventListener("click", () => { merchantLabPick[merchantLabTab] = job.key; renderActive(panel); });
+      list.append(row);
+    });
+    history.slice(-6).reverse().forEach((item) => list.append(make("div", { class: "gx-item" }, gxPicture(item.n, 36), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: merchantLootItemLabel(item.n) }), make("small", { text: `+${item.l} → +${item.l + 1} · ${ago(item.t)}` })), gxPill(item.ok ? "DONE · +" + (item.l + 1) : "FAILED", item.ok ? "green" : "red"))));
+    main.append(labStats(panel), make("div", { class: "gx-two" }, bench, list));
+  }
+
   function renderMerchantUpgrade(content, panel) {
     const context = merchantLootContext();
     const draft = merchantUpgradeDraftRules(context);
     let ownedCounts = merchantUpgradeOwnedCounts();
-    if (panel) {
-      Object.assign(panel.style, {
-        resize: "both",
-        overflow: "hidden",
-        minWidth: "680px",
-        minHeight: "440px",
-        display: "flex",
-        flexDirection: "column",
-      });
-    }
-    Object.assign(content.style, {
-      flex: "1",
-      minHeight: "0",
-      display: "flex",
-      flexDirection: "column",
-      overflow: "hidden",
-    });
+    const on = context.settings.production?.enabled !== false, main = make("div", { class: "gx-main" });
+    panel._labSeen = labSignature();
+    labHeader(panel, on, labActivity());
+    content.append(make("div", { class: "gx-top" }, gxTabs([["queue", `Upgrade Queue (${labQueue("upgrade", draft).length})`], ["compound", `Compound Queue (${labQueue("compound", draft).length})`], ["goals", "Goals & Rules"], ["history", "History & Luck"]], merchantLabTab, (tab) => { merchantLabTab = tab; renderActive(panel); })), main);
+    if (["queue", "compound"].includes(merchantLabTab)) { labQueueRender(main, panel, draft, on); return; }
+    merchantUpgradeTab = merchantLabTab === "history" ? "stats" : merchantGoalTab;
     const body = make("div", { class: "m3-upgrade-body" });
     Object.assign(body.style, {
       flex: "1",
@@ -5146,14 +5384,8 @@
       paddingBottom: "8px",
     });
 
-    const tabBar = make("div", { style: { display: "flex", gap: "6px", marginBottom: "10px", borderBottom: "1px solid #343752", paddingBottom: "8px", flexWrap: "wrap" } });
-    [["rules", "Rules (" + (draft.upgrade.length + draft.compound.length) + ")"], ["goal", "Manual"], ["statscrolls", "Stat scrolls"], ["policy", "Safety & Scrolls"], ["stats", "Queue & Stats"]].forEach(([id, label]) => {
-      const btn = themedButton(label, () => { merchantUpgradeTab = id; renderActive(panel); }, merchantUpgradeTab === id ? "primary" : "normal");
-      btn.style.padding = "4px 10px";
-      tabBar.append(btn);
-    });
-    body.append(tabBar);
-
+    if (merchantLabTab === "goals") main.append(gxTabs([["rules", `Rules (${draft.upgrade.length + draft.compound.length})`], ["goal", "Manual"], ["statscrolls", "Stat scrolls"], ["policy", "Safety & Scrolls"]], merchantGoalTab, (tab) => { merchantGoalTab = tab; renderActive(panel); }, true));
+    else main.append(labStats(panel));
     if (merchantUpgradeTab === "goal") {
       panel._upgradeGoalSeen = upgradeGoalSignature();
       upgradeGoalRender(body, panel, context.settings);
@@ -5284,45 +5516,6 @@
       );
       body.append(grid);
     } else {
-      const ruleById = new Map();
-      draft.upgrade.forEach((r) => ruleById.set(String(r.name), { kind: "upgrade", max: Number(r.maxLevel) || 7 }));
-      draft.compound.forEach((r) => ruleById.set(String(r.name), { kind: "compound", max: Number(r.maxLevel) || 3 }));
-      const queueMap = new Map();
-      ownedCounts.forEach((info, id) => {
-        const rule = ruleById.get(id);
-        if (!rule) return;
-        info.items.forEach((it) => {
-          if (it.level >= rule.max) return;
-          const k = id + "|" + it.level;
-          const cur = queueMap.get(k) || { id, level: it.level, kind: rule.kind, bag: 0, bank: 0 };
-          cur[it.loc] += it.q;
-          queueMap.set(k, cur);
-        });
-      });
-      const jobs = Array.from(queueMap.values())
-        .map((j) => {
-          const total = j.bag + j.bank;
-          const count = j.kind === "compound" ? Math.floor(total / 3) : total;
-          return { ...j, total, jobs: count };
-        })
-        .filter((j) => j.jobs > 0)
-        .sort((a, b) => a.level - b.level || merchantLootItemLabel(a.id).localeCompare(merchantLootItemLabel(b.id)));
-      const qSec = make("div", { class: "m3-upgrade-section", style: { marginTop: "0", borderTop: "none", paddingTop: "0" } }, make("div", { class: "m3-upgrade-title", text: "Live Batch Queue (" + jobs.reduce((n, j) => n + j.jobs, 0) + " ready job(s))" }));
-      if (!jobs.length) {
-        qSec.append(make("div", { class: "m3-production-empty", text: "No unlocked bag/bank items currently ready for your active rules." }));
-      } else {
-        jobs.slice(0, 40).forEach((j) => {
-          const row = make("div", { style: { display: "flex", alignItems: "center", gap: "8px", padding: "3px 6px", borderBottom: "1px solid #24263a" } });
-          row.append(
-            merchantUpgradeSmallIcon(merchantItemMeta(j.id)?.skin || j.id, 20),
-            make("span", { text: merchantLootItemLabel(j.id) + " +" + j.level + " → +" + (j.level + 1), style: { flex: "1", fontSize: "11px" } }),
-            make("span", { text: `${j.jobs} ${j.kind === "compound" ? "merge" : "upg"}${j.jobs > 1 ? "s" : ""} (${j.bag} bag / ${j.bank} bank)`, style: { fontSize: "10px", color: "#8ef1ff" } }),
-          );
-          qSec.append(row);
-        });
-      }
-      body.append(qSec);
-
       const st = merchantReadUpgraderStats();
       const runStore = merchantReadUpgraderRuns();
       const slotMode = draft.policy?.slotMode || "calibration";
@@ -5500,8 +5693,8 @@
       }
     }
 
-    const actions = make("div", { class: "pi-actions", style: { flexShrink: "0", padding: "8px 12px", borderTop: "1px solid #343752", background: "#0d0d1a", marginTop: "0" } });
-    if (!["goal", "statscrolls"].includes(merchantUpgradeTab)) actions.append(themedButton("APPLY AND SAVE", async () => {
+    const actions = make("div", { class: "gx-foot" }, make("span", { class: "gx-grow" }), gxButton("Close", () => { panel.remove(); stopRefresh(panel); }));
+    if (["rules", "policy"].includes(merchantUpgradeTab)) actions.append(gxButton("Apply & Save", async () => {
       try {
         const fresh = merchantLootContext();
         await merchantUpgradePersist(fresh, draft);
@@ -5511,9 +5704,9 @@
         renderActive(panel);
         if (ack?.ok) statusNode(panel, "Merchant upgrade & compound rules saved and applied to the Merchant runtime.");
       } catch (error) { statusNode(panel, error.message || "Unable to save Merchant upgrade rules.", true); }
-    }, "primary"));
-    actions.append(themedButton("CLOSE", () => panel.remove()));
-    content.append(body, actions);
+    }, "go"));
+    main.append(body);
+    content.append(actions);
     if (merchantUpgradeTab === "rules" && panel.upgradeScroll) {
       body.querySelector(".m3-upgrade-rules").scrollTop = panel.upgradeScroll[0];
       body.querySelector(".m3-upgrade-results").scrollTop = panel.upgradeScroll[1];
@@ -8823,7 +9016,71 @@
        if (node) node.scrollTop = top;
      });
    }
-   /** Draws the window again. `auto`: the page does it by itself, so everything stays scrolled where it is. */
+   const gxTabs = (list, active, pick, dark = false) => make("div", { class: "gx-tabs" + (dark ? " dark" : ""), role: "tablist" }, ...list.map(([id, label]) => {
+    const button = make("button", { type: "button", class: id === active ? "on" : "", role: "tab", text: label });
+    button.setAttribute("aria-selected", String(id === active));
+    button.addEventListener("click", () => { if (id !== active) pick(id); });
+    return button;
+  }));
+  const gxPill = (text, tone = "") => make("span", { class: "gx-pill " + tone, text });
+  const gxDot = (text, tone) => make("span", { class: "gx-pill " + tone }, make("i"), text);
+  const gxButton = (text, run, kind = "") => { const button = make("button", { type: "button", class: "gx-btn " + kind, text }); button.addEventListener("click", run); return button; };
+  const gxStat = (label, value, tone = "", detail = "", words = false) => make("div", { class: "gx-stat" }, make("span", { text: label }), make("strong", { class: tone + (words ? " text" : "") }, value), detail ? make("small", { text: detail }) : null);
+  const gxLine = (...children) => make("div", { class: "gx-line" }, ...children);
+  const gxBar = (share, color = "", kind = "") => { const fill = make("i"); fill.style.width = Math.max(0, Math.min(100, share || 0)) + "%"; if (color) fill.style.background = color; return make("div", { class: "gx-bar " + kind }, fill); };
+  const gxSelect = (options, value, change, small = false) => { const select = make("select", { class: "gx-select" + (small ? " small" : "") }, ...options.map(([id, label]) => make("option", { value: id, text: label }))); select.value = value; select.addEventListener("change", () => change(select.value)); return select; };
+  function gxSwitch(on, change, label = "", title = "") {
+    const button = make("button", { type: "button", class: "gx-switch" + (on ? " on" : ""), role: "switch", title }, make("i"), label);
+    button.setAttribute("aria-checked", String(Boolean(on)));
+    if (!label) button.setAttribute("aria-label", title);
+    button.addEventListener("click", () => change(!on));
+    return button;
+  }
+  /** An item or monster in a square of its own. The game draws both at one size, so the picture is scaled. */
+  function gxPicture(id, size = 34, { box = false, monster = false } = {}) {
+    const item = monster ? null : gameCatalogItem(id), picture = monster ? gameIcon(trioGameData.bestiary.find((entry) => entry.id === id)?.skin || id) : gameIcon(item?.skin || id, "pi-catalog-icon", { name: id });
+    picture.style.transform = `scale(${(size / (box ? 48 : 40)).toFixed(2)})`;
+    return make("span", { class: "gx-pic" + (box ? " box" : ""), style: { width: size + "px", height: size + "px" } }, picture);
+  }
+  function gxAvatar(name, size = 42) {
+    const box = make("span", { class: "gx-pic", style: { width: size + "px", height: size + "px" } }), avatar = window.caracalAvatar?.(name, size);
+    box.append(avatar || name.slice(-3));
+    return box;
+  }
+  function gxArea(points) {
+    const space = "http://www.w3.org/2000/svg", svg = document.createElementNS(space, "svg"), add = (tag, attributes) => { const node = document.createElementNS(space, tag); Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, value)); svg.append(node); };
+    svg.setAttribute("class", "gx-area"); svg.setAttribute("viewBox", "0 0 600 92"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("aria-hidden", "true");
+    [2, 24, 46, 68, 90].forEach((y) => add("line", { class: "g", x1: 0, x2: 600, y1: y, y2: y }));
+    if (points.length < 2) return svg;
+    const from = points[0][0], span = points[points.length - 1][0] - from || 1, most = Math.max(1, ...points.map((point) => point[1])), line = points.map(([at, value]) => `${((at - from) / span * 600).toFixed(1)},${(88 - value / most * 78).toFixed(1)}`).join(" ");
+    add("polygon", { class: "a", points: `0,90 ${line} 600,90` });
+    add("polyline", { class: "l", points: line });
+    return svg;
+  }
+  /** Puts the pills at the right end of a window's title line. */
+  function gxSide(panel, ...pills) { panel.querySelector(".gx-side")?.replaceChildren(...pills.filter(Boolean)); }
+  function gxTable(heads, rows, columns) {
+    return make("div", { class: "gx-table", style: { gridTemplateColumns: columns } }, ...heads.map((head) => make("span", { class: "th", text: head })), ...rows.flat().map((cell) => cell?.nodeType ? cell : make("span", { text: safeText(cell) })));
+  }
+  const gxTab = {};
+  const GX_WINDOWS = {
+    "merchant-loot": ["", "Merchant Loot Policies", 1010, "min(86vh,820px)"], "merchant-upgrade": ["⚒️", "Merchant Upgrades & Compound Lab", 960, "min(86vh,800px)"],
+    "trio-combat": ["⚔️", "Trio Combat & DPS", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 960],
+    "trio-map": ["🗺️", "World Map", 940], "trio-supply": ["🧪", "Resupply", 740], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session Replay", 640, "min(80vh,720px)"],
+    "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600],
+  };
+  /** Gives a window the look of the new design: its icon and title, a place for pills, and its size. */
+  function gxDress(panel, id) {
+    const [icon, title, width, height] = GX_WINDOWS[id], head = panel.querySelector(".pi-head"), saved = parseJson(window.localStorage.getItem(layoutKeyOf(panel)) || "null");
+    panel.classList.add("gx-window");
+    head.querySelector(".pi-title").textContent = (icon ? icon + " " : "") + title;
+    head.insertBefore(make("div", { class: "gx-side" }), head.lastElementChild);
+    if (!Number.isFinite(saved?.width)) panel.style.width = `min(${width}px, calc(100vw - 30px))`;
+    if (!Number.isFinite(saved?.height)) panel.style.height = height || "auto";
+    Object.assign(panel.style, { maxHeight: "calc(100vh - max(12px, 7vh) - 12px)", minHeight: "0", minWidth: "min(390px, calc(100vw - 30px))" });
+    if (!Number.isFinite(saved?.left)) Object.assign(panel.style, { right: "auto", left: Math.max(12, (window.innerWidth - Math.min(width, window.innerWidth - 30)) / 2) + "px", top: "max(12px, 7vh)" });
+  }
+
   const savedRecord = (key) => parseJson(activeSnapshot?.entries?.[key]) || null;
   const compact = (value) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Number(value) || 0);
   const ago = (at) => merchantDuration(Date.now() - at) + " ago";
@@ -8850,23 +9107,24 @@
     const from = points[0], to = points[points.length - 1];
     return points.length > 1 && to[0] - from[0] >= 60000 ? Math.max(0, to[1] - from[1]) / (to[0] - from[0]) * 3600000 : null;
   }
-  function panelTable(heads, rows, columns) {
-    const table = make("div", { style: { display: "grid", gridTemplateColumns: columns, gap: "5px 10px", alignItems: "center" } });
-    heads.forEach((head) => table.append(make("span", { class: "pi-muted", text: head })));
-    rows.flat().forEach((cell) => table.append(cell?.nodeType ? cell : make("span", { text: safeText(cell), style: { overflow: "hidden", textOverflow: "ellipsis" } })));
-    return table;
-  }
-  function panelIcon(name, size = 24) {
-    const icon = gameIcon(gameCatalogItem(name)?.skin || name, "pi-catalog-icon", { name });
-    Object.assign(icon.style, { width: size + "px", height: size + "px", flex: "none" });
-    return icon;
-  }
-  const panelRow = (...children) => make("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", margin: "6px 0" } }, ...children);
-  const panelTiles = (...tiles) => make("div", { class: "pi-stats-tiles", style: { margin: "6px 0" } }, ...tiles);
+  const panelButton = (text, run, kind) => gxButton(text === text.toUpperCase() ? text[0] + text.slice(1).toLowerCase() : text, run, kind === "primary" ? "go" : "");
+  const panelCard = (title) => make("section", { class: "gx-card", style: { display: "grid", gap: "9px" } }, title ? make("div", { class: "gx-h", text: title }) : null);
+  const panelTile = (label, value, detail) => gxStat(label, String(value), "", detail, String(value).length > 9);
+  const panelTiles = (...tiles) => make("div", { class: "gx-stats" }, ...tiles);
 
-  function renderCombatPanel(content) {
-    const body = make("div", { class: "pi-body" }), records = new Map();
-    const team = activeTrioTeam().map((member) => ({ ...member, data: trioStatsRecord(member.name), state: stateFor(member.name) }));
+  const CLASS_COLORS = { warrior: "#fb5a5a", ranger: "#1fdc7c", priest: "#26aef7", mage: "#b17bff", rogue: "#f5a53c" };
+  const className = (ctype) => ctype ? ctype[0].toUpperCase() + ctype.slice(1) : "";
+  /** The two parts of a window in the new design: what stays at the top, and what scrolls. */
+  function gxFrame(content, ...top) {
+    const main = make("div", { class: "gx-main" });
+    if (top.length) content.append(make("div", { class: "gx-top" }, ...top));
+    content.append(main);
+    return main;
+  }
+  const gxPanelTabs = (panel, id, list) => gxTabs(list, gxTab[id] ||= list[0][0], (tab) => { gxTab[id] = tab; renderActive(panel); });
+
+  function renderCombatPanel(content, panel) {
+    const records = new Map(), team = activeTrioTeam().map((member) => ({ ...member, data: trioStatsRecord(member.name), state: stateFor(member.name) })), limits = trioValues(stateFor(LEADER_NAME));
     team.forEach(({ data }) => Object.entries(isObject(data?.damage) ? data.damage : {}).forEach(([name, value]) => {
       const at = timestamp(data.updatedAt), damage = number(value.damage) + number(value.damageReturn) + number(value.reflect);
       if (at > (records.get(name)?.at || 0)) records.set(name, { at, damage, heal: number(value.heal), since: timestamp(value.since) });
@@ -8876,24 +9134,25 @@
       const dps = record && liveRate(member.name + ":damage", record.at, record.damage), hps = record && liveRate(member.name + ":heal", record.at, record.heal);
       const xp = recentPerHour(member.data, "xp"), left = number(member.state.max_xp) - number(member.state.xp);
       return { ...member, live: dps !== null && dps !== undefined, dps: dps ?? (record ? record.damage / seconds : 0), hps: hps ?? (record ? record.heal / seconds : 0), xp, gold: recentPerHour(member.data, "gold"),
-        kills: recentPerHour(member.data, "kills"), eta: xp > 0 && left > 0 ? left / xp * 3600000 : null };
+        kills: recentPerHour(member.data, "kills"), eta: xp > 0 && left > 0 ? left / xp * 3600000 : null, ctype: member.state.ctype || characterStateFor(member.name).ctype };
     });
-    const sum = (key) => rows.reduce((total, row) => total + (row[key] || 0), 0), most = Math.max(1, ...rows.map((row) => row.dps)), healed = Math.max(1, ...rows.map((row) => row.hps));
-    body.append(panelTiles(trioStatsTile("Party DPS", compact(sum("dps")), rows.every((row) => row.live) ? "last minutes" : "long-term average until a minute is measured", "#8a4a2c"),
-      trioStatsTile("Healing / s", compact(sum("hps")), "", "#8b3d6d"), trioStatsTile("Kills / hour", compact(Math.max(0, ...rows.map((row) => row.kills || 0))), "last 30 minutes"),
-      trioStatsTile("XP / hour", compact(sum("xp")), "all three, last 30 minutes", "#3b8d9b"), trioStatsTile("Gold / hour", compact(sum("gold")), "looted, last 30 minutes", "#8a7a2c"),
-      trioStatsTile("Fighting", monsterTitle(stateFor(LEADER_NAME).targetType || "") || "nothing", stateFor(LEADER_NAME).map || "")));
-    rows.forEach((row) => {
-      const box = section(row.name + " · level " + (row.state.level || "?"));
-      box.append(bar("DPS", row.dps, most, "#a4502c", compact(row.dps) + (sum("dps") ? " · " + Math.round(row.dps / sum("dps") * 100) + "%" : "")), bar("Healing / s", row.hps, healed, "#8b3d6d", compact(row.hps)),
-        make("div", { class: "pi-muted", text: `${row.xp === null ? "—" : compact(row.xp)} XP/h · next level in ${row.eta === null ? "—" : merchantDuration(row.eta)} · ${row.gold === null ? "—" : compact(row.gold)} gold/h` }));
-      body.append(box);
-    });
-    const graphs = make("div", { class: "pi-stats-graphs" });
-    graphs.append(make("section", {}, make("div", { class: "pi-stats-caption", text: "Gold / hour, last hour" }), trioStatsSparkline(trioStatsRateSeries(team, "gold"), "#e5c23c")),
-      make("section", {}, make("div", { class: "pi-stats-caption", text: "XP / hour, last hour" }), trioStatsSparkline(trioStatsRateSeries(team, "xp"), "#51d2e1")));
-    body.append(graphs, panelRow(themedButton("ALL STATS", () => openDashboard("trio-stats")), themedButton("BIG GRAPHS", () => openDashboard("trio-graphs"))));
-    content.append(body);
+    const sum = (key) => rows.reduce((total, row) => total + (row[key] || 0), 0), next = rows.filter((row) => row.eta).sort((a, b) => a.eta - b.eta)[0], tab = gxTab["trio-combat"] || "dps";
+    const pots = (row) => [number(row.state.hpPotionCount), number(row.state.mpPotionCount)], supply = Math.min(100, ...rows.flatMap(pots).map((count) => count / Math.max(1, limits.potionTarget) * 100));
+    const main = gxFrame(content, gxPanelTabs(panel, "trio-combat", [["dps", "Live DPS"], ["xp", "XP & Gold"], ["potions", "Potions"]])), line = (row, pill, value, share, color, extra) => make("div", { style: { display: "flex", gap: "13px", alignItems: "center" } }, gxAvatar(row.name, 42),
+      make("div", { style: { flex: "1", minWidth: "0" } }, make("div", { class: "gx-line", style: { marginBottom: "6px" } }, make("b", { text: `${className(row.ctype) || row.name} · Lv.${row.state.level || "?"}`, title: row.name }), pill, make("span", { class: "gx-grow" }), make("b", { text: value, style: { fontFamily: "ui-monospace,Consolas,monospace" } }), extra ? make("span", { class: "t-dim", text: extra }) : null), gxBar(share, color)));
+    main.append(make("div", { class: "gx-stats" }, gxStat("Party DPS", formatNumber(Math.round(sum("dps"))) + " /s", "t-lime", rows.every((row) => row.live) ? "" : "average until a minute is measured"), gxStat("XP / Hour", compact(sum("xp")), "t-cyan", next ? `Lv.${number(next.state.level) + 1} in ${merchantDuration(next.eta)}` : ""), gxStat("Gold / Hour", compact(sum("gold")), "t-gold")));
+    if (tab === "potions") {
+      rows.forEach((row) => { const [hp, mp] = pots(row), low = Math.min(hp, mp); main.append(line(row, low <= limits.potionRestockAt ? gxPill("Restocking", "gold") : null, `${formatNumber(hp)} HP · ${formatNumber(mp)} MP`, low / Math.max(1, limits.potionTarget) * 100, low <= limits.potionRestockAt ? "#fbbf3b" : CLASS_COLORS[row.ctype])); });
+      main.append(make("div", { class: "gx-label", text: `Restocked at ${formatNumber(limits.potionRestockAt)} up to ${formatNumber(limits.potionTarget)}. The bar shows the kind he has less of.` }), gxLine(gxButton("Resupply", () => openDashboard("trio-supply"))));
+    } else {
+      const xp = tab === "xp", total = xp ? sum("xp") : sum("dps");
+      rows.forEach((row) => main.append(line(row, xp ? gxPill(row.eta ? "next level in " + merchantDuration(row.eta) : "measuring") : row.ctype === "priest" ? make("span", { class: "t-dim", text: "HPS " + formatNumber(Math.round(row.hps)) }) : gxPill(row.ctype === "warrior" ? "Tanking" : "Damage"),
+        xp ? `${compact(row.xp || 0)} XP · ${compact(row.gold || 0)} g` : formatNumber(Math.round(row.dps)) + " DPS", total ? (xp ? row.xp : row.dps) / total * 100 : 0, CLASS_COLORS[row.ctype], xp || !total ? "" : Math.round(row.dps / total * 100) + "%")));
+      const graph = (key, title) => { const points = trioStatsRateSeries(team, key).slice(-60); main.append(make("div", {}, make("div", { class: "gx-label", style: { marginBottom: "6px" }, text: `${title} (last hour)${points.length ? " · now " + compact(points[points.length - 1][1]) : ""}` }), gxArea(points))); };
+      graph("xp", "XP / hour trend");
+      if (xp) graph("gold", "Gold / hour trend");
+    }
+    content.append(make("div", { class: "gx-foot", style: { fontFamily: "ui-monospace,Consolas,monospace" } }, make("span", {}, "Kills: ", make("b", { text: compact(Math.max(0, ...rows.map((row) => row.kills || 0))) + "/hr" }), " · Target: ", make("b", { text: monsterTitle(stateFor(LEADER_NAME).targetType || stateFor(LEADER_NAME).monsterMode || "") || "none" }), " · Potions: ", make("b", { text: Math.round(supply) + "%" })), make("span", { class: "gx-grow" }), gxButton("Graphs", () => openDashboard("trio-graphs"), "small")));
   }
 
   /** Pause or resume of the fighters, the same request as the buttons of the Controls window. */
@@ -8910,84 +9169,121 @@
     statusNode(panel, failed.length ? failed.join(" · ") : action === "pause" ? "The fighters are paused." : "The fighters are running.", failed.length > 0);
   }
   function regroupButton(panel) {
-    const button = themedButton("REGROUP IN TOWN", () => { if (window.confirm("Call the Trio back to town? They go on with their target from there.")) void sendTrioControl(panel, "regroup", {}); });
+    const button = panelButton("REGROUP IN TOWN", () => { if (window.confirm("Call the Trio back to town? They go on with their target from there.")) void sendTrioControl(panel, "regroup", {}); });
     button.title = "All three go to town, wait for each other and return to their target together";
     return button;
   }
 
+  const caveClockText = (ms) => { const seconds = Math.max(0, Math.round(ms / 1000)); return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0"); };
   function renderDungeonPanel(content, panel) {
-    const body = make("div", { class: "pi-body" }), visit = savedRecord("cstore_droid_trio_cave_visit_v1"), run = savedRecord("cstore_droid_trio_cave_v1");
-    const history = savedRecord("cstore_droid_trio_cave_history_v1") || [], cave = section("CAVE OF MANY DREAMS");
-    const inside = isObject(run) && run.status, left = inside ? number(run.status.ends) - Date.now() : 0;
-    cave.append(panelTiles(trioStatsTile("Today", inside ? "Inside, floor " + run.status.floor : isObject(run) ? "Gathering" : visit?.available ? "Open" : visit ? "Done" : "Not checked yet", inside ? merchantDuration(left) + " left" : visit?.resets ? "renews " + clockText(visit.resets) : ""),
-      trioStatsTile("Runs saved", history.length, history.length ? "average " + Math.round(history.reduce((sum, item) => sum + number(item.minutes), 0) / history.length) + " min" : ""),
-      trioStatsTile("Deaths inside", history.reduce((sum, item) => sum + number(item.deaths), 0))));
-    if (inside) cave.append(make("div", { text: run.status.doing || "" }));
-    history.slice().sort((a, b) => b.at - a.at).slice(0, 5).forEach((item) => cave.append(make("div", { class: "pi-muted", text: `${clockText(item.at)} · ${item.minutes} min · floor ${item.floor} · ${item.amber || 0} amber · ${Object.entries(item.items || {}).filter(([name]) => name !== "cave_amber").map(([name, count]) => count + " " + itemTitle(name)).join(", ") || "no items"}` })));
-    cave.append(panelRow(themedButton("LIVE CAVE MAP", () => window.caracalCaveGuide?.(dashboardWindowZIndex), "primary")));
-    const keys = section("DUNGEON KEYS");
-    keys.append(panelTable(["Dungeon", "Keys", "Where", "Open now"], Object.entries(DUNGEON_KEY_BY_LABEL).map(([label, dungeon]) => {
-      const counts = dungeonKeyCounts(dungeon.keyItem), active = dungeonActiveTimerMs(dungeon.map);
-      return [make("span", { style: { display: "flex", alignItems: "center", gap: "6px" } }, panelIcon(dungeon.keyItem), label), counts.total, counts.locations.join(", ") || "—", active ? merchantDuration(active) : "—"];
-    }), "minmax(150px,1.4fr) 50px minmax(120px,1.6fr) 80px"));
-    keys.append(make("div", { class: "pi-muted", text: "Which bosses are fought in them is ticked in Trio Hunt." }));
-    body.append(cave, keys, panelRow(themedButton("TRIO HUNT", () => openDashboard("trio-hunt")), regroupButton(panel), themedButton("PAUSE FIGHTERS", () => fightersControl(panel, "pause"), "danger"), themedButton("RESUME", () => fightersControl(panel, "resume"), "primary")));
-    content.append(body);
+    const run = savedRecord("cstore_droid_trio_cave_v1"), visit = savedRecord("cstore_droid_trio_cave_visit_v1"), history = (savedRecord("cstore_droid_trio_cave_history_v1") || []).slice().sort((a, b) => b.at - a.at), inside = isObject(run) && isObject(run.status) && number(run.status.ends) > Date.now() ? run.status : null;
+    const team = activeTrioTeam().map((member) => stateFor(member.name)), health = team.map((state) => number(state.hp) / number(state.max_hp, 1) * 100).filter((value) => value > 0), hp = health.length ? Math.round(Math.min(...health)) + "%" : "—", tab = gxTab["trio-dungeons"] || "bosses";
+    const lead = stateFor(LEADER_NAME), dungeons = Object.entries(DUNGEON_KEY_BY_LABEL), current = dungeons.find(([, dungeon]) => dungeon.map === lead.map), keys = dungeons.reduce((sum, [, dungeon]) => sum + dungeonKeyCounts(dungeon.keyItem).total, 0), left = current ? dungeonActiveTimerMs(current[1].map) : 0;
+    gxSide(panel, inside ? gxPill("ACTIVE · " + caveClockText(inside.ends - Date.now()), "green") : current ? gxPill("ACTIVE" + (left ? " · " + caveClockText(left) : ""), "green") : isObject(run) ? gxPill("GATHERING", "gold") : gxPill("NOT INSIDE"));
+    const main = gxFrame(content, gxPanelTabs(panel, "trio-dungeons", [["bosses", "Bosses"], ["keys", "Keys & Loot"], ["route", "Route"]]));
+    const place = inside ? `Cave, floor ${number(inside.floor) + 1} of 3` : current ? current[0] : "none";
+    main.append(make("div", { class: "gx-strip" }, "Instance: ", make("b", { text: place }), " · Keys left: ", make("b", { text: String(keys) }), " · Party HP: ", make("b", { text: hp }), inside ? [" · Amber: ", make("b", { text: String(inside.amber || 0) })] : null));
+    const row = (picture, name, note, pill, state = "", bar = null) => make("div", { class: "gx-item " + state }, picture, make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: name }), note ? make("small", { text: note }) : null), pill, bar ? make("div", { style: { gridColumn: "2 / 4" } }, bar) : null);
+    if (tab === "keys") {
+      dungeons.forEach(([label, dungeon]) => { const counts = dungeonKeyCounts(dungeon.keyItem), open = dungeonActiveTimerMs(dungeon.map); main.append(row(gxPicture(dungeon.keyItem, 36), label, counts.locations.join(", ") || "no key yet", gxLine(open ? gxPill("OPEN · " + caveClockText(open), "green") : null, gxPill(counts.total + (counts.total === 1 ? " key" : " keys"), counts.total ? "gold" : "")), counts.total || open ? "" : "off")); });
+      main.append(make("div", { class: "gx-label", text: `Cave of Many Dreams: ${history.length} runs saved${history.length ? `, ${Math.round(history.reduce((sum, item) => sum + number(item.minutes), 0) / history.length)} minutes on average, ${history.reduce((sum, item) => sum + number(item.deaths), 0)} deaths` : ""}.` }));
+      history.slice(0, 6).forEach((item) => main.append(row(gxPicture("cave_amber", 36), clockText(item.at), Object.entries(item.items || {}).filter(([name]) => name !== "cave_amber").map(([name, count]) => count + " " + itemTitle(name)).join(", ") || "no items", gxLine(gxPill(`${item.amber || 0} amber`, "gold"), gxPill(`${item.minutes} min`)))));
+    } else if (tab === "route") {
+      const map = inside && window.caracalCaveMap?.(inside, run.run);
+      if (map) { Object.assign(map.style, { width: "100%", borderRadius: "10px", border: "1px solid var(--gx-line)", background: "#0b0e14" }); main.append(map, make("div", { class: "gx-label", text: inside.doing || "" })); }
+      else main.append(make("div", { class: "gx-card" }, make("div", { text: current ? `${lead.map} · Warrior at ${Math.round(number(lead.x))}, ${Math.round(number(lead.y))}` : "The Trio is not in a dungeon right now." }), make("div", { class: "gx-label", text: visit?.resets ? `The daily cave ${visit.available ? "is open" : "is done"}, it renews ${clockText(visit.resets)}.` : "" })), gxLine(gxButton("World map", () => openDashboard("trio-map"))));
+    } else if (inside) {
+      const rooms = inside.rooms || [], next = rooms.find((room) => !room.done && room.id !== inside.goal);
+      rooms.forEach((room, index) => { const now = !room.done && room.id === inside.goal; main.append(row(make("span", { class: "gx-pic box", style: { width: "36px", height: "36px", fontSize: "15px" }, text: room.required ? "💀" : "🕯️" }), `${index + 1}: ${room.name}`, now ? inside.doing : "", room.done ? gxPill("DEFEATED", "green") : now ? gxPill("FIGHTING", "full") : room.skipped ? gxPill("SKIPPED") : gxPill(room === next ? "QUEUED · Next" : "QUEUED"), now ? "now" : room.skipped ? "off" : "")); });
+      if (!rooms.length) main.append(make("div", { class: "gx-label", text: inside.doing || "Entering the cave." }));
+    } else {
+      const ticked = isObject(lead.interruptBossTypes) ? lead.interruptBossTypes : {}, groups = (trioGameData.bossTiers || []).flatMap((tier) => tier.groups || []);
+      groups.sort((a, b) => Number(b.label === current?.[0]) - Number(a.label === current?.[0])).forEach((group) => {
+        const dungeon = DUNGEON_KEY_BY_LABEL[group.label], ready = !dungeon || group.label === current?.[0] || dungeonKeyCounts(dungeon.keyItem).total > 0;
+        main.append(make("div", { class: "gx-label", style: { textTransform: "uppercase", marginTop: "4px" }, text: group.label }));
+        (group.bosses || []).forEach((boss) => {
+          const type = boss.type || boss.types?.[0], now = lead.targetType === type, part = now && number(lead.targetHp) ? number(lead.targetHp) / number(lead.targetMaxHp, trioGameData.bestiary.find((monster) => monster.id === type)?.hp || 1) * 100 : 0;
+          main.append(row(gxPicture(type, 40, { monster: true }), boss.label || monsterTitle(type), "", now ? gxPill("FIGHTING" + (part ? ` · ${Math.round(part)}% HP` : ""), "full") : !ready ? gxPill("NO KEY") : ticked[type] ? gxPill("QUEUED", "blue") : gxPill("NOT TICKED"), now ? "now" : ready && ticked[type] ? "" : "off", part ? gxBar(part, "#f4443e") : null));
+        });
+      });
+      main.append(make("div", { class: "gx-label", text: "Bosses are ticked in Trio Hunt. The daily cave starts by itself after the held hunts." }));
+    }
+    const paused = team.some((state) => state.scriptPaused || state.paused), retreat = gxButton("🌀 Retreat to Town", () => { if (window.confirm("Call the Trio back to town? They go on with their target from there.")) void sendTrioControl(panel, "regroup", {}); });
+    retreat.disabled = Boolean(inside);
+    retreat.title = inside ? "Leaving would end today's cave run" : "All three go to town, wait for each other and go on together";
+    content.append(make("div", { class: "gx-foot", style: { display: "block" } }, make("div", { class: "gx-actions" }, gxButton("⏸️ Pause Pull", () => fightersControl(panel, "pause")), gxButton("▶️ Resume", () => fightersControl(panel, "resume"), paused ? "go" : ""), retreat, gxButton("🕳️ Cave Guide", () => window.caracalCaveGuide?.(dashboardWindowZIndex)))));
   }
 
-  const bossRadar = { at: 0, asked: 0, bosses: [], error: "", mine: false };
+  const bossRadar = { at: 0, asked: 0, players: 0, bosses: [], error: "" };
+  const BOSS_WATCH_KEY = "caracal-boss-watch", BOSS_RULES_KEY = "caracal-boss-rules", bossId = (boss) => boss.type + "@" + SERVER_NAME(boss.region, boss.id);
+  const bossWatched = () => parseJson(window.localStorage.getItem(BOSS_WATCH_KEY) || "[]") || [];
+  const bossRules = () => ({ mine: false, pvp: false, fresh: false, least: 0, ...(parseJson(window.localStorage.getItem(BOSS_RULES_KEY) || "{}") || {}) });
+  async function fetchBossRadar() {
+    const response = await fetch("/pi-monitor/spectator/snapshot?bosses=1", { cache: "no-store" }), payload = await response.json();
+    if (!response.ok || !Array.isArray(payload.bosses)) throw new Error(payload.error || "No answer");
+    Object.assign(bossRadar, { at: payload.at, bosses: payload.bosses, error: "" });
+    const watched = bossWatched(), here = watched.filter((id) => payload.bosses.some((boss) => boss.live && bossId(boss) === id));
+    if (!here.length) return;
+    window.localStorage.setItem(BOSS_WATCH_KEY, JSON.stringify(watched.filter((id) => !here.includes(id))));
+    here.forEach((id) => window.caracalAlert?.(monsterTitle(id.split("@")[0]) + " is alive on " + id.split("@")[1]));
+  }
+  window.setInterval(() => { if (bossWatched().length && Date.now() - bossRadar.asked > 55000) { bossRadar.asked = Date.now(); fetchBossRadar().catch(() => { }); } }, 15000);
   function readBossRadar(panel) {
     if (Date.now() - bossRadar.asked < 55000) return;
     bossRadar.asked = Date.now();
-    fetch("/pi-monitor/spectator/snapshot?bosses=1", { cache: "no-store" }).then(async (response) => {
-      const payload = await response.json();
-      if (!response.ok || !Array.isArray(payload.bosses)) throw new Error(payload.error || "No answer");
-      Object.assign(bossRadar, { at: payload.at, bosses: payload.bosses, error: "" });
-    }).catch((error) => { bossRadar.error = error.message; }).then(() => { if (panel.isConnected) renderActive(panel, true); });
+    fetchBossRadar().catch((error) => { bossRadar.error = error.message; }).then(() => { if (panel.isConnected) renderActive(panel, true); });
   }
   function renderBossPanel(content, panel) {
     readBossRadar(panel);
-    const leader = stateFor(LEADER_NAME), here = SERVER_NAME(leader.serverRegion, leader.serverId), ticked = isObject(leader.interruptBossTypes) ? leader.interruptBossTypes : {};
-    const body = make("div", { class: "pi-body" }), only = make("input", { type: "checkbox", checked: bossRadar.mine });
-    only.addEventListener("change", () => { bossRadar.mine = only.checked; renderActive(panel); });
-    body.append(panelRow(make("strong", { text: "You are on " + here }), make("label", { style: { display: "flex", gap: "5px", alignItems: "center" } }, only, "only bosses ticked in Trio Hunt"), themedButton("TIMERS & CALENDAR", () => window.caracalBossTimers?.())));
-    if (bossRadar.error) body.append(make("div", { class: "pi-stats-warning", text: bossRadar.error }));
-    const shown = bossRadar.bosses.filter((boss) => !bossRadar.mine || ticked[boss.type]), rank = (boss) => SERVER_NAME(boss.region, boss.id) === here ? 0 : 1;
-    const line = (boss) => {
-      const server = SERVER_NAME(boss.region, boss.id), base = trioGameData.bestiary.find((monster) => monster.id === boss.type)?.hp || 0, percent = boss.hp && base && boss.level === 1 ? Math.min(100, Math.ceil(boss.hp / base * 100)) : null;
-      const go = themedButton("GO", () => { if (window.confirm("Move the Trio and the Merchant to " + server + " for " + monsterTitle(boss.type) + "?")) void sendMerchantAction(panel, "server", { region: boss.region, id: boss.id }); });
-      return [make("span", { style: { display: "flex", alignItems: "center", gap: "6px", color: ticked[boss.type] ? "#8ef1ff" : "" } }, gameIcon(boss.type, "pi-catalog-icon"), monsterTitle(boss.type)), make("span", { text: server, style: { color: server === here ? "#66dd66" : "" } }),
-        boss.live ? `${boss.hp ? compact(boss.hp) + " HP" + (percent ? " (" + percent + "%)" : "") : "alive"}${boss.level > 1 ? " · level " + boss.level : ""}${boss.engaged ? " · in a fight" : ""} · ${boss.map || "?"}` : boss.respawn > Date.now() ? "in " + merchantDuration(boss.respawn - Date.now()) : "due now",
-        boss.live ? ago(boss.seen) : clockText(boss.respawn), server === here || boss.id === "PVP" ? make("span") : go];
+    const leader = stateFor(LEADER_NAME), here = SERVER_NAME(leader.serverRegion, leader.serverId), ticked = isObject(leader.interruptBossTypes) ? leader.interruptBossTypes : {}, rules = bossRules(), tab = gxTab["trio-bosses"] || "live", watched = bossWatched();
+    const setRules = (change) => { window.localStorage.setItem(BOSS_RULES_KEY, JSON.stringify({ ...rules, ...change })); renderActive(panel); }, share = (boss) => { const full = trioGameData.bestiary.find((monster) => monster.id === boss.type)?.hp || 0; return boss.hp && full && boss.level === 1 ? Math.min(100, Math.ceil(boss.hp / full * 100)) : null; };
+    gxSide(panel, gxDot(bossRadar.error ? "Auto-Scan: no answer" : "Auto-Scan: ON", bossRadar.error ? "red" : "green"));
+    const main = gxFrame(content, gxPanelTabs(panel, "trio-bosses", [["live", "Live Bosses"], ["timers", "Spawn Timers"], ["rules", "Hop Rules"]]));
+    if (bossRadar.error) main.append(make("div", { class: "gx-strip t-red", text: bossRadar.error }));
+    const players = (boss) => (Array.isArray(merchantLiveState?.servers) ? merchantLiveState.servers : []).find((server) => server.region === boss.region && server.id === boss.id)?.players;
+    const shown = bossRadar.bosses.filter((boss) => (!rules.mine || ticked[boss.type]) && (!rules.pvp || boss.id !== "PVP") && (!rules.fresh || !boss.engaged) && (!boss.live || share(boss) === null || share(boss) >= rules.least)), rank = (boss) => SERVER_NAME(boss.region, boss.id) === here ? 0 : 1;
+    const card = (boss) => {
+      const server = SERVER_NAME(boss.region, boss.id), percent = share(boss), wait = number(boss.respawn) - Date.now(), on = watched.includes(bossId(boss));
+      const state = boss.live ? gxPill(`LIVE${percent === null ? boss.hp ? " · " + compact(boss.hp) + " HP" : "" : ` · ${percent}% HP`}`, "sq green") : wait > 0 ? gxPill("SPAWNS IN " + (wait < 3600000 ? caveClockText(wait) : merchantDuration(wait)), "sq gold") : gxPill("DUE NOW", "sq gold"), count = players(boss);
+      const notes = boss.live ? [Number.isFinite(count) ? count + " players" : "", boss.level > 1 ? "level " + boss.level : "", boss.engaged ? "in a fight" : "", boss.map || ""] : [clockText(boss.respawn)];
+      let button;
+      if (!boss.live) {
+        button = gxButton(on ? "Notifying" : "Notify", () => { window.localStorage.setItem(BOSS_WATCH_KEY, JSON.stringify(on ? watched.filter((id) => id !== bossId(boss)) : [...watched, bossId(boss)])); renderActive(panel); }, on ? "go" : "");
+        button.title = "A message on this page when it is reported alive";
+      } else if (server === here) { button = gxButton("Here", () => { }); button.disabled = true; button.title = "The Trio goes to the bosses ticked in Trio Hunt by itself"; }
+      else if (boss.id === "PVP") { button = gxButton("PvP", () => { }); button.disabled = true; button.title = "The Trio never goes to a PvP server"; }
+      else button = gxButton("Hop Trio", () => { if (window.confirm("Move the Trio and the Merchant to " + server + " for " + monsterTitle(boss.type) + "?")) void sendMerchantAction(panel, "server", { region: boss.region, id: boss.id }); }, "go");
+      button.style.minWidth = "98px";
+      return make("div", { class: "gx-item" }, gxPicture(boss.type, 54, { box: true, monster: true }), make("div", { style: { minWidth: "0" } }, make("div", { class: "gx-line" }, make("span", { class: "name" + (ticked[boss.type] ? " t-lime" : ""), title: ticked[boss.type] ? "Ticked in Trio Hunt" : "", style: { fontSize: "17px" }, text: monsterTitle(boss.type) }), gxPill(server, "sq"), state, make("span", { class: "gx-grow" }), make("span", { class: "t-dim", text: notes.filter(Boolean).join(" · ") })),
+        boss.live && percent !== null ? make("div", { style: { marginTop: "8px" } }, gxBar(percent, "#45c96f", "boss")) : null), button);
     };
-    const group = (title, list, empty) => {
-      const box = section(title);
-      box.append(list.length ? panelTable(["Boss", "Server", "State", "Seen", ""], list.map(line), "minmax(130px,1.2fr) 62px minmax(150px,1.6fr) 90px 46px") : make("div", { class: "pi-muted", text: empty }));
-      box.querySelectorAll(".pi-catalog-icon").forEach((icon) => Object.assign(icon.style, { width: "26px", height: "26px", flex: "none" }));
-      body.append(box);
-    };
-    group("ALIVE NOW", shown.filter((boss) => boss.live).sort((a, b) => rank(a) - rank(b) || monsterTitle(a.type).localeCompare(monsterTitle(b.type))), bossRadar.at ? "None was reported in the last ten minutes." : "Asking...");
-    group("COMING", shown.filter((boss) => !boss.live).sort((a, b) => a.respawn - b.respawn).slice(0, 25), "No respawn times known.");
-    body.append(make("div", { class: "pi-muted", text: "Reported by other players' scripts to ALData" + (bossRadar.at ? ", read " + ago(bossRadar.at) : "") + ". Bosses nobody saw are missing. On your own server the Trio goes to the bosses ticked in Trio Hunt by itself." }));
-    content.append(body);
+    const live = shown.filter((boss) => boss.live).sort((a, b) => rank(a) - rank(b) || Number(Boolean(ticked[b.type])) - Number(Boolean(ticked[a.type])) || monsterTitle(a.type).localeCompare(monsterTitle(b.type))), coming = shown.filter((boss) => !boss.live).sort((a, b) => a.respawn - b.respawn);
+    if (tab === "live") main.append(...(live.length ? live.map(card) : [make("div", { class: "gx-label", text: bossRadar.at ? "None was reported in the last ten minutes." : "Asking the radar..." })]), ...coming.slice(0, Math.max(0, 6 - live.length)).map(card));
+    else if (tab === "timers") main.append(...(coming.length ? coming.slice(0, 30).map(card) : [make("div", { class: "gx-label", text: "No respawn times known." })]), gxLine(gxButton("Timers & calendar", () => window.caracalBossTimers?.())));
+    else {
+      const rule = (label, note, control) => make("div", { class: "gx-item", style: { gridTemplateColumns: "minmax(0,1fr) auto" } }, make("div", {}, make("div", { class: "name", text: label }), make("small", { text: note })), control), toggle = (key, label, note) => rule(label, note, gxSwitch(rules[key], (on) => setRules({ [key]: on }), "", label));
+      main.append(toggle("mine", "Only my bosses", "Shows the ones ticked in Trio Hunt"), toggle("pvp", "Hide PvP servers", "The Trio never hops there anyway"), toggle("fresh", "Hide bosses in a fight", "Others are already on them"),
+        rule("Least health", "Hides bosses that are nearly dead when you would arrive", gxSelect([[0, "any"], [25, "25%"], [50, "50%"], [75, "75%"]], rules.least, (least) => setRules({ least: Number(least) }), true)), make("div", { class: "gx-label", text: "A hop always needs your click. Reports come from other players' scripts through ALData; bosses nobody saw are missing." }));
+    }
+    content.append(make("div", { class: "gx-foot" }, make("span", {}, "Current Server: ", make("b", { text: here }), bossRadar.at ? " · read " + ago(bossRadar.at) : "", " · Only my bosses"), make("span", { class: "gx-grow" }), gxSwitch(rules.mine, (mine) => setRules({ mine }), "", "Only bosses ticked in Trio Hunt")));
   }
 
   const GEAR_SLOTS = ["mainhand", "offhand", "helmet", "chest", "pants", "shoes", "gloves", "cape", "belt", "amulet", "ring1", "ring2", "earring1", "earring2", "orb"];
   function renderGearPanel(content) {
-    const body = make("div", { class: "pi-body" }), team = [...activeTrioTeam(), { name: MERCHANT_NAME }].map((member) => ({ name: member.name, state: characterStateFor(member.name), ctype: characterStateFor(member.name).ctype }));
-    const cells = GEAR_SLOTS.map((slot) => [make("span", { class: "pi-muted", text: slot }), ...team.map(({ state }) => {
+    const body = make("div", { class: "gx-main" }), team = [...activeTrioTeam(), { name: MERCHANT_NAME }].map((member) => ({ name: member.name, state: characterStateFor(member.name), ctype: characterStateFor(member.name).ctype }));
+    const cells = GEAR_SLOTS.map((slot) => [make("span", { class: "gx-label", text: slot }), ...team.map(({ state }) => {
       const item = state.equipment?.[slot];
-      if (!item?.name) return make("span", { class: "pi-muted", text: "—" });
+      if (!item?.name) return make("span", { class: "gx-label", text: "—" });
       const stat = item.stat_type || item.metadata?.stat_type;
-      return make("span", { style: { display: "flex", alignItems: "center", gap: "5px", minWidth: "0" }, title: itemTitle(item.name) }, panelIcon(item.name), make("span", { text: `${itemTitle(item.name)}${number(item.level) ? " +" + item.level : ""}${stat ? " · " + stat : ""}` }));
+      return make("span", { style: { display: "flex", alignItems: "center", gap: "5px", minWidth: "0" }, title: itemTitle(item.name) }, gxPicture(item.name, 26), make("span", { text: `${itemTitle(item.name)}${number(item.level) ? " +" + item.level : ""}${stat ? " · " + stat : ""}` }));
     })]);
     const facts = [["HP", "max_hp"], ["Attack", "attack"], ["Speed of attacks", "frequency"], ["Armor", "armor"], ["Resistance", "resistance"], ["Range", "range"], ["Crit %", "crit"]]
-      .map(([label, key]) => [make("span", { class: "pi-muted", text: label }), ...team.map(({ name }) => { const value = Number(stateFor(name)[key]); return Number.isFinite(value) ? formatNumber(Math.round(value * 100) / 100) : "—"; })]);
-    body.append(panelTable(["", ...team.map((member) => member.name)], [...cells, ...facts], "110px repeat(" + team.length + ",minmax(130px,1fr))"));
+      .map(([label, key]) => [make("span", { class: "gx-label", text: label }), ...team.map(({ name }) => { const value = Number(stateFor(name)[key]); return Number.isFinite(value) ? formatNumber(Math.round(value * 100) / 100) : "—"; })]);
+    body.append(gxTable(["", ...team.map((member) => member.name)], [...cells, ...facts], "110px repeat(" + team.length + ",minmax(130px,1fr))"));
     const classId = (ctype) => ["warrior", "priest", "ranger", "rogue", "mage"].includes(ctype) ? "trio-" + ctype + "-options" : null;
-    body.append(section("WEAPON SETS AND UPGRADES"), panelRow(...team.filter((member) => classId(member.ctype)).map((member) => themedButton(member.name + " OPTIONS", () => openDashboard(classId(member.ctype)))),
-      themedButton("GEAR TIERS", () => openDashboard("gear-tiers")), themedButton("UPGRADES", () => openDashboard("merchant-upgrade")), themedButton("DELIVER GEAR", () => openDashboard("merchant-deliver"))),
-      make("div", { class: "pi-muted", text: "The Warrior's farm and boss weapons are set in his options. Clear upgrades from the Merchant are put on by themselves when that option is on." }));
+    body.append(panelCard("WEAPON SETS AND UPGRADES"), gxLine(...team.filter((member) => classId(member.ctype)).map((member) => panelButton(member.name + " OPTIONS", () => openDashboard(classId(member.ctype)))),
+      panelButton("GEAR TIERS", () => openDashboard("gear-tiers")), panelButton("UPGRADES", () => openDashboard("merchant-upgrade")), panelButton("DELIVER GEAR", () => openDashboard("merchant-deliver"))),
+      make("div", { class: "gx-label", text: "The Warrior's farm and boss weapons are set in his options. Clear upgrades from the Merchant are put on by themselves when that option is on." }));
     content.append(body);
   }
 
@@ -9083,18 +9379,18 @@
   }
   function renderMapPanel(content, panel) {
     const people = worldMapPeople(), maps = [...new Set([...people.map((person) => person.map), "main", ...(worldMap.chosen ? [worldMap.chosen] : [])])];
-    const name = worldMap.chosen || people[0]?.map || "main", body = make("div", { class: "pi-body" });
-    const pick = (map, text) => { const button = themedButton(text, () => { worldMap.chosen = map; renderActive(panel); }, (worldMap.chosen || "") === map ? "primary" : "normal"); return button; };
-    body.append(panelRow(pick("", "FOLLOW WARRIOR"), ...maps.map((map) => pick(map, map + (people.some((person) => person.map === map) ? " (" + people.filter((person) => person.map === map).length + ")" : "")))));
+    const name = worldMap.chosen || people[0]?.map || "main", body = make("div", { class: "gx-main" });
+    const pick = (map, text) => { const button = panelButton(text, () => { worldMap.chosen = map; renderActive(panel); }, (worldMap.chosen || "") === map ? "primary" : "normal"); return button; };
+    body.append(gxLine(pick("", "FOLLOW WARRIOR"), ...maps.map((map) => pick(map, map + (people.some((person) => person.map === map) ? " (" + people.filter((person) => person.map === map).length + ")" : "")))));
     const canvas = panel._worldCanvas ||= make("canvas", { width: 1080, height: 720, style: { width: "100%", height: "auto", display: "block", border: "1px solid #343752" } });
     const redraw = () => { if (canvas.isConnected) drawWorldMap(canvas, worldMap.chosen || worldMapPeople()[0]?.map || "main", worldMapPeople(), redraw); };
-    body.append(canvas, make("div", { class: "pi-muted", text: people.map((person) => `${person.name}: ${person.map} ${Math.round(person.x)}, ${Math.round(person.y)}`).join(" · ") }), make("div", { class: "pi-muted", text: "Boxes are monster areas, yellow the one being hunted. Dashed lines show where somebody is walking." }));
+    body.append(canvas, make("div", { class: "gx-label", text: people.map((person) => `${person.name}: ${person.map} ${Math.round(person.x)}, ${Math.round(person.y)}`).join(" · ") }), make("div", { class: "gx-label", text: "Boxes are monster areas, yellow the one being hunted. Dashed lines show where somebody is walking." }));
     content.append(body);
     drawWorldMap(canvas, name, people, redraw);
   }
 
   function renderSupplyPanel(content, panel) {
-    const body = make("div", { class: "pi-body" }), leader = stateFor(LEADER_NAME), options = trioValues(leader), courier = entry(MERCHANT_NAME + ".Trio.courierState")?.value || {};
+    const body = make("div", { class: "gx-main" }), leader = stateFor(LEADER_NAME), options = trioValues(leader), courier = entry(MERCHANT_NAME + ".Trio.courierState")?.value || {};
     const stock = (name, item) => (characterStateFor(name).inventory?.slots || []).reduce((sum, slot) => sum + (slot?.name === item ? number(slot.q ?? slot.quantity, 1) : 0), 0);
     const rows = activeTrioTeam().map(({ name }) => {
       const state = stateFor(name), at = timestamp(state.updatedAt), hp = number(state.hpPotionCount), mp = number(state.mpPotionCount);
@@ -9103,25 +9399,25 @@
       return [make("span", { text: name, style: { color: low <= options.courierCriticalPotionCount ? "#ff7777" : low <= options.potionRestockAt ? "#f1ce78" : "" } }), formatNumber(hp), formatNumber(mp), hpUsed === null ? "measuring" : compact(hpUsed) + " / " + compact(mpUsed),
         low <= options.potionRestockAt ? "now" : Number.isFinite(hours) ? "in " + merchantDuration(hours * 3600000) : "—", number(state.vitalityElixirCount) + number(state.vitalityElixirFallbackCount), state.courier?.pickupCount || 0];
     });
-    const potions = section("POTIONS");
-    potions.append(panelTable(["Character", "HP", "MP", "Used per hour", "Restock", "Elixirs", "Loot to fetch"], rows, "minmax(100px,1.2fr) 55px 55px 95px 80px 50px 70px"),
-      make("div", { class: "pi-muted", text: `Restocked at ${formatNumber(options.potionRestockAt)} up to ${formatNumber(options.potionTarget)}. The use per hour is measured while this window is open.` }));
+    const potions = panelCard("POTIONS");
+    potions.append(gxTable(["Character", "HP", "MP", "Used per hour", "Restock", "Elixirs", "Loot to fetch"], rows, "minmax(100px,1.2fr) 55px 55px 95px 80px 50px 70px"),
+      make("div", { class: "gx-label", text: `Restocked at ${formatNumber(options.potionRestockAt)} up to ${formatNumber(options.potionTarget)}. The use per hour is measured while this window is open.` }));
     const phases = { idle: "Waiting for a job", rendezvous: "On the way to " + (courier.currentMember || "the Trio"), delivering: "Handing over to " + (courier.currentMember || "the Trio"), servicing: "With " + (courier.currentMember || "the Trio"), shopping: "Buying supplies" };
-    const merchant = section("MERCHANT");
-    merchant.append(panelTiles(trioStatsTile("Courier", options.courierEnabled ? phases[courier.phase] || courier.phase || "Unknown" : "Switched off", courier.map ? "in " + courier.map : ""), trioStatsTile("He carries", `${formatNumber(stock(MERCHANT_NAME, "hpot1") + stock(MERCHANT_NAME, "hpot0"))} HP · ${formatNumber(stock(MERCHANT_NAME, "mpot1") + stock(MERCHANT_NAME, "mpot0"))} MP`, courier.freeSlots + " free slots")));
+    const merchant = panelCard("MERCHANT");
+    merchant.append(panelTiles(panelTile("Courier", options.courierEnabled ? phases[courier.phase] || courier.phase || "Unknown" : "Switched off", courier.map ? "in " + courier.map : ""), panelTile("He carries", `${formatNumber(stock(MERCHANT_NAME, "hpot1") + stock(MERCHANT_NAME, "hpot0"))} HP · ${formatNumber(stock(MERCHANT_NAME, "mpot1") + stock(MERCHANT_NAME, "mpot0"))} MP`, courier.freeSlots + " free slots")));
     const known = new Map();
     const count = (item) => { if (item?.name && /^c?scroll\d$/.test(item.name)) known.set(item.name, (known.get(item.name) || 0) + number(item.q ?? item.quantity, 1)); };
     (entry("CaracAL.Bank.v2")?.value?.tabs || []).forEach((tab) => bankTabSlots(tab).forEach(count));
     (characterStateFor(MERCHANT_NAME).inventory?.slots || []).forEach(count);
-    merchant.append(make("div", { class: "pi-muted", text: "Scrolls in bank and bag: " + ([...known].sort().map(([item, amount]) => itemTitle(item) + " " + formatNumber(amount)).join(", ") || "none") }));
-    const send = themedButton("SEND COURIER NOW", () => { if (window.confirm("Send the Merchant to the Trio now? He buys missing potions with his gold.")) void sendMerchantAction(panel, "courier"); }, "primary");
-    body.append(potions, merchant, panelRow(send, themedButton("RESTOCK SETTINGS", () => openDashboard("trio-options")), themedButton("MERCHANT LOG", () => openDashboard("merchant-log"))));
+    merchant.append(make("div", { class: "gx-label", text: "Scrolls in bank and bag: " + ([...known].sort().map(([item, amount]) => itemTitle(item) + " " + formatNumber(amount)).join(", ") || "none") }));
+    const send = panelButton("SEND COURIER NOW", () => { if (window.confirm("Send the Merchant to the Trio now? He buys missing potions with his gold.")) void sendMerchantAction(panel, "courier"); }, "primary");
+    body.append(potions, merchant, gxLine(send, panelButton("RESTOCK SETTINGS", () => openDashboard("trio-options")), panelButton("MERCHANT LOG", () => openDashboard("merchant-log"))));
     content.append(body);
   }
 
   const PARTY_AI_SHARED = ["pullPressureVeto", "allowPriestAbsorb", "enablePriestRevive", "enableWarcry", "joinLiveEvents", "dailyCave", "monsterHuntsEnabled", "courierEnabled", "autoEquipCourierUpgrades", "minimumPullHpRatio", "healBelow", "minimumCombatMembers"];
   function renderPartyAiPanel(content, panel) {
-    const values = trioValues(stateFor(LEADER_NAME)), form = make("form", { class: "pi-body" }), fields = TRIO_OPTION_GROUPS.flatMap((group) => group.fields).filter((field, index, all) => PARTY_AI_SHARED.includes(field.key) && all.findIndex((other) => other.key === field.key) === index);
+    const values = trioValues(stateFor(LEADER_NAME)), form = make("form", { class: "gx-main" }), fields = TRIO_OPTION_GROUPS.flatMap((group) => group.fields).filter((field, index, all) => PARTY_AI_SHARED.includes(field.key) && all.findIndex((other) => other.key === field.key) === index);
     const shared = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup({ title: "Whole team", fields }, values));
     form.append(make("div", { class: "pi-sub", text: "The switches used most, in one place. Every number and the weapons are in the class windows." }), shared);
     const classes = activeTrioTeam().map((member) => ({ name: member.name, ctype: stateFor(member.name).ctype })).filter((member) => member.ctype).map((member) => {
@@ -9137,7 +9433,7 @@
       if (changed.length) options.classOptions = Object.fromEntries(changed.map(({ member, picked }) => [member.ctype, { ...member.own, ...picked }]));
       void sendTrioControl(panel, "options", { options });
     });
-    footer(panel, themedButton("APPLY", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"), themedButton("ALL SETTINGS", () => openDashboard("trio-options")), make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" })).style.margin = "0";
+    footer(panel, panelButton("APPLY", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"), panelButton("ALL SETTINGS", () => openDashboard("trio-options")), make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" })).style.margin = "0";
     content.append(form);
   }
 
@@ -9159,77 +9455,72 @@
     return list.sort((a, b) => b.at - a.at);
   }
   function renderTimelinePanel(content, panel) {
-    const all = timelineEntries(), body = make("div", { class: "pi-body" }), pick = (kind, text) => themedButton(text, () => { timelineKind = kind; renderActive(panel); }, timelineKind === kind ? "primary" : "normal");
-    body.append(panelRow(pick("all", "ALL"), ...Object.entries(TIMELINE_KINDS).map(([kind, [label]]) => pick(kind, `${label} (${all.filter((item) => item.kind === kind).length})`))));
+    const all = timelineEntries(), body = make("div", { class: "gx-main" });
+    content.append(make("div", { class: "gx-top" }, gxTabs([["all", "All"], ...Object.entries(TIMELINE_KINDS).map(([kind, [label]]) => [kind, `${label === "Valuable drops" ? "Drops" : label} (${all.filter((item) => item.kind === kind).length})`])], timelineKind, (kind) => { timelineKind = kind; renderActive(panel); })));
     const shown = all.filter((item) => timelineKind === "all" || item.kind === timelineKind).slice(0, 150);
     let day = "";
     shown.forEach((item) => {
       const date = new Date(item.at), title = date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" });
-      if (title !== day) body.append(make("div", { class: "pi-section-title", style: { marginTop: "8px" }, text: day = title }));
-      body.append(make("div", { style: { display: "grid", gridTemplateColumns: "48px 10px minmax(0,1fr)", gap: "8px", alignItems: "center", padding: "3px 0" } }, make("span", { class: "pi-muted", text: date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }),
+      if (title !== day) body.append(make("div", { class: "gx-h", style: { marginTop: "8px" }, text: day = title }));
+      body.append(make("div", { style: { display: "grid", gridTemplateColumns: "76px 10px minmax(0,1fr)", gap: "8px", alignItems: "center", padding: "3px 0" } }, make("span", { class: "gx-label", text: date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }),
         make("span", { style: { width: "8px", height: "8px", borderRadius: "50%", background: TIMELINE_KINDS[item.kind][1] } }), make("span", { text: item.text })));
     });
-    if (!shown.length) body.append(make("div", { class: "pi-muted", text: timelineKind === "death" ? "No deaths since this window exists. They are noted from now on." : "Nothing saved yet." }));
+    if (!shown.length) body.append(make("div", { class: "gx-label", text: timelineKind === "death" ? "No deaths since this window exists. They are noted from now on." : "Nothing saved yet." }));
     content.append(body);
   }
 
   let lootFeedValuable = false;
   function renderLootFeed(content, panel) {
-    const body = make("div", { class: "pi-body" }), loot = entry("CaracAL.Loot.v2")?.value || {}, events = (loot.events || []).slice().sort((a, b) => b.at - a.at), hour = events.filter((event) => Date.now() - event.at < 3600000);
+    const body = make("div", { class: "gx-main" }), loot = entry("CaracAL.Loot.v2")?.value || {}, events = (loot.events || []).slice().sort((a, b) => b.at - a.at), hour = events.filter((event) => Date.now() - event.at < 3600000);
     const team = activeTrioTeam().map((member) => ({ data: trioStatsRecord(member.name) }));
-    body.append(panelTiles(trioStatsTile("Gold / hour", compact(team.reduce((sum, member) => sum + (recentPerHour(member.data, "gold") || 0), 0)), "looted, last 30 minutes", "#8a7a2c"), trioStatsTile("Items, last hour", hour.length),
-      trioStatsTile("Worth, last hour", compact(hour.reduce((sum, event) => sum + (gameCatalogItem(event.item)?.value || 0) * number(event.quantity, 1), 0)) + " gold", "base value of the items")));
-    const only = make("input", { type: "checkbox", checked: lootFeedValuable });
+    body.append(panelTiles(panelTile("Gold / hour", compact(team.reduce((sum, member) => sum + (recentPerHour(member.data, "gold") || 0), 0)), "looted, last 30 minutes", "#8a7a2c"), panelTile("Items, last hour", hour.length),
+      panelTile("Worth, last hour", compact(hour.reduce((sum, event) => sum + (gameCatalogItem(event.item)?.value || 0) * number(event.quantity, 1), 0)) + " gold", "base value of the items")));
+    const only = make("input", { type: "checkbox", class: "gx-check", checked: lootFeedValuable });
     only.addEventListener("change", () => { lootFeedValuable = only.checked; renderActive(panel); });
-    body.append(panelRow(make("label", { style: { display: "flex", gap: "5px", alignItems: "center" } }, only, "only valuable ones (100,000 gold or more, and keys)")));
+    body.append(gxLine(make("label", { style: { display: "flex", gap: "5px", alignItems: "center" } }, only, "only valuable ones (100,000 gold or more, and keys)")));
     events.filter((event) => !lootFeedValuable || isValuable(event.item)).slice(0, 120).forEach((event) => body.append(make("div", { style: { display: "grid", gridTemplateColumns: "26px minmax(0,1fr) auto", gap: "8px", alignItems: "center", padding: "3px 0", borderBottom: "1px solid #24263a" } },
-      panelIcon(event.item), make("span", {}, make("span", { style: { color: isValuable(event.item) ? "#ffd23f" : "" }, text: (number(event.quantity, 1) > 1 ? event.quantity + " × " : "") + itemTitle(event.item) }), make("span", { class: "pi-muted", text: " · " + event.characterName + (event.monster ? " · " + monsterTitle(event.monster) : "") })), make("span", { class: "pi-muted", title: clockText(event.at), text: ago(event.at) }))));
-    if (!events.length) body.append(make("div", { class: "pi-muted", text: "No drops saved yet." }));
+      gxPicture(event.item, 32), make("span", {}, make("span", { style: { color: isValuable(event.item) ? "#ffd23f" : "" }, text: (number(event.quantity, 1) > 1 ? event.quantity + " × " : "") + itemTitle(event.item) }), make("span", { class: "gx-label", text: " · " + event.characterName + (event.monster ? " · " + monsterTitle(event.monster) : "") })), make("span", { class: "gx-label", title: clockText(event.at), text: ago(event.at) }))));
+    if (!events.length) body.append(make("div", { class: "gx-label", text: "No drops saved yet." }));
     content.append(body);
   }
 
   const xpPlan = { name: "", level: 0 };
   function renderXpPlanner(content, panel) {
-    const body = make("div", { class: "pi-body" }), team = activeTrioTeam().map((member) => member.name), name = team.includes(xpPlan.name) ? xpPlan.name : LEADER_NAME, state = stateFor(name), level = number(state.level, 1);
+    const body = make("div", { class: "gx-main" }), team = activeTrioTeam().map((member) => member.name), name = team.includes(xpPlan.name) ? xpPlan.name : LEADER_NAME, state = stateFor(name), level = number(state.level, 1);
     const target = Math.max(level + 1, xpPlan.level || level + 1), levels = trioGameData.levels || {};
     let need = Math.max(0, number(state.max_xp) - number(state.xp));
     for (let next = level + 1; next < target; next += 1) need += number(levels[next]);
-    const who = make("select", {}, ...team.map((member) => make("option", { value: member, text: member }))), goal = make("input", { type: "number", min: level + 1, max: 120, value: target, style: { width: "70px" } });
+    const who = make("select", { class: "gx-select" }, ...team.map((member) => make("option", { value: member, text: member }))), goal = make("input", { class: "gx-input", type: "number", min: level + 1, max: 120, value: target, style: { width: "70px" } });
     who.value = name;
     who.addEventListener("change", () => { Object.assign(xpPlan, { name: who.value, level: 0 }); renderActive(panel); });
     goal.addEventListener("change", () => { xpPlan.level = Math.min(120, Math.round(number(goal.value))); renderActive(panel); });
     const now = recentPerHour(trioStatsRecord(name), "xp"), time = (rate) => rate > 0 ? merchantDuration(need / rate * 3600000) : "—";
-    body.append(panelRow(who, "from level " + level + " to", goal), panelTiles(trioStatsTile("XP needed", compact(need)), trioStatsTile("At today's pace", time(now), now === null ? "" : compact(now) + " XP/h, last 30 minutes"), trioStatsTile("Until level " + (level + 1), now > 0 ? merchantDuration((number(state.max_xp) - number(state.xp)) / now * 3600000) : "—")));
+    body.append(gxLine(who, "from level " + level + " to", goal), panelTiles(panelTile("XP needed", compact(need)), panelTile("At today's pace", time(now), now === null ? "" : compact(now) + " XP/h, last 30 minutes"), panelTile("Until level " + (level + 1), now > 0 ? merchantDuration((number(state.max_xp) - number(state.xp)) / now * 3600000) : "—")));
     const measured = Object.entries(entry(LEADER_NAME + ".Combat.targetPerformance")?.value || {}).filter(([, item]) => number(item.elapsedMs) >= 180000 && number(item.xp) > 0)
       .map(([type, item]) => ({ type, rate: item.xp / item.elapsedMs * 3600000, gold: item.gold / item.elapsedMs * 3600000, at: item.updatedAt })).sort((a, b) => b.rate - a.rate);
-    const farm = new Set(trioGameData.monsters.map((monster) => monster.type)), table = section("MEASURED BY THE WARRIOR");
-    table.append(panelTable(["Monster", "XP / hour", "Time", "Gold / hour", "Measured"], measured.map((row) => [make("span", { style: { display: "flex", gap: "6px", alignItems: "center", color: farm.has(row.type) ? "" : "#c58cff" } }, panelMonster(row.type), monsterTitle(row.type)), compact(row.rate), time(row.rate), compact(row.gold), ago(row.at)]), "minmax(140px,1.4fr) 80px 90px 80px 110px"),
-      make("div", { class: "pi-muted", text: "Taken over up to 30 minutes of fighting each. Purple ones are bosses and events, which are not there all the time. All three get about the same XP." }));
+    const farm = new Set(trioGameData.monsters.map((monster) => monster.type)), table = panelCard("MEASURED BY THE WARRIOR");
+    table.append(gxTable(["Monster", "XP / hour", "Time", "Gold / hour", "Measured"], measured.map((row) => [make("span", { style: { display: "flex", gap: "6px", alignItems: "center", color: farm.has(row.type) ? "" : "#c58cff" } }, gxPicture(row.type, 26, { monster: true }), monsterTitle(row.type)), compact(row.rate), time(row.rate), compact(row.gold), ago(row.at)]), "minmax(140px,1.4fr) 80px 90px 80px 110px"),
+      make("div", { class: "gx-label", text: "Taken over up to 30 minutes of fighting each. Purple ones are bosses and events, which are not there all the time. All three get about the same XP." }));
     body.append(table);
     content.append(body);
   }
-  function panelMonster(type) {
-    const icon = gameIcon(type, "pi-catalog-icon");
-    Object.assign(icon.style, { width: "24px", height: "24px", flex: "none" });
-    return icon;
-  }
-
   function renderQuickActions(content, panel) {
-    const body = make("div", { class: "pi-body" }), group = (title, ...buttons) => { const box = section(title); box.append(panelRow(...buttons)); body.append(box); };
-    const merchantJob = (label, action, question) => themedButton(label, () => { if (!question || window.confirm(question)) void sendMerchantAction(panel, action); });
-    group("FIGHTERS", regroupButton(panel), themedButton("PAUSE", () => fightersControl(panel, "pause"), "danger"), themedButton("RESUME", () => fightersControl(panel, "resume"), "primary"), themedButton("REFRESH BAGS", () => sendTrioInventoryControl(panel, "syncAll")));
+    const body = make("div", { class: "gx-main" }), group = (title, ...buttons) => { const box = panelCard(title); box.append(gxLine(...buttons)); body.append(box); };
+    const merchantJob = (label, action, question) => panelButton(label, () => { if (!question || window.confirm(question)) void sendMerchantAction(panel, action); });
+    group("FIGHTERS", regroupButton(panel), panelButton("PAUSE", () => fightersControl(panel, "pause"), "danger"), panelButton("RESUME", () => fightersControl(panel, "resume"), "primary"), panelButton("REFRESH BAGS", () => sendTrioInventoryControl(panel, "syncAll")));
     group("MERCHANT", merchantJob("SEND COURIER", "courier", "Send the Merchant to the Trio now? He buys missing potions with his gold."), merchantJob("LUCK PATROL", "patrol"));
-    group("OPEN", ...[["Bags", "trio-inventory"], ["Activity log", "trio-log"], ["Merchant log", "merchant-log"], ["Runtime", "trio-runtime"], ["Hunt", "trio-hunt"], ["Loot rules", "merchant-loot"]].map(([label, id]) => themedButton(label.toUpperCase(), () => openDashboard(id))));
-    body.append(make("div", { class: "pi-muted", text: "Pausing and regrouping ask first. The Merchant sells by his loot rules by himself, so there is no button for that." }));
+    group("OPEN", ...[["Bags", "trio-inventory"], ["Activity log", "trio-log"], ["Merchant log", "merchant-log"], ["Runtime", "trio-runtime"], ["Hunt", "trio-hunt"], ["Loot rules", "merchant-loot"]].map(([label, id]) => panelButton(label.toUpperCase(), () => openDashboard(id))));
+    body.append(make("div", { class: "gx-label", text: "Pausing and regrouping ask first. The Merchant sells by his loot rules by himself, so there is no button for that." }));
     content.append(body);
   }
 
   const TRIO_PANELS = {
     "trio-combat": ["Combat & DPS", 560, renderCombatPanel], "trio-dungeons": ["Cave & Crypt", 640, renderDungeonPanel], "trio-bosses": ["Boss Radar", 640, renderBossPanel], "trio-gear": ["Gear & Loadout", 900, renderGearPanel],
-    "trio-map": ["World Map", 900, renderMapPanel], "trio-supply": ["Resupply", 680, renderSupplyPanel], "trio-ai": ["Party AI", 520, renderPartyAiPanel], "trio-timeline": ["Session Timeline", 560, renderTimelinePanel],
+    "trio-map": ["World Map", 900, renderMapPanel], "trio-supply": ["Resupply", 680, renderSupplyPanel], "trio-ai": ["Party AI", 520, renderPartyAiPanel], "trio-timeline": ["Session Replay", 560, renderTimelinePanel],
     "trio-loot-feed": ["Loot Feed", 520, renderLootFeed], "trio-xp-planner": ["XP Planner", 640, renderXpPlanner], "trio-quick": ["Quick Actions", 520, renderQuickActions],
   };
 
+   /** Draws the window again. `auto`: the page does it by itself, so everything stays scrolled where it is. */
    function renderActive(panel, auto = false) {
      const dashboardId = panel?.dataset?.piDashboardId || activeDashboard;
      activeDashboard = dashboardId;
@@ -9242,7 +9533,7 @@
        if (rules && results) panel.upgradeScroll = [rules.scrollTop, results.scrollTop];
      }
      const pontyScroll = dashboardId === "merchant-ponty" ? [".m3-ponty-body", ".m3-ponty-list", ".m3-plog"].map((name) => content.querySelector(name)?.scrollTop || 0).concat(content.scrollTop) : null;
-     const view = dashboardId === "merchant-upgrade" ? merchantUpgradeTab : dashboardId;
+     const view = dashboardId === "merchant-upgrade" ? merchantLabTab + merchantGoalTab : dashboardId + (gxTab[dashboardId] || "");
      const scrolled = panel._renderedView === view ? scrollPlaces(content) : [];
      panel._renderedView = view;
      content.replaceChildren();

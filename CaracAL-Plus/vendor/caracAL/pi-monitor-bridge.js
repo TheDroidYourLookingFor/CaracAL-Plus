@@ -291,11 +291,11 @@
     { id: "trio-combat", label: "Combat & DPS", shortLabel: "Combat & DPS", icon: "⚔️", group: "Trio" },
     { id: "trio-dungeons", label: "Cave & Crypt", shortLabel: "Cave & Crypt", icon: "🗝️", group: "Trio" },
     { id: "trio-bosses", label: "Boss Radar", shortLabel: "Boss Radar", icon: "📡", group: "Trio" },
-    { id: "trio-gear", label: "Gear & Loadout", shortLabel: "Gear", icon: "🛡️", group: "Trio" },
+    { id: "trio-gear", label: "Gear & Loadout", shortLabel: "Gear & Loadout", icon: "🛡️", group: "Trio" },
     { id: "trio-map", label: "World Map", shortLabel: "World Map", icon: "🗺️", group: "Trio" },
     { id: "trio-supply", label: "Resupply", shortLabel: "Resupply", icon: "🧪", group: "Trio" },
     { id: "trio-ai", label: "Party AI", shortLabel: "Party AI", icon: "🧠", group: "Trio" },
-    { id: "trio-timeline", label: "Session Timeline", shortLabel: "Timeline", icon: "🕒", group: "Trio" },
+    { id: "trio-timeline", label: "Session Replay", shortLabel: "Session Replay", icon: "🕒", group: "Trio" },
     { id: "trio-loot-feed", label: "Loot Feed", shortLabel: "Loot Feed", icon: "💎", group: "Other" },
     { id: "trio-xp-planner", label: "XP Planner", shortLabel: "XP Planner", icon: "📐", group: "Other" },
     { id: "trio-quick", label: "Quick Actions", shortLabel: "Quick Actions", icon: "⚡", group: "Other" },
@@ -3472,6 +3472,7 @@
       }
       html[data-caracal-live-theme="tavern"] {
         --clive-accent: #c9a14a; --clive-accent-ink: #1c1510; --clive-accent-soft: rgba(201, 161, 74, .25);
+        --clive-window: #1f1711; --clive-window-2: #2b2018;
         --clive-bg: #1c1510; --clive-panel: rgba(34, 25, 18, .97); --clive-float: rgba(34, 25, 18, .92);
         --clive-border: rgba(201, 161, 74, .6); --clive-border-dim: rgba(201, 161, 74, .24);
         --clive-text: #f4e8d0; --clive-muted: #b9a583; --clive-gold: #f0c75e;
@@ -3485,6 +3486,7 @@
       }
       html[data-caracal-live-theme="cyber"] {
         --clive-accent: #00f0ff; --clive-accent-ink: #06121a; --clive-accent-soft: rgba(0, 240, 255, .28);
+        --clive-window: #0f0d22; --clive-window-2: #1a1735;
         --clive-bg: #0b0a1a; --clive-panel: rgba(19, 17, 43, .97); --clive-float: rgba(14, 12, 34, .9);
         --clive-border: rgba(0, 240, 255, .55); --clive-border-dim: rgba(255, 42, 133, .32);
         --clive-text: #eef0ff; --clive-muted: #a29fd0; --clive-gold: #ff5fa8;
@@ -3495,6 +3497,7 @@
       }
       html[data-caracal-live-theme="glass"] {
         --clive-accent: #7dd3fc; --clive-accent-ink: #0b1b2a; --clive-accent-soft: rgba(125, 211, 252, .24);
+        --clive-window: #152334; --clive-window-2: #1f3145;
         --clive-bg: #142030; --clive-panel: rgba(20, 32, 48, .86); --clive-float: rgba(20, 32, 48, .6);
         --clive-border: rgba(186, 230, 253, .35); --clive-border-dim: rgba(186, 230, 253, .18);
         --clive-text: #f3faff; --clive-muted: #b5cbdc; --clive-gold: #bae6fd;
@@ -3505,6 +3508,7 @@
       }
       html[data-caracal-live-theme="crt"] {
         --clive-accent: #22ff88; --clive-accent-ink: #03150a; --clive-accent-soft: rgba(34, 255, 136, .24);
+        --clive-window: #060d08; --clive-window-2: #0c1a11;
         --clive-bg: #050b07; --clive-panel: rgba(5, 13, 8, .98); --clive-float: rgba(5, 13, 8, .93);
         --clive-border: rgba(34, 255, 136, .55); --clive-border-dim: rgba(34, 255, 136, .22);
         --clive-text: #c9ffdf; --clive-muted: #74b48f; --clive-gold: #f5b942;
@@ -3613,6 +3617,62 @@
         & .clive-lg-icon { display: grid; place-items: center; width: 24px; height: 24px; overflow: hidden; }
         & .clive-lg-day { position: sticky; top: 0; z-index: 1; padding: 4px 8px; background: var(--clive-panel); color: var(--clive-accent); font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
         & .clive-lg-none { padding: 10px; }
+      }
+      body.caracal-live-layout .clive-modal-backdrop[data-modal="ledger"] {
+        & .clive-modal { border: 1px solid rgba(148, 163, 196, .32); border-radius: 14px; background: var(--clive-window, #10131b); box-shadow: 0 24px 70px rgba(0, 0, 0, .62); }
+        & .clive-modal, & .clive-modal * { font-family: Inter, system-ui, "Segoe UI", sans-serif; }
+        & .clive-panel-head { padding: 13px 16px; border-bottom: 1px solid rgba(148, 163, 196, .2); background: none; }
+        & .clive-panel-title { color: var(--clive-text); font-size: 17px; font-weight: 700; letter-spacing: .01em; text-transform: uppercase; }
+        & .clive-modal-body { gap: 11px !important; padding: 14px 16px !important; font-size: 13px; }
+        & .clive-section-label { color: var(--clive-text); font: 600 13px/1.3 Inter, system-ui, "Segoe UI", sans-serif; letter-spacing: .02em; text-shadow: none; &.in { color: #34d399; } &.out { color: #f87171; } }
+        & .in { color: #34d399; } & .out { color: #f87171; }
+        & .clive-lg-card { padding: 12px 14px; border: 1px solid rgba(148, 163, 196, .2); border-radius: 9px; background: var(--clive-window-2, #181c28); }
+        & .clive-lg-seg {
+          display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid rgba(148, 163, 196, .22); border-radius: 8px; background: rgba(148, 163, 196, .08);
+          & > button { padding: 6px 10px; border: 0; border-radius: 6px; background: none; clip-path: none; transform: none; color: var(--clive-muted); font-size: 12.5px; font-weight: 600; line-height: 1.25; letter-spacing: 0; cursor: pointer; }
+          & > .clive-tab { text-transform: uppercase; } & > button:hover { color: var(--clive-text); }
+          & > button.is-active { background: var(--clive-accent); color: var(--clive-accent-ink); }
+        }
+        & .clive-lg-kpi { gap: 3px; & > span { font-size: 12.5px; letter-spacing: .01em; } & > strong { font-size: 21px; font-weight: 700; } & > small { font-size: 12.5px; } &:has(.clive-lg-spark) > small:not(:empty) { align-self: flex-start; padding: 2px 8px; border-radius: 5px; background: rgba(34, 197, 94, .2); color: #5fe39a; } }
+        & .clive-lg-spark { top: 22px; height: 28px; width: 34%; & polyline { stroke: #34d399; } }
+        & .clive-lg-key { font-size: 12.5px; &::before { width: 9px; height: 9px; border-radius: 50%; background: #34d399; } &.is-out::before { background: #f87171; } &.is-net::before { width: 9px; height: 9px; vertical-align: baseline; background: var(--clive-accent); } }
+        & .clive-lg-plot { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 5px 8px; & > svg { height: 150px; } & > .clive-lg-axis { grid-column: 2; font-size: 11.5px; } }
+        & .clive-lg-scale { display: flex; flex-direction: column; justify-content: space-between; padding: 3px 0; color: var(--clive-muted); font-size: 11.5px; line-height: 1; text-align: right; }
+        & .clive-lg-flow svg { & .in { fill: #34d399; } & .out { fill: #f87171; } & .grid { stroke: rgba(148, 163, 196, .16); stroke-dasharray: 4 4; } }
+        & .clive-lg-share { gap: 2px; height: 9px; margin: 3px 0 10px; border-radius: 99px; }
+        & .clive-lg-bar { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(96px, auto); gap: 12px; align-items: center; padding: 4px 0; background: none; color: var(--clive-text); font-size: 13px; &:hover { outline: 0; & .clive-lg-name { color: var(--clive-accent); } } }
+        & .clive-lg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        & .clive-lg-track { height: 8px; border-radius: 99px; background: rgba(148, 163, 196, .18); overflow: hidden; & i { display: block; height: 100%; border-radius: 99px; } & i.in { background: #34d399; } & i.out { background: #f87171; } }
+        & .clive-lg-amount { text-align: right; font-variant-numeric: tabular-nums; & small { color: var(--clive-muted); font-size: 12px; } }
+        & .clive-lg-more { padding: 7px 4px 0; font-size: 12.5px; }
+        & .clive-lg-job { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto; gap: 4px 14px; padding: 9px 0; font-size: 13px; & b { font-weight: 500; } & small { font-size: 12.5px; } }
+        & .clive-lg-jobbars { grid-column: auto; grid-template-columns: 1fr 1fr; gap: 1px; & > span { display: flex; height: 8px; background: rgba(148, 163, 196, .18); overflow: hidden; border-radius: 0 99px 99px 0; &:first-child { justify-content: flex-end; border-radius: 99px 0 0 99px; } } & i { height: 100%; min-width: 0; border-radius: 0; background: #34d399; } & i.out { background: #f87171; } }
+        & .clive-lg-badge { justify-self: start; padding: 2px 8px; border: 1px solid rgba(52, 211, 153, .5); border-radius: 5px; background: rgba(52, 211, 153, .17); font-size: 12px; max-width: 100%; box-sizing: border-box; &.out { border-color: rgba(248, 113, 113, .5); background: rgba(248, 113, 113, .17); } &.batch { border-color: rgba(251, 191, 59, .6); background: rgba(251, 191, 59, .17); color: #fbc75a; } }
+        & .clive-lg-people { gap: 7px 16px; font-size: 13px; & small { font-size: 12.5px; } }
+        & .clive-lg-face { display: flex; align-items: center; gap: 8px; font-weight: 500; & .caracal-party-portrait { width: 24px !important; height: 24px !important; margin: 0 !important; background: none !important; border: 0 !important; } }
+        & .clive-lg-filter { display: grid; gap: 11px; }
+        & .clive-lg-filter > .clive-lg-tools:first-child { align-items: flex-end; gap: 9px 14px; padding-bottom: 11px; border-bottom: 1px solid rgba(148, 163, 196, .14); }
+        & .clive-lg-field { display: grid; gap: 5px; & > small { color: var(--clive-muted); font-size: 12.5px; } }
+        & .clive-lg-tools {
+          gap: 7px; & .clive-range-btn { padding: 7px 10px; border: 1px solid rgba(148, 163, 196, .25); border-radius: 7px; background: rgba(148, 163, 196, .07); color: var(--clive-text); font-size: 12.5px; font-weight: 500; }
+          & .clive-lg-tools .clive-range-btn.is-active { border-color: rgba(148, 163, 196, .5); background: rgba(148, 163, 196, .28); color: #fff; }
+          & .clive-lg-seg .clive-range-btn { padding: 5px 10px; border: 0; background: none; } & .clive-lg-seg .clive-range-btn.is-active { background: var(--clive-accent); color: var(--clive-accent-ink); font-weight: 700; }
+          & select, & input { padding: 8px 10px; border: 1px solid rgba(148, 163, 196, .28); border-radius: 7px; background: rgba(5, 7, 12, .45); font-size: 13px; }
+        }
+        & .clive-lg-switch { display: inline-flex; align-items: center; gap: 8px; margin-right: 10px; padding: 0; border: 0; background: none; color: var(--clive-text); font-size: 13px; cursor: pointer; & i { position: relative; width: 32px; height: 18px; border-radius: 99px; background: #3b4256; &::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #aab2c5; } } &.is-active i { background: #22c07a; &::after { left: 16px; background: #fff; } } }
+        & .clive-lg-save { margin-left: auto; }
+        & .clive-lg-strip { gap: 4px 6px; padding: 9px 13px; border: 0; border-radius: 7px; background: rgba(148, 163, 196, .1); color: #c6cddc; font-size: 13px; }
+        & .clive-lg-tablebox { flex: 1; min-height: 200px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(148, 163, 196, .2); border-radius: 9px; background: var(--clive-window-2, #181c28); }
+        & .clive-lg-list { border: 0; border-radius: 0; background: none; }
+        & .clive-lg-row { grid-template-columns: 78px minmax(80px, 128px) minmax(100px, 158px) 26px minmax(0, 1fr) 96px 62px; min-height: 31px; padding: 3px 12px; font-size: 13px; & small, & strong { font-size: 13px; font-weight: 500; }
+          & b { color: var(--who, inherit); font-weight: 500; &:not(:empty)::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: currentColor; vertical-align: 1px; } }
+          &.is-batch { background: rgba(148, 163, 196, .1); } &.is-inside { position: relative; background: none; &::before { content: ""; position: absolute; left: 20px; top: 0; width: 12px; height: 50%; border-left: 1px solid rgba(148, 163, 196, .4); border-bottom: 1px solid rgba(148, 163, 196, .4); } & time { visibility: hidden; } } }
+        & .clive-lg-heads { margin: 0; min-height: 34px; padding-right: 26px; border-bottom: 1px solid rgba(148, 163, 196, .2); background: rgba(148, 163, 196, .08); font-size: 12px; letter-spacing: .03em; text-transform: uppercase; & small { font-size: 12px; } & button { text-transform: uppercase; } }
+        & .clive-lg-day { padding: 6px 12px; background: var(--clive-window-2, #181c28); color: var(--clive-muted); font-size: 12px; font-weight: 600; }
+      }
+      body.caracal-live-layout .clive-modal-backdrop :is(.clive-modal-body, .clive-lg-list) { scrollbar-width: thin; scrollbar-color: #4a5268 transparent; }
+      html[data-caracal-live-theme="cyber"] body.caracal-live-layout {
+        & .clive-modal-backdrop:is([data-modal="ledger"], [data-modal="controls"]) .clive-modal { border: 1px solid transparent; border-radius: 10px; background: linear-gradient(#0f0d22, #0f0d22) padding-box, linear-gradient(135deg, #00f0ff, #7a3cff 45%, #ff2a85) border-box; box-shadow: 0 0 24px rgba(0, 240, 255, .2); }
       }
       .clive-effect {
         --tone:#76e6a5; display:inline-grid; place-items:center; position:relative;
@@ -3828,18 +3888,21 @@
       body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-modal-body {
         padding: 14px 16px 18px;
       }
+      body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-modal {
+        border-radius: 14px; border-color: rgba(148, 163, 196, .32); background: var(--clive-window, #10131b);
+      }
+      body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-panel-title { font: 700 18px/1.3 Inter, system-ui, "Segoe UI", sans-serif; letter-spacing: .01em; text-transform: uppercase; }
       body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-section-label {
-        display: flex; align-items: center; gap: 8px;
-        font-size: 10px; font-weight: 800; letter-spacing: .12em;
-        color: var(--clive-accent);
-        opacity: .92;
-        margin: 14px 0 8px !important;
-        padding-bottom: 5px;
-        border-bottom: 1px solid var(--clive-border-dim);
+        margin: 16px 0 9px !important; color: #98a1b6; font: 500 13px/1.3 Inter, system-ui, "Segoe UI", sans-serif; letter-spacing: .04em; text-shadow: none;
       }
-      body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-section-label:first-child {
-        margin-top: 0 !important;
+      body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-section-label:first-child { margin-top: 0 !important; }
+      body.caracal-live-layout .clive-ctrl-grid > .clive-ctrl-tile {
+        position: relative; flex-direction: column; justify-content: center; gap: 6px; min-height: 68px; padding: 10px 8px;
+        border-color: rgba(148, 163, 196, .22); border-radius: 9px; background: var(--clive-window-2, #181c28); font: 500 14px/1.25 Inter, system-ui, "Segoe UI", sans-serif; text-align: center;
       }
+      body.caracal-live-layout .clive-ctrl-grid > .clive-ctrl-tile > span:first-child { width: auto; flex: none; font-size: 22px; line-height: 1.15; }
+      body.caracal-live-layout .clive-ctrl-grid > .clive-ctrl-tile.is-new { border: 2px solid var(--clive-accent); box-shadow: 0 0 10px var(--clive-accent-soft); }
+      body.caracal-live-layout .clive-ctrl-new { position: absolute; top: 6px; right: 7px; padding: 2px 7px; border-radius: 99px; background: var(--clive-accent); color: var(--clive-accent-ink); font: 700 10.5px/1.3 Inter, system-ui, sans-serif; }
       body.caracal-live-layout .clive-ctrl-grid {
         display: grid; grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
         gap: 8px; margin-bottom: 6px;
@@ -11132,14 +11195,15 @@
   /** Income above the middle line, spending below it, and the profit since the start as a line of its own scale. */
   function ledgerFlowChart(flow) {
     const card = operationsMake("div", "clive-lg-card clive-lg-flow"), head = operationsMake("div", "clive-lg-head");
-    head.append(operationsMake("div", "clive-section-label", "Cashflow"), operationsMake("span", "clive-lg-key is-in", "Income"), operationsMake("span", "clive-lg-key is-out", "Spending"), operationsMake("span", "clive-lg-key is-net", "Profit so far"));
+    head.append(operationsMake("div", "clive-section-label", "Cashflow trend"), operationsMake("span", "clive-lg-key is-in", "Income"), operationsMake("span", "clive-lg-key is-out", "Expense"), operationsMake("span", "clive-lg-key is-net", "Net so far"));
     card.append(head);
     if (!flow?.income?.some((gold, i) => gold || flow.spending[i])) {
       card.append(operationsMake("div", "clive-pcard-ping", "Nothing recorded in this range yet."));
       return card;
     }
     const count = flow.income.length, most = Math.max(1, ...flow.income, ...flow.spending), width = 800, middle = 70, half = 60, step = width / count;
-    const svg = ledgerNode("svg", { viewBox: `0 0 ${width} 158`, role: "img", "aria-label": "Income and spending over time", preserveAspectRatio: "none" });
+    const svg = ledgerNode("svg", { viewBox: `0 0 ${width} 140`, role: "img", "aria-label": "Income and spending over time", preserveAspectRatio: "none" });
+    [10, 40, 100, 130].forEach((y) => ledgerNode("line", { x1: 0, x2: width, y1: y, y2: y, class: "grid" }, svg));
     ledgerNode("line", { x1: 0, x2: width, y1: middle, y2: middle, class: "axis" }, svg);
     const time = (index) => new Date(flow.from + index * flow.step), long = flow.step * count > 2 * 86400000;
     const label = (date) => long ? date.toLocaleDateString([], { month: "short", day: "numeric" }) : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -11155,7 +11219,10 @@
     ledgerNode("polyline", { class: "net", points: profit.map((gold, i) => `${((i + 0.5) * step).toFixed(1)},${(136 - (gold - low) / (high - low || 1) * 132).toFixed(1)}`).join(" ") }, svg);
     const axis = operationsMake("div", "clive-lg-axis");
     for (let i = 0; i <= 4; i++) axis.append(operationsMake("span", "", label(time(count * i / 4))));
-    card.append(svg, axis);
+    const plot = operationsMake("div", "clive-lg-plot"), scale = operationsMake("div", "clive-lg-scale");
+    [1, .5, 0, -.5, -1].forEach((part) => scale.append(operationsMake("span", "", part ? (part < 0 ? "-" : "") + operationsFormatCompact(Math.abs(most * part)) : "0")));
+    plot.append(scale, svg, axis);
+    card.append(plot);
     return card;
   }
 
@@ -11166,22 +11233,25 @@
     return card;
   }
 
+  const LEDGER_COLORS = { in: ["#34d399", "#3b8fe0", "#8b5cf6", "#fbbf3b", "#a78bfa", "#84cc16", "#22d3ee"], out: ["#f87171", "#fb923c", "#4f9fe8", "#f5b02e", "#8b7cf6", "#c084fc", "#94a3b8"] };
   function ledgerBreakdown(title, totals, side) {
     const card = operationsMake("div", "clive-lg-card"), rows = Object.entries(totals).sort((a, b) => b[1] - a[1]), all = rows.reduce((sum, [, gold]) => sum + gold, 0);
     const head = operationsMake("div", "clive-lg-head");
-    head.append(operationsMake("div", "clive-section-label", title), operationsMake("strong", side, `${side === "in" ? "+" : "-"}${operationsFormatCompact(all)}`));
+    head.append(operationsMake("div", `clive-section-label ${side}`, `${title} (${side === "in" ? "+" : "-"}${operationsFormatCompact(all)})`));
     card.append(head);
     if (!rows.length) { card.append(operationsMake("div", "clive-pcard-ping", "No entries recorded in this range yet.")); return card; }
     const share = operationsMake("div", `clive-lg-share ${side}`);
-    rows.slice(0, 8).forEach(([name, gold], i) => { const part = operationsMake("i"); part.style.width = `${gold / all * 100}%`; part.style.opacity = String(Math.max(0.25, 1 - i * 0.13)); part.title = `${name}: ${Math.round(gold / all * 100)}%`; share.append(part); });
+    rows.slice(0, 8).forEach(([name, gold], i) => { const part = operationsMake("i"); part.style.width = `${gold / all * 100}%`; part.style.background = LEDGER_COLORS[side][i % 7]; part.title = `${name}: ${Math.round(gold / all * 100)}%`; share.append(part); });
     card.append(share);
     const small = rows.filter(([, gold]) => gold / all < 0.01), folded = small.length > 1, open = ledgerUi.minor.has(side);
     (folded && !open ? rows.filter((row) => !small.includes(row)) : rows).forEach(([name, gold]) => {
-      const bar = operationsMake("button", "clive-bar clive-lg-bar"), fill = operationsMake("i", side), part = gold / all * 100;
+      const bar = operationsMake("button", "clive-lg-bar"), track = operationsMake("span", "clive-lg-track"), fill = operationsMake("i", side), part = gold / all * 100, amount = operationsMake("span", `clive-lg-amount ${side}`, `${side === "in" ? "+" : "-"}${operationsFormatCompact(gold)} `);
       bar.type = "button";
       fill.style.width = `${gold / rows[0][1] * 100}%`;
       bar.title = "Show these transactions";
-      bar.append(fill, operationsMake("span", "clive-bar-name", name), operationsMake("span", "", `${operationsFormatCompact(gold)} · ${part < 1 ? "<1" : Math.round(part)}%`));
+      track.append(fill);
+      amount.append(operationsMake("small", "", `(${part < 1 ? "<1" : Math.round(part)}%)`));
+      bar.append(operationsMake("span", "clive-lg-name", name), track, amount);
       bar.addEventListener("click", () => {
         Object.assign(ledgerUi, { character: "" });
         operationsLiveLedgerTab = "transactions";
@@ -11193,7 +11263,7 @@
       card.append(bar);
     });
     if (folded) {
-      const more = operationsMake("button", "clive-lg-more", open ? "Hide the small ones ▴" : `+ ${small.length} small categories (${operationsFormatCompact(small.reduce((sum, [, gold]) => sum + gold, 0))}) ▾`);
+      const more = operationsMake("button", "clive-lg-more", open ? "Hide the small ones ▴" : `+ ${small.length} minor categories (${operationsFormatCompact(small.reduce((sum, [, gold]) => sum + gold, 0))}) ▾`);
       more.type = "button";
       more.addEventListener("click", () => { if (!ledgerUi.minor.delete(side)) ledgerUi.minor.add(side); operationsRequestLiveRender(); });
       card.append(more);
@@ -11201,15 +11271,16 @@
     return card;
   }
 
-  function ledgerJobs(ledger) {
+  function ledgerJobs(ledger, detail = false) {
     const card = operationsMake("div", "clive-lg-card"), jobs = (ledger?.jobs || []).filter((job) => ledger.income[job] || ledger.spending[job]);
     card.append(operationsMake("div", "clive-section-label", "Merchant jobs"));
     if (!jobs.length) card.append(operationsMake("div", "clive-pcard-ping", "No lucky slot searches or other jobs in this range."));
     for (const job of jobs) {
       const spent = ledger.spending[job] || 0, back = ledger.income[job] || 0, net = back - spent, most = Math.max(1, spent, back), row = operationsMake("div", "clive-lg-job"), bars = operationsMake("div", "clive-lg-jobbars");
       const percent = spent ? `${net >= 0 ? "+" : ""}${Math.round(net / spent * 100)}%` : "no costs";
-      for (const [side, gold, text] of [["out", spent, "spent"], ["in", back, "back"]]) { const bar = operationsMake("i", side); bar.style.width = `${gold / most * 100}%`; bar.title = `${operationsFormatInteger(gold)} gold ${text}`; bars.append(bar); }
-      row.append(operationsMake("b", "", job), operationsMake("span", `clive-lg-badge ${net >= 0 ? "in" : "out"}`, `${net >= 0 ? "+" : "-"}${operationsFormatCompact(Math.abs(net))} · ${percent}`), bars, operationsMake("small", "", `spent ${operationsFormatCompact(spent)} · back ${operationsFormatCompact(back)}`));
+      for (const [side, gold, text] of [["out", spent, "spent"], ["in", back, "back"]]) { const half = operationsMake("span"), bar = operationsMake("i", side); bar.style.width = `${gold / most * 100}%`; half.title = `${operationsFormatInteger(gold)} gold ${text}`; half.append(bar); bars.append(half); }
+      row.append(operationsMake("b", "", job), bars, operationsMake("span", `clive-lg-badge ${net >= 0 ? "in" : "out"}`, `${net >= 0 ? "+" : "-"}${operationsFormatCompact(Math.abs(net))} · ${percent}`));
+      if (detail) row.append(operationsMake("small", "", `Spent ${operationsFormatInteger(spent)} · came back ${operationsFormatInteger(back)}`));
       card.append(row);
     }
     return card;
@@ -11223,10 +11294,12 @@
     const card = operationsMake("div", "clive-lg-card"), table = operationsMake("div", "clive-lg-people");
     const label = operationsMake("div", "clive-section-label", "By character");
     label.title = "Carried gold moves with courier trips, banking and purchases. The last column is everything except loot.";
-    ["Character", "Carries", "Loot", "All else"].forEach((head) => table.append(operationsMake("small", "", head)));
+    ["Character", "Carried Gold", "Loot Gold", "Logged Net"].forEach((head) => table.append(operationsMake("small", "", head)));
     for (const snapshot of snapshots || []) {
       const carried = Number(snapshot.goldNumber), { loot = 0, net = 0 } = ledger?.characters?.[snapshot.name] || {};
-      table.append(operationsMake("b", "", `${ledgerClassIcon(snapshot.name)} ${snapshot.name}`), operationsMake("span", "gold", Number.isFinite(carried) ? operationsFormatCompact(carried) : "—"), operationsMake("span", loot ? "in" : "", ledgerSigned(loot)), operationsMake("span", net > 0 ? "in" : net < 0 ? "out" : "", ledgerSigned(net)));
+      const who = operationsMake("b", "clive-lg-face", snapshot.name), face = window.caracalAvatar?.(snapshot.name, 24);
+      who.prepend(face || operationsMake("span", "", ledgerClassIcon(snapshot.name)));
+      table.append(who, operationsMake("span", "gold", Number.isFinite(carried) ? operationsFormatCompact(carried) : "—"), operationsMake("span", loot ? "in" : "", ledgerSigned(loot)), operationsMake("span", net > 0 ? "in" : net < 0 ? "out" : "", ledgerSigned(net)));
     }
     card.append(label, table);
     return card;
@@ -11250,6 +11323,8 @@
     return rows.filter((row) => (side === "all" || (side === "in") === !!row.income) && (!category || row.category === category) && (!character || row.name === character) && (!dust || row.gold >= 1000) &&
       (!wanted || `${row.name} ${row.category} ${ledgerItemText(row)}`.toLowerCase().includes(wanted)));
   }
+  const LEDGER_DOTS = { warrior: "#fbbf3b", ranger: "#6ee787", priest: "#f472b6", mage: "#b17bff", rogue: "#fb923c", merchant: "#4f8ff7" };
+  const ledgerDot = (name) => LEDGER_DOTS[name === MERCHANT_NAME ? "merchant" : window.CARACAL_TEAM?.classes?.[name]] || "#cbd5e1";
 
   /** Three or more sales of one character within five seconds of each other become one line that can be opened. */
   function ledgerBatches(rows) {
@@ -11283,7 +11358,8 @@
   function ledgerFill(list, strip) {
     const ledger = operationsLiveLedger.data, rows = ledgerFiltered(ledger?.rows || [], ledgerFilters()), sum = (income) => rows.reduce((total, row) => total + (!!row.income === income ? row.gold : 0), 0), income = sum(true), spending = sum(false);
     const loaded = ledger?.rows?.length || 0;
-    strip.replaceChildren(operationsMake("span", "", `${operationsFormatInteger(rows.length)} entries${(ledger?.count || 0) > loaded ? ` of the newest ${operationsFormatInteger(loaded)}` : ""}`), operationsMake("span", "in", `+${operationsFormatCompact(income)}`), operationsMake("span", "out", `-${operationsFormatCompact(spending)}`), operationsMake("b", income >= spending ? "in" : "out", `Net ${ledgerSigned(income - spending)}`));
+    const part = (label, text, tone) => { const node = operationsMake("span", "", label); node.append(operationsMake("b", tone, text)); return node; }, net = income - spending;
+    strip.replaceChildren(part("Showing ", operationsFormatInteger(rows.length), ""), part((ledger?.count || 0) > loaded ? `of the newest ${operationsFormatInteger(loaded)} entries · Income: ` : "entries · Income: ", `+${operationsFormatCompact(income)}`, "in"), part("· Spending: ", `-${operationsFormatCompact(spending)}`, "out"), part("· Filtered Net: ", ledgerSigned(net), net >= 0 ? "in" : "out"));
     list.replaceChildren();
     if (!rows.length) return void list.append(operationsMake("div", "clive-pcard-ping clive-lg-none", ledger ? "No gold transactions match this filter in the selected range." : "Reading the ledger..."));
     const byTime = ledgerUi.sort === "time", sorted = rows.slice().sort((a, b) => (byTime ? a.last - b.last : a.gold - b.gold) * (ledgerUi.down ? -1 : 1)), shown = (byTime && ledgerUi.batch ? ledgerBatches(sorted) : sorted).slice(0, 250);
@@ -11291,11 +11367,13 @@
     let day = "";
     const line = (row, inside) => {
       const node = operationsMake(row.batch ? "button" : "div", `clive-lg-row${inside ? " is-inside" : ""}${row.batch ? " is-batch" : ""}`), icon = operationsMake("span", "clive-lg-icon"), side = row.income ? "in" : "out", balance = inside ? null : ledgerBalanceAt(history, row.last);
+      const who = operationsMake("b", "", inside ? "" : row.name);
+      if (!inside) who.style.setProperty("--who", ledgerDot(row.name));
       if (row.item) operationsRenderCatalogIcon(icon, row.item);
-      else icon.textContent = row.batch ? ledgerUi.open.has(row.key) ? "▾" : "▸" : row.category === "Loot Gold" ? "🪙" : "";
-      const text = row.batch ? `${row.batch.length} sales: ${[...new Set(row.batch.map((entry) => window.G?.items?.[entry.item]?.name || entry.item))].slice(0, 4).join(", ")}` : ledgerItemText(row), what = operationsMake("span", "clive-lg-what", text);
+      else icon.textContent = row.batch ? ledgerUi.open.has(row.key) ? "▾" : "▸" : row.category === "Loot Gold" ? "🧰" : "";
+      const text = row.batch ? `${[...new Set(row.batch.map((entry) => window.G?.items?.[entry.item]?.name || entry.item))].slice(0, 4).join(", ")}` : ledgerItemText(row), what = operationsMake("span", "clive-lg-what", text);
       what.title = text;
-      node.append(operationsMake("time", "", new Date(row.last).toLocaleTimeString([], { hour12: false })), operationsMake("b", "", inside ? "" : row.name), operationsMake("span", `clive-lg-badge ${side}`, row.category), icon, what, operationsMake("strong", side, `${row.income ? "+" : "-"}${operationsFormatInteger(row.gold)}`), operationsMake("small", "", balance === null ? "" : operationsFormatCompact(balance)));
+      node.append(operationsMake("time", "", new Date(row.last).toLocaleTimeString([], { hour12: false })), who, operationsMake("span", `clive-lg-badge ${row.batch ? "batch" : side}`, row.batch ? `Vendor Batch · ${row.batch.length} items` : row.category), icon, what, operationsMake("strong", side, `${row.income ? "+" : "-"}${operationsFormatInteger(row.gold)}`), operationsMake("small", "", balance === null ? "" : operationsFormatCompact(balance)));
       if (row.batch) {
         node.type = "button";
         node.dataset.batch = row.key;
@@ -11315,10 +11393,10 @@
   function ledgerTransactions(body, ledger) {
     const chips = operationsMake("div", "clive-lg-tools"), tools = operationsMake("div", "clive-lg-tools"), strip = operationsMake("div", "clive-lg-strip"), list = operationsMake("div", "clive-ledger-rows clive-lg-list"), again = () => operationsRequestLiveRender();
     const chip = (parent, label, active, pick) => { const button = operationsMake("button", `clive-range-btn${active ? " is-active" : ""}`, label); button.type = "button"; button.setAttribute("aria-pressed", String(active)); button.addEventListener("click", () => { pick(); again(); }); parent.append(button); return button; };
-    [["all", "All"], ["in", "Income"], ["out", "Spending"]].forEach(([id, label]) => chip(chips, label, operationsLiveLedgerTxFilter === id, () => { operationsLiveLedgerTxFilter = id; }));
-    chips.append(operationsMake("span", "clive-lg-gap"));
-    chip(chips, "Everybody", !ledgerUi.character, () => { ledgerUi.character = ""; });
-    Object.keys(ledger?.characters || {}).sort().forEach((name) => chip(chips, `${ledgerClassIcon(name)} ${name}`, ledgerUi.character === name, () => { ledgerUi.character = name; }));
+    const field = (label, ...children) => { const node = operationsMake("div", "clive-lg-field"); node.append(operationsMake("small", "", label), ...children); return node; }, seg = operationsMake("div", "clive-lg-seg"), people = operationsMake("div", "clive-lg-tools");
+    [["all", "All"], ["in", "Income"], ["out", "Spending"]].forEach(([id, label]) => chip(seg, label, operationsLiveLedgerTxFilter === id, () => { operationsLiveLedgerTxFilter = id; }));
+    chip(people, "All", !ledgerUi.character, () => { ledgerUi.character = ""; });
+    Object.keys(ledger?.characters || {}).sort().forEach((name) => chip(people, name, ledgerUi.character === name, () => { ledgerUi.character = name; }));
     const category = operationsMake("select"), search = operationsMake("input");
     category.setAttribute("aria-label", "Category");
     [...new Set(["", operationsLiveLedgerCategory, ...Object.keys({ ...ledger?.income, ...ledger?.spending }).sort()])].forEach((name) => { const option = Object.assign(operationsMake("option", "", name || "All categories"), { value: name }); if (name === operationsLiveLedgerCategory) option.setAttribute("selected", ""); category.append(option); });
@@ -11329,10 +11407,11 @@
       const page = search.closest(".clive-modal-body");
       ledgerFill(page.querySelector(".clive-ledger-rows"), page.querySelector(".clive-lg-strip"));
     });
-    tools.append(category, search);
-    chip(tools, "Hide under 1k", ledgerUi.dust, () => { ledgerUi.dust = !ledgerUi.dust; opsWriteStorage("caracal-ledger-dust", ledgerUi.dust ? "1" : "0"); });
-    chip(tools, "Group sales", ledgerUi.batch, () => { ledgerUi.batch = !ledgerUi.batch; opsWriteStorage("caracal-ledger-batch", ledgerUi.batch ? "1" : "0"); });
-    const save = operationsMake("button", "clive-range-btn", "Export CSV");
+    chips.append(field("Type", seg), field("Character", people), field("Category", category), search);
+    const toggle = (...values) => { const button = chip(...values), knob = operationsMake("i"); button.className = `clive-lg-switch${values[2] ? " is-active" : ""}`; button.prepend(knob); };
+    toggle(tools, "Hide < 1k dust", ledgerUi.dust, () => { ledgerUi.dust = !ledgerUi.dust; opsWriteStorage("caracal-ledger-dust", ledgerUi.dust ? "1" : "0"); });
+    toggle(tools, "Group burst sales", ledgerUi.batch, () => { ledgerUi.batch = !ledgerUi.batch; opsWriteStorage("caracal-ledger-batch", ledgerUi.batch ? "1" : "0"); });
+    const save = operationsMake("button", "clive-range-btn clive-lg-save", "⬇ Export CSV");
     save.type = "button";
     save.addEventListener("click", () => {
       const link = operationsMake("a"), url = URL.createObjectURL(new Blob(["\ufeff", ledgerCsv(ledgerFiltered(operationsLiveLedger.data?.rows || [], ledgerFilters()))], { type: "text/csv" }));
@@ -11345,10 +11424,13 @@
     const head = (label, key) => { const button = operationsMake("button", "", `${label}${ledgerUi.sort === key ? ledgerUi.down ? " ▾" : " ▴" : ""}`); button.type = "button"; button.title = "Sort"; button.addEventListener("click", () => { ledgerUi.down = ledgerUi.sort === key ? !ledgerUi.down : true; ledgerUi.sort = key; again(); }); return button; };
     const balance = operationsMake("small", "", "Balance");
     balance.title = "Gold of the whole account, as it was last noted before that moment";
-    heads.append(head("Time", "time"), operationsMake("span", "", "Who"), operationsMake("span", "", "Category"), operationsMake("span"), operationsMake("span", "", "What"), head("Gold", "gold"), balance);
+    heads.append(head("Time", "time"), operationsMake("span", "", "Character"), operationsMake("span", "", "Category"), operationsMake("span"), operationsMake("span", "", "Item / details"), head("Amount", "gold"), balance);
     list.addEventListener("click", (event) => { const batch = event.target.closest("[data-batch]")?.dataset.batch; if (!batch) return; if (!ledgerUi.open.delete(batch)) ledgerUi.open.add(batch); again(); });
     ledgerFill(list, strip);
-    body.append(chips, tools, strip, heads, list);
+    const card = operationsMake("div", "clive-lg-card clive-lg-filter"), table = operationsMake("div", "clive-lg-tablebox");
+    card.append(chips, tools);
+    table.append(heads, list);
+    body.append(card, strip, table);
   }
 
   function ledgerOverview(body, ledger, snapshots, range, history) {
@@ -11356,12 +11438,18 @@
     const change = history.length > 1 ? last.value - first.value : null, hours = change === null ? 0 : (last.time - first.time) / 3600000, top = Object.entries(ledger?.spending || {}).sort((a, b) => b[1] - a[1])[0];
     const cards = operationsMake("div", "clive-lg-kpis"), pair = (...children) => { const row = operationsMake("div", "clive-lg-pair"); row.append(...children); return row; };
     cards.append(ledgerCard("Account gold", account.total === null ? "—" : operationsFormatCompact(account.total), "gold", account.total === null ? "" : `Bank ${operationsFormatCompact(account.bankGold)} · carried ${operationsFormatCompact(account.carried)}`),
-      ledgerCard(`Change (${range})`, change === null ? "—" : ledgerSigned(change), change === null ? "" : change >= 0 ? "in" : "out", hours >= 0.25 ? `${ledgerSigned(Math.round(change / hours))} per hour` : "", ledgerSparkline(history)),
-      ledgerCard("Income", `+${operationsFormatCompact(income)}`, "in", income ? `${Math.max(0, Math.round((income - spending) / income * 100))}% of it was kept` : ""),
-      ledgerCard("Spending", `-${operationsFormatCompact(spending)}`, "out", top ? `Most: ${top[0]} (${Math.round(top[1] / spending * 100)}%)` : ""));
-    body.append(cards, ledgerFlowChart(ledger?.flow), pair(ledgerBreakdown("Income", ledger?.income || {}, "in"), ledgerBreakdown("Spending", ledger?.spending || {}, "out")), pair(ledgerJobs(ledger), ledgerCharacters(ledger, snapshots)));
+      ledgerCard(`Net change (${range})`, change === null ? "—" : ledgerSigned(change), change === null ? "" : change >= 0 ? "in" : "out", hours >= 0.25 ? `${ledgerSigned(Math.round(change / hours))} / hr` : "", ledgerSparkline(history)),
+      ledgerCard("Income tracked", `+${operationsFormatCompact(income)}`, "in", income ? `${Math.max(0, Math.round((income - spending) / income * 100))}% retention` : ""),
+      ledgerCard("Spending tracked", `-${operationsFormatCompact(spending)}`, "out", top ? `Top: ${top[0]} (${Math.round(top[1] / spending * 100)}%)` : ""));
+    body.append(cards, ledgerFlowChart(ledger?.flow), pair(ledgerBreakdown("Income", ledger?.income || {}, "in"), ledgerBreakdown("Expense", ledger?.spending || {}, "out")), pair(ledgerJobs(ledger), ledgerCharacters(ledger, snapshots)));
     const months = ledgerMonths();
     if (months) body.append(months);
+  }
+
+  function ledgerJobsPage(body, ledger) {
+    const jobs = (ledger?.jobs || []).filter((job) => ledger.income[job] || ledger.spending[job]), sum = (side) => jobs.reduce((total, job) => total + (ledger[side][job] || 0), 0), spent = sum("spending"), back = sum("income"), cards = operationsMake("div", "clive-lg-kpis");
+    cards.append(ledgerCard("Spent on jobs", `-${operationsFormatCompact(spent)}`, "out", ""), ledgerCard("Came back", `+${operationsFormatCompact(back)}`, "in", ""), ledgerCard("Result", ledgerSigned(back - spent), back >= spent ? "in" : "out", spent ? `${Math.round((back - spent) / spent * 100)}% return` : ""));
+    body.append(cards, ledgerJobs(ledger, true), operationsMake("div", "clive-pcard-ping", "Only gold that came in while a job ran counts. Pieces that are kept or worn show as spending."));
   }
 
   /** Asks the server for the ledger of a time range. It is the server that keeps it, so nothing scrolls away. */
@@ -12998,6 +13086,17 @@
     return svg;
   }
 
+  /** A character's picture, for the dashboard windows. */
+  window.caracalAvatar = (name, size) => {
+    const box = Array.from(document.querySelectorAll(".botUIContainer > .box")).find((candidate) => operationsSnapshot(candidate).name === name);
+    if (!box) return null;
+    const portrait = operationsMake("div", "caracal-party-portrait"), state = readTileSprite(box), look = { scale: size / 30, width: size, height: size, j: 2 };
+    renderTileSprite(box, portrait, state, look);
+    ensureSpriteRenderer().then(() => { if (portrait.isConnected) renderTileSprite(box, portrait, state, look); }).catch(() => { });
+    return portrait;
+  };
+  window.caracalCaveMap = (status, run) => caveMap(status, caveFloor(`zone_${run}_${status.floor}`));
+  window.caracalAlert = (text) => alertShow(text, alertSettings());
   /** For the button in the Trio Hunt window, which is a script of its own. */
   window.caracalCaveGuide = (above) => {
     document.getElementById("caracal-cave-guide")?.remove();
@@ -13601,6 +13700,16 @@
   }
 
   window.caracalBossTimers = () => openBossTimers();
+  const CONTROLS_SEEN_KEY = "caracal-controls-seen", CONTROLS_NEW = new Set(["trio-combat", "trio-dungeons", "trio-bosses", "trio-gear", "trio-map", "trio-supply", "trio-ai", "trio-timeline", "Loot Feed", "XP Planner", "Quick Actions", "Alerts & Rules"]);
+  /** Outlines a tile that was never opened in this browser. */
+  function controlsMarkNew(tile, id) {
+    let seen = [];
+    try { seen = JSON.parse(localStorage.getItem(CONTROLS_SEEN_KEY) || "[]"); } catch (_) { }
+    if (!CONTROLS_NEW.has(id) || seen.includes(id)) return;
+    tile.classList.add("is-new");
+    tile.append(operationsMake("b", "clive-ctrl-new", "NEW"));
+    tile.addEventListener("click", () => { try { localStorage.setItem(CONTROLS_SEEN_KEY, JSON.stringify([...seen, id])); } catch (_) { } });
+  }
 
   const LIVE_THEMES = [["default", "Default", "#0e1014", "#15181d", "#dfff4f"], ["cyber", "Cyberpunk", "#13112b", "#ff2a85", "#00f0ff"], ["tavern", "Tavern Brass", "#1c1510", "#4a3420", "#c9a14a"], ["glass", "Frosted Glass", "#142030", "#48657f", "#7dd3fc"],
     ["crt", "CRT Terminal", "#050b07", "#f5b942", "#22ff88"], ["night", "Night", "#09101c", "#1b2f48", "#59c2ff"], ["zzz", "ZZZ", "#0b0d10", "#ff9d1e", "#e6ff3c"], ["moo", "Font", "#16181c", "#ff6a14", "#e6ff3c"], ["cows", "Moo", "#0e1014", "#f4f4f4", "#dfff4f"]];
@@ -15139,7 +15248,7 @@
       closeBtn.type = "button";
       closeBtn.addEventListener("pointerdown", (evt) => evt.stopPropagation());
       closeBtn.addEventListener("click", closeLedger);
-      mHead.append(operationsMake("span", "clive-panel-title", "Ledger — Income & Spending"), closeBtn);
+      mHead.append(operationsMake("span", "clive-panel-title", "📒 Ledger — Income & Spending"), closeBtn);
       mHead.addEventListener("pointerdown", (evt) => {
         if (evt.button !== 0 || evt.target.closest("button")) return;
         evt.preventDefault();
@@ -15215,7 +15324,7 @@
 
       const tabRow = operationsMake("div");
       tabRow.style.cssText = "display:flex;gap:6px;";
-      [["overview", "Overview"], ["transactions", `Transactions (${operationsFormatInteger(ledger?.count || 0)})`]].forEach(([id, label]) => {
+      [["overview", "Overview"], ["transactions", `Transactions (${operationsFormatInteger(ledger?.count || 0)})`], ["jobs", "Jobs & ROI"]].forEach(([id, label]) => {
         const b = operationsMake("button", `clive-tab${operationsLiveLedgerTab === id ? " is-active" : ""}`, label);
         b.type = "button";
         b.addEventListener("click", () => {
@@ -15224,10 +15333,12 @@
         });
         tabRow.appendChild(b);
       });
+      tabRow.className = rangeRow.className = "clive-lg-seg";
       topBar.append(tabRow, rangeRow);
       mBody.appendChild(topBar);
 
-      if (operationsLiveLedgerTab === "overview") ledgerOverview(mBody, ledger, snapshots, range, history);
+      if (operationsLiveLedgerTab === "jobs") ledgerJobsPage(mBody, ledger);
+      else if (operationsLiveLedgerTab === "overview") ledgerOverview(mBody, ledger, snapshots, range, history);
       else ledgerTransactions(mBody, ledger);
 
       modal.append(mHead, mBody);
@@ -15251,7 +15362,7 @@
       const closeBtn = operationsMake("button", "clive-icon-btn", "×");
       closeBtn.type = "button";
       closeBtn.addEventListener("click", closeCtrl);
-      mHead.append(operationsMake("span", "clive-panel-title", "CaracAL+ Controls & Panels"), closeBtn);
+      mHead.append(operationsMake("span", "clive-panel-title", "🎮 CaracAL+ Controls & Panels"), closeBtn);
       const mBody = operationsMake("div", "clive-modal-body");
 
       const classSettingsFor = (charName, ctype, isStorage) => {
@@ -15477,6 +15588,7 @@
           tile.disabled = locked;
           tile.title = locked ? `${d.label} · Sign in to use this control` : d.label;
           tile.append(operationsMake("span", "", d.icon || "•"), operationsMake("span", "", locked ? `${d.shortLabel || d.label} 🔒` : (d.shortLabel || d.label)));
+          if (!locked) controlsMarkNew(tile, d.id);
           tile.addEventListener("click", () => {
             closeCtrl();
             if (d.open) d.open();
@@ -15498,17 +15610,17 @@
       mBody.appendChild(refLbl);
       const refGrid = operationsMake("div", "clive-ctrl-grid");
       [
-        ["Timers", "◷", true, openBossTimers],
-        ["Bestiary", "▤", true, () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
-        ["Catalog", "▦", true, () => operationsOpenScriptDashboard("catalog", "Catalog")],
+        ["Timers", "⏳", true, openBossTimers],
+        ["Bestiary", "📗", true, () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
+        ["Catalog", "🗃️", true, () => operationsOpenScriptDashboard("catalog", "Catalog")],
         ["Characters", "🧳", false, () => operationsOpenScriptDashboard("alts", "Characters")],
-        ["Drops", "🎲", true, () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
-        ["Gear Tiers", "⚔", true, () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
+        ["Drops", "💠", true, () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
+        ["Gear Tiers", "🗡️", true, () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
         ["Ledger", "📒", true, () => { operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
         ["Loot Feed", "💎", false, () => operationsOpenScriptDashboard("trio-loot-feed", "Loot Feed")],
-        ["Mail", "✉", false, () => operationsOpenScriptDashboard("mail", "Mail")],
+        ["Mail", "✉️", false, () => operationsOpenScriptDashboard("mail", "Mail")],
         ["Market trends", "📈", true, () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
-        ["Skills", "✦", true, () => operationsOpenScriptDashboard("skills", "Skills")],
+        ["Skills", "✨", true, () => operationsOpenScriptDashboard("skills", "Skills")],
         ["Tracktrix", "🐾", true, () => { operationsLiveTrackerModalOpen = true; operationsRequestLiveRender(); }],
         ["XP Planner", "📐", false, () => operationsOpenScriptDashboard("trio-xp-planner", "XP Planner")],
       ].forEach(([label, icon, isPublic, handler]) => {
@@ -15518,6 +15630,7 @@
         tile.disabled = locked;
         tile.title = locked ? `${label} · Sign in to use this control` : label;
         tile.append(operationsMake("span", "", icon), operationsMake("span", "", locked ? `${label} 🔒` : label));
+        if (!locked) controlsMarkNew(tile, label);
         tile.addEventListener("click", () => {
           closeCtrl();
           handler();
@@ -15531,15 +15644,15 @@
       mBody.appendChild(spacer);
       const grid = operationsMake("div", "clive-ctrl-grid");
       [
-        ["Alerts", "🔔", false, alertsOpen],
+        ["Alerts & Rules", "🔔", false, alertsOpen],
         ["Client Mode", "🧩", false, null],
         ["Ping", "📶", false, () => openServerLatencyPanel()],
         ["Quick Actions", "⚡", false, () => operationsOpenScriptDashboard("trio-quick", "Quick Actions")],
-        ["Resources", "📈", false, () => openResourcePanel()],
+        ["Resources", "🔮", false, () => openResourcePanel()],
         ["Server", "🌐", false, () => operationsOpenScriptDashboard("merchant-server", "Switch Trio Server")],
-        ["Settings", "⚙", false, () => openSettingsPanel()],
+        ["Settings", "⚙️", false, () => openSettingsPanel()],
         ["Setup", "🧭", false, openSetupWindow],
-        ["Storage", "▤", false, () => operationsOpenScriptDashboard("script-storage", "Script Storage")],
+        ["Storage", "🗄️", false, () => operationsOpenScriptDashboard("script-storage", "Script Storage")],
         ["UI Settings", "🎨", true, liveUiSettingsOpen],
         ["Update", "⬆️", false, () => openClientUpdateCheck()],
       ].forEach(([label, icon, isPublic, handler]) => {
@@ -15547,6 +15660,7 @@
         const tile = operationsMake("button", "clive-ctrl-tile");
         tile.type = "button";
         tile.disabled = locked;
+        if (!locked) controlsMarkNew(tile, label);
         if (label === "Client Mode") {
           const syncClientModeTile = () => {
             const shortMode = clientLaunchMode === "official" ? "Official" : "Custom";
@@ -17228,7 +17342,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-136";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-138";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
