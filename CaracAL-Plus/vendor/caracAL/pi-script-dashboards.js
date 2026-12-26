@@ -333,6 +333,7 @@
       { key: "dailyCave", label: "Run the daily cave (Cave of Many Dreams)", type: "boolean" },
       { key: "joinLiveEvents", label: "Join live events (Snowman, A/B Testing etc.)", type: "boolean" },
       { key: "grinchHop", label: "Hop servers for the Grinch (needs Grinch ticked)", type: "boolean" },
+      { key: "witchGather", label: "Gather for the Witch's Cipher (leaves the target for about 20 min a day)", type: "boolean" },
       { key: "monsterHuntsEnabled", label: "Take Daisy's Monster Hunts", type: "boolean" },
       { key: "monsterHuntMaxMs", label: "Longest hunt to attempt", min: 5, max: 28, step: 1, factor: 60000, unit: "min" },
     ]},
@@ -465,7 +466,7 @@
     preferredKillSeconds: 2.5, maxQuickKillSeconds: 45,
     minimumKillsBeforePromotion: 5, maximumProgressionHpMultiplier: 8, requiredReadyMembers: 3,
     minimumCombatMembers: 2, allowMultiTargetSkills: false, pullPressureVeto: false,
-    joinLiveEvents: true, grinchHop: true, dailyCave: true, enableWarcry: true, enablePriestRevive: true, minimumPullHpRatio: 0.70,
+    joinLiveEvents: true, grinchHop: true, witchGather: false, dailyCave: true, enableWarcry: true, enablePriestRevive: true, minimumPullHpRatio: 0.70,
     healBelow: 0.90, priestHealingReserveMp: 400, allowPriestAbsorb: false,
     potionHpBelow: 0.95, potionMpBelow: 0.80, retreatBelow: 0.22,
     potionRestockAt: 1500, potionTarget: 5000,
@@ -1202,6 +1203,7 @@
     return trioGameDataPromise;
   }
   async function readMail(force = false) {
+    if (signedOut()) return (mailState = { count: 0, messages: [], error: null });
     const stored = entry("CaracAL.Mail.v1") || entry(MERCHANT_NAME + ".CaracAL.Mail.v1");
     if (!force && isObject(stored?.value)) {
       const value = stored.value;
@@ -1306,8 +1308,35 @@
     }
     return node;
   }
+  const signedOut = () => typeof window.PiOperationsViewOnly === "function" && window.PiOperationsViewOnly();
+  const CHANGING_CALL = /\b(?:send[A-Z]\w*|\w*[a-z]Send\w*|writeEntries|\w*Persist|lootSave|labSave|labToggle|lootImport|standCancel|storageGo|marketSellTo|fightersControl|merchantDeliverClearSaved|clearAllStorage|requestSubmit|dispatchEvent|choose)\(|\/pi-control\//;
+  const CHANGING_TEXT = /^(?:apply|save|import|load$|switch$|hop trio|send$|buy$|sell$|stop|reset v3|upgrade once|find the lucky|put |\u{1F680}|\u{1F528})/iu;
+  /** Without a login this control stays visible, but nothing can switch it on. */
+  function loginOnly(node) {
+    if (!signedOut() || node._loginOnly) return node;
+    node._loginOnly = true;
+    node.setAttribute("disabled", "");
+    Object.defineProperty(node, "disabled", { configurable: true, get: () => true, set() {} });
+    node.classList.add("needs-login");
+    node.title = "Sign in to change this";
+    return node;
+  }
+  const lockIfChanging = (node, text, handler) => (CHANGING_CALL.test(String(handler)) || CHANGING_TEXT.test(String(text).trim()) ? loginOnly(node) : node);
+  /** After drawing: the fields of the forms are for people who are signed in. Says so at the top when something is locked. */
+  function lockWindow(content) {
+    if (!signedOut()) return;
+    content.querySelectorAll("form :is(input:not([type=search]), select, textarea), [data-pi-storage-value]").forEach(loginOnly);
+    content.querySelectorAll("form button[type=submit]").forEach(loginOnly);
+    content.querySelectorAll("button:not([role=tab])").forEach((button) => { if (CHANGING_TEXT.test(button.textContent.trim())) loginOnly(button); });
+    const panel = content.closest("." + WINDOW_CLASS) || content;
+    if (!panel.querySelector(".needs-login") || content.querySelector(":scope > .login-hint")) return;
+    const hint = make("div", { class: "login-hint" }, make("span", { text: "\u{1F512} You can look at everything here. Sign in to change something." })), button = make("button", { type: "button", text: "Sign in" });
+    button.addEventListener("click", () => window.PiOpenLogin?.());
+    hint.append(button);
+    content.prepend(hint);
+  }
   function themedButton(text, handler, kind = "normal") {
-    const node = make("button", { type: "button", text }); node.addEventListener("click", handler);
+    const node = make("button", { type: "button", text }); node.addEventListener("click", handler); lockIfChanging(node, text, handler);
     const danger = kind === "danger";
     Object.assign(node.style, { background: kind === "primary" ? "var(--gx-tint)" : danger ? "#4b1e26" : "var(--gx-card)", color: kind === "primary" ? "var(--gx-lime)" : danger ? "#ff9da5" : "var(--gx-text)", border: "1px solid " + (kind === "primary" ? "var(--gx-lime)" : danger ? "#e36b78" : "var(--gx-edge)"), borderRadius: "4px", padding: "5px 10px", cursor: "pointer", font: "11px var(--gx-font)" }); return node;
   }
@@ -2048,6 +2077,9 @@
        #${WINDOW_ID}:not(.gx-window) input:not([type=checkbox],[type=range],[type=color]),#${WINDOW_ID}:not(.gx-window) select,#${WINDOW_ID}:not(.gx-window) textarea{border:1px solid rgba(148,163,196,.3)!important;border-radius:7px!important;background:rgba(5,7,12,.45)!important;color:var(--gx-text)!important}#${WINDOW_ID}:not(.gx-window) select option{background:var(--gx-card);color:var(--gx-text)}
        #${WINDOW_ID}:not(.gx-window) input[type=checkbox]{accent-color:var(--gx-lime)!important}
        #${WINDOW_ID}:not(.gx-window) :is(.pi-form-title,.pi-headline,.m-title,.m3-title,.m4-title,.pi-stats-heading,.pi-hunt-menu-title){color:var(--gx-text)!important;font-weight:700}
+       #${WINDOW_ID} .needs-login{opacity:.55!important;cursor:not-allowed!important}#${WINDOW_ID} button.needs-login:not(.gx-switch,.lp-act)::after{content:" \u{1F512}";font-size:.85em}
+       #${WINDOW_ID} .login-hint{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:8px 11px;border:1px solid var(--gx-tint-edge);border-radius:8px;background:var(--gx-tint);color:var(--gx-text);font:12.5px/1.4 var(--gx-font)}#${WINDOW_ID}.gx-window .login-hint{margin:12px 18px 0}
+       #${WINDOW_ID} :is(.login-hint button,.login-open){padding:6px 13px;border:0;border-radius:6px;background:var(--gx-lime);color:var(--gx-ink);font:700 12.5px var(--gx-font);cursor:pointer}#${WINDOW_ID} .login-open{margin-top:12px}
        #${WINDOW_ID} .stor-line{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px;padding:8px 11px;border:1px solid var(--gx-line);border-radius:8px;background:var(--gx-card);font-size:12.5px;line-height:1.4}#${WINDOW_ID} .stor-line.on{border-color:var(--gx-lime)}#${WINDOW_ID} .stor-line.bad{border-color:#b9822f}
        #${WINDOW_ID} .stor-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:8px;font-size:12.5px}#${WINDOW_ID} .stor-bar label{display:flex;align-items:center;gap:7px}#${WINDOW_ID} .stor-warn{color:#fbbf24}
        #${WINDOW_ID} .stor-sides{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px 20px;margin-top:12px}#${WINDOW_ID} .stor-left{flex:0 0 auto;padding:11px 13px 13px;border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card)}#${WINDOW_ID} .stor-right{flex:1 1 320px;min-width:0}
@@ -2237,7 +2269,7 @@
   function merchantActionButton(label, className, handler) {
     const button = make("button", { type: "button", class: className, text: label }); const colors = MERCHANT_ACTION_COLORS[className];
     if (colors) button.style.cssText = "background:" + colors[0] + ";color:" + colors[1] + ";border:1px solid " + colors[2] + ";border-radius:4px;padding:3px 7px;cursor:pointer;font:10px var(--gx-font);white-space:nowrap;flex:0 0 auto;text-transform:none;letter-spacing:normal;width:auto;height:auto;line-height:normal";
-    button.addEventListener("click", handler); return button;
+    button.addEventListener("click", handler); return lockIfChanging(button, label, handler);
   }
   /** Mirrors merchantDashboardHtml() in the in-game MerchantDashboard.18.js: same sections, wording and number formats. */
   function merchantInGameNumber(value) {
@@ -5025,7 +5057,7 @@
     const fresh = all.filter(isNew);
 
     const actions = (name) => make("div", { class: "lp-acts" }, ...LOOT_POLICIES.map((policy) => {
-      const on = action(name) === policy, button = make("button", { type: "button", class: "lp-act " + policy + (on && !(policy === "auto" && fresh.includes(name) && !merchantLootDraft[name]) ? " on" : ""), text: policy[0].toUpperCase() + policy.slice(1) });
+      const on = action(name) === policy, button = loginOnly(make("button", { type: "button", class: "lp-act " + policy + (on && !(policy === "auto" && fresh.includes(name) && !merchantLootDraft[name]) ? " on" : ""), text: policy[0].toUpperCase() + policy.slice(1) }));
       button.setAttribute("aria-pressed", String(on));
       button.addEventListener("click", () => { if (policy === "auto" && isNew(name)) { lootReview([name]); lootChange(settings, name, { action: "auto" }); renderActive(panel); return; } lootChange(settings, name, { action: policy }); redraw(name); });
       return button;
@@ -5633,7 +5665,7 @@
     void labSave(panel, (production) => { production.enabled = on; }, on ? "The Merchant upgrades again." : "Upgrades and compounds are paused.");
   }
   function labHeader(panel, on, activity) {
-    const toggle = make("button", { type: "button", class: "gx-pill " + (on ? "green" : "red"), title: on ? "Click to pause upgrades and compounds" : "Click to let the Merchant upgrade again" }, "Auto-Upgrade: ", make("b", { text: on ? "ON" : "OFF" }));
+    const toggle = loginOnly(make("button", { type: "button", class: "gx-pill " + (on ? "green" : "red"), title: on ? "Click to pause upgrades and compounds" : "Click to let the Merchant upgrade again" }, "Auto-Upgrade: ", make("b", { text: on ? "ON" : "OFF" })));
     toggle.addEventListener("click", () => labToggle(panel, !on));
     const doing = make("span", { class: "gx-pill", title: String(activity || ""), style: { maxWidth: "300px" } }, make("i", { class: "t-green" }), make("span", { text: "Merchant: " + (activity || "no report"), style: { overflow: "hidden", textOverflow: "ellipsis" } }));
     gxSide(panel, doing, toggle);
@@ -8318,6 +8350,7 @@
     go.disabled = !fetch.size && !store.size || store.size > room || fetch.size > space;
     const auto = make("input", { type: "checkbox", checked: record.auto !== false });
     auto.addEventListener("change", () => storageSend(panel, { op: "auto", on: auto.checked }));
+    loginOnly(auto);
     const bar = make("div", { class: "stor-bar" }, go);
     if (fetch.size || store.size) bar.append(themedButton("CLEAR", () => { fetch.clear(); store.clear(); renderActive(panel); }));
     bar.append(make("label", {}, auto, make("span", { text: "Bring what the Merchant needs by itself" })));
@@ -8359,6 +8392,7 @@
     if (current) {
       const tag = make("input", { type: "checkbox", checked: current.tagged, disabled: !current.tagged && !!current.problem });
       tag.addEventListener("change", () => storageSend(panel, { op: tag.checked ? "tag" : "untag", name: current.name }));
+      loginOnly(tag);
       body.append(make("label", { style: { display: "flex", gap: "8px", alignItems: "center", margin: "2px 0 10px" } }, tag, make("span", { text: "Use " + current.name + " only for storage" }),
         make("span", { class: "pi-muted", text: current.tagged ? "It stays offline. Its bag shows in the Bank window, and what the Merchant needs from it is brought to the bank." : current.problem ? "Not possible: " + current.problem.replace(/^./, (letter) => letter.toLowerCase()) + "." : "" })));
     }
@@ -8631,6 +8665,12 @@
   }
   function renderMail(content, panel) {
     const body = make("div", { class: "pi-body" });
+    if (signedOut()) {
+      const button = make("button", { type: "button", class: "login-open", text: "Sign in" });
+      button.addEventListener("click", () => window.PiOpenLogin?.());
+      body.append(make("div", { class: "pi-headline", text: "Mail" }), make("div", { class: "pi-sub", text: "Messages are personal, so they can only be read after signing in." }), button);
+      return content.append(body);
+    }
     body.append(make("div", { class: "pi-headline", text: "Mail" }), make("div", { class: "pi-sub", text: "Account mail from CaracAL.Mail.v1. Unread: " + formatNumber(mailState.count) + (mailState.error ? " · " + mailState.error : "") }));
     const toolbar = make("div", { class: "pi-catalog-toolbar" });
     toolbar.append(themedButton("REFRESH INBOX", async () => { try { statusNode(panel, "Refreshing account mail..."); await readMail(); renderActive(panel); } catch (error) { statusNode(panel, error.message, true); } }, "primary"));
@@ -9435,17 +9475,17 @@
   }));
   const gxPill = (text, tone = "") => make("span", { class: "gx-pill " + tone, text });
   const gxDot = (text, tone) => make("span", { class: "gx-pill " + tone }, make("i"), text);
-  const gxButton = (text, run, kind = "") => { const button = make("button", { type: "button", class: "gx-btn " + kind, text }); button.addEventListener("click", run); return button; };
+  const gxButton = (text, run, kind = "") => { const button = make("button", { type: "button", class: "gx-btn " + kind, text }); button.addEventListener("click", run); return lockIfChanging(button, text, run); };
   const gxStat = (label, value, tone = "", detail = "", words = false) => make("div", { class: "gx-stat" }, make("span", { text: label }), make("strong", { class: tone + (words ? " text" : "") }, value), detail ? make("small", { text: detail }) : null);
   const gxLine = (...children) => make("div", { class: "gx-line" }, ...children);
   const gxBar = (share, color = "", kind = "") => { const fill = make("i"); fill.style.width = Math.max(0, Math.min(100, share || 0)) + "%"; if (color) fill.style.background = color; return make("div", { class: "gx-bar " + kind }, fill); };
-  const gxSelect = (options, value, change, small = false) => { const select = make("select", { class: "gx-select" + (small ? " small" : "") }, ...options.map(([id, label]) => make("option", { value: id, text: label }))); select.value = value; select.addEventListener("change", () => change(select.value)); return select; };
+  const gxSelect = (options, value, change, small = false) => { const select = make("select", { class: "gx-select" + (small ? " small" : "") }, ...options.map(([id, label]) => make("option", { value: id, text: label }))); select.value = value; select.addEventListener("change", () => change(select.value)); return lockIfChanging(select, "", change); };
   function gxSwitch(on, change, label = "", title = "") {
     const button = make("button", { type: "button", class: "gx-switch" + (on ? " on" : ""), role: "switch", title }, make("i"), label);
     button.setAttribute("aria-checked", String(Boolean(on)));
     if (!label) button.setAttribute("aria-label", title);
     button.addEventListener("click", () => change(!on));
-    return button;
+    return lockIfChanging(button, "", change);
   }
   /** An item or monster in a square of its own. The game draws both at one size, so the picture is scaled. */
   function gxPicture(id, size = 34, { box = false, monster = false } = {}) {
@@ -9856,7 +9896,7 @@
     drawWorldMap(canvas, name, people, redraw);
   }
 
-  const PARTY_AI_SHARED = ["pullPressureVeto", "allowPriestAbsorb", "enablePriestRevive", "enableWarcry", "joinLiveEvents", "grinchHop", "dailyCave", "monsterHuntsEnabled", "courierEnabled", "autoEquipCourierUpgrades", "minimumPullHpRatio", "healBelow", "minimumCombatMembers"];
+  const PARTY_AI_SHARED = ["pullPressureVeto", "allowPriestAbsorb", "enablePriestRevive", "enableWarcry", "joinLiveEvents", "grinchHop", "witchGather", "dailyCave", "monsterHuntsEnabled", "courierEnabled", "autoEquipCourierUpgrades", "minimumPullHpRatio", "healBelow", "minimumCombatMembers"];
   function renderPartyAiPanel(content, panel) {
     const values = trioValues(stateFor(LEADER_NAME)), form = make("form", { class: "gx-main" }), fields = TRIO_OPTION_GROUPS.flatMap((group) => group.fields).filter((field, index, all) => PARTY_AI_SHARED.includes(field.key) && all.findIndex((other) => other.key === field.key) === index);
     const shared = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup({ title: "Whole team", fields }, values));
@@ -10094,9 +10134,7 @@
      else if (dashboardId === "bank") renderBank(content, panel);
      else if (dashboardId === "logs") renderLogs(content);
      else if (dashboardId === "script-storage") renderStorageEditor(content, panel);
-     if (dashboardId === "merchant-stand" && typeof window.PiOperationsViewOnly === "function" && window.PiOperationsViewOnly()) {
-       content.querySelectorAll("button, input, select, textarea").forEach((control) => { control.disabled = true; });
-     }
+     lockWindow(content);
      panel._renderedView = view();
      restoreScroll(content, scrolled);
      const notice = panel.__piDashboardNotice || null;
@@ -10125,5 +10163,7 @@
       panel.remove();
     });
   }
-  window.PiScriptDashboards = { open, closeAll };
+  /** Draws every open window again, after signing in or out. */
+  function refresh() { document.querySelectorAll("." + WINDOW_CLASS).forEach((panel) => { void loadAndRender(panel); }); }
+  window.PiScriptDashboards = { open, closeAll, refresh };
 })();

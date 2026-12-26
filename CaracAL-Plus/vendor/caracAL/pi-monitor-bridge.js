@@ -30,7 +30,6 @@
   const OPERATIONS_ACTIVITY_ENDPOINT = "/pi-monitor/activity";
   const OPERATIONS_STATS_ENDPOINT = "/pi-monitor/stats";
   const OPERATIONS_AUTH_ENDPOINT = "/pi-auth/state";
-  const OPERATIONS_PUBLIC_PANELS = ["catalog", "bestiary", "drop-calculator", "skills", "merchant-market-trends", "gear-tiers", "logs"];
   const LAYOUT_MODE_STORAGE_KEY = "caracal-layout-mode";
   const DETAILED_TAB_STORAGE_KEY = "caracal-detailed-tab";
   const LIVE_SELECTED_CHAR_KEY = "caracal-live-selected-char";
@@ -442,6 +441,30 @@
   let operationsActivityHydrated = false;
   let operationsViewOnly = true;
   window.PiOperationsViewOnly = () => operationsViewOnly;
+  window.PiOpenLogin = () => operationsOpenLoginModal();
+  const fetchOfPage = window.fetch?.bind(window);
+  if (fetchOfPage) window.fetch = (input, options) => {
+    const method = String(options?.method || input?.method || "GET").toUpperCase(), address = new URL(String(input?.url || input), location.href);
+    if (operationsViewOnly && operationsAuthLoaded && !["GET", "HEAD"].includes(method) && address.origin === location.origin && !["/login", "/logout"].includes(address.pathname)) {
+      return Promise.reject(new Error("Sign in to change this."));
+    }
+    return fetchOfPage(input, options);
+  };
+  /** Keeps every control of a window switched off for visitors, also the ones that are drawn later. */
+  function lockForVisitors(panel) {
+    if (!operationsViewOnly) return;
+    const lock = () => {
+      if (!operationsViewOnly) return watch.disconnect();
+      panel.querySelectorAll("input, select, textarea, button").forEach((control) => {
+        if (control.disabled || control.dataset.visitorMay !== undefined || /^(?:close|×|check again|refresh|cancel)$/i.test(control.textContent.trim())) return;
+        control.disabled = true;
+        control.title = "Sign in to change this";
+      });
+    };
+    const watch = new MutationObserver(lock);
+    watch.observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    lock();
+  }
   let operationsAuthLoaded = false;
   let operationsBankViewMode = "tab";
   let operationsTrackerViewMode = "monsters";
@@ -664,6 +687,7 @@
           mountToolsButton();
           bindCharacterNames();
           renderOperationsDashboard();
+          window.PiScriptDashboards?.refresh?.();
         }
         return payload;
       }))
@@ -7712,10 +7736,6 @@
   }
 
   function operationsOpenScriptDashboard(id, label, monsterId) {
-    if (operationsViewOnly && OPERATIONS_PUBLIC_PANELS.indexOf(id) === -1) {
-      showDashboardNotice("Sign in to use CaracAL controls.", true);
-      return;
-    }
     if (window.PiScriptDashboards && typeof window.PiScriptDashboards.open === "function") {
       window.PiScriptDashboards.open(id, monsterId);
       return;
@@ -7726,21 +7746,16 @@
       .catch((error) => showDashboardNotice(error.message || (label + " is unavailable."), true));
   }
 
-  function operationsHeaderAction(label, icon, title, handler, tone, publicRead) {
-    const viewOnly = operationsViewOnly && !publicRead;
-    const button = operationsMake("button", `caracal-ops-header-action ${tone || ""}${viewOnly ? " view-only" : ""}`.trim());
+  function operationsHeaderAction(label, icon, title, handler, tone) {
+    const button = operationsMake("button", `caracal-ops-header-action ${tone || ""}`.trim());
     button.type = "button";
-    button.disabled = viewOnly;
-    button.title = viewOnly ? `${title} · Sign in to use this control` : title;
+    button.title = title;
     button.setAttribute("aria-label", title);
-    if (viewOnly) button.setAttribute("aria-disabled", "true");
     button.append(
       operationsMake("span", "caracal-ops-header-icon", icon),
       document.createTextNode(label),
     );
-    button.addEventListener("click", () => {
-      if (!operationsViewOnly || publicRead) handler();
-    });
+    button.addEventListener("click", () => handler());
     return button;
   }
 
@@ -8234,7 +8249,7 @@
     refresh();
   }
 
-  /** [label, icon, title, handler, tone, readable without signing in] */
+  /** [label, icon, title, handler, tone] */
   function operationsPanelActions() {
     const panel = (id, label) => () => operationsOpenScriptDashboard(id, label);
     return [
@@ -10492,11 +10507,10 @@
       sidebar.appendChild(btn);
     });
     sidebar.appendChild(operationsMake("div", "caracal-det-nav-label", "Panels"));
-    operationsPanelActions().forEach(([label, icon, title, handler, , publicRead]) => {
+    operationsPanelActions().forEach(([label, icon, title, handler]) => {
       const btn = operationsMake("button", "caracal-det-nav-btn");
       btn.type = "button";
-      btn.disabled = operationsViewOnly && !publicRead;
-      btn.title = btn.disabled ? `${title} · Sign in to use this control` : title;
+      btn.title = title;
       btn.append(operationsMake("span", "", icon), operationsMake("span", "", label));
       btn.addEventListener("click", handler);
       sidebar.appendChild(btn);
@@ -13582,7 +13596,7 @@
 
   async function alertsTick() {
     const settings = alertSettings();
-    if (!settings.on || operationsViewOnly) { alertsPrevious = null; return; }
+    if (!settings.on) { alertsPrevious = null; return; }
     const entries = operationsStorageSnapshot?.entries;
     if (!entries) return;
     if (settings.rules.boss && Date.now() - alertsBosses.at > 25000) {
@@ -13621,7 +13635,7 @@
     body.append(option("Show alerts on this page", settings.on, (box) => { settings.on = box.checked; }), option("Play a sound", settings.sound, (box) => { settings.sound = box.checked; }),
       option("Also as a message of the system when this tab is in the background", settings.system, async (box) => { if (box.checked && window.Notification && await Notification.requestPermission() !== "granted") box.checked = false; settings.system = box.checked && !!window.Notification; }),
       operationsMake("div", "clive-ui-title", "Tell me when"), ...ALERT_RULES.map(([rule, label]) => option(label, settings.rules[rule], (box) => { settings.rules[rule] = box.checked; })),
-      operationsMake("div", "clive-cave-line", "Saved in this browser. Alerts work while this page is open and you are signed in."), test);
+      operationsMake("div", "clive-cave-line", "Saved in this browser. Alerts work while this page is open."), test);
     panel.append(head, body);
     document.body.append(panel);
     resizableWindow(panel, head, "caracal-window-alerts");
@@ -15324,17 +15338,15 @@
       const makeClassSettingsButton = (charName, ctype, isStorage) => {
         const target = classSettingsFor(charName, ctype, isStorage);
         if (!target) return null;
-        const locked = operationsViewOnly && !OPERATIONS_PUBLIC_PANELS.includes(target.id);
         const btn = operationsMake("button", "clive-ctrl-tile", target.icon);
         btn.type = "button";
-        btn.disabled = locked;
         btn.style.cssText = "padding:4px 8px;min-width:30px;justify-content:center;";
-        btn.title = locked ? `${target.label} · Sign in required` : `Open ${target.label} (${charName})`;
+        btn.title = `Open ${target.label} (${charName})`;
         btn.setAttribute("aria-label", btn.title);
         btn.addEventListener("click", () => { closeCtrl(); operationsOpenScriptDashboard(target.id, target.label, charName); });
         return btn;
       };
-      mBody.appendChild(operationsMake("div", "clive-section-label", operationsViewOnly ? "Character Controls (Sign in required)" : "Character Controls"));
+      mBody.appendChild(operationsMake("div", "clive-section-label", operationsViewOnly ? "Character Controls (sign in to use the buttons)" : "Character Controls"));
       snapshots.forEach((s) => {
         const row = operationsMake("div", `clive-char-ctrl-row${liveCardDragged === s.name ? " is-dragged" : ""}`);
         row.dataset.orderName = s.name;
@@ -15351,9 +15363,8 @@
         btns.style.cssText = "display:flex;gap:5px;flex-wrap:wrap;";
         const settingsBtn = operationsMake("button", "clive-ctrl-tile", "⚙");
         settingsBtn.type = "button";
-        settingsBtn.disabled = operationsViewOnly;
         settingsBtn.style.cssText = "padding:4px 8px;min-width:30px;justify-content:center;";
-        settingsBtn.title = operationsViewOnly ? `${s.name} Settings · Sign in required` : `Open ${s.name} Settings`;
+        settingsBtn.title = `Open ${s.name} Settings`;
         settingsBtn.setAttribute("aria-label", settingsBtn.title);
         settingsBtn.addEventListener("click", () => { closeCtrl(); openSettingsPanel(s.name); });
         const cState = controlStates.get(s.name);
@@ -15470,9 +15481,8 @@
           });
           const settingsBtn = operationsMake("button", "clive-ctrl-tile", "⚙");
           settingsBtn.type = "button";
-          settingsBtn.disabled = operationsViewOnly;
           settingsBtn.style.cssText = "padding:4px 8px;min-width:30px;justify-content:center;";
-          settingsBtn.title = operationsViewOnly ? `${c.name} Settings · Sign in required` : `Open ${c.name} Settings`;
+          settingsBtn.title = `Open ${c.name} Settings`;
           settingsBtn.setAttribute("aria-label", settingsBtn.title);
           settingsBtn.addEventListener("click", () => { closeCtrl(); openSettingsPanel(c.name); });
           const manualFull = c.isMerchant ? merchantUsed >= 1 : combatUsed >= 3;
@@ -15520,13 +15530,10 @@
           "trio-priest-options", "trio-mage-options", "trio-ranger-options", "trio-rogue-options", "trio-warrior-options",
         ]);
         const renderTile = (d) => {
-          const isPublic = OPERATIONS_PUBLIC_PANELS.includes(d.id);
-          const locked = operationsViewOnly && !isPublic;
           const tile = operationsMake("button", "clive-ctrl-tile");
           tile.type = "button";
-          tile.disabled = locked;
-          tile.title = locked ? `${d.label} · Sign in to use this control` : d.label;
-          tile.append(operationsMake("span", "", d.icon || "•"), operationsMake("span", "", locked ? `${d.shortLabel || d.label} 🔒` : (d.shortLabel || d.label)));
+          tile.title = d.label;
+          tile.append(operationsMake("span", "", d.icon || "•"), operationsMake("span", "", d.shortLabel || d.label));
           tile.addEventListener("click", () => {
             closeCtrl();
             if (d.open) d.open();
@@ -15548,30 +15555,28 @@
       mBody.appendChild(refLbl);
       const refGrid = operationsMake("div", "clive-ctrl-grid");
       [
-        ["Timers", "◷", true, openBossTimers],
-        ["Bestiary", "▤", true, () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
-        ["Boss Radar", "📡", false, () => operationsOpenScriptDashboard("trio-bosses", "Boss Radar")],
-        ["Catalog", "▦", true, () => operationsOpenScriptDashboard("catalog", "Catalog")],
-        ["Characters", "🧳", false, () => operationsOpenScriptDashboard("alts", "Characters")],
-        ["Drops", "🎲", true, () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
-        ["Gear Tiers", "⚔", true, () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
-        ["Ledger", "📒", true, () => { operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
-        ["Logistics", "🚚", false, () => operationsOpenScriptDashboard("logistics", "Logistics")],
-        ["Loot Feed", "💎", false, () => operationsOpenScriptDashboard("trio-loot-feed", "Loot Feed")],
-        ["Mail", "✉", false, () => operationsOpenScriptDashboard("mail", "Mail")],
-        ["Market trends", "📈", true, () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
-        ["Session Replay", "🕒", false, () => operationsOpenScriptDashboard("trio-timeline", "Session Replay")],
-        ["Skills", "✦", true, () => operationsOpenScriptDashboard("skills", "Skills")],
-        ["Tracktrix", "🐾", true, () => { operationsLiveTrackerModalOpen = true; operationsRequestLiveRender(); }],
-        ["World Map", "🗺️", false, () => operationsOpenScriptDashboard("trio-map", "World Map")],
-        ["XP Planner", "📐", false, () => operationsOpenScriptDashboard("trio-xp-planner", "XP Planner")],
-      ].forEach(([label, icon, isPublic, handler]) => {
-        const locked = operationsViewOnly && !isPublic;
+        ["Timers", "◷", openBossTimers],
+        ["Bestiary", "▤", () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
+        ["Boss Radar", "📡", () => operationsOpenScriptDashboard("trio-bosses", "Boss Radar")],
+        ["Catalog", "▦", () => operationsOpenScriptDashboard("catalog", "Catalog")],
+        ["Characters", "🧳", () => operationsOpenScriptDashboard("alts", "Characters")],
+        ["Drops", "🎲", () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
+        ["Gear Tiers", "⚔", () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
+        ["Ledger", "📒", () => { operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
+        ["Logistics", "🚚", () => operationsOpenScriptDashboard("logistics", "Logistics")],
+        ["Loot Feed", "💎", () => operationsOpenScriptDashboard("trio-loot-feed", "Loot Feed")],
+        ["Mail", "✉", () => operationsOpenScriptDashboard("mail", "Mail")],
+        ["Market trends", "📈", () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
+        ["Session Replay", "🕒", () => operationsOpenScriptDashboard("trio-timeline", "Session Replay")],
+        ["Skills", "✦", () => operationsOpenScriptDashboard("skills", "Skills")],
+        ["Tracktrix", "🐾", () => { operationsLiveTrackerModalOpen = true; operationsRequestLiveRender(); }],
+        ["World Map", "🗺️", () => operationsOpenScriptDashboard("trio-map", "World Map")],
+        ["XP Planner", "📐", () => operationsOpenScriptDashboard("trio-xp-planner", "XP Planner")],
+      ].forEach(([label, icon, handler]) => {
         const tile = operationsMake("button", "clive-ctrl-tile");
         tile.type = "button";
-        tile.disabled = locked;
-        tile.title = locked ? `${label} · Sign in to use this control` : label;
-        tile.append(operationsMake("span", "", icon), operationsMake("span", "", locked ? `${label} 🔒` : label));
+        tile.title = label;
+        tile.append(operationsMake("span", "", icon), operationsMake("span", "", label));
         tile.addEventListener("click", () => {
           closeCtrl();
           handler();
@@ -15585,29 +15590,27 @@
       mBody.appendChild(spacer);
       const grid = operationsMake("div", "clive-ctrl-grid");
       [
-        ["Alerts & Rules", "🔔", false, alertsOpen],
-        ["Client Mode", "🧩", false, null],
-        ["Combat & DPS", "⚔️", false, () => operationsOpenScriptDashboard("trio-combat", "Combat & DPS")],
-        ["Gear & Loadout", "🛡️", false, () => operationsOpenScriptDashboard("trio-gear", "Gear & Loadout")],
-        ["Ping", "📶", false, () => openServerLatencyPanel()],
-        ["Quick Actions", "⚡", false, () => operationsOpenScriptDashboard("trio-quick", "Quick Actions")],
-        ["Resources", "📈", false, () => openResourcePanel()],
-        ["Server", "🌐", false, () => operationsOpenScriptDashboard("merchant-server", "Switch Trio Server")],
-        ["Settings", "⚙", false, () => openSettingsPanel()],
-        ["Setup", "🧭", false, openSetupWindow],
-        ["Storage", "▤", false, () => operationsOpenScriptDashboard("script-storage", "Script Storage")],
-        ["UI Settings", "🎨", true, liveUiSettingsOpen],
-        ["Update", "⬆️", false, () => openClientUpdateCheck()],
-      ].forEach(([label, icon, isPublic, handler]) => {
-        const locked = operationsViewOnly && !isPublic;
+        ["Alerts & Rules", "🔔", alertsOpen],
+        ["Client Mode", "🧩", null],
+        ["Combat & DPS", "⚔️", () => operationsOpenScriptDashboard("trio-combat", "Combat & DPS")],
+        ["Gear & Loadout", "🛡️", () => operationsOpenScriptDashboard("trio-gear", "Gear & Loadout")],
+        ["Ping", "📶", () => openServerLatencyPanel()],
+        ["Quick Actions", "⚡", () => operationsOpenScriptDashboard("trio-quick", "Quick Actions")],
+        ["Resources", "📈", () => openResourcePanel()],
+        ["Server", "🌐", () => operationsOpenScriptDashboard("merchant-server", "Switch Trio Server")],
+        ["Settings", "⚙", () => openSettingsPanel()],
+        ["Setup", "🧭", openSetupWindow],
+        ["Storage", "▤", () => operationsOpenScriptDashboard("script-storage", "Script Storage")],
+        ["UI Settings", "🎨", liveUiSettingsOpen],
+        ["Update", "⬆️", () => openClientUpdateCheck()],
+      ].forEach(([label, icon, handler]) => {
         const tile = operationsMake("button", "clive-ctrl-tile");
         tile.type = "button";
-        tile.disabled = locked;
         if (label === "Client Mode") {
           const syncClientModeTile = () => {
             const shortMode = clientLaunchMode === "official" ? "Official" : "Custom";
-            const text = locked ? `Client Mode 🔒` : `Client Mode: ${shortMode}`;
-            tile.title = locked ? "Client Mode · Sign in to use this control" : clientLaunchModeTitle();
+            const text = `Client Mode: ${shortMode}`;
+            tile.title = clientLaunchModeTitle();
             tile.setAttribute("aria-pressed", String(clientLaunchMode === "official"));
             tile.replaceChildren(operationsMake("span", "", icon), operationsMake("span", "", text));
           };
@@ -15617,8 +15620,8 @@
             syncClientModeTile();
           });
         } else {
-          tile.title = locked ? `${label} · Sign in to use this control` : label;
-          tile.append(operationsMake("span", "", icon), operationsMake("span", "", locked ? `${label} 🔒` : label));
+          tile.title = label;
+          tile.append(operationsMake("span", "", icon), operationsMake("span", "", label));
           tile.addEventListener("click", () => {
             closeCtrl();
             handler();
@@ -17251,7 +17254,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-155";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-156";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
@@ -17354,6 +17357,7 @@
     actions.append(checkAgain);
     panel.append(header, status, body, actions);
     document.body.appendChild(panel);
+    lockForVisitors(panel);
     resizableWindow(panel, header, "caracal-window-update");
 
     async function runCheck() {
@@ -18483,7 +18487,10 @@
 
   /** The setup wizard in a window of its own, over the dashboard. */
   function openSetupWindow() {
-    if (operationsViewOnly) return void showDashboardNotice("Sign in to change the setup.", true);
+    if (operationsViewOnly) {
+      showDashboardNotice("The setup holds your game login, so it needs a sign-in first.");
+      return operationsOpenLoginModal();
+    }
     closeSettingsPanel();
     document.getElementById("pi-setup-window")?.remove();
     const backdrop = style(document.createElement("div"), { position: "fixed", inset: "0", zIndex: "2147483647", display: "grid", placeItems: "center", background: "rgba(0,0,0,.65)" });
@@ -18513,10 +18520,6 @@
   }
 
   async function openSettingsPanel(initialName = "") {
-    if (operationsViewOnly) {
-      showDashboardNotice("Sign in to edit CaracAL settings.", true);
-      return;
-    }
     closeSettingsPanel();
     const panel = style(document.createElement("section"), {
       position: "fixed",
@@ -18568,10 +18571,11 @@
       settingsSnapshot = await fetchSettingsState();
       renderHubMinimapViews();
       renderSettingsForm(panel, settingsSnapshot, initialName);
-      settingsStatus(panel, "");
+      settingsStatus(panel, operationsViewOnly ? "You can look at everything here. Sign in to change something." : "");
     } catch (error) {
       settingsStatus(panel, error && error.message ? error.message : String(error), true);
     }
+    lockForVisitors(panel);
   }
 
   function openToolsMenu() {

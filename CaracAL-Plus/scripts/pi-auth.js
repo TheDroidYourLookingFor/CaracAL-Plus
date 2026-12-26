@@ -213,9 +213,12 @@ function public_monitor_read_path(method, pathname) {
     "/pi-control/state",
     "/pi-monitor/server-latency",
     "/pi-client-update/check",
+    "/pi-account/characters",
   ]);
   return exact.has(pathname)
     || /^\/pi-game-data\/items\/[A-Za-z0-9_-]{1,80}$/.test(pathname)
+    || /^\/pi-game-data\/maps\/[A-Za-z0-9_-]{1,80}$/.test(pathname)
+    || /^\/pi-account\/characters\/[A-Za-z0-9_-]{1,32}$/.test(pathname)
     || /^\/pi-merchant\/[^/]+\/(dashboard|stand|market|skills)$/.test(pathname)
     || pathname.startsWith("/pi-sprite/")
     || pathname.startsWith("/js/")

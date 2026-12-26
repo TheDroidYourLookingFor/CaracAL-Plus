@@ -105,24 +105,65 @@ const loot = object({ ...fields("schema version updatedAt source sourceDescripti
   totals: object({ ...fields("gold goldBanked sessionGold"), items: dictionary(number) }),
   monthly: object({ ...fields("month gold itemCount itemsAvailable partial complete itemsClipped observedSince coverageReason unavailableReason"), items: dictionary(number) }) });
 
+const PRIVATE_KEY = /password|passwd|secret|credential|cookie|webhook|e-?mail|authorization|api_?key|private_?key|^(?:auth|token|session|ip|ip_?address|account_?id|owner_?id|user_?id)$|(?:auth|access|refresh|session|login|bearer|csrf)_?(?:token|id|key)$/i;
+const PRIVATE_TEXT = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\b\d{1,3}(?:\.\d{1,3}){3}\b|https?:\/\/|(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[a-z])(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{32,}/;
+
+/** Settings, orders and logs of the scripts have no fixed shape. Everything in them is shown but what looks like a login, an address or a key. */
+const game = (value, depth = 0) => {
+  if (typeof value === "string") return PRIVATE_TEXT.test(value) ? undefined : value.slice(0, 2000);
+  if (scalar(value) !== undefined) return value;
+  if (!value || typeof value !== "object" || depth > 9) return undefined;
+  if (Array.isArray(value)) return value.map(item => { const shown = game(item, depth + 1); return shown === undefined ? null : shown; });
+  const result = Object.create(null);
+  for (const [key, item] of Object.entries(value)) {
+    if (key.length > 160 || PRIVATE_KEY.test(key) || PRIVATE_TEXT.test(key) || /^(?:__proto__|constructor|prototype)$/.test(key)) continue;
+    const shown = game(item, depth + 1);
+    if (shown !== undefined) result[key] = shown;
+  }
+  return result;
+};
+/** A record with a fixed shape and some free parts. */
+const withParts = (project, names) => value => {
+  const result = project(value);
+  for (const name of names) if (value[name] !== undefined) result[name] = game(value[name]);
+  return result;
+};
+const GAME_RECORDS = new RegExp("^(?:" + [
+  "CaracAL\\.(?:Activity|Market|Stand)\\.v1", "Combat\\.(?:autoPeakTarget|autoTargetGoal|deathProtection|interruptBossTypes|monsterMode|monsterObservations|selectedMonster|targetPerformance|trainingStats)",
+  "CrabFarm\\.presence", "FarmMetrics\\.deaths", "(?:LeoCraft|StatScroll|UpgradeGoal|MerchantStand)\\.(?:request|status)", "LuckySlotCalibration\\.(?:hunt|huntRequest|observed|status)",
+  "MerchantActivityLog\\.entries", "MerchantBankUI\\.BankSnapshot\\.v1", "MerchantBoss\\.v1", "MerchantConfigUI\\.(?:lootRules|settings|patrolPresets)", "MerchantDeliver\\.(?:lastResult|queueRequest)",
+  "MerchantDonationLog\\.(?:entries|rates)", "MerchantMluck\\.lastPatrol", "MerchantOps\\.craftLedger", "MerchantPontyLog\\.(?:entries|spent)", "MerchantPontyServerCycle\\.(?:lastSweep|state)",
+  "MerchantTrioUI\\.(?:equipment|inventoryResponse)", "StorageAlt\\.bags", "Trio\\.(?:dashboardControl|monsterHunt|sessionOptions)", "TrioBase\\.activityLog", "TrioMovement\\.position", "TrioRuntime\\.(?:runtime|watchdogState|watchdogLog)",
+].join("|") + ")$");
+const STATE_PARTS = "targets resting speed interruptBossTypes sessionOptions monsterHunt travelPlan impactSummary courier vitalityElixirCount vitalityElixirFallbackName vitalityElixirFallbackCount version craftSafety gold craftingFund freeSlots stand busy gathering".split(" ");
+const known = new Map();
+
 function filter_public_storage_entries(entries) {
   const result = {};
+  for (const key of known.keys()) if (!entries || typeof entries[key] !== "string") known.delete(key);
   for (const [key, raw] of Object.entries(entries || {})) {
     let project;
     const match = /^([A-Za-z0-9_-]{1,32})\.(Trio\.state|MerchantEvents\.stateV3|CaracAL\.Dashboard\.v2|CaracAL\.Metrics\.v2|TrioRuntime\.status)$/.exec(key);
     const sharedRecords = { "CaracAL.TrioMetrics.v2": trioMetrics, "CaracAL.Bank.v2": bank,
       "CaracAL.Tracktrix.v1": tracktrix, "CaracAL.Exchange.v1": exchange, "CaracAL.TracktrixSnapshot.v1": tracktrixSnapshot,
-      "CaracAL.Loot.v2": loot };
+      "CaracAL.Loot.v2": withParts(loot, ["events"]) };
     if (key === "CaracAL.MarketTrends.v1") project = trends;
     else if (Object.prototype.hasOwnProperty.call(sharedRecords, key)) project = sharedRecords[key];
     else if (/^[A-Za-z0-9_-]{1,32}\./.test(key) && Object.prototype.hasOwnProperty.call(sharedRecords, key.slice(key.indexOf(".") + 1))) project = sharedRecords[key.slice(key.indexOf(".") + 1)];
-    else if (match) project = ({ "Trio.state": state, "MerchantEvents.stateV3": state,
-      "CaracAL.Dashboard.v2": dashboard, "CaracAL.Metrics.v2": metrics, "TrioRuntime.status": runtimeStatus })[match[2]];
+    else if (match) project = ({ "Trio.state": withParts(state, STATE_PARTS), "MerchantEvents.stateV3": withParts(state, STATE_PARTS),
+      "CaracAL.Dashboard.v2": withParts(dashboard, ["modifiers"]), "CaracAL.Metrics.v2": metrics, "TrioRuntime.status": runtimeStatus })[match[2]];
+    const suffix = key.replace(/^[A-Za-z0-9_-]{1,32}\./, "");
+    const free = !project && (GAME_RECORDS.test(key) || GAME_RECORDS.test(suffix) || /^cstore_droid_trio_(?:cave|cave_visit|cave_history|grinch_trip)_v1$/.test(key));
+    if (free) project = game;
     if (!project || typeof raw !== "string") continue;
+    const before = known.get(key);
+    if (before && before.raw === raw) { if (before.text) result[key] = before.text; continue; }
     let value;
     try { value = JSON.parse(raw); } catch (_) { continue; }
-    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
-    result[key] = JSON.stringify(project(value));
+    if (!free && (!value || typeof value !== "object" || Array.isArray(value))) continue;
+    const text = JSON.stringify(project(value));
+    known.set(key, { raw, text });
+    if (text) result[key] = text;
   }
   return result;
 }

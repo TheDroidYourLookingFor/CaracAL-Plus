@@ -787,10 +787,11 @@ function trioWitchPrey(types, states) {
     return best;
 }
 
-/** While the Witch's ingredients drop, the Trio farms whichever is short, each once per round, and then goes back to its hunt. */
+/** While the Witch's ingredients drop, the Trio farms whichever is short, each once per round, and then goes back to its target. A Monster Hunt in hand and the visit to Daisy are finished first. */
 function trioWitchGather() {
     var round = witchRound();
-    if (!round || !(round.gather_end - now() > 120000) || !CONFIG.joinLiveEvents || now() < witchLookAt || typeof monsterHuntEstimate !== "function") return;
+    if (!round || !(round.gather_end - now() > 120000) || !CONFIG.joinLiveEvents || !CONFIG.witchGather || now() < witchLookAt || typeof monsterHuntEstimate !== "function") return;
+    if (monsterHuntEnabled() && (monsterHuntState.handled || monsterHuntRuntime.visit)) return;
     witchLookAt = now() + 5000;
     if (witchVisited.round !== round.id) witchVisited = { round: round.id, kinds: {} };
     var short = G.events.witchcipher.ingredients.map(function (entry) { return { name: entry[0], types: entry[1], stock: trioWitchStock(entry[0]) }; })
@@ -802,7 +803,7 @@ function trioWitchGather() {
         witchVisited.kinds[short[i].name] = true;
         var type = trioWitchPrey(short[i].types, ideal.states);
         if (!type) continue;
-        startBossInterrupt(type, false);
+        startBossInterrupt(type, false, "Witch's Cipher event: gathering " + ((G.items[short[i].name] || {}).name || short[i].name) + " from " + G.monsters[type].name + " for up to " + Math.round(WITCH_SPELL_MS / 60000) + " minutes.");
         if (!bossInterruptState) return;
         bossInterruptState.gather = short[i].name;
         trioActivity("targeting", "Witch's Cipher: getting " + (G.items[short[i].name] || {}).name + " (" + short[i].stock + " so far) from " + G.monsters[type].name + ".", "info");
@@ -812,7 +813,7 @@ function trioWitchGather() {
 
 function trioWitchGatherTick() {
     var round = witchRound();
-    if (!round || now() >= round.gather_end || !CONFIG.joinLiveEvents || now() - bossInterruptState.startedAt > WITCH_SPELL_MS ||
+    if (!round || now() >= round.gather_end || !CONFIG.joinLiveEvents || !CONFIG.witchGather || now() - bossInterruptState.startedAt > WITCH_SPELL_MS ||
         trioWitchStock(bossInterruptState.gather) >= WITCH_STOCK_GOAL || nextTrioLiveEvent()) {
         resumeFromBossInterrupt();
         witchLookAt = 0;
@@ -882,7 +883,8 @@ function nextTrioLiveEvent() {
     return null;
 }
 
-function startBossInterrupt(bossType, isEvent) {
+/** Goes after a monster at once and remembers the target to come back to. `why` replaces the usual words in the log. */
+function startBossInterrupt(bossType, isEvent, why) {
     var previousMode = monsterMode;
     var previousSelectedMonster = selectedMonster;
     var previousAutoTrial = autoTrial;
@@ -898,7 +900,8 @@ function startBossInterrupt(bossType, isEvent) {
         startedAt: now()
     };
     var bossName = (G.monsters[bossType] && G.monsters[bossType].name) || bossType;
-    if (isEvent) {
+    if (why) game_log(why, "orange");
+    else if (isEvent) {
         game_log("Live event: " + bossName + (bossInterruptState.appearsAt ? " is about to appear" : " is up") + ", going there.", "orange");
         trioActivity("targeting", "Joining live event " + bossName +
             "; will resume the previous hunt afterward.", "info");
