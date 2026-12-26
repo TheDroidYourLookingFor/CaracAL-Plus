@@ -2425,7 +2425,7 @@
         job ? gxLine(gxPill(job.op === "remove" ? "Coming off" : "New price " + marketGold(job.price), "gold"), gxButton("Undo", () => void standCancel(panel, job.id), "small link")) : gxLine(buying ? null : input, buying ? null : save, gxButton("Take off", () => void standSend(panel, { op: "remove", slot, ...own }), "small"))));
     });
     if (!items.length) main.append(make("div", { class: "gx-card gx-label", text: "Nothing is on the stand. Choose something under Add items." }));
-    main.append(make("div", { class: "gx-label", text: "What you put on the stand stays there until it is sold or you take it off, here or in the game. What comes off goes into his bag, where the loot rules apply again." }));
+    main.append(make("div", { class: "gx-label", text: "What you put on the stand stays there until it is sold or you take it off, here or in the game. A piece that comes off stays in his bag; stacks follow the loot rules again." }));
   }
 
   function standAdd(top, main, panel) {

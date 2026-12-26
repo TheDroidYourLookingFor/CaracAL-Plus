@@ -512,9 +512,24 @@ function standJobMatches(job, item) {
     return !!item && !item.l && !item.b && item.name === job.name && itemLevel(item) === (Number(job.level) || 0) && (item.p || "") === (job.p || "");
 }
 
-/** An item that is on its way to the stand. No other job may sell, bank or upgrade it. */
+var STAND_KEPT_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "kept", "droid_merchant_stand_kept_v1");
+var standKeptLook = { at: 0, list: [] };
+
+/** Single pieces that came off the stand, as long as he carries them. */
+function standKept() {
+    if (now() - standKeptLook.at > 5000) {
+        var saved = get(STAND_KEPT_KEY) || [], list = saved.filter(function (piece) {
+            return character.items.some(function (item) { return standJobMatches(piece, item); });
+        });
+        if (list.length !== saved.length) set(STAND_KEPT_KEY, list);
+        standKeptLook = { at: now(), list: list };
+    }
+    return standKeptLook.list;
+}
+
+/** An item that is on its way to the stand, or a piece that came off it. No other job may sell, bank or upgrade it. */
 function standJobHolds(item) {
-    return standJobs().some(function (job) { return job.op === "list" && standJobMatches(job, item); });
+    return standKept().some(function (piece) { return standJobMatches(piece, item); }) || standJobs().some(function (job) { return job.op === "list" && standJobMatches(job, item); });
 }
 
 function standJobsNeeded() {
@@ -585,6 +600,10 @@ async function standTakeDown(job, owner) {
     for (var until = now() + 2500; character.slots[job.slot] && now() < until;) await merchantOperationAwait(sleep(100), owner);
     if (character.slots[job.slot]) throw new Error("the game did not hand the listing back");
     noteStandPlaced(job.slot, null);
+    if (!listing.b && !G.items[listing.name].s) {
+        set(STAND_KEPT_KEY, (get(STAND_KEPT_KEY) || []).concat({ name: listing.name, level: itemLevel(listing), p: listing.p || "" }));
+        standKeptLook.at = 0;
+    }
     invalidateInventoryCaches();
     return quantity;
 }
