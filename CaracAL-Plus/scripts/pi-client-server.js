@@ -383,6 +383,22 @@ function installHubFollow() {
   const timer = setInterval(() => {
     if (typeof window.position_map !== "function") return;
     clearInterval(timer);
+    /** Combat effects can move the entire stage or write temporary offsets into the watched sprite's world coordinates. */
+    function guardEffect(name, stage) {
+      const effect = window[name];
+      if (typeof effect !== "function") return;
+      window[name] = function (sprite) {
+        if (!window.character && window.observing) {
+          if (stage) return;
+          if (sprite && sprite === window.entities?.[window.observing.name] &&
+              !(name === "attack_animation_logic" && sprite.attack_motion)) return;
+        }
+        return effect.apply(this, arguments);
+      };
+    }
+    for (const name of ["v_shake", "v_shake_minor", "v_dive", "h_shake", "h_minor"]) guardEffect(name, true);
+    for (const name of ["attack_animation_logic", "v_shake_i", "v_shake_i2", "v_shake_i_minorX",
+      "rshake_i_major", "v_dive_i", "sway", "mojo", "flurry", "bump_up"]) guardEffect(name, false);
     const place = window.position_map;
     window.position_map = function () {
       try { steer(); } catch (_) {}
