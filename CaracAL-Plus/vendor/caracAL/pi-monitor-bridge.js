@@ -13797,6 +13797,62 @@
   }
   window.caracalWindowTabs = windowTabs;
 
+  const OPEN_WINDOWS_KEY = "CaracAL.Operations.openWindows";
+  const REMEMBERED_WINDOWS = {
+    "caracal-calendar": () => openEventCalendar(), "caracal-boss-timers": () => openBossTimers(), "caracal-hunt-guide": () => huntGuideOpen(),
+    "caracal-witch-guide": () => witchGuideOpen(), "caracal-cave-guide": () => caveGuideOpen(), "caracal-alerts": () => alertsOpen(),
+    "caracal-ui-settings": () => liveUiSettingsOpen(), [RESOURCE_PANEL_ID]: () => openResourcePanel(), "pi-client-update-panel": () => openClientUpdateCheck(),
+    [SERVER_LATENCY_PANEL_ID]: () => openServerLatencyPanel(), [SETTINGS_PANEL_ID]: () => openSettingsPanel(),
+  };
+  const windowScreen = () => window.matchMedia("(max-width: 780px)").matches ? "phone" : "desktop";
+  /** The open windows in the order they were opened: a dashboard as [id, character], any other by the id of its element. */
+  function openWindowList() {
+    return Array.from(document.body.children).map((panel) => {
+      const id = panel.classList.contains("pi-script-dashboard-window") && panel.dataset.piDashboardId;
+      if (id) return id === "trio-hunt-sub" ? null : [id, panel._targetCharacterName || ""];
+      return Object.hasOwn(REMEMBERED_WINDOWS, panel.id) ? panel.id : null;
+    }).filter(Boolean);
+  }
+  /** Keeps the open windows on the server for everyone signed in, apart for phones and large screens. A visitor's stay in his browser. */
+  function rememberWindows() {
+    let known = null;
+    let lists = {};
+    let timer = 0;
+    async function save() {
+      const list = JSON.stringify(openWindowList());
+      if (known === null || list === known) return;
+      known = list;
+      lists = { ...lists, [windowScreen()]: JSON.parse(list) };
+      opsWriteStorage(OPEN_WINDOWS_KEY, JSON.stringify(lists));
+      if (operationsViewOnly) return;
+      try {
+        await fetch(OPERATIONS_STORAGE_SYNC_ENDPOINT, { method: "PUT", credentials: "same-origin", cache: "no-store", keepalive: true,
+          headers: { "content-type": "application/json; charset=utf-8" }, body: JSON.stringify({ set: { [OPEN_WINDOWS_KEY]: JSON.stringify(lists) } }) });
+      } catch (_) {}
+    }
+    const start = setInterval(() => {
+      if (!operationsAuthLoaded || !operationsViewOnly && !operationsStorageSnapshot?.entries) return;
+      clearInterval(start);
+      const saved = !operationsViewOnly && operationsStorageSnapshot.entries[OPEN_WINDOWS_KEY] || opsReadStorage(OPEN_WINDOWS_KEY, "{}");
+      try { lists = JSON.parse(saved) || {}; } catch (_) {}
+      const here = openWindowList().map(String);
+      for (const entry of Array.isArray(lists[windowScreen()]) ? lists[windowScreen()] : []) {
+        if (here.includes(String(entry))) continue;
+        if (Array.isArray(entry)) operationsOpenScriptDashboard(entry[0], entry[0], entry[1] || undefined);
+        else if (Object.hasOwn(REMEMBERED_WINDOWS, entry)) REMEMBERED_WINDOWS[entry]();
+      }
+      setTimeout(() => {
+        known = "";
+        void save();
+        new MutationObserver(() => {
+          clearTimeout(timer);
+          timer = setTimeout(save, 200);
+        }).observe(document.body, { childList: true });
+      }, 5000);
+    }, 200);
+  }
+  rememberWindows();
+
   function alertsOpen() {
     document.getElementById("caracal-alerts")?.remove();
     const panel = operationsMake("section", "clive-ui-settings clive-cave-guide"), head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), body = operationsMake("div", "clive-ui-body");
