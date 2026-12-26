@@ -598,6 +598,12 @@
   let gearTiersSelectedClass = "warrior";
   let gearTiersSelectedTier = 1;
   let gearTiersAoe = false;
+  let gearTiersSlotFilter = "all";
+  let gearTiersMissingOnly = false;
+  let bestiarySelectedId = "";
+  let bestiaryFilter = "all";
+  let bestiarySort = "name";
+  let bestiarySearch = "";
   const TRIO_LOG_CATEGORIES = [
     { key: "all", label: "All activity", color: "#d7d9e8" },
     { key: "targeting", label: "Targeting", color: "#51d2e1" },
@@ -1763,6 +1769,108 @@
        #${WINDOW_ID} .pi-catalog-icon{height:44px;width:44px;display:flex;align-items:center;justify-content:center;color:#8ef1ff;font-weight:bold;font-size:10px;overflow:hidden}
        #${WINDOW_ID} .pi-catalog-icon img{max-width:none;max-height:none;image-rendering:pixelated}
        #${WINDOW_ID} .pi-catalog-name{max-width:100%;margin-top:4px;color:#f0f1fa;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID} .gt-toolbar{display:flex;flex-direction:column;gap:6px;padding:8px 12px;background:#0b0d17;border-bottom:1px solid #242940;flex-shrink:0}
+       #${WINDOW_ID} .gt-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+       #${WINDOW_ID} .gt-label{color:#7f87a6;font:700 9.5px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.06em;margin-right:3px}
+       #${WINDOW_ID} .gt-pill{border:1px solid #2d334d;background:#131626;color:#9da4c0;border-radius:5px;padding:4px 9px;cursor:pointer;font:600 11px system-ui,"Segoe UI",sans-serif;transition:background .12s ease,border-color .12s ease,color .12s ease}
+       #${WINDOW_ID} .gt-pill:hover{background:#1b2036;color:#eef1fb}
+       #${WINDOW_ID} .gt-toggle{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:#9da4c0;font:600 11px system-ui,"Segoe UI",sans-serif;cursor:pointer;user-select:none}
+       #${WINDOW_ID} .gt-toggle input{accent-color:#d4f84a;cursor:pointer}
+       #${WINDOW_ID} .gt-body{padding:10px 12px 14px;font:12px/1.4 system-ui,"Segoe UI",sans-serif;color:#d7d9e8}
+       #${WINDOW_ID} .gt-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#101322;border:1px solid #242a42;border-radius:8px;padding:9px 12px;margin-bottom:10px}
+       #${WINDOW_ID} .gt-progress-wrap{flex:1 1 220px;min-width:180px}
+       #${WINDOW_ID} .gt-progress-head{display:flex;justify-content:space-between;align-items:baseline;font-size:11.5px;margin-bottom:5px}
+       #${WINDOW_ID} .gt-progress-bar{height:7px;border-radius:999px;background:#1c2035;overflow:hidden}
+       #${WINDOW_ID} .gt-progress-fill{height:100%;border-radius:999px;transition:width .2s ease}
+       #${WINDOW_ID} .gt-counts{display:flex;gap:6px;flex-wrap:wrap}
+       #${WINDOW_ID} .gt-count-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font:700 10.5px system-ui,"Segoe UI",sans-serif;background:#151829;border:1px solid #2a304a;color:#c9d0e8}
+       #${WINDOW_ID} .gt-count-chip.is-eq{background:rgba(52,211,153,.13);border-color:rgba(52,211,153,.38);color:#6ee7b7}
+       #${WINDOW_ID} .gt-count-chip.is-bank{background:rgba(251,191,36,.13);border-color:rgba(251,191,36,.38);color:#fcd34d}
+       #${WINDOW_ID} .gt-count-chip.is-miss{background:rgba(148,163,184,.1);border-color:rgba(148,163,184,.25);color:#94a3b8}
+       #${WINDOW_ID} .gt-note{margin-bottom:10px;padding:7px 10px;background:#111626;border-left:3px solid #51d2e1;border-radius:4px;color:#c9d0e8;font-size:11.5px;line-height:1.45}
+       #${WINDOW_ID} .gt-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+       #${WINDOW_ID} .gt-card{display:flex;flex-direction:column;align-items:center;min-width:0;cursor:pointer;background:linear-gradient(155deg,#151829,#0d0f1b);border:1px solid #2b314a;border-top:2px solid #51d2e1;border-radius:7px;padding:7px 6px 8px;text-align:center;color:inherit;font:inherit;appearance:none;transition:transform .1s ease,border-color .12s ease,background .12s ease}
+       #${WINDOW_ID} .gt-card:hover{background:#181d31;transform:translateY(-1px)}
+       #${WINDOW_ID} .gt-card-top{width:100%;display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:4px}
+       #${WINDOW_ID} .gt-slot{color:#7f87a6;font:700 9px system-ui,"Segoe UI",sans-serif;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID} .gt-status{flex:none;padding:1px 5px;border-radius:4px;font:700 9px system-ui,"Segoe UI",sans-serif;letter-spacing:.02em;white-space:nowrap}
+       #${WINDOW_ID} .gt-status.is-ready{background:rgba(52,211,153,.18);color:#6ee7b7;border:1px solid rgba(52,211,153,.4)}
+       #${WINDOW_ID} .gt-status.is-low{background:rgba(251,191,36,.18);color:#fde68a;border:1px solid rgba(251,191,36,.42)}
+       #${WINDOW_ID} .gt-status.is-bank{background:rgba(96,165,250,.16);color:#93c5fd;border:1px solid rgba(96,165,250,.38)}
+       #${WINDOW_ID} .gt-status.is-miss{background:#151828;color:#78809f;border:1px solid #282d44}
+       #${WINDOW_ID} .gt-name{color:#eef1fb;font:600 11px/1.25 system-ui,"Segoe UI",sans-serif;min-height:26px;display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere;margin-top:3px}
+       #${WINDOW_ID} .gt-stat{color:#8f96b2;font-size:9.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+       #${WINDOW_ID} .gt-foot{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:5px}
+       #${WINDOW_ID} .gt-lvl{display:inline-block;padding:1px 5px;border-radius:4px;font:700 9.5px system-ui,"Segoe UI",sans-serif}
+       #${WINDOW_ID} .gt-type{color:#6d7594;font:600 9px system-ui,"Segoe UI",sans-serif;text-transform:uppercase}
+       #${WINDOW_ID} .gt-bottom{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-top:12px;align-items:start}
+       #${WINDOW_ID} .gt-panel{background:#101322;border:1px solid #242a42;border-radius:8px;padding:9px 10px}
+       #${WINDOW_ID} .gt-panel-title{font:700 11px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.06em;margin-bottom:7px}
+       #${WINDOW_ID} .gt-swaps{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:5px}
+       #${WINDOW_ID} .gt-swap{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;cursor:pointer;background:#0d0f1b;border:1px solid #2a304a;border-radius:6px;padding:5px 4px;color:#c9d0e8;font:600 9.5px/1.2 system-ui,"Segoe UI",sans-serif;text-align:center;overflow-wrap:anywhere}
+       #${WINDOW_ID} .gt-swap:hover{border-color:#51d2e1;background:#161b2f}
+       #${WINDOW_ID} .gt-swap-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%}
+       #${WINDOW_ID} .gt-scores{display:grid;grid-template-columns:auto 1fr auto;gap:5px 8px;align-items:center;font-size:10.5px;color:#c9d0e8}
+       #${WINDOW_ID} .gt-score-bar{height:6px;border-radius:999px;background:#1b1f33;overflow:hidden}
+       @media(max-width:680px){#${WINDOW_ID} .gt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID} .gt-bottom{grid-template-columns:1fr}}
+       #${WINDOW_ID}[data-pi-dashboard-id="bestiary"] .pi-content{padding:0;display:flex;flex-direction:column;overflow:hidden}
+       #${WINDOW_ID} .bs-shell{display:flex;flex-direction:column;height:100%;min-height:0;font:12.5px/1.4 system-ui,"Segoe UI",sans-serif;color:#d7d9e8}
+       #${WINDOW_ID} .bs-top{display:flex;flex-direction:column;gap:7px;padding:10px 12px;background:#0b0d17;border-bottom:1px solid #242940;flex-shrink:0}
+       #${WINDOW_ID} .bs-search-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+       #${WINDOW_ID} .bs-input,#${WINDOW_ID} .bs-select{box-sizing:border-box;height:31px;padding:0 10px;background:#080a12;color:#eef1fb;border:1px solid #2f3552;border-radius:6px;font:12px system-ui,"Segoe UI",sans-serif;outline:none}
+       #${WINDOW_ID} .bs-input{flex:1 1 200px;min-width:150px}
+       #${WINDOW_ID} .bs-input:focus,#${WINDOW_ID} .bs-select:focus{border-color:#d4f84a;box-shadow:0 0 0 2px rgba(212,248,74,.14)}
+       #${WINDOW_ID} .bs-chips{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+       #${WINDOW_ID} .bs-chip{border:1px solid #2d334d;background:#131626;color:#9da4c0;border-radius:999px;padding:3px 9px;cursor:pointer;font:600 11px system-ui,"Segoe UI",sans-serif;display:inline-flex;align-items:center;gap:5px}
+       #${WINDOW_ID} .bs-chip:hover{background:#1b2036;color:#eef1fb}
+       #${WINDOW_ID} .bs-chip.is-active{background:#d4f84a;color:#0d1017;border-color:#d4f84a}
+       #${WINDOW_ID} .bs-chip small{opacity:.78;font-variant-numeric:tabular-nums}
+       #${WINDOW_ID} .bs-split{display:grid;grid-template-columns:minmax(240px,34%) minmax(0,1fr);flex:1 1 auto;min-height:0;overflow:hidden}
+       #${WINDOW_ID} .bs-list{overflow-y:auto;border-right:1px solid #22273c;background:#0d0f1a;scrollbar-width:thin}
+       #${WINDOW_ID} .bs-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;padding:7px 10px;background:transparent;border:0;border-left:3px solid transparent;border-bottom:1px solid #191d30;color:inherit;text-align:left;cursor:pointer;font:inherit}
+       #${WINDOW_ID} .bs-row:hover{background:#15192b}
+       #${WINDOW_ID} .bs-row.is-active{background:#182032;border-left-color:#d4f84a}
+       #${WINDOW_ID} .bs-row .pi-catalog-icon{width:36px;height:36px}
+       #${WINDOW_ID} .bs-row-name{color:#f2f4fb;font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID} .bs-row-meta{color:#8990ad;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+       #${WINDOW_ID} .bs-badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;font:700 9.5px system-ui,"Segoe UI",sans-serif;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+       #${WINDOW_ID} .bs-badge.is-boss{background:rgba(248,113,113,.16);color:#fca5a5;border:1px solid rgba(248,113,113,.38)}
+       #${WINDOW_ID} .bs-badge.is-coop{background:rgba(192,132,252,.16);color:#d8b4fe;border:1px solid rgba(192,132,252,.38)}
+       #${WINDOW_ID} .bs-badge.is-safe{background:rgba(52,211,153,.14);color:#6ee7b7;border:1px solid rgba(52,211,153,.35)}
+       #${WINDOW_ID} .bs-badge.is-hunt{background:rgba(212,248,74,.14);color:#d4f84a;border:1px solid rgba(212,248,74,.38)}
+       #${WINDOW_ID} .bs-detail{overflow-y:auto;padding:12px 14px;background:#10121e;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+       #${WINDOW_ID} .bs-hero{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid #22273c}
+       #${WINDOW_ID} .bs-hero-id{display:flex;align-items:center;gap:12px;min-width:0}
+       #${WINDOW_ID} .bs-hero-avatar{width:54px;height:54px;border-radius:8px;background:#090b14;border:1px solid #2f3652;display:flex;align-items:center;justify-content:center;flex:none}
+       #${WINDOW_ID} .bs-hero-title{font-size:18px;font-weight:800;color:#f5f7ff;line-height:1.15}
+       #${WINDOW_ID} .bs-hero-sub{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:5px}
+       #${WINDOW_ID} .bs-map-pill{padding:2px 7px;border-radius:999px;background:#171c30;border:1px solid #2c3350;color:#b5bdd9;font-size:10.5px;font-weight:600}
+       #${WINDOW_ID} .bs-actions{display:flex;gap:6px;flex-wrap:wrap}
+       #${WINDOW_ID} .bs-btn{border:1px solid #313854;background:#171b2d;color:#e6eaf5;border-radius:6px;padding:6px 11px;cursor:pointer;font:700 11px system-ui,"Segoe UI",sans-serif;letter-spacing:.02em;white-space:nowrap}
+       #${WINDOW_ID} .bs-btn:hover{background:#20263f;border-color:#51d2e1}
+       #${WINDOW_ID} .bs-btn.is-primary{background:#d4f84a;color:#0d1017;border-color:#d4f84a}
+       #${WINDOW_ID} .bs-btn.is-primary:hover{filter:brightness(1.06)}
+       #${WINDOW_ID} .bs-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+       #${WINDOW_ID} .bs-stat{background:#0b0d17;border:1px solid #22273c;border-radius:6px;padding:7px 8px;min-width:0}
+       #${WINDOW_ID} .bs-stat-k{color:#7f87a6;font:700 9.5px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.05em}
+       #${WINDOW_ID} .bs-stat-v{color:#f2f4fb;font:700 13.5px system-ui,"Segoe UI",sans-serif;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID} .bs-kpi-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+       #${WINDOW_ID} .bs-kpi{background:linear-gradient(135deg,#131829,#0c0f1b);border:1px solid #262e49;border-radius:7px;padding:8px 10px}
+       #${WINDOW_ID} .bs-kpi-v{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
+       #${WINDOW_ID} .bs-sec-title{display:flex;justify-content:space-between;align-items:center;color:#9da4c0;font:700 11px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+       #${WINDOW_ID} .bs-drops{display:flex;flex-direction:column;gap:5px}
+       #${WINDOW_ID} .bs-drop-row{display:grid;grid-template-columns:36px minmax(0,1.2fr) minmax(110px,1fr) auto auto;gap:9px;align-items:center;padding:6px 9px;background:#0c0f1a;border:1px solid #22273c;border-radius:6px;cursor:pointer;text-align:left;color:inherit;font:inherit}
+       #${WINDOW_ID} .bs-drop-row:hover{border-color:#51d2e1;background:#14192b}
+       #${WINDOW_ID} .bs-drop-row .pi-catalog-icon{width:34px;height:34px}
+       #${WINDOW_ID} .bs-drop-bar-wrap{height:5px;border-radius:999px;background:#1b1f33;overflow:hidden;margin-top:3px}
+       #${WINDOW_ID} .bs-drop-bar{height:100%;border-radius:999px;background:linear-gradient(90deg,#51d2e1,#d4f84a)}
+       #${WINDOW_ID} .bs-pol{padding:2px 7px;border-radius:4px;font:700 10px system-ui,"Segoe UI",sans-serif;text-transform:capitalize;white-space:nowrap}
+       #${WINDOW_ID} .bs-pol.is-auto{background:rgba(81,210,225,.14);color:#7dd3fc;border:1px solid rgba(81,210,225,.35)}
+       #${WINDOW_ID} .bs-pol.is-keep{background:rgba(52,211,153,.14);color:#6ee7b7;border:1px solid rgba(52,211,153,.35)}
+       #${WINDOW_ID} .bs-pol.is-bank{background:rgba(251,191,36,.14);color:#fcd34d;border:1px solid rgba(251,191,36,.35)}
+       #${WINDOW_ID} .bs-pol.is-sell{background:rgba(248,113,113,.14);color:#fca5a5;border:1px solid rgba(248,113,113,.35)}
+       #${WINDOW_ID} .bs-pol.is-upgrade{background:rgba(96,165,250,.16);color:#93c5fd;border:1px solid rgba(96,165,250,.4)}
+       @media(max-width:780px){#${WINDOW_ID} .bs-split{grid-template-columns:1fr;overflow-y:auto}#${WINDOW_ID} .bs-list{max-height:240px;border-right:0;border-bottom:1px solid #22273c}#${WINDOW_ID} .bs-stats{grid-template-columns:repeat(3,minmax(0,1fr))}#${WINDOW_ID} .bs-kpi-strip{grid-template-columns:1fr}#${WINDOW_ID} .bs-drop-row{grid-template-columns:34px minmax(0,1fr) auto}}
        #${WINDOW_ID} .pi-catalog-meta{max-width:100%;color:#898ca3;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
        #${WINDOW_ID} .pi-catalog-detail{margin-top:9px;padding:9px;background:#11232b;border:1px solid #3b8d9b;border-radius:6px;line-height:1.45;overflow-wrap:anywhere}
         #${WINDOW_ID} .pi-skill-detail{position:sticky;bottom:0;z-index:4;background:#101d2b;box-shadow:0 -8px 18px rgba(3,4,12,.55)}
@@ -1861,13 +1969,13 @@
       (trioOptions ? " pi-trio-options-window" : "") + (trioHunt ? " pi-trio-hunt-window" : "") + (trioHuntMenu ? " pi-trio-hunt-menu-window" : "") + (trioHuntSub ? " pi-trio-hunt-sub-window" : "") +
       (trioInventory ? " pi-trio-inventory-window" : "") + (trioRuntime ? " pi-trio-runtime-window" : "") +
       (trioStats ? " pi-trio-stats-window" : "") + (trioGraphs ? " pi-trio-graphs-window" : "") + (companionPanel ? " pi-companion-window" : "");
-    const width = TRIO_PANELS[dashboardId] ? `min(${TRIO_PANELS[dashboardId][1]}px, calc(100vw - 30px))` : gearTiers ? "min(480px, calc(100vw - 16px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
+    const width = TRIO_PANELS[dashboardId] ? `min(${TRIO_PANELS[dashboardId][1]}px, calc(100vw - 30px))` : gearTiers ? "min(760px, calc(100vw - 24px))" : dashboardId === "bestiary" ? "min(1040px, calc(100vw - 30px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
       trioInventory ? "max-content" : trioRuntime ? "min(610px, calc(100vw - 30px))" : trioStats ? "min(640px, calc(100vw - 30px))" : trioGraphs ? "min(1100px, calc(100vw - 30px))" :
       merchantConfig ? "min(560px, calc(100vw - 30px))" : merchantLoot ? "min(430px, calc(100vw - 30px))" :
       merchantPonty ? "min(680px, calc(100vw - 30px))" : dashboardId === "merchant-route" ? "min(640px, calc(100vw - 30px))" : merchantUpgrade ? "min(760px, calc(100vw - 30px))" :
       merchantAnniversary ? "min(740px, calc(100vw - 30px))" : merchantDeliver ? "min(680px, calc(100vw - 30px))" : merchantLog ? "min(650px, calc(100vw - 30px))" :
       marketTrendWindow ? "min(1200px, calc(100vw - 30px))" : playerMarketWindow ? "min(680px, calc(100vw - 30px))" : merchant ? "min(500px, calc(100vw - 30px))" : native ? (wide ? "min(900px, calc(100vw - 30px))" : "min(500px, calc(100vw - 30px))") : "min(900px, calc(100vw - 24px))";
-    const height = gearTiers ? "min(66vh, calc(100vh - 16px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : playerMarketWindow ? "min(76vh, calc(100vh - 60px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || TRIO_PANELS[dashboardId] ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
+    const height = gearTiers ? "min(80vh, calc(100vh - 24px))" : dashboardId === "bestiary" ? "min(84vh, calc(100vh - 60px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : playerMarketWindow ? "min(76vh, calc(100vh - 60px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || TRIO_PANELS[dashboardId] ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
       merchantConfig || merchantAnniversary || merchantDeliver || dashboardId === "merchant-route" ? "min(82vh, calc(100vh - 110px))" :
       merchantLoot || merchantPonty || merchantUpgrade ? "min(78vh, calc(100vh - 110px))" :
       merchantLog ? "min(480px, calc(100vh - 110px))" : merchant ? "min(820px, calc(100vh - 110px))" :
@@ -2856,6 +2964,53 @@
       if (loading) loading.textContent = error.message || "Item details are unavailable.";
     }
   }
+  /** Groups each of the 16 Gear Tiers slots into a filter category. */
+  function gearTierSlotGroup(index) {
+    if (index === 4 || index === 6) return "weapons";
+    if ([1, 5, 7, 9, 13, 14].includes(index)) return "armor";
+    if ([0, 2, 3, 8, 10, 12].includes(index)) return "accessories";
+    return "special";
+  }
+
+  /** Collects live equipped item levels for a class and fallback team members. */
+  function gearTierEquippedMap(className) {
+    const classBest = new Map();
+    const teamBest = new Map();
+    activeTrioTeam().forEach((member) => {
+      const state = characterStateFor(member.name);
+      const gear = state?.equipment?.slots || state?.equipment || {};
+      const ctype = state?.ctype || member.ctype || member.role;
+      Object.entries(gear).forEach(([slot, item]) => {
+        if (!item?.name || /^trade/.test(slot)) return;
+        const level = Number(item.level) || 0;
+        const prevTeam = teamBest.get(item.name);
+        if (prevTeam === undefined || level > prevTeam) teamBest.set(item.name, level);
+        if (ctype === className) {
+          const prevClass = classBest.get(item.name);
+          if (prevClass === undefined || level > prevClass) classBest.set(item.name, level);
+        }
+      });
+    });
+    return { classBest, teamBest };
+  }
+
+  /** Formats up to two key base stats from a catalog item definition. */
+  function gearTierStatPreview(itemData) {
+    if (!itemData) return "";
+    const def = isObject(itemData.definition) ? itemData.definition : itemData;
+    const keys = [["attack", "ATK"], ["armor", "ARM"], ["resistance", "RES"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["hp", "HP"], ["speed", "SPD"], ["crit", "CRIT"], ["luck", "LUCK"], ["gold", "GOLD"]];
+    const parts = [];
+    for (const [key, label] of keys) {
+      const val = Number(def[key]);
+      if (Number.isFinite(val) && val !== 0) {
+        parts.push(`${label} ${formatNumber(val)}`);
+        if (parts.length >= 2) break;
+      }
+    }
+    return parts.join(" · ");
+  }
+
+  /** Renders the upgraded Gear Tiers dashboard with live ownership, progress, and slot filters. */
   function renderGearTiers(content, panel) {
     const className = GEAR_TIER_GUIDE[gearTiersSelectedClass] ? gearTiersSelectedClass : "warrior";
     const guide = GEAR_TIER_GUIDE[className];
@@ -2864,14 +3019,15 @@
     const sets = guide.tiers[tierIndex];
     const aoe = gearTiersAoe && sets.length > 1;
     const targets = sets[aoe ? 1 : 0].split(" ").map(gearTierItem);
+    const { classBest, teamBest } = gearTierEquippedMap(className);
     const title = panel.querySelector(".pi-title");
-    if (title) { title.textContent = "⚔ GEAR TIERS"; title.style.color = color; }
+    if (title) { title.textContent = "⚔ GEAR TIERS & PROGRESSION"; title.style.color = color; }
     panel.style.borderColor = color;
-    panel.style.borderRadius = "8px";
-    panel.style.boxShadow = `0 0 24px ${color}33,inset 0 0 24px rgba(255,255,255,.02)`;
+    panel.style.borderRadius = "9px";
+    panel.style.boxShadow = `0 0 28px ${color}33,inset 0 0 24px rgba(255,255,255,.02)`;
     const head = panel.querySelector(".pi-head");
-    if (head) { head.style.padding = "6px 8px"; head.style.background = `linear-gradient(135deg,${color}22,#101225 55%,#0A0C16)`; }
-    Object.assign(title.style, { color: "#F5F6FF", fontSize: "13px", letterSpacing: "1px" });
+    if (head) { head.style.padding = "8px 12px"; head.style.background = `linear-gradient(135deg,${color}22,#101225 55%,#0A0C16)`; }
+    if (title) Object.assign(title.style, { color: "#F5F6FF", fontSize: "13px", letterSpacing: "1px" });
     const close = panel.querySelector(".pi-head button:last-child");
     if (close) Object.assign(close.style, { background: "transparent", color: "#9A9EB4", border: "0", fontSize: "18px", padding: "0 2px" });
     const refresh = panel.querySelector(".pi-refresh-control");
@@ -2879,74 +3035,157 @@
     const status = panel.querySelector(".pi-status");
     if (status) status.style.display = "none";
     const contentBox = panel.querySelector(".pi-content");
-    if (contentBox) { contentBox.style.height = "calc(100% - 40px)"; contentBox.style.padding = "0"; }
-    const classRow = make("div", { style: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", padding: "6px 8px 0", background: "#0D0F1C" } }, make("span", { text: "CLASS", style: { color: "#777B93", fontSize: "8px", textTransform: "uppercase", marginRight: "1px" } }));
+    if (contentBox) { contentBox.style.height = "calc(100% - 42px)"; contentBox.style.padding = "0"; contentBox.style.overflow = "auto"; }
+
+    const toolbar = make("div", { class: "gt-toolbar" });
+    const classRow = make("div", { class: "gt-row" }, make("span", { class: "gt-label", text: "Class" }));
     GEAR_TIER_CLASSES.forEach((name) => {
       const active = name === className;
       const classColor = GEAR_TIER_CLASS_COLORS[name];
-      const button = make("button", { type: "button", text: GEAR_TIER_CLASS_LABELS[name], style: { border: `1px solid ${active ? classColor : "#343752"}`, background: active ? `${classColor}22` : "#111326", color: active ? classColor : "#9A9EB4", borderRadius: "4px", padding: "5px 8px", cursor: "pointer", font: '10px "Courier New",monospace', letterSpacing: ".3px" } });
+      const button = make("button", { type: "button", class: "gt-pill", text: GEAR_TIER_CLASS_LABELS[name], style: active ? { borderColor: classColor, background: `${classColor}26`, color: classColor } : {} });
       button.setAttribute("aria-pressed", String(active));
       button.addEventListener("click", () => { gearTiersSelectedClass = name; renderActive(panel); });
       classRow.append(button);
     });
-    const tierRow = make("div", { style: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", padding: "4px 8px 6px", borderBottom: "1px solid #25283D", background: "#0D0F1C" } }, make("span", { text: "PATH", style: { color: "#777B93", fontSize: "8px", textTransform: "uppercase", marginRight: "1px" } }));
-    [1, 2, 3].forEach((tier) => {
+
+    const tierRow = make("div", { class: "gt-row" }, make("span", { class: "gt-label", text: "Tier" }));
+    [["Early", 1], ["Mid", 2], ["Endgame", 3]].forEach(([label, tier]) => {
       const active = tier === gearTiersSelectedTier;
-      const button = make("button", { type: "button", text: ["EARLY", "MID", "END"][tier - 1], style: { border: `1px solid ${active ? color : "#343752"}`, background: active ? `${color}22` : "#111326", color: active ? color : "#9A9EB4", borderRadius: "4px", padding: "5px 11px", cursor: "pointer", font: '10px "Courier New",monospace' } });
+      const button = make("button", { type: "button", class: "gt-pill", text: label, style: active ? { borderColor: color, background: `${color}26`, color } : {} });
       button.setAttribute("aria-pressed", String(active));
       button.addEventListener("click", () => { gearTiersSelectedTier = tier; renderActive(panel); });
       tierRow.append(button);
     });
     if (sets.length > 1) {
-      tierRow.append(make("span", { text: "FOR", style: { color: "#777B93", fontSize: "8px", margin: "0 1px 0 8px" } }));
-      ["SINGLE TARGET", "AOE"].forEach((label, index) => {
+      tierRow.append(make("span", { class: "gt-label", text: "Role", style: { marginLeft: "8px" } }));
+      ["Single Target", "AOE"].forEach((label, index) => {
         const active = aoe === Boolean(index);
-        const button = make("button", { type: "button", text: label, style: { border: `1px solid ${active ? color : "#343752"}`, background: active ? `${color}22` : "#111326", color: active ? color : "#9A9EB4", borderRadius: "4px", padding: "5px 8px", cursor: "pointer", font: '10px "Courier New",monospace' } });
+        const button = make("button", { type: "button", class: "gt-pill", text: label, style: active ? { borderColor: color, background: `${color}26`, color } : {} });
         button.setAttribute("aria-pressed", String(active));
         button.addEventListener("click", () => { gearTiersAoe = Boolean(index); renderActive(panel); });
         tierRow.append(button);
       });
     }
-    const body = make("div", { style: { padding: "6px 8px 8px" } });
-    const heading = (text) => make("div", { text, style: { margin: "8px 0 4px", color, fontSize: "11px", fontWeight: "bold" } });
-    body.append(make("div", { text: GEAR_TIER_CLASS_LABELS[className], style: { marginBottom: "4px", color, fontSize: "12px", fontWeight: "bold" } }));
-    if (guide.note) body.append(make("div", { text: guide.note, style: { marginBottom: "6px", color: "#C9CCDC", fontSize: "10px", lineHeight: "1.4" } }));
-    const grid = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: "4px" } });
-    targets.forEach((item, index) => {
+
+    const slotRow = make("div", { class: "gt-row" }, make("span", { class: "gt-label", text: "Slots" }));
+    [["all", "All Slots"], ["weapons", "Weapons"], ["armor", "Armor"], ["accessories", "Accessories"], ["special", "Orb & Elixir"]].forEach(([key, label]) => {
+      const active = gearTiersSlotFilter === key;
+      const button = make("button", { type: "button", class: "gt-pill", text: label, style: active ? { borderColor: "#d4f84a", background: "rgba(212,248,74,.16)", color: "#d4f84a" } : {} });
+      button.addEventListener("click", () => { gearTiersSlotFilter = key; renderActive(panel); });
+      slotRow.append(button);
+    });
+    const missInput = make("input", { type: "checkbox", checked: gearTiersMissingOnly });
+    missInput.addEventListener("change", () => { gearTiersMissingOnly = missInput.checked; renderActive(panel); });
+    slotRow.append(make("label", { class: "gt-toggle" }, missInput, "Missing only"));
+    toolbar.append(classRow, tierRow, slotRow);
+
+    const evaluated = targets.map((item, index) => {
+      if (!item) return { item: null, index, state: "empty" };
+      const eqLevel = classBest.has(item.name) ? classBest.get(item.name) : teamBest.get(item.name);
+      const bankCount = merchantLootBankCount(item.name);
+      const targetLevel = item.level === undefined ? 0 : item.level;
+      if (eqLevel !== undefined) {
+        return { item, index, eqLevel, bankCount, state: eqLevel >= targetLevel ? "ready" : "low" };
+      }
+      if (bankCount > 0) return { item, index, bankCount, state: "bank" };
+      return { item, index, bankCount: 0, state: "miss" };
+    });
+
+    const totalSlots = evaluated.filter((entry) => entry.item).length;
+    const readyCount = evaluated.filter((entry) => entry.state === "ready").length;
+    const lowCount = evaluated.filter((entry) => entry.state === "low").length;
+    const bankOnlyCount = evaluated.filter((entry) => entry.state === "bank").length;
+    const missCount = evaluated.filter((entry) => entry.state === "miss").length;
+    const pct = totalSlots ? Math.round(((readyCount + lowCount * 0.5) / totalSlots) * 100) : 0;
+
+    const body = make("div", { class: "gt-body" });
+    const summary = make("div", { class: "gt-summary" },
+      make("div", { class: "gt-progress-wrap" },
+        make("div", { class: "gt-progress-head" },
+          make("strong", { text: `${GEAR_TIER_CLASS_LABELS[className]} · ${["Early", "Mid", "Endgame"][tierIndex]}${aoe ? " (AOE)" : ""}`, style: { color } }),
+          make("span", { text: `${readyCount} / ${totalSlots} at target (${pct}%)`, style: { color: "#9da4c0", fontVariantNumeric: "tabular-nums" } }),
+        ),
+        make("div", { class: "gt-progress-bar" }, make("div", { class: "gt-progress-fill", style: { width: `${pct}%`, background: color } })),
+      ),
+      make("div", { class: "gt-counts" },
+        make("span", { class: "gt-count-chip is-eq", text: `Equipped ${readyCount + lowCount}` }),
+        make("span", { class: "gt-count-chip is-bank", text: `In Bank ${bankOnlyCount}` }),
+        make("span", { class: "gt-count-chip is-miss", text: `Missing ${missCount}` }),
+      ),
+    );
+    body.append(summary);
+    if (guide.note) body.append(make("div", { class: "gt-note", style: { borderLeftColor: color }, text: guide.note }));
+
+    const visible = evaluated.filter((entry) => {
+      if (gearTiersSlotFilter !== "all" && gearTierSlotGroup(entry.index) !== gearTiersSlotFilter) return false;
+      if (gearTiersMissingOnly && entry.state !== "miss" && entry.state !== "low") return false;
+      return true;
+    });
+
+    const grid = make("div", { class: "gt-grid" });
+    visible.forEach(({ item, index, eqLevel, bankCount, state }) => {
+      const slotName = GEAR_TIER_SLOT_NAMES[index] || "Slot";
       if (!item) {
-        grid.append(make("div", { text: `${GEAR_TIER_SLOT_NAMES[index]}: empty`, style: { display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed #343752", borderRadius: "6px", color: "#555B74", fontSize: "8px", textTransform: "uppercase" } }));
+        grid.append(make("div", { text: `${slotName}: empty`, style: { display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed #2d334d", borderRadius: "7px", color: "#555B74", fontSize: "9.5px", textTransform: "uppercase", minHeight: "100px" } }));
         return;
       }
       const itemData = gameCatalogItem(item.name);
-      const card = make("button", { type: "button", title: "View item levels and acquisition sources", style: { minWidth: "0", cursor: "pointer", background: "linear-gradient(145deg,#15182A,#0D0F1C)", border: "1px solid #343752", borderTop: `2px solid ${color}`, borderRadius: "6px", padding: "4px 3px 5px", textAlign: "center", boxShadow: "inset 0 0 12px rgba(255,255,255,.025)", color: "inherit", font: "inherit", appearance: "none" } });
+      const card = make("button", { type: "button", class: "gt-card", title: "Click to view all upgrade levels and drop sources", style: { borderTopColor: state === "ready" ? "#34d399" : color } });
       card.addEventListener("click", () => { void showGearTierItemDetails(item, color, panel); });
-      card.append(make("div", { text: GEAR_TIER_SLOT_NAMES[index] || "Slot", title: GEAR_TIER_SLOT_NAMES[index] || "Slot", style: { color: "#777B93", fontSize: "8px", letterSpacing: ".4px", textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: "2px" } }));
+      const badgeText = state === "ready" ? `✓ +${eqLevel}` : state === "low" ? `▲ +${eqLevel}` : state === "bank" ? `BANK ×${bankCount}` : "MISS";
+      const badgeClass = `gt-status is-${state}`;
+      card.append(
+        make("div", { class: "gt-card-top" }, make("span", { class: "gt-slot", text: slotName }), make("span", { class: badgeClass, text: badgeText })),
+      );
       const icon = gameIcon(itemData?.skin || item.name, "pi-catalog-icon", { ...(itemData || {}), name: item.name, level: item.level });
-      Object.assign(icon.style, { width: "40px", height: "44px", margin: "0 auto", overflow: "visible" });
-      card.append(icon, make("div", { text: itemData?.name || item.name || "Unknown item", style: { color: "#E7E9F3", fontSize: "8px", lineHeight: "10px", minHeight: "20px", display: "flex", alignItems: "center", justifyContent: "center", overflowWrap: "anywhere", marginTop: "2px" } }));
-      const footer = make("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", gap: "3px", marginTop: "3px" } });
-      footer.append(make("span", { text: item.level === undefined ? "BASE" : `+${item.level}`, style: { display: "inline-block", padding: "1px 4px", border: `1px solid ${color}`, borderRadius: "3px", color, fontSize: "8px", fontWeight: "bold" } }), make("span", { text: itemData?.type || "gear", style: { color: "#555B74", fontSize: "7px", textTransform: "uppercase" } }));
-      card.append(footer);
+      Object.assign(icon.style, { width: "42px", height: "44px", margin: "0 auto", overflow: "visible" });
+      const statLine = gearTierStatPreview(itemData);
+      card.append(
+        icon,
+        make("div", { class: "gt-name", text: itemData?.name || item.name || "Unknown item" }),
+        statLine ? make("div", { class: "gt-stat", text: statLine }) : null,
+        make("div", { class: "gt-foot" },
+          make("span", { class: "gt-lvl", text: item.level === undefined ? "BASE" : `Target +${item.level}`, style: { border: `1px solid ${color}`, color } }),
+          make("span", { class: "gt-type", text: itemData?.type || "gear" }),
+        ),
+      );
       grid.append(card);
     });
-    const swaps = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(66px,1fr))", gap: "4px" } });
-    guide.swaps.split(" ").forEach((name) => {
+    if (!visible.length) {
+      grid.append(make("div", { class: "pi-muted", style: { gridColumn: "1 / -1", padding: "18px", textAlign: "center" }, text: "All slots in this filter are already equipped at target level." }));
+    }
+
+    const swapsGrid = make("div", { class: "gt-swaps" });
+    guide.swaps.split(" ").filter(Boolean).forEach((name) => {
       const itemData = gameCatalogItem(name);
-      const card = make("button", { type: "button", title: "View item levels and acquisition sources", style: { minWidth: "0", cursor: "pointer", background: "#0D0F1C", border: "1px solid #343752", borderRadius: "6px", padding: "3px 2px", color: "#C9CCDC", font: "inherit", fontSize: "8px", lineHeight: "10px", overflowWrap: "anywhere" } });
+      const owned = classBest.has(name) || teamBest.has(name);
+      const inBank = merchantLootBankCount(name) > 0;
+      const card = make("button", { type: "button", class: "gt-swap", title: `${itemData?.name || name} · click for details` });
       card.addEventListener("click", () => { void showGearTierItemDetails({ name }, color, panel); });
+      if (owned || inBank) {
+        card.append(make("span", { class: "gt-swap-dot", style: { background: owned ? "#34d399" : "#60a5fa" }, title: owned ? "Equipped on team" : "In bank" }));
+      }
       const icon = gameIcon(itemData?.skin || name, "pi-catalog-icon", { ...(itemData || {}), name });
-      Object.assign(icon.style, { width: "30px", height: "34px", margin: "0 auto", overflow: "visible" });
+      Object.assign(icon.style, { width: "30px", height: "34px", margin: "0 auto 3px", overflow: "visible" });
       card.append(icon, make("div", { text: itemData?.name || name }));
-      swaps.append(card);
+      swapsGrid.append(card);
     });
-    const scores = make("div", { style: { display: "grid", gridTemplateColumns: "auto 1fr auto", gap: "3px 8px", alignItems: "center", fontSize: "9px", color: "#C9CCDC" } });
+
+    const scoresGrid = make("div", { class: "gt-scores" });
     guide.scores.forEach((score, index) => {
-      const bar = make("div", { style: { height: "6px", borderRadius: "3px", background: "#1B1E31", overflow: "hidden" } }, make("div", { style: { width: `${score * 10}%`, height: "100%", background: index > 7 ? "#777B93" : color } }));
-      scores.append(make("span", { text: GEAR_TIER_SCORES[index] }), bar, make("strong", { text: String(score) }));
+      const barColor = index > 7 ? (score >= 7 ? "#f87171" : "#7f87a6") : color;
+      const bar = make("div", { class: "gt-score-bar" }, make("div", { style: { width: `${score * 10}%`, height: "100%", background: barColor } }));
+      scoresGrid.append(make("span", { text: GEAR_TIER_SCORES[index] }), bar, make("strong", { text: String(score), style: { fontVariantNumeric: "tabular-nums" } }));
     });
-    body.append(grid, heading("Possible swaps"), swaps, heading("Class scores (0 to 10)"), scores,
-      make("div", { text: "From an experienced player's guide. Very general advice; the last two scores are better when low.", style: { marginTop: "8px", color: "#777B93", fontSize: "9px", lineHeight: "1.4" } }));
-    content.append(classRow, tierRow, body);
+
+    const bottom = make("div", { class: "gt-bottom" },
+      make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Possible Swaps" }), swapsGrid),
+      make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Class Scores (0–10)" }), scoresGrid,
+        make("div", { text: "Last two scores (gear dependency & cost) are better when low.", style: { marginTop: "7px", color: "#7f87a6", fontSize: "10px" } })),
+    );
+
+    body.append(grid, bottom);
+    content.append(toolbar, body);
   }
   function renderTrioLog(content, panel) {
     const title = panel.querySelector(".pi-title");
@@ -8171,16 +8410,45 @@
     search.addEventListener("input", paint);
     body.append(groups, detail, sourceNote("/pi-game-data/trio", "Cached game data · " + formatNumber(skills.length) + " skills")); content.append(body); paint();
   }
+  /** Normalizes a monster's drop table entries from cached game data. */
+  function bestiaryDropsFor(monster) {
+    const definition = isObject(monster?.definition) ? monster.definition : {};
+    const rawDrops = Array.isArray(monster?.drops)
+      ? monster.drops
+      : (Array.isArray(definition.drops) ? definition.drops : (Array.isArray(definition.drop) ? definition.drop : []));
+    return rawDrops.map((drop) => {
+      if (Array.isArray(drop)) return { chance: drop[0], itemId: drop[1] };
+      if (!isObject(drop)) return null;
+      return { chance: first(drop.chance, drop.rate, drop.probability), itemId: first(drop.item, drop.itemId, drop.id, drop.name) };
+    }).filter((drop) => drop && drop.itemId).map((drop) => {
+      const item = gameCatalogItem(drop.itemId);
+      return { chance: Number(drop.chance), itemId: drop.itemId, item, itemName: item?.name || drop.itemId };
+    });
+  }
+
+  /** Extracts spawn locations and unique map names for a monster. */
+  function bestiaryLocationsFor(monster) {
+    const definition = isObject(monster?.definition) ? monster.definition : {};
+    const raw = Array.isArray(definition.locations) ? definition.locations : (Array.isArray(definition.locs) ? definition.locs : []);
+    const maps = [...new Set(raw.map((loc) => loc?.map).filter(Boolean))];
+    const destination = raw.find((loc) => loc && loc.map && Number.isFinite(Number(loc.x)) && Number.isFinite(Number(loc.y))) || null;
+    return { maps, destination, count: raw.length };
+  }
+
+  /** Classifies a monster for Bestiary filter chips and badges. */
+  function bestiaryKindFor(monster, bossIds) {
+    const def = isObject(monster?.definition) ? monster.definition : {};
+    if (bossIds.has(monster.id) || def.boss || def.global || Number(monster.hp) >= 500000) return "boss";
+    if (def.cooperative) return "coop";
+    if (Number(monster.attack) <= 450 && Number(monster.hp) <= 35000 && !def.rage) return "safe";
+    return "hunt";
+  }
+
+  /** Renders the upgraded split-pane Bestiary & Farm Planner dashboard. */
   function renderBestiary(content, panel) {
-    const body = make("div", { class: "pi-body" });
     const monsters = Array.isArray(trioGameData.bestiary) ? trioGameData.bestiary : trioGameData.monsters;
-    body.append(make("div", { class: "pi-headline", text: "Bestiary" }), make("div", { class: "pi-sub", text: "Monster definitions, drop inspection, and navigation use the same cached game catalog as the client." }));
-    const toolbar = make("div", { class: "pi-catalog-toolbar" });
-    const search = make("input", { type: "search", placeholder: "Search monsters…" });
-    toolbar.append(search, themedButton("TRIO HUNT", () => openDashboard("trio-hunt-menu"), "primary"), themedButton("DROP CALCULATOR", () => openDashboard("drop-calculator")));
-    body.append(toolbar);
-    const grid = make("div", { class: "pi-catalog-grid" });
-    let activeModal = null;
+    const bossIds = new Set((trioGameData.bossTiers || []).flatMap((tier) => (tier.bosses || []).map((entry) => entry.id || entry.type || entry)));
+    const lootSettings = merchantLootContext().settings;
     const formatDropChance = (value) => {
       const chance = Number(value);
       if (!Number.isFinite(chance)) return "Chance unavailable";
@@ -8188,69 +8456,222 @@
       if (chance >= 1) return "100%";
       const percent = chance * 100;
       const decimals = percent >= 10 ? 2 : percent >= 1 ? 3 : percent >= 0.01 ? 4 : 6;
-      const percentText = percent.toFixed(decimals).replace(/\.?(0+)$/, "");
-      return percentText + "% · 1 in " + Math.max(1, Math.round(1 / chance)).toLocaleString();
+      return percent.toFixed(decimals).replace(/\.?(0+)$/, "") + "% · 1 in " + Math.max(1, Math.round(1 / chance)).toLocaleString();
     };
-    const closeModal = () => {
-      if (!activeModal) return;
-      activeModal.remove();
-      activeModal = null;
-    };
-    const show = (monster) => {
-      closeModal();
-      const definition = isObject(monster.definition) ? monster.definition : {};
-      const rawDrops = Array.isArray(monster.drops)
-        ? monster.drops
-        : (Array.isArray(definition.drops) ? definition.drops : (Array.isArray(definition.drop) ? definition.drop : []));
-      const drops = rawDrops.map((drop) => {
-        if (Array.isArray(drop)) return { chance: drop[0], itemId: drop[1] };
-        if (!isObject(drop)) return null;
-        return { chance: first(drop.chance, drop.rate, drop.probability), itemId: first(drop.item, drop.itemId, drop.id, drop.name) };
-      }).filter((drop) => drop && drop.itemId);
-      const locations = Array.isArray(definition.locations) ? definition.locations : (Array.isArray(definition.locs) ? definition.locs : []);
-      const modal = make("div", { class: "pi-drop-modal", role: "dialog", "aria-modal": "true", "aria-label": monster.name });
-      const modalCard = make("div", { class: "pi-drop-modal-card" });
-      const closeButton = themedButton("×", closeModal);
-      closeButton.className += " pi-drop-modal-close";
-      closeButton.title = "Close drop list";
-      const header = make("div", { class: "pi-drop-modal-head" }, gameIcon(monster.skin), make("div", { class: "pi-drop-modal-title" }, monster.name, make("div", { class: "pi-muted", text: monster.id + " · " + formatNumber(monster.hp) + " HP · " + formatNumber(monster.xp) + " XP" })), closeButton);
-      const dropGrid = make("div", { class: "pi-drop-grid" });
-      drops.forEach(({ chance, itemId }) => {
-        const item = gameCatalogItem(itemId);
-        const itemName = item?.name || itemId;
-        dropGrid.append(make("div", { class: "pi-drop-card" }, gameIcon(item?.skin || itemId, "pi-catalog-icon", item), make("div", {}, make("div", { class: "pi-drop-name", text: itemName }), make("div", { class: "pi-drop-id", text: itemName === itemId ? "" : itemId }), make("div", { class: "pi-drop-chance", text: formatDropChance(chance) }))));
+    const enriched = monsters.map((monster) => {
+      const def = isObject(monster.definition) ? monster.definition : {};
+      const drops = bestiaryDropsFor(monster);
+      const loc = bestiaryLocationsFor(monster);
+      const kind = bestiaryKindFor(monster, bossIds);
+      const hp = Math.max(1, Number(monster.hp) || 0);
+      const xp = Number(monster.xp) || 0;
+      const gold = Number(first(monster.gold, def.gold, 0)) || 0;
+      const searchText = [monster.name, monster.id, ...loc.maps, ...drops.map((d) => `${d.itemName} ${d.itemId}`)].join(" ").toLowerCase();
+      return { monster, def, drops, loc, kind, hp, xp, gold, xpPerK: (xp / hp) * 1000, goldPerK: (gold / hp) * 1000, searchText };
+    });
+
+    const shell = make("div", { class: "bs-shell" });
+    const top = make("div", { class: "bs-top" });
+    const search = make("input", { type: "search", class: "bs-input", placeholder: "Search monster, map, or drop item…", value: bestiarySearch });
+    const sortSelect = make("select", { class: "bs-select" });
+    [["name", "Sort: Name A–Z"], ["xp", "Sort: Highest XP"], ["xpPerK", "Sort: XP / 1k HP"], ["hp", "Sort: Highest HP"], ["drops", "Sort: Most Drops"]].forEach(([val, label]) => {
+      sortSelect.append(make("option", { value: val, text: label, selected: bestiarySort === val }));
+    });
+    const searchRow = make("div", { class: "bs-search-row" },
+      search,
+      sortSelect,
+      make("button", { type: "button", class: "bs-btn", text: "Trio Hunt" }),
+      make("button", { type: "button", class: "bs-btn", text: "Drop Calc" }),
+    );
+    searchRow.children[2].addEventListener("click", () => openDashboard("trio-hunt-menu"));
+    searchRow.children[3].addEventListener("click", () => openDashboard("drop-calculator"));
+
+    const chipsRow = make("div", { class: "bs-chips" });
+    top.append(searchRow, chipsRow);
+
+    const split = make("div", { class: "bs-split" });
+    const listPane = make("div", { class: "bs-list" });
+    const detailPane = make("div", { class: "bs-detail" });
+    split.append(listPane, detailPane);
+    shell.append(top, split);
+    content.append(shell);
+
+    const renderDetail = (record) => {
+      detailPane.replaceChildren();
+      if (!record) {
+        detailPane.append(make("div", { class: "pi-muted", style: { padding: "24px", textAlign: "center" }, text: "Select a monster from the list to inspect stats, efficiency, and drops." }));
+        return;
+      }
+      const { monster, def, drops, loc, kind, hp, xp, gold, xpPerK, goldPerK } = record;
+      const avatar = make("div", { class: "bs-hero-avatar" }, gameIcon(monster.skin));
+      const subPills = make("div", { class: "bs-hero-sub" },
+        make("span", { class: "bs-map-pill", text: monster.id }),
+        make("span", { class: `bs-badge is-${kind}`, text: kind === "boss" ? "Boss" : kind === "coop" ? "Co-op" : kind === "safe" ? "Safe Trio" : "Huntable" }),
+        ...loc.maps.slice(0, 4).map((mapName) => make("span", { class: "bs-map-pill", text: mapName })),
+        def.respawn ? make("span", { class: "bs-map-pill", text: `Respawn ${formatNumber(def.respawn)}s` }) : null,
+      );
+      const actions = make("div", { class: "bs-actions" });
+      const targetBtn = make("button", { type: "button", class: "bs-btn is-primary", text: "Set as Trio Target" });
+      targetBtn.addEventListener("click", () => {
+        statusNode(panel, `Sending ${monster.name} as Trio target...`);
+        void sendTrioControl(panel, "hunt", { monsterMode: monster.id }).catch((err) => statusNode(panel, err.message || "Failed to set Trio target.", true));
       });
-      const locationsText = locations.length ? locations.map((location) => location?.map || "unknown").join(", ") : "No location data in the cached catalog";
-      modalCard.append(header, make("div", { class: "pi-muted", text: "Base drop chances · " + drops.length + " drop" + (drops.length === 1 ? "" : "s") }), drops.length ? dropGrid : make("div", { class: "pi-muted", text: "No drop table in the cached catalog" }), make("div", { class: "pi-muted", text: "Locations: " + locationsText }));
-      const destination = locations.find((location) => location && location.map && Number.isFinite(Number(location.x)) && Number.isFinite(Number(location.y)));
-      if (destination) modalCard.append(themedButton("NAVIGATE TO FIRST AREA", () => sendMerchantAction(panel, "navigate", { destination: { map: destination.map, x: Number(destination.x), y: Number(destination.y) } }), "primary"));
-      modal.append(modalCard);
-      modal.addEventListener("click", (event) => { if (event.target === modal) closeModal(); });
-      modal.addEventListener("keydown", (event) => { if (event.key === "Escape") closeModal(); });
-      modal.tabIndex = -1;
-      body.append(modal);
-      activeModal = modal;
-      modal.focus();
+      actions.append(targetBtn);
+      if (loc.destination) {
+        const navBtn = make("button", { type: "button", class: "bs-btn", text: "Navigate" });
+        navBtn.addEventListener("click", () => sendMerchantAction(panel, "navigate", { destination: { map: loc.destination.map, x: Number(loc.destination.x), y: Number(loc.destination.y) } }));
+        actions.append(navBtn);
+      }
+      detailPane.append(
+        make("div", { class: "bs-hero" },
+          make("div", { class: "bs-hero-id" }, avatar, make("div", {}, make("div", { class: "bs-hero-title", text: monster.name }), subPills)),
+          actions,
+        ),
+      );
+
+      const armor = first(monster.armor, def.armor, 0);
+      const resistance = first(monster.resistance, def.resistance, 0);
+      const speed = first(monster.speed, def.speed, 0);
+      const statsGrid = make("div", { class: "bs-stats" },
+        ...[
+          ["HP", formatNumber(hp)],
+          ["Attack", formatNumber(monster.attack || 0)],
+          ["Armor", formatNumber(armor)],
+          ["Resistance", formatNumber(resistance)],
+          ["XP", formatNumber(xp)],
+          ["Range / Spd", `${formatNumber(monster.range || 0)} / ${formatNumber(speed)}`],
+        ].map(([k, v]) => make("div", { class: "bs-stat" }, make("div", { class: "bs-stat-k", text: k }), make("div", { class: "bs-stat-v", text: v }))),
+      );
+      detailPane.append(statsGrid);
+
+      const rarest = drops.filter((d) => d.chance > 0).sort((a, b) => a.chance - b.chance)[0] || null;
+      const kpiStrip = make("div", { class: "bs-kpi-strip" },
+        make("div", { class: "bs-kpi" },
+          make("div", { class: "bs-stat-k", text: "XP Efficiency" }),
+          make("div", { class: "bs-kpi-v", style: { color: "#7dd3fc" }, text: `${formatNumber(Math.round(xpPerK))} XP / 1k HP` }),
+        ),
+        make("div", { class: "bs-kpi" },
+          make("div", { class: "bs-stat-k", text: "Base Gold / Efficiency" }),
+          make("div", { class: "bs-kpi-v", style: { color: "#fbbf24" }, text: gold > 0 ? `${formatNumber(gold)} g (${formatNumber(Math.round(goldPerK))}/1k HP)` : "Drop-driven" }),
+        ),
+        make("div", { class: "bs-kpi" },
+          make("div", { class: "bs-stat-k", text: "Loot Table" }),
+          make("div", { class: "bs-kpi-v", style: { color: "#d4f84a" }, text: `${drops.length} drop${drops.length === 1 ? "" : "s"}${rarest ? ` · rarest ${(rarest.chance * 100).toFixed(rarest.chance < 0.001 ? 4 : 2).replace(/\.?0+$/, "")}%` : ""}` }),
+        ),
+      );
+      detailPane.append(kpiStrip);
+
+      const dropsSection = make("div", {});
+      dropsSection.append(make("div", { class: "bs-sec-title" }, make("span", { text: `Loot Table & Active Policies (${drops.length})` }), make("span", { text: "Click any item for levels & sources", style: { fontWeight: "500", textTransform: "none", color: "#6f7796" } })));
+      if (!drops.length) {
+        dropsSection.append(make("div", { class: "pi-muted", text: "No drop table listed in the cached catalog." }));
+      } else {
+        const dropList = make("div", { class: "bs-drops" });
+        const sortedDrops = [...drops].sort((a, b) => (b.chance || 0) - (a.chance || 0));
+        sortedDrops.forEach(({ chance, itemId, item, itemName }) => {
+          const policy = merchantLootAction(lootSettings, itemId);
+          const bankCount = merchantLootBankCount(itemId);
+          const barPct = chance > 0 ? Math.max(4, Math.min(100, Math.round((Math.log10(chance * 100000 + 1) / 5) * 100))) : 0;
+          const row = make("button", { type: "button", class: "bs-drop-row", title: `Inspect ${itemName} (${itemId})` },
+            gameIcon(item?.skin || itemId, "pi-catalog-icon", item),
+            make("div", { style: { minWidth: "0" } },
+              make("div", { class: "bs-row-name", text: itemName }),
+              make("div", { class: "bs-row-meta", text: itemName === itemId ? (item?.type || "item") : `${itemId}${item?.type ? " · " + item.type : ""}` }),
+            ),
+            make("div", { style: { minWidth: "0" } },
+              make("div", { class: "bs-row-meta", style: { color: "#e6eaf5" }, text: formatDropChance(chance) }),
+              make("div", { class: "bs-drop-bar-wrap" }, make("div", { class: "bs-drop-bar", style: { width: `${barPct}%` } })),
+            ),
+            make("span", { class: `bs-pol is-${policy}`, text: policy }),
+            make("span", { class: "bs-row-meta", text: bankCount > 0 ? `Bank: ${formatNumber(bankCount)}` : "Bank: 0" }),
+          );
+          row.addEventListener("click", () => { void showGearTierItemDetails({ name: itemId }, "#d4f84a", panel); });
+          dropList.append(row);
+        });
+        dropsSection.append(dropList);
+      }
+      detailPane.append(dropsSection, sourceNote("/pi-game-data/trio", "Cached game data · " + formatNumber(monsters.length) + " monsters"));
     };
+
     const paint = () => {
-      grid.replaceChildren();
       const query = search.value.trim().toLowerCase();
-      const monsterMatches = monsters.filter((monster) => !query || `${monster.name} ${monster.id}`.toLowerCase().includes(query));
-      appendCardsChunked(grid, monsterMatches, (monster) => {
-        const card = make("button", { type: "button", class: "pi-catalog-card", title: monster.id });
-        card.append(gameIcon(monster.skin), make("div", { class: "pi-catalog-name", text: monster.name }), make("div", { class: "pi-catalog-meta", text: formatNumber(monster.hp) + " HP · " + formatNumber(monster.xp) + " XP" }), make("div", { class: "pi-catalog-meta", text: formatNumber(monster.attack) + " ATK · range " + formatNumber(monster.range) }));
-        card.addEventListener("click", () => show(monster));
-        return card;
+      bestiarySearch = search.value;
+      const counts = {
+        all: enriched.length,
+        hunt: enriched.filter((r) => r.kind !== "boss" && r.loc.maps.length > 0).length,
+        safe: enriched.filter((r) => r.kind === "safe").length,
+        boss: enriched.filter((r) => r.kind === "boss").length,
+        highXp: enriched.filter((r) => r.xpPerK >= 600).length,
+        hasDrops: enriched.filter((r) => r.drops.length > 0).length,
+      };
+      chipsRow.replaceChildren();
+      [["all", "All"], ["hunt", "Huntable"], ["safe", "Safe Trio"], ["boss", "Bosses"], ["highXp", "High XP/HP"], ["hasDrops", "Has Drops"]].forEach(([key, label]) => {
+        const chip = make("button", { type: "button", class: "bs-chip" + (bestiaryFilter === key ? " is-active" : "") }, label, make("small", { text: String(counts[key]) }));
+        chip.addEventListener("click", () => { bestiaryFilter = key; paint(); });
+        chipsRow.append(chip);
       });
-      if (!monsterMatches.length) grid.append(make("div", { class: "pi-muted", text: "No monsters match the current search." }));
+
+      let filtered = enriched.filter((r) => {
+        if (query && !r.searchText.includes(query)) return false;
+        if (bestiaryFilter === "hunt") return r.kind !== "boss" && r.loc.maps.length > 0;
+        if (bestiaryFilter === "safe") return r.kind === "safe";
+        if (bestiaryFilter === "boss") return r.kind === "boss";
+        if (bestiaryFilter === "highXp") return r.xpPerK >= 600;
+        if (bestiaryFilter === "hasDrops") return r.drops.length > 0;
+        return true;
+      });
+      filtered = [...filtered].sort((a, b) => {
+        if (bestiarySort === "xp") return b.xp - a.xp;
+        if (bestiarySort === "xpPerK") return b.xpPerK - a.xpPerK;
+        if (bestiarySort === "hp") return b.hp - a.hp;
+        if (bestiarySort === "drops") return b.drops.length - a.drops.length;
+        return a.monster.name.localeCompare(b.monster.name);
+      });
+
+      if (!filtered.some((r) => r.monster.id === bestiarySelectedId)) {
+        bestiarySelectedId = filtered[0]?.monster.id || "";
+      }
+      listPane.replaceChildren();
+      filtered.forEach((record) => {
+        const { monster, loc, kind, hp, xp } = record;
+        const active = monster.id === bestiarySelectedId;
+        const row = make("button", { type: "button", class: "bs-row" + (active ? " is-active" : ""), title: monster.id },
+          gameIcon(monster.skin),
+          make("div", { style: { minWidth: "0" } },
+            make("div", { class: "bs-row-name", text: monster.name }),
+            make("div", { class: "bs-row-meta", text: `${loc.maps[0] || "special"} · ${formatNumber(hp)} HP · ${formatNumber(xp)} XP` }),
+          ),
+          make("span", { class: `bs-badge is-${kind}`, text: kind === "boss" ? "Boss" : kind === "coop" ? "Co-op" : kind === "safe" ? "Safe" : "Hunt" }),
+        );
+        row.addEventListener("click", () => {
+          bestiarySelectedId = monster.id;
+          listPane.querySelectorAll(".bs-row.is-active").forEach((el) => el.classList.remove("is-active"));
+          row.classList.add("is-active");
+          renderDetail(record);
+        });
+        listPane.append(row);
+      });
+      if (!filtered.length) {
+        listPane.append(make("div", { class: "pi-muted", style: { padding: "18px", textAlign: "center" }, text: "No monsters match the current filter." }));
+      }
+      renderDetail(filtered.find((r) => r.monster.id === bestiarySelectedId) || null);
     };
+
     search.addEventListener("input", paint);
-    body.append(grid, sourceNote("/pi-game-data/trio", "Cached game data · " + formatNumber(monsters.length) + " monsters")); content.append(body); paint();
-    panel.showMonsterDrops = id => {
-      const monster = monsters.find(entry => entry.id === id);
-      if (monster) show(monster);
-      else {
-        closeModal();
+    sortSelect.addEventListener("change", () => { bestiarySort = sortSelect.value; paint(); });
+    paint();
+
+    panel.showMonsterDrops = (id) => {
+      const target = enriched.find((entry) => entry.monster.id === id);
+      if (target) {
+        bestiaryFilter = "all";
+        bestiarySearch = "";
+        search.value = "";
+        bestiarySelectedId = target.monster.id;
+        paint();
+        const activeRow = listPane.querySelector(".bs-row.is-active");
+        if (activeRow) activeRow.scrollIntoView({ block: "nearest" });
+      } else {
         statusNode(panel, "No Bestiary entry for " + id + " in the cached catalog.", true);
       }
     };
