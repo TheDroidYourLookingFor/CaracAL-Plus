@@ -52,7 +52,7 @@ var CONFIG = {
     minimumCombatMembers: 2,
 
     neverAttackMonsterTypes: [],
-    neverHuntMonsterTypes: ["mummy"],
+    neverHuntMonsterTypes: [],
     allowMultiTargetSkills: false,
     pullPressureVeto: false,
     joinLiveEvents: true,

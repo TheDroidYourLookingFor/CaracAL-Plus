@@ -1366,6 +1366,7 @@ var _trainingDestCache = {};
 
 var _trainingDestCacheMap = null;
 
+/** The place to fight a kind of monster at. Packs that attack all at once are left out when it also lives somewhere calm (Mummies: Underground instead of Spooky Forest). */
 function findTrainingDestination(monsterType) {
     if (_trainingDestCacheMap !== character.map) {
         _trainingDestCache = {};
@@ -1387,6 +1388,7 @@ function findTrainingDestination(monsterType) {
                     map: mapName,
                     x: (pack.boundary[0] + pack.boundary[2]) / 2,
                     y: (pack.boundary[1] + pack.boundary[3]) / 2,
+                    rage: !!pack.rage,
                     count: pack.count || 0
                 });
             } else if (pack.position) {
@@ -1399,6 +1401,9 @@ function findTrainingDestination(monsterType) {
             }
         });
     }
+
+    var calm = locations.filter(function (place) { return !place.rage; });
+    if (calm.length) locations = calm;
 
     locations.sort(function (a, b) {
         var aPriority = a.map === character.map ? 0 : (a.map === "main" ? 1 : 2);

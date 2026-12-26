@@ -288,8 +288,13 @@ function monsterHuntMinutes(seconds) {
     return Math.max(1, Math.round(seconds / 60));
 }
 
-/** The gentlest pack of monsters that all attack at once whoever steps into their area: one that grows, since its levels add less than half the damage, then the smallest. */
+/**
+ * The gentlest pack of monsters that all attack at once whoever steps into their area: one that grows, since its levels add less than half the
+ * damage, then the smallest. Null when the kind also lives somewhere calm, since it is hunted there.
+ */
 function monsterHuntRagePack(type) {
+    var usual = findTrainingDestination(type);
+    if (usual && !usual.rage) return null;
     var best = null;
     for (var mapName in G.maps) {
         var map = G.maps[mapName];
@@ -317,6 +322,13 @@ function monsterHuntSiege(place, monster, states, fight) {
     if (dps > (priest.heal || 0) * (priest.frequency || 1) * 0.6 || monster.attack > warrior.max_hp * 0.1) return null;
     var spot = siegeSpot(place);
     return spot && { map: place.map, x: spot.x, y: spot.y, box: place.box };
+}
+
+/** True for monsters strong enough to attack as a pack at another place: at the calm one they are taken one at a time. */
+function monsterHuntRagesElsewhere(type) {
+    return Object.keys(G.maps).some(function (name) {
+        return (G.maps[name].monsters || []).some(function (pack) { return pack.type === type && pack.count && pack.rage; });
+    });
 }
 
 /** Whether the tank outlives a pack that attacks as one while it is killed one by one. */
@@ -390,7 +402,7 @@ function monsterHuntAssess(hunt) {
     }
     var regained = fight.incomingDps * (monster.lifesteal || 0) / 100 * fight.seconds / monster.hp;
     if (regained > 0.5) return { ok: false, transient: false, reason: "it steals back more life than the Trio can take" };
-    var careful = hunt.c <= MONSTER_HUNT_FEW_KILLS;
+    var careful = hunt.c <= MONSTER_HUNT_FEW_KILLS || !destination.rage && monsterHuntRagesElsewhere(hunt.type);
 
     var estimate = monsterHuntEstimate(hunt, monster, ideal.states, destination);
     if (regained > 0 && !estimate.known) {
