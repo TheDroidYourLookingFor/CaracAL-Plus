@@ -86,8 +86,29 @@ function stopAtDoorReach(plot, from, G) {
     if (doors.length && reached(at.x, at.y)) walk = [];
     for (let i = 0; doors.length && i < walk.length; i++) {
       const length = Math.hypot(walk[i].x - at.x, walk[i].y - at.y);
+      const end = walk[i];
+      if (!doors.some(door => {
+        const [x, y] = map.spawns[door[6]];
+        return Math.min(at.x, end.x) <= x + door[2] / 2 + DOOR_REACH &&
+          Math.max(at.x, end.x) >= x - door[2] / 2 - DOOR_REACH &&
+          Math.min(at.y, end.y) <= y + DOOR_REACH && Math.max(at.y, end.y) >= y - door[3] - DOOR_REACH;
+      })) {
+        at = end;
+        continue;
+      }
+      const inside = d => reached(at.x + (end.x - at.x) * d / length, at.y + (end.y - at.y) * d / length);
       let gone = 0;
-      while (gone < length && !reached(at.x + (walk[i].x - at.x) * gone / length, at.y + (walk[i].y - at.y) * gone / length)) gone += 4;
+      if (doors.length === 1 && reached(end.x, end.y)) {
+        let high = Math.ceil(length / 4);
+        while (gone < high) {
+          const mid = Math.floor((gone + high) / 2);
+          if (inside(mid * 4)) high = mid;
+          else gone = mid + 1;
+        }
+        gone *= 4;
+      } else {
+        while (gone < length && !inside(gone)) gone += 4;
+      }
       if (gone < length) {
         walk = walk.slice(0, i).concat({ map: start.map, x: at.x + (walk[i].x - at.x) * gone / length, y: at.y + (walk[i].y - at.y) * gone / length });
         break;
@@ -168,6 +189,9 @@ function computeSmartPlot(from, to, options, G) {
   if (from.map !== to.map && LOCKED_MAPS.includes(to.map) && G.maps[to.map]?.mount &&
       !options?.unlocked?.[to.map]) return null;
   const speed = Number(options?.speed) > 0 ? Number(options.speed) : 50;
+  const pf = ensurePrepared(G);
+  if (!pf) return null;
+  refreshWalls(pf, G);
   const direct = fastestIndependentPlot(from, to, options, G, speed);
   const point = options?.waypoint;
   if (!point || point.expires < Date.now() || point.map !== from.map || point.in !== from.in || from.map === to.map ||
@@ -230,7 +254,6 @@ function standableStart(from, options, G) {
   const pf = from && ensurePrepared(G);
   if (!pf || !pf.isWalkable) return null;
   const map = String(from.map), x = Number(from.x), y = Number(from.y);
-  refreshWalls(pf, G);
   if (!Number.isFinite(x) || !Number.isFinite(y) || pf.isWalkable(map, x, y)) return null;
   const free = (spotX, spotY) => typeof options?.canStep !== "function" || options.canStep(spotX, spotY);
   const closest = pf.findClosestWalkable(map, x, y, 20);
@@ -246,7 +269,6 @@ function standableGoal(to, options, G) {
   const pf = to && !options?.exact && ensurePrepared(G);
   if (!pf || !pf.isWalkable) return [to, options];
   const map = String(to.map), x = Number(to.x), y = Number(to.y);
-  refreshWalls(pf, G);
   if (!Number.isFinite(x) || !Number.isFinite(y) || pf.isWalkable(map, x, y)) return [to, options];
   const spot = pf.findClosestWalkable(map, x, y, 20);
   return spot ? [{ ...to, x: spot.x, y: spot.y }, { ...options, getWithin: undefined }] : [to, options];
@@ -264,7 +286,6 @@ function planSmartPlot(from, to, options, G) {
   if (!from || !to) return null;
   const pf = ensurePrepared(G);
   if (!pf) return null;
-  refreshWalls(pf, G);
   const mapFrom = String(from.map || "");
   const mapTo = String(to.map || "");
   const xFrom = Number(from.x);
