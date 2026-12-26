@@ -2,8 +2,9 @@
 
 /**
  * Runs inside the game page (Hub view or playable client), so it must be self-contained:
- * pi-client-server.js injects its source. It restyles the game's own floating text by
- * wrapping d_text, and hands everything back untouched when it is switched off.
+ * pi-client-server.js injects its source. It restyles the game's own floating text and hands
+ * everything back when it is switched off. In the Live view the game's code calls it (hub-viewer-files.js), a playable
+ * client gets its d_text wrapped.
  */
 function installBattleText() {
   const FONT = "Inpin Hongmengti";
@@ -11,7 +12,6 @@ function installBattleText() {
   const MERGE_MS = 450;
   const HIT_MEMORY_MS = 400;
   const LIMIT = 70;
-  const DETAIL = 4;
   const PALETTE = {
     damage: "#ff8a3d", hurt: "#ff4646", heal: "#ff5fa5", hp: "#ff5fa5", mp: "#5f93ff", mana: "#5f93ff",
     gold: "#ffd23f", "+gold": "#ffd23f", crit: "#ffcf3a", evade: "#c3ced8", reflect: "#a99cff", stun: "#ffb03a",
@@ -37,6 +37,111 @@ function installBattleText() {
   let hits = [];
   let pendingCrit = null;
   const textures = new Map();
+
+  const STROKE = 0.28;
+  const SHEET = 1024;
+  let sheet = null;
+  const letters = new Map();
+  /** Starts a picture for more letters. The full ones stay in use. */
+  function newSheet() {
+    const canvas = Object.assign(document.createElement("canvas"), { width: SHEET, height: SHEET });
+    sheet = { base: PIXI.BaseTexture.fromCanvas(canvas), context: canvas.getContext("2d"), x: 0, y: 0, row: 0 };
+  }
+  /**
+   * Letters are drawn once, outline and body apart, and kept on a picture that all numbers share. The body is white and
+   * takes its color as a tint; only the gradient of a critical hit has letters of its own. A hit then costs no new picture.
+   */
+  function glyph(letter, pixels, fill) {
+    if (!sheet) newSheet();
+    const gradient = Array.isArray(fill);
+    const key = pixels + (gradient ? fill.join() : "") + letter;
+    if (letters.has(key)) return letters.get(key);
+    const face = `${pixels}px "${FONT}", "Arial Black", sans-serif`;
+    const metrics = PIXI.TextMetrics.measureFont(face);
+    const line = pixels * STROKE;
+    sheet.context.font = face;
+    const advance = sheet.context.measureText(letter).width;
+    const margin = Math.ceil(line / 2) + 3;
+    const width = Math.ceil(advance) + margin * 2;
+    const height = Math.ceil(metrics.fontSize) + margin * 2;
+    if (sheet.x + width * 2 > SHEET) { sheet.x = 0; sheet.y += sheet.row; sheet.row = 0; }
+    if (sheet.y + height > SHEET) newSheet();
+    const { context, base } = sheet;
+    const cut = (paint) => {
+      const texture = new PIXI.Texture(base, new PIXI.Rectangle(sheet.x, sheet.y, width, height));
+      context.save();
+      context.beginPath();
+      context.rect(sheet.x, sheet.y, width, height);
+      context.clip();
+      context.translate(sheet.x + margin, sheet.y + margin + metrics.ascent);
+      context.font = face;
+      paint();
+      context.restore();
+      sheet.x += width;
+      return texture;
+    };
+    const outline = cut(() => {
+      context.lineJoin = "round";
+      context.strokeStyle = OUTLINE;
+      context.lineWidth = line;
+      context.strokeText(letter, 0, 0);
+    });
+    const body = cut(() => {
+      context.fillStyle = "#ffffff";
+      if (gradient) {
+        const shade = context.createLinearGradient(0, -metrics.ascent, 0, metrics.descent);
+        fill.forEach((color, index) => shade.addColorStop((index + 1) / (fill.length + 1), color));
+        context.fillStyle = shade;
+      }
+      context.fillText(letter, 0, 0);
+    });
+    sheet.row = Math.max(sheet.row, height);
+    base.update();
+    const made = { outline, body, advance, margin, metrics, line };
+    letters.set(key, made);
+    return made;
+  }
+  const tints = new Map();
+  /** The game also names colors in words, which only the canvas can translate. */
+  function tintOf(color) {
+    if (!tints.has(color)) {
+      sheet.context.fillStyle = "#ffffff";
+      sheet.context.fillStyle = color;
+      tints.set(color, parseInt(sheet.context.fillStyle.slice(1), 16) || 0);
+    }
+    return tints.get(color);
+  }
+  /** Lays a text out from kept letters, with the middle of its foot at 0, 0. */
+  function setLetters(box, text, size, fill) {
+    const pixels = size > 24 ? 96 : 48;
+    const word = Array.from(text || " ", (letter) => glyph(letter, pixels, fill));
+    const { metrics, margin, line } = word[0];
+    const scale = size / pixels;
+    const length = word.reduce((sum, letter) => sum + letter.advance, 0);
+    const tint = Array.isArray(fill) ? 0xffffff : tintOf(fill);
+    while (box.children.length > word.length * 2) box.removeChildAt(box.children.length - 1).destroy();
+    while (box.children.length < word.length * 2) box.addChild(new PIXI.Sprite());
+    let x = -length / 2 - margin;
+    word.forEach((letter, index) => {
+      for (const [sprite, texture, color] of [[box.children[index], letter.outline, 0xffffff], [box.children[index + word.length], letter.body, tint]]) {
+        sprite.texture = texture;
+        sprite.tint = color;
+        sprite.scale.set(scale);
+        sprite.position.set(x * scale, -(metrics.fontSize + line / 2 + margin) * scale);
+      }
+      x += letter.advance;
+    });
+    box.wide = (length + line) * scale;
+  }
+  /** Draws the usual letters ahead, so that the first fight does not have to. */
+  function warmLetters() {
+    for (const letter of "0123456789,.+-×ABCDEFGHIJKLMNOPQRSTUVWXYZ !") glyph(letter, 48, "");
+    const crit = options.crit.color;
+    for (const letter of "0123456789,") {
+      glyph(letter, 48, ["#fffbe0", crit || PALETTE.crit, crit || PALETTE.damage]);
+      glyph(letter, 96, "");
+    }
+  }
 
   function readOptions(given, base) {
     const result = {};
@@ -281,9 +386,7 @@ function installBattleText() {
     const fill = item.crit ? ["#fffbe0", chosen || PALETTE.crit, chosen || item.color] : chosen || item.color;
     if (!item.node) {
       item.node = new PIXI.Container();
-      item.label = new PIXI.Text("", { fontFamily: FONT });
-      item.label.anchor.set(0.5, 1);
-      item.label.scale.set(1 / DETAIL);
+      item.label = new PIXI.Container();
       item.node.addChild(item.label);
       const texture = options.icons ? iconTexture(skinOf(item)) : null;
       if (texture) {
@@ -298,10 +401,8 @@ function installBattleText() {
       }
       window.map.addChild(item.node);
     }
-    item.label.style = new PIXI.TextStyle({ fontFamily: [FONT, "Arial Black", "sans-serif"], fontSize: size * DETAIL, fontWeight: "normal", fill,
-      stroke: OUTLINE, strokeThickness: Math.max(6, size * 0.28 * DETAIL), lineJoin: "round", padding: 4 });
-    item.label.text = label(item);
-    item.width = item.label.width;
+    setLetters(item.label, label(item), size, fill);
+    item.width = item.label.wide;
     item.height = size;
     if (item.icon) {
       const texture = item.icon.texture;
@@ -401,12 +502,11 @@ function installBattleText() {
     place(item);
     floats.push(item);
     pose(item, now);
-    if (!frame) frame = requestAnimationFrame(tick);
+    if (!frame && !inFrame()) frame = requestAnimationFrame(tick);
   }
   function remove(item) {
     floats = floats.filter((other) => other !== item);
     if (!item.node || item.node._destroyed) return;
-    if (!item.label._destroyed) item.label.destroy(true);
     item.node.destroy({ children: true });
   }
   function pose(item, now) {
@@ -429,33 +529,43 @@ function installBattleText() {
     return item.crit || item.kind === "heal";
   }
 
-  function tick() {
+  /** The Live view's copy of the game moves the texts itself, right before it draws. */
+  const inFrame = () => Boolean(window.piViewerFiles?.["/js/game.js"]);
+  function move() {
     const now = performance.now();
     for (const item of floats.slice()) {
       if (item.node._destroyed || !item.node.parent || !pose(item, now)) remove(item);
     }
+  }
+  function tick() {
+    move();
     frame = floats.length ? requestAnimationFrame(tick) : 0;
   }
+  window.piFrame = move;
 
-  function battleText(message, x, y, args) {
-    if (!enabled || !window.map || window.no_graphics || window.paused) return stock.apply(this, arguments);
+  /** Shows a text of the game in our way. False leaves it to the game. */
+  function takeText(message, x, y, args) {
+    if (!enabled || !window.map || window.no_graphics || window.paused) return false;
     try {
       const target = x && typeof x === "object" ? x : null;
-      if (target && target._destroyed) return undefined;
+      if (target && target._destroyed) return true;
       const call = (target ? y : args) || {};
-      if (call.dont_animate || call.parent || typeof message === "object") return stock.apply(this, arguments);
+      if (call.dont_animate || call.parent || typeof message === "object") return false;
       const event = read(message, target || {}, call);
-      if (!event) return undefined;
+      if (!event) return true;
       let left = target ? get_x(target) : Number(x);
       let top = target ? get_y(target) - (target.aheight || target.height || 14) - 4 : Number(y);
       if (call.y) top -= call.y;
-      if (!Number.isFinite(left) || !Number.isFinite(top)) return stock.apply(this, arguments);
+      if (!Number.isFinite(left) || !Number.isFinite(top)) return false;
       add(event, target, left, top);
       if (call.s && typeof window.sfx === "function") window.sfx(call.s, left, top);
-      return undefined;
+      return true;
     } catch (_) {
-      return stock.apply(this, arguments);
+      return false;
     }
+  }
+  function battleText(message, x, y, args) {
+    return takeText(message, x, y, args) ? undefined : stock.apply(this, arguments);
   }
 
   /** One of everything above the watched character, so that a setting can be judged in place. */
@@ -481,6 +591,7 @@ function installBattleText() {
       enabled = false;
       syncDebuffs();
       floats.slice().forEach(remove);
+      window.piText = null;
       if (stock && window.d_text === battleText) window.d_text = stock;
       return;
     }
@@ -491,11 +602,15 @@ function installBattleText() {
       document.fonts.add(font);
       try { await font.load(); } catch (_) {}
     }
-    if (window.d_text !== battleText) {
+    if (window.piViewerFiles?.["/js/functions.js"]) window.piText = takeText;
+    else if (window.d_text !== battleText) {
       stock = window.d_text;
       window.d_text = battleText;
     }
-    if (!enabled) warmIcons();
+    if (!enabled) {
+      warmIcons();
+      warmLetters();
+    }
     enabled = true;
     syncDebuffs();
     if (message.data.samples) showSamples();

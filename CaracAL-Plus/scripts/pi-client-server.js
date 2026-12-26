@@ -10,6 +10,7 @@ const { URL } = require("node:url");
 const pi_auth = require("./pi-auth");
 const site_config = require("./site-config");
 const { installBattleText } = require("./hub-battle-text");
+const { useViewerFiles, buildViewerFile } = require("./hub-viewer-files");
 const { installCowModels } = require("./hub-cow-models");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -416,10 +417,18 @@ function installHubGround() {
     picture.texture = frame.texture;
     shown = index;
   }
+  /** Follows after the game has looked at its tiles, on every frame. */
+  function update() {
+    if (window.map.cached || !window.map_tiles.length) return;
+    if (window.map_tiles !== tried) collect();
+    if (tiles && !window.__piViewPaused) show();
+  }
   const timer = setInterval(() => {
     if (typeof window.retile_the_map !== "function" || typeof window.detach_map_tiles !== "function" || !window.renderer) return;
     clearInterval(timer);
     if (window.renderer.type !== PIXI.RENDERER_TYPE.WEBGL || window.mdraw_mode !== "redraw") return;
+    window.piGround = { release, update };
+    if (window.piViewerFiles?.["/js/game.js"]) return;
     const detach = window.detach_map_tiles, retile = window.retile_the_map;
     window.detach_map_tiles = function () {
       release();
@@ -427,9 +436,7 @@ function installHubGround() {
     };
     window.retile_the_map = function () {
       const result = retile.apply(this, arguments);
-      if (window.map.cached || !window.map_tiles.length) return result;
-      if (window.map_tiles !== tried) collect();
-      if (tiles && !window.__piViewPaused) show();
+      update();
       return result;
     };
   }, 100);
@@ -457,28 +464,26 @@ function installHubFollow() {
     map.real_y = target.real_y;
   }
 
+  const stageEffects = ["v_shake", "v_shake_minor", "v_dive", "h_shake", "h_minor"];
+  window.piSteer = () => { try { steer(); } catch (_) {} };
+  window.piStill = (name, sprite) => Boolean(!window.character && window.observing && (stageEffects.includes(name) ||
+    sprite && sprite === window.entities?.[window.observing.name] && !(name === "attack_animation_logic" && sprite.attack_motion)));
+
   const timer = setInterval(() => {
     if (typeof window.position_map !== "function") return;
     clearInterval(timer);
-    /** Combat effects can move the entire stage or write temporary offsets into the watched sprite's world coordinates. */
-    function guardEffect(name, stage) {
+    const effects = [...stageEffects, "attack_animation_logic", "v_shake_i", "v_shake_i2", "v_shake_i_minorX",
+      "rshake_i_major", "v_dive_i", "sway", "mojo", "flurry", "bump_up"];
+    if (!window.piViewerFiles?.["/js/functions.js"]) for (const name of effects) {
       const effect = window[name];
-      if (typeof effect !== "function") return;
-      window[name] = function (sprite) {
-        if (!window.character && window.observing) {
-          if (stage) return;
-          if (sprite && sprite === window.entities?.[window.observing.name] &&
-              !(name === "attack_animation_logic" && sprite.attack_motion)) return;
-        }
-        return effect.apply(this, arguments);
+      if (typeof effect === "function") window[name] = function (sprite) {
+        return window.piStill(name, sprite) ? undefined : effect.apply(this, arguments);
       };
     }
-    for (const name of ["v_shake", "v_shake_minor", "v_dive", "h_shake", "h_minor"]) guardEffect(name, true);
-    for (const name of ["attack_animation_logic", "v_shake_i", "v_shake_i2", "v_shake_i_minorX",
-      "rshake_i_major", "v_dive_i", "sway", "mojo", "flurry", "bump_up"]) guardEffect(name, false);
+    if (window.piViewerFiles?.["/js/game.js"]) return;
     const place = window.position_map;
     window.position_map = function () {
-      try { steer(); } catch (_) {}
+      window.piSteer();
       return place.apply(this, arguments);
     };
   }, 100);
@@ -729,7 +734,7 @@ function injectHubMinimapStyle(html, remotePath) {
     fullview = params.get("pi_fullview") === "1";
   } catch (_) {}
   if (!minimap || html.includes('id="pi-hub-minimap-mode"')) return html;
-  if (fullview) html = html.replace("</head>", () => `<script>(${installHubNameplates.toString()})();(${installHubGround.toString()})();</script></head>`);
+  if (fullview) html = useViewerFiles(html).replace("</head>", () => `<script>(${installHubNameplates.toString()})();(${installHubGround.toString()})();</script></head>`);
   html = html.replace("</head>", `<script>(${installHubFollow.toString()})();(${installHubZoneMap.toString()})();</script></head>`);
   if (!fullview) {
     html = html.replace(/(\bscale\s*=\s*['"])(\d+)(['"])/, (_match, prefix, value, quote) =>
@@ -1394,7 +1399,7 @@ async function proxyRemote(
   let responseBody;
   if (isPublicHubMinimapRequest(req) && ["GET", "HEAD"].includes(req.method)) {
     const page = new URL(remotePath, REMOTE_ORIGIN).pathname === "/hub";
-    const source = page ? "/hub" : remotePath;
+    const source = page ? "/hub" : remotePath.replace(/&pi_viewer=\w+/, "");
     const session = getConfiguredSession();
     const result = await readPublicHub((session?.userId || "") + ":" + source, page ? 15000 : 300000, async () => {
       const response = await fetchRemote(source, {
@@ -1421,6 +1426,7 @@ async function proxyRemote(
   responseBody = addPiAssetCacheBust(responseBody, remotePath, contentType);
   responseBody = rewriteProxiedAssetPaths(responseBody, contentType);
   responseBody = patchHubPortraitRenderers(responseBody, remotePath, contentType);
+  if (upstream.status === 200) responseBody = buildViewerFile(responseBody, remotePath);
   if (rewriteHubHtml && contentType.includes("text/html")) {
     let html = responseBody.toString("utf8");
     html = html.replace(
