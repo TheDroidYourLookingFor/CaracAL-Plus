@@ -220,6 +220,8 @@ var MERCHANT_CONFIG = {
 
     openBoxes: { weaponbox: false, armorbox: false },
 
+    dismantleFireWeapons: true,
+
     marketParcel: {
         enabled: true,
         checkEveryMs: 60 * 1000,

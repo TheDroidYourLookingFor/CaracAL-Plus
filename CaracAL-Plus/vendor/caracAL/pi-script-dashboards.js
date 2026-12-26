@@ -4039,12 +4039,13 @@
       { path: "courier.personalHpStock", label: "Personal HP stock", type: "number", min: 0, max: 9999, step: 1, defaultValue: 5000 },
       { path: "courier.personalMpStock", label: "Personal MP stock", type: "number", min: 0, max: 9999, step: 1, defaultValue: 5000 },
     ]},
-    { title: "INVENTORY AND PRODUCTION", help: "Opening boxes: he takes them from the bank to Xyn between his other jobs. What comes out is sold, banked or kept by its rule in the Loot window.", fields: [
+    { title: "INVENTORY AND PRODUCTION", help: "Opening boxes: he takes them from the bank to Xyn between his other jobs. What comes out is sold, banked or kept by its rule in the Loot window. Plain Fire weapons (+0, rule Bank) are turned into Essence of Fire, 10,000 gold each; anything upgraded is never touched.", fields: [
       { path: "bank.enabled", label: "Enable banking", type: "boolean", defaultValue: true },
       { path: "overflow.enabled", label: "Enable overflow cleanup", type: "boolean", defaultValue: true },
       { path: "production.enabled", label: "Enable production", type: "boolean", defaultValue: true },
       { path: "openBoxes.weaponbox", label: "Open Weapon Boxes", type: "boolean", defaultValue: false },
       { path: "openBoxes.armorbox", label: "Open Armor Boxes", type: "boolean", defaultValue: false },
+      { path: "dismantleFireWeapons", label: "Dismantle plain Fire weapons", type: "boolean", defaultValue: true },
       { path: "bank.minimumFreeSlots", label: "Bank at free slots", type: "number", min: 0, max: 40, step: 1, defaultValue: 5 },
       { path: "overflow.triggerAtFreeSlots", label: "Cleanup at free slots", type: "number", min: 0, max: 40, step: 1, defaultValue: 12 },
       { path: "overflow.targetFreeSlots", label: "Cleanup target slots", type: "number", min: 0, max: 40, step: 1, defaultValue: 16 },

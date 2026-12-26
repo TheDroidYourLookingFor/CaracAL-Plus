@@ -229,6 +229,72 @@ async function runBankCrafts() {
     if (taken.upgrade) await runBatchedProduction();
 }
 
+var FIRE_DISMANTLE_BATCH = 5;
+
+/** A plain Fire weapon the loot policy would only put away: level 0, no stat scroll, no title, not locked, on no list and not wanted by anybody. */
+function merchantBaseFireWeapon(item) {
+    var def = item && G.items[item.name], parts = item && G.dismantle && G.dismantle[item.name];
+    if (!def || def.type !== "weapon" || !parts || !parts.items.some(function (part) { return part[1] === "essenceoffire"; })) return false;
+    if (itemLevel(item) > 0 || item.stat_type || item.p || item.l || item.b || merchantLootRuleAction(item) !== "bank" || isProtectedMerchantItem(item)) return false;
+    if (typeof courierRequestedGearItem === "function" && courierRequestedGearItem(item)) return false;
+    var goal = typeof UPGRADE_GOAL_STATUS_KEY === "undefined" ? null : get(UPGRADE_GOAL_STATUS_KEY);
+    return !(goal && !goal.finishedAt && goal.name === item.name);
+}
+
+function merchantBankFireWeapons(bank) {
+    var found = [];
+    Object.keys(bank || {}).forEach(function (pack) {
+        if (!/^items\d+$/.test(pack) || !Array.isArray(bank[pack]) || !bank_packs[pack] || !merchantBankFloorAllowed(bank_packs[pack][0])) return;
+        bank[pack].forEach(function (item, index) { if (merchantBaseFireWeapon(item)) found.push({ item: item, pack: pack, index: index, floor: bank_packs[pack][0] }); });
+    });
+    return found.sort(function (a, b) { return Number(b.floor === character.map) - Number(a.floor === character.map); });
+}
+
+/** Fire weapons fill one slot each, the essences they turn into share one: a trip is made once enough of them are in the bag and the bank. */
+function fireDismantleNeeded() {
+    if (MERCHANT_CONFIG.dismantleFireWeapons !== true || !MERCHANT_CONFIG.bank.enabled || now() - (mrt.lastFireDismantle || 0) < 300000 || freeSlots() < 8) return false;
+    return cachedResult("fireWeapons", 15000, function () {
+        var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null);
+        return character.items.filter(merchantBaseFireWeapon).length + merchantBankFireWeapons(bank).length >= FIRE_DISMANTLE_BATCH;
+    });
+}
+
+async function runFireDismantle() {
+    var owner = merchantOperationOwner(), free = function () { return character.items.filter(function (item) { return !item; }).length; };
+    var held = function () { return character.items.filter(merchantBaseFireWeapon).length; };
+    mrt.lastFireDismantle = now();
+    setMerchantStep("Fetching plain Fire weapons from the bank");
+    await merchantOperationAwait(merchantRefreshBank("production", owner), owner);
+    for (var entry; free() > 6 && (entry = merchantBankFireWeapons(character.bank)[0]);) {
+        if (entry.floor !== character.map) { await merchantVisitSupplyFloor(entry.floor, owner); continue; }
+        var before = free();
+        await merchantAwait("Bank retrieve", bank_retrieve(entry.pack, entry.index), owner);
+        for (var until = now() + 2500; free() >= before && now() < until;) await merchantOperationAwait(sleep(100), owner);
+        merchantOperationCheckpoint(owner);
+        if (free() >= before) throw new Error("The bank did not hand over " + entry.item.name);
+        invalidateInventoryCaches();
+    }
+    merchantBankCountsRefresh();
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+    if (!held()) return;
+    setMerchantStep("Dismantling plain Fire weapons");
+    await merchantOperationAwait(merchantGoNpc(find_npc("craftsman"), "craftsman"), owner);
+    var done = 0, spent = 0;
+    for (var left = held(); left; left = held()) {
+        var index = character.items.findIndex(merchantBaseFireWeapon), cost = G.dismantle[character.items[index].name].cost;
+        if (character.gold < cost) break;
+        var result = await merchantAwait("Dismantle", dismantle(index), owner);
+        if (result && (result.failed || result.success === false)) throw result;
+        for (var end = now() + 2500; held() >= left && now() < end;) await merchantOperationAwait(sleep(100), owner);
+        merchantOperationCheckpoint(owner);
+        if (held() >= left) throw new Error("The craftsman did not dismantle the weapon");
+        invalidateInventoryCaches();
+        done++;
+        spent += cost;
+    }
+    merchantActivity("inventory", "Dismantled " + done + " plain Fire weapon(s) into Essence of Fire for " + spent.toLocaleString() + " gold.", "success");
+}
+
 function hasBankableItems(forCourierSpace) {
     var scrollPlan = merchantBankScrollPlan();
     return character.items.some(function (item) {

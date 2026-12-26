@@ -449,6 +449,11 @@ function mainLoop() {
         return;
     }
 
+    if (fireDismantleNeeded()) {
+        startAction("Dismantling Fire weapons", function () { return runFiniteTask(runFireDismantle); });
+        return;
+    }
+
     if (productionGoalsMet() &&
         now() - mrt.lastProductionCheck >= MERCHANT_CONFIG.production.checkEveryMs) {
         mrt.lastProductionCheck = now();
