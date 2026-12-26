@@ -2951,9 +2951,9 @@
     return marketCartSave(panel, key, { group, offer, job });
   }
 
-  function marketCartPlan() {
+  function marketCartPlan(lines = marketCart.values()) {
     const servers = new Map();
-    for (const line of marketCart.values()) {
+    for (const line of lines) {
       const key = line.offer.server;
       if (!servers.has(key)) servers.set(key, []);
       servers.get(key).push(line);
@@ -2973,7 +2973,7 @@
       jobs.push({ ...job, cart, at, id: cart + ":" + jobs.length });
     }
     if (signedOut()) throw new Error("Sign in to check out.");
-    const selected = new Set(lines);
+    const selected = new Set(lines.map(line => line.original || line));
     const remaining = [...marketCart.values()].filter(line => !selected.has(line));
     const snapshot = await writeEntries({ [STAND_REQUEST_KEY]: { jobs, updatedAt: at }, [MARKET_CART_KEY]: marketCartRecord(remaining) },
       { [STAND_REQUEST_KEY]: activeSnapshot.entries?.[STAND_REQUEST_KEY] ?? null, [MARKET_CART_KEY]: marketCartRaw });
@@ -2983,6 +2983,92 @@
   function marketPurchaseConflict(other, job) {
     return other.op === "buyfrom" && other.seller === job.seller && (other.parts || [other]).some(old =>
       (job.parts || [job]).some(part => part.tradeSlot === old.tradeSlot));
+  }
+
+  /** Reserve each slot once, including orders already in the Merchant's queue. */
+  function marketAlternatives(lines, available, groups, pending, now) {
+    const taken = new Set(), planned = new Set(available.map(line => line.offer.server));
+    const reserve = job => {
+      if (job.op === "buyfrom") for (const part of job.parts || [job]) taken.add(job.seller + "|" + part.tradeSlot);
+    };
+    pending.forEach(reserve);
+    available.forEach(line => reserve(line.job));
+    const missing = lines.filter(line => !available.includes(line)).sort((a, b) => a.job.price - b.job.price || b.job.q - a.job.q);
+    const choices = [];
+    for (const original of missing) {
+      const { job, group } = original;
+      const asks = groups.get(group.key)?.asks || [];
+      const offers = marketBook(asks.filter(row =>
+        row.seller && row.seller !== job.seller && row.seller !== MERCHANT_NAME && row.region && row.realm && row.realm !== "PVP" &&
+        row.map && /^trade[0-9]+$/.test(row.slot) && !taken.has(row.seller + "|" + row.slot) &&
+        Number.isSafeInteger(row.price) && row.price > 0 && row.price <= job.price &&
+        (!row.seenAt || now - row.seenAt <= 300000 && row.seenAt <= now + 60000)
+      )).filter(row => row.quantity >= job.q);
+      offers.sort((a, b) => a.price - b.price || Number(planned.has(b.server)) - Number(planned.has(a.server)) || a.slots - b.slots);
+      const offer = offers[0];
+      if (!offer) continue;
+      const replacement = marketBuyJob(group, offer, job.q);
+      reserve(replacement);
+      planned.add(offer.server);
+      choices.push({ original, group, offer, job: replacement });
+    }
+    return choices;
+  }
+
+  /** The check endpoint has just refreshed this snapshot. Avoid another download if it is already open. */
+  async function marketReplacementQuotes(lines, available) {
+    const cached = merchantMarketState;
+    const since = cached?.source === "realm" && cached.playerStands?.length ? merchantMarketStandsAt : 0;
+    const response = await fetch(MERCHANT_MARKET_ENDPOINT + "?since=" + since, { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok || data.source !== "realm" || !data.updatedAt) throw new Error("Could not check other sellers.");
+    const state = data.unchanged && data.updatedAt === since ? cached : data;
+    if (!Array.isArray(state?.playerStands)) throw new Error("Could not check other sellers.");
+    return marketAlternatives(lines, available, marketGroups(state), standOrders().open, data.updatedAt);
+  }
+
+  /** Alternatives are temporary until the final confirmation. Closing this review cancels checkout. */
+  function marketReviewReplacements(panel, choices) {
+    return new Promise(resolve => {
+      const dialog = make("dialog", { class: "mk-cart", "aria-label": "Other sellers" });
+      const list = make("div", { class: "mk-cart-list" });
+      const total = make("strong", { class: "mk-gold" });
+      const skip = themedButton("Skip replacements", () => dialog.close("skip"));
+      const use = themedButton("Use selected", () => dialog.close("use"), "primary");
+      const selected = new Set();
+      function update() {
+        use.disabled = !selected.size;
+        total.textContent = selected.size + " selected · " + formatNumber(marketCartTotal([...selected])) + " gold";
+      }
+      for (const choice of choices) {
+        const { job, group, offer, original } = choice;
+        const saving = (original.job.price - job.price) * job.q;
+        const input = make("input", { type: "checkbox", style: { accentColor: "var(--gx-lime)" } });
+        input.addEventListener("change", () => {
+          if (input.checked) selected.add(choice);
+          else selected.delete(choice);
+          update();
+        });
+        list.append(make("label", { class: "mk-order", style: { cursor: "pointer" } }, input,
+          make("div", { class: "mk-name", style: { flex: "1" } },
+            make("strong", { text: formatNumber(job.q) + " × " + group.label }),
+            make("div", { class: "mk-dim", text: original.job.seller + " · " + original.offer.server + " · " + formatNumber(original.job.price) + " each" }),
+            make("div", { style: { color: "var(--gx-lime)" }, text: "→ " + job.seller + " · " + offer.server + " · " + formatNumber(job.price) + " each" })),
+          make("div", {}, make("strong", { class: "mk-gold", text: formatNumber(job.price * job.q) + " g" }),
+            make("div", { class: "mk-dim", text: saving ? "Save " + formatNumber(saving) + " g" : "Same price" }))));
+      }
+      update();
+      dialog.append(make("div", { class: "mk-header-row" }, make("strong", { text: "Other sellers" }),
+        themedButton("Cancel checkout", () => dialog.close("cancel"))),
+        make("div", { class: "mk-dim", text: "Choose replacements for unavailable items. Unchecked items stay in your cart. You’ll confirm the full total next." }),
+        list, make("div", { class: "mk-header-row" }, total, make("div", { class: "mk-cart-actions" }, skip, use)));
+      dialog.addEventListener("close", () => {
+        dialog.remove();
+        resolve(dialog.returnValue === "use" ? [...selected] : dialog.returnValue === "skip" ? [] : null);
+      }, { once: true });
+      panel.append(dialog);
+      dialog.showModal();
+    });
   }
 
   function marketCartOpen(panel) {
@@ -2996,7 +3082,7 @@
       if (!marketCheckoutBusy && window.confirm("Remove all items from the cart?")) void marketCartSave(panel);
     });
     const problems = new Map();
-    async function check(lines) {
+    async function check(lines, verifyOnly = false) {
       note.textContent = "Checking prices and stock with the market…";
       const response = await fetch(MERCHANT_MARKET_ENDPOINT + "/check", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
@@ -3006,6 +3092,7 @@
       if (!response.ok || !result.ok || !Array.isArray(result.issues) || result.issues.length !== lines.length ||
           result.issues.some(issue => issue !== null && (typeof issue !== "string" || !issue)))
         throw new Error(result.error || "Could not verify the market. Try again shortly.");
+      if (verifyOnly) return result.issues.every(issue => issue === null);
       problems.clear();
       result.issues.forEach((issue, i) => { if (issue) problems.set(JSON.stringify(lines[i].job), issue); });
       draw();
@@ -3026,9 +3113,26 @@
       checkout.disabled = clear.disabled = close.disabled = true;
       let sending = false, ordered = 0;
       try {
-        const available = await check(lines);
+        let available = await check(lines);
+        const checkedAt = Date.now();
+        if (available.length < lines.length) {
+          const previous = note.textContent;
+          note.textContent = "Looking for other sellers at the same price or less…";
+          let choices;
+          try {
+            choices = await marketReplacementQuotes(lines, available);
+          } catch {
+            note.textContent = previous + " Could not check other sellers.";
+          }
+          if (choices) note.textContent = previous + (choices.length ? "" : " No matching replacements found.");
+          if (choices?.length) {
+            const accepted = await marketReviewReplacements(panel, choices);
+            if (!accepted) return;
+            available = [...marketCartPlan([...available, ...accepted]).values()].flat();
+          }
+        }
         if (!available.length) return;
-        const checkedAt = Date.now(), cost = marketCartTotal(available);
+        const cost = marketCartTotal(available);
         if (!Number.isSafeInteger(cost)) throw new Error("Total too large. Remove items to continue.");
         const servers = new Set(available.map(line => line.offer.server)).size;
         const skipped = lines.length - available.length;
@@ -3037,12 +3141,9 @@
           (skipped === 1 ? " unavailable order stays" : " unavailable orders stay") + " in your cart.\n" : "Place " + available.length + (available.length === 1 ? " order?\n" : " orders?\n");
         if (!window.confirm(summary + "Total: " + formatNumber(cost) + " gold across " + servers + (servers === 1 ? " server." : " servers.") +
             "\n\nThe Merchant may withdraw bank gold and will verify each slot again on arrival. Completed purchases are kept.")) return;
-        if (Date.now() - checkedAt > 15000) {
-          const verified = await check(lines);
-          if (verified.length !== available.length || verified.some((line, i) => line !== available[i])) {
-            note.textContent = "Availability changed while you were confirming. Nothing ordered. Check out again to review the new total.";
-            return;
-          }
+        if ((available.some(line => line.original) || Date.now() - checkedAt > 15000) && !await check(available, true)) {
+          note.textContent = "Availability changed while you were confirming. Nothing ordered. Check out again to review the new total.";
+          return;
         }
         sending = true;
         note.textContent = "Sending orders…";
