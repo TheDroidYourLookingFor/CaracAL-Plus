@@ -1695,6 +1695,16 @@
         #${WINDOW_ID} .mk-kpis .mk-fact{padding:10px 12px;justify-content:space-between}
         #${WINDOW_ID} .mk-kpis .mk-fact:first-child{background:rgba(57,204,138,.09);border-color:rgba(57,204,138,.38)}
         #${WINDOW_ID} .mk-kpis .mk-fact:first-child *{color:#67e4a7}
+        #${WINDOW_ID} .mk-cart{box-sizing:border-box;width:min(620px,94vw);max-height:88dvh;overflow:auto;padding:16px;background:var(--gx-bg);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:10px;box-shadow:0 16px 60px #0009;font:13px/1.45 system-ui,sans-serif}
+        #${WINDOW_ID} .mk-cart[open]{display:flex;flex-direction:column;gap:12px}
+        #${WINDOW_ID} .mk-cart::backdrop{background:#050812aa}
+        #${WINDOW_ID} .mk-cart-list{display:flex;flex-direction:column;gap:6px;overflow:auto;overscroll-behavior:contain}
+        #${WINDOW_ID} .mk-cart-server{color:var(--gx-lime);padding:6px 2px}
+        #${WINDOW_ID} .mk-cart-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+        #${WINDOW_ID} .mk-cart .mk-order{flex-wrap:wrap}
+        #${WINDOW_ID} .mk-cart .mk-name{min-width:125px}
+        #${WINDOW_ID} .mk-cart button:disabled{opacity:.5}
+        #${WINDOW_ID} .mk-order>.mk-cart-actions{max-width:120px}
         #${WINDOW_ID} .mk-orders{display:grid;gap:6px;min-width:0}
         #${WINDOW_ID} .mk-order,#${WINDOW_ID} .mk-warning{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border:1px solid var(--gx-edge);border-radius:7px;overflow-wrap:anywhere}
         #${WINDOW_ID} .mk-order button,#${WINDOW_ID} .mk-warning button{flex:none;white-space:nowrap}
@@ -2568,7 +2578,7 @@
     try {
       activeSnapshot = await readSnapshot();
       const jobs = standOrders().open.filter((other) => !(other.slot && other.slot === job.slot));
-      if (job.op === "buyfrom" && jobs.some(other => other.op === "buyfrom" && other.seller === job.seller && (other.parts || [other]).some(old => (job.parts || [job]).some(part => part.tradeSlot === old.tradeSlot)))) {
+      if (job.op === "buyfrom" && jobs.some(other => marketPurchaseConflict(other, job))) {
         statusNode(panel, "This purchase is already queued.");
         return;
       }
@@ -2830,6 +2840,145 @@
     }
     return parts;
   }
+  const marketCart = new Map();
+  let marketCheckoutBusy = false;
+
+  function marketCartTotal(lines) {
+    return lines.reduce((sum, { job }) => sum + job.price * job.q, 0);
+  }
+
+  function marketCartKey(group, offer) {
+    return JSON.stringify([group.key, offer.server, offer.seller, offer.price]);
+  }
+
+  function marketCartLabel() {
+    return "Cart (" + marketCart.size + ")" + (marketCart.size ? " · " + marketGold(marketCartTotal([...marketCart.values()])) + " g" : "");
+  }
+
+  function marketCartRefresh() {
+    document.querySelectorAll(".mk-cart-button").forEach(node => node.textContent = marketCartLabel());
+    document.querySelectorAll(".mk-cart-add").forEach(node => node.textContent = marketCart.has(node.dataset.cartKey) ? "Edit cart" : "+ Cart");
+  }
+
+  function marketCartButton(panel) {
+    const button = themedButton(marketCartLabel(), () => marketCartOpen(panel), "primary");
+    button.classList.add("mk-cart-button");
+    return loginOnly(button);
+  }
+
+  function marketBuyJob(group, offer, q) {
+    return { op: "buyfrom", name: group.name, level: group.level, p: group.p, q, price: offer.price,
+      seller: offer.seller, region: offer.region, server: offer.realm, map: offer.map, x: offer.x, y: offer.y,
+      parts: marketPurchaseParts(offer, q) };
+  }
+
+  function marketCartEdit(group, offer) {
+    if (marketCheckoutBusy || signedOut()) return;
+    const key = marketCartKey(group, offer), current = marketCart.get(key);
+    const q = offer.quantity === 1 && !current ? 1 : Number(window.prompt("Cart quantity for " + group.label + " from " + offer.seller +
+      " on " + offer.server + " at " + formatNumber(offer.price) + " gold each (1–" + offer.quantity + ")", String(current?.job.q || 1)));
+    if (!Number.isSafeInteger(q) || q < 1 || q > offer.quantity || !Number.isSafeInteger(q * offer.price)) return;
+    const job = marketBuyJob(group, offer, q);
+    marketCart.set(key, { group, offer, job });
+    marketCartRefresh();
+  }
+
+  function marketCartPlan() {
+    const servers = new Map();
+    for (const line of marketCart.values()) {
+      const key = line.offer.server;
+      if (!servers.has(key)) servers.set(key, []);
+      servers.get(key).push(line);
+    }
+    for (const lines of servers.values()) lines.sort((a, b) => a.job.seller.localeCompare(b.job.seller));
+    return servers;
+  }
+
+  /** Send the complete itinerary in one storage update so the merchant sees every stop before leaving. */
+  async function marketCartSend(lines) {
+    activeSnapshot = await readSnapshot();
+    const jobs = standOrders().open;
+    if (jobs.length + lines.length > 60) throw new Error("There is room for " + Math.max(0, 60 - jobs.length) + " more orders. Remove items or wait for pending orders.");
+    const at = Date.now(), cart = "cart:" + at + ":" + Math.floor(Math.random() * 1000000);
+    for (const { job } of lines) {
+      if (jobs.some(other => marketPurchaseConflict(other, job))) throw new Error("A slot from " + job.seller + " is already queued or repeated. Review the cart and pending orders.");
+      jobs.push({ ...job, cart, at, id: cart + ":" + jobs.length });
+    }
+    if (signedOut()) throw new Error("Sign in to check out.");
+    await writeEntries({ [STAND_REQUEST_KEY]: { jobs, updatedAt: at } });
+  }
+
+  function marketPurchaseConflict(other, job) {
+    return other.op === "buyfrom" && other.seller === job.seller && (other.parts || [other]).some(old =>
+      (job.parts || [job]).some(part => part.tradeSlot === old.tradeSlot));
+  }
+
+  function marketCartOpen(panel) {
+    if (signedOut() || marketCheckoutBusy) return;
+    const dialog = make("dialog", { class: "mk-cart", "aria-label": "Shopping cart" });
+    const close = themedButton("Back to market", () => dialog.close());
+    const list = make("div", { class: "mk-cart-list" });
+    const note = make("div", { class: "mk-dim", role: "status" });
+    const total = make("strong", { class: "mk-gold" });
+    const clear = themedButton("Clear cart", () => {
+      if (!marketCheckoutBusy && window.confirm("Remove all items from the cart?")) { marketCart.clear(); draw(); }
+    });
+    const checkout = loginOnly(themedButton("Check out", async () => {
+      if (signedOut() || marketCheckoutBusy || !marketCart.size) return;
+      const servers = marketCartPlan(), lines = [...servers.values()].flat(), cost = marketCartTotal(lines);
+      if (!Number.isSafeInteger(cost) || !window.confirm("Place " + lines.length + " order(s) across " + servers.size + " server(s) for up to " + formatNumber(cost) +
+          " gold?\n\nThe Merchant may withdraw bank gold. Unavailable listings are skipped. Completed purchases are kept.")) return;
+      marketCheckoutBusy = true;
+      list.inert = true;
+      checkout.disabled = clear.disabled = close.disabled = true;
+      note.textContent = "Sending orders…";
+      try {
+        await marketCartSend(lines);
+      } catch (error) {
+        note.textContent = (error.message || "Checkout could not be confirmed.") + " Check Merchant Stand before retrying.";
+        return;
+      } finally {
+        marketCheckoutBusy = false;
+        list.inert = false;
+        checkout.disabled = clear.disabled = close.disabled = false;
+      }
+      marketCart.clear();
+      marketCartRefresh();
+      dialog.close();
+      renderActive(panel);
+      statusNode(panel, "Cart sent. Check Merchant Stand for pending purchases and results.");
+    }, "primary"));
+    function draw() {
+      marketCartRefresh();
+      const servers = marketCartPlan(), cost = marketCartTotal([...marketCart.values()]);
+      list.replaceChildren();
+      for (const [server, lines] of servers) {
+        list.append(make("div", { class: "mk-header-row mk-cart-server" }, make("strong", { text: server }), formatNumber(marketCartTotal(lines)) + " gold"));
+        for (const { group, offer, job } of lines) {
+          const edit = themedButton("Edit", () => { marketCartEdit(group, offer); draw(); });
+          const remove = themedButton("Remove", () => { marketCart.delete(marketCartKey(group, offer)); draw(); });
+          list.append(make("div", { class: "mk-order" },
+            gameIcon(gameCatalogItem(group.name)?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level }),
+            make("div", { class: "mk-name", style: { flex: "1" } }, make("strong", { text: formatNumber(job.q) + " × " + group.label }),
+              make("div", { class: "mk-dim", text: job.seller + " · " + formatNumber(job.price) + " each" })),
+            make("strong", { class: "mk-gold", text: formatNumber(job.price * job.q) + " g" }), make("div", { class: "mk-cart-actions" }, edit, remove)));
+        }
+      }
+      total.textContent = formatNumber(cost) + " gold · " + servers.size + (servers.size === 1 ? " server" : " servers");
+      note.textContent = !marketCart.size ? "Your cart is empty. Use + Cart beside a seller to add items." :
+        !Number.isSafeInteger(cost) ? "Total too large. Remove items to continue." : "One visit per server. The Merchant checks each listing before buying.";
+      clear.disabled = !marketCart.size;
+      checkout.disabled = !marketCart.size || !Number.isSafeInteger(cost);
+    }
+    dialog.append(make("div", { class: "mk-header-row" }, make("strong", { text: "Shopping cart" }), close), list, note,
+      make("div", { class: "mk-header-row" }, total, make("div", { class: "mk-cart-actions" }, clear, checkout)));
+    dialog.addEventListener("cancel", event => { if (marketCheckoutBusy) event.preventDefault(); });
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    panel.append(dialog);
+    draw();
+    dialog.showModal();
+  }
+
   function marketOffers(panel, group, side, count, orders = marketBook(group[side])) {
     const bids = side === "bids";
     const held = bids && count ? standStock().get(group.key) : null;
@@ -2852,12 +3001,11 @@
           if (signedOut() || button.disabled) return;
           const q = slot.quantity === 1 ? 1 : Number(window.prompt("How many " + group.label + " from " + slot.seller + " (1–" + slot.quantity + " across " + offer.slots + (offer.slots === 1 ? " slot" : " slots") + ")?", "1"));
           if (!Number.isSafeInteger(q) || q < 1 || q > slot.quantity || !Number.isSafeInteger(q * slot.price)) return;
-          const parts = marketPurchaseParts(offer, q);
+          const job = marketBuyJob(group, offer, q), parts = job.parts;
           if (!window.confirm("Buy " + q + " × " + group.label + " from " + slot.seller + " on " + slot.server + " for " +
             formatNumber(q * slot.price) + " gold total across " + parts.length + (parts.length === 1 ? " slot?" : " slots?") + "\n\nThe Merchant will use bank gold if needed and verify each slot on arrival. Purchases are made one slot at a time. If a later slot changes, completed purchases stand.")) return;
           button.disabled = true;
-          void standSend(panel, { op: "buyfrom", name: group.name, level: group.level, p: group.p, q, price: slot.price,
-            seller: slot.seller, region: slot.region, server: slot.realm, map: slot.map, x: slot.x, y: slot.y, parts })
+          void standSend(panel, job)
             .finally(() => { if (button.isConnected && !signedOut()) button.disabled = false; });
         }, "primary");
         if (ordered || !slot.region || !slot.realm || slot.realm === "PVP" || slot.seller === MERCHANT_NAME || !slot.map || !slot.slot || !(slot.price > 0)) {
@@ -2875,7 +3023,16 @@
           button.title = ordered ? "Order already queued" : !amount ? "No tradable stock in the bank or Merchant bag" : "Unavailable on this server";
         }
       }
-      line.append(loginOnly(button));
+      if (bids) line.append(loginOnly(button));
+      else {
+        const key = marketCartKey(group, offer);
+        const add = themedButton(marketCart.has(key) ? "Edit cart" : "+ Cart", () => marketCartEdit(group, offer));
+        add.classList.add("mk-cart-add");
+        add.dataset.cartKey = key;
+        add.disabled = button.disabled;
+        add.title = button.title;
+        line.append(make("div", { class: "mk-cart-actions" }, loginOnly(add), loginOnly(button)));
+      }
       table.append(line);
     }
     if (!orders.length) table.append(make("div", { class: "mk-dim", text: bids ? "No active buyers" : "No active sellers" }));
@@ -2976,7 +3133,7 @@
     }
     body.append(make("div", { class: "mk-header-row" },
       make("div", { class: "mk-subtitle", text: stands.length + " stands on " + new Set(stands.map(marketServer)).size + " servers · updated " + merchantMarketTrendTime(state.updatedAt) }),
-      options.embedded ? null : themedButton("Price history ↗", () => history(marketSelectedKey))), summary);
+      make("div", { class: "mk-cart-actions" }, marketCartButton(panel), options.embedded ? null : themedButton("Price history ↗", () => history(marketSelectedKey)))), summary);
     const tabBar = make("div", { class: "mk-tabs", role: "tablist" });
     tabs.forEach(([id, text, amount]) => {
       const tab = make("button", { type: "button", role: "tab", class: marketTab === id ? "is-active" : "", "aria-selected": String(marketTab === id) }, text + " ", make("small", { text: String(amount) }));
@@ -3255,7 +3412,7 @@
     marketBtn.addEventListener("click", () => openPlayerMarketModal(panel));
     const headerRow = make("div", { class: "mk-header-row" },
       make("div", { class: "mk-subtitle", text: (index.size ? "Tracking " + new Set((state.playerStands || []).map(marketServer)).size + " active servers since " + merchantMarketTrendTime(started) + " · " : "") + formatNumber(items.length) + " shown of " + formatNumber(keySet.size) + " items" }),
-      marketBtn);
+      make("div", { class: "mk-cart-actions" }, marketCartButton(panel), marketBtn));
     const toggle = make("input", { type: "checkbox", checked: view.hideOutliers });
     toggle.addEventListener("change", () => { view.hideOutliers = toggle.checked; redraw(); });
     const bar = make("div", { class: "mk-bar" },

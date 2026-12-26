@@ -157,7 +157,9 @@ GNU General Public License v3.0, see [LICENSE](LICENSE). The files taken from ca
 
 ### Player Market and Market Trends
 
-Select an item in Player Market to compare grouped offers by trader, server and price. Full History opens that item in Market Trends. Buy and Sell send the Merchant to the selected stand, including on other non-PVP servers. Enter a quantity up to the combined stock at the selected price. The Merchant buys from the largest stacks first in one trip, taking only what you requested from the last stack. Confirm the total before buying. If a later purchase fails, earlier purchases are kept. The Merchant can withdraw missing gold when banking is enabled and skips changed or unavailable listings. Check the Merchant Stand window for pending orders and results.
+Select an item in Player Market to compare grouped offers by trader, server and price. Full History opens that item in Market Trends. Buy and Sell send the Merchant to the selected stand, including on other non-PVP servers. Use **+ Cart** to collect items from multiple sellers in either market window. The cart is shared within the current browser tab until you refresh. Open **Cart** to edit quantities, remove items and review totals by server. **Check out** queues the whole cart together for one visit per server. Review individual results in Merchant Stand.
+
+Enter a quantity up to the combined stock at the selected price. The Merchant buys from the largest stacks first in one trip, taking only what you requested from the last stack. Confirm the total before buying. If a later purchase fails, earlier purchases are kept. The Merchant can withdraw missing gold when banking is enabled and skips changed or unavailable listings. Check the Merchant Stand window for pending orders and results.
 
 Market Trends hides extreme asking prices from the chart and usual price by default. Select Show raw to include those prices in the chart, calculations and order book. Use the level and time filters to compare equivalent items.
 

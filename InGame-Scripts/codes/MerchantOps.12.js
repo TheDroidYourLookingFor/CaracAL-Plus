@@ -855,9 +855,9 @@ function standPurchaseFits(job, quantity) {
     });
 }
 
-/** One trip and one withdrawal for all confirmed slots. Older orders describe a single slot. */
-async function standBuyFrom(job, owner) {
-    var total = job.price * job.q, parts = job.parts || [job], seen = new Set(), bought = 0;
+/** Validate the quoted amount before including it in a server's bank withdrawal. */
+function standPurchaseTotal(job) {
+    var total = job.price * job.q, parts = job.parts || [job], seen = new Set();
     if (!Array.isArray(parts) || parts.some(function (part) {
         if (!part || !/^trade[0-9]+$/.test(part.tradeSlot) || seen.has(part.tradeSlot) || !Number.isSafeInteger(part.q) || part.q < 1) return true;
         seen.add(part.tradeSlot);
@@ -865,10 +865,26 @@ async function standBuyFrom(job, owner) {
     }) || parts.reduce(function (sum, part) { return sum + part.q; }, 0) !== job.q) throw new Error("invalid market quantities");
     if (!Number.isSafeInteger(job.price) || job.price < 1 || !Number.isSafeInteger(job.q) || job.q < 1 || !Number.isSafeInteger(total) ||
         !job.seller || job.seller === character.name || !standSaleHere(job) || job.server === "PVP") throw new Error("invalid market order");
+    return total;
+}
+
+/** Fund matching cart orders together at the first stop on this server. */
+async function standBuyFrom(job, owner) {
+    var total = standPurchaseTotal(job), parts = job.parts || [job], bought = 0;
     if (!standPurchaseFits(job, job.q)) throw new Error("not enough free inventory slots");
-    var need = total + standBuyGold();
+    var minimum = total + standBuyGold(), need = minimum;
+    if (job.cart) {
+        standJobsLook.at = 0;
+        var remaining = standJobs().filter(function (entry) {
+            return entry.cart === job.cart && entry.op === "buyfrom" && standSaleHere(entry);
+        });
+        if (!remaining.some(function (entry) { return entry.id === job.id; })) throw new Error("order cancelled");
+        need = remaining.reduce(function (sum, entry) { return sum + standPurchaseTotal(entry); }, minimum - total);
+        if (!Number.isSafeInteger(need)) throw new Error("invalid cart total");
+    }
     if (character.gold < need && MERCHANT_CONFIG.bank.enabled) {
         await merchantRefreshBank("market", owner);
+        if (need > character.gold + Number(character.bank && character.bank.gold)) need = minimum;
         var short = need - character.gold;
         if (short > 0 && short <= Number(character.bank && character.bank.gold)) {
             await merchantAwait("Bank withdrawal", bank_withdraw(short), owner);
@@ -913,7 +929,7 @@ function standSaleGiveUp(startedAt, reason, everywhere) {
     });
 }
 
-/** Everything ordered for buyers on this server. What is not sold goes back into the bank. */
+/** Process purchases and sales for this server before continuing the trip. */
 async function standSaleStop(owner) {
     for (var job of standJobs().filter(function (entry) { return standTrip(entry) && standSaleHere(entry); })) {
         var buying = job.op === "buyfrom";
