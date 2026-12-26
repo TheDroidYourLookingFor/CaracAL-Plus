@@ -3534,6 +3534,9 @@
           box-shadow: var(--clive-glow); backdrop-filter: var(--clive-blur, none);
         }
         & .clive-modal-backdrop .clive-modal, & .clive-ui-settings, & .clive-graphs.is-expanded, & .clive-tooltip { background: var(--clive-skin), var(--clive-panel); }
+        & .clive-unit-hint { background: var(--clive-panel); border-color: var(--clive-border); border-radius: var(--clive-radius); color: var(--clive-text); }
+        & .clive-unit-hint .clive-detail-title { border-color: var(--clive-border-dim); color: var(--clive-accent); font-family: var(--clive-title); }
+        & .clive-unit-hint .clive-detail-note { color: var(--clive-muted); }
         & .clive-graphs.is-expanded { box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .72); }
         & .clive-graphs .clive-tabs { background: var(--clive-panel); }
         & .clive-ui-settings { color: var(--clive-text); }
@@ -14142,7 +14145,7 @@
       return node;
     }
     function barTrack(fill) {
-      if (operationsLiveTheme !== "default" && operationsLiveTheme !== "cows" && operationsLiveTheme !== "moo") return fill;
+      if (operationsLiveTheme === "zzz" || operationsLiveTheme === "night") return fill;
       const track = operationsMake("div", "clive-tapered-track");
       track.appendChild(fill);
       return track;
