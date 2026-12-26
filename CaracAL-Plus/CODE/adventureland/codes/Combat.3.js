@@ -66,6 +66,7 @@ function availableCombatMp() {
 }
 
 function followerCanAttackWarriorTarget(target) {
+    if (target && hurtsItself(character, target)) return false;
     if (trioLeads) return true;
     var leader = freshWarriorState();
     return !!(target && leader && leader.name === CONFIG.leader &&

@@ -426,7 +426,7 @@ function applyMonsterMode(nextMode, options) {
     var selectsAuto = nextMode === "auto" || requestedAutoGoal !== null;
     var nextAutoGoal = requestedAutoGoal === null ? autoTargetGoal : normalizeAutoTargetGoal(requestedAutoGoal);
     if (selectsAuto) nextMode = "auto";
-    else if (!isManualMonsterChoice(nextMode)) return false;
+    else if (!isManualMonsterChoice(nextMode) && !(isTrainingDummy(nextMode) && options.skipRegroup)) return false;
     if (typeof monsterHuntHoldsTarget === "function" && monsterHuntHoldsTarget(nextMode, options)) {
         if (nextMode === "auto") {
             autoTargetGoal = nextAutoGoal;

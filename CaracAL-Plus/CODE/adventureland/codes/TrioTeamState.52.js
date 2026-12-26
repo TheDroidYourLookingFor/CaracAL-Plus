@@ -147,10 +147,11 @@ function trioMayFight(monster) {
     return !monster.target || isCurrentPartyMember(monster.target) || trioCooperativeBoss(monster);
 }
 
-/** Monsters that dodge nearly every physical hit never turn to the Warrior, so the others do not wait for that. */
+/** Monsters that dodge nearly every physical hit, or give it back, never turn to the Warrior, so the others do not wait for that. */
 function trioWarriorHolds(monster) {
     var evasion = monster.evasion || (G.monsters[monster.mtype] || {}).evasion || 0;
     if (evasion > 50 && !monster.target) return true;
+    if (returnsDamage(monster) && trioMayFight(monster)) return true;
     return monster.target === CONFIG.leader || !trioLeaderTanks() && !!monster.target && isCurrentPartyMember(monster.target) || trioCooperativeBoss(monster);
 }
 

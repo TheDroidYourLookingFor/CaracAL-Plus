@@ -80,7 +80,22 @@ function hitChance(state, monster) {
     return Math.max(0.01, (dealsMagic(state) ? 1 : 1 - (monster.evasion || 0) / 100) * (1 - (monster.avoidance || 0) / 100));
 }
 
+/** Sends back many times the damage of physical hits, but on the server only to who has less than 75 range: from afar and with magic it is harmless. */
+function returnsDamage(monster) {
+    return (monster.dreturn || (G.monsters[monster.mtype] || {}).dreturn || 0) > 100;
+}
+
+function hurtsItself(state, monster) {
+    return returnsDamage(monster) && !dealsMagic(state) && !(state.range >= 75);
+}
+
+/** Only plain attacks do anything to these. */
+function monsterIsImmune(monster) {
+    return !!(monster.immune || (G.monsters[monster.mtype] || {}).immune);
+}
+
 function effectiveDps(state, monster) {
+    if (hurtsItself(state, monster)) return 0;
     var magical = state.damageType === "magical";
     var defense = magical ? (monster.resistance || 0) : (monster.armor || 0);
     var piercing = magical ? (state.rpiercing || 0) : (state.apiercing || 0);
@@ -208,8 +223,8 @@ function survivableCombat(monster, states, manualTarget) {
     var healthBudget = Math.max(0, tank.hp - tank.max_hp * trioClassOption(tank.ctype || "warrior", "retreatBelow", tank.name)) * 0.70;
     if (projection.incomingDps * projection.seconds > healthBudget + projection.healingPerSecond * projection.seconds) return false;
     var dodges = (monster.evasion || 0) > 30 && !(manualTarget && states.some(function (state) { return !state.rip && state.hp > 0 && dealsMagic(state); }));
-    return !dodges && (monster.avoidance || 0) <= 30 &&
-        (monster.dreturn || 0) <= 100 && (monster.reflection || 0) <= 10;
+    var untouchable = returnsDamage(monster) && !(manualTarget && states.some(function (state) { return !state.rip && state.hp > 0 && !hurtsItself(state, monster); }));
+    return !dodges && !untouchable && (monster.avoidance || 0) <= 30 && (monster.reflection || 0) <= 10;
 }
 
 function manualTargetCanEngage(monster, states) {
@@ -376,7 +391,7 @@ function rogueDamage(target) {
 /** The normal swing has its own cooldown. Never delay it just for a buff or debuff. */
 function trioBasicStrike(target) {
     var cost = character.mp_cost || 0;
-    if (availableCombatMp() >= cost && followerCanAttackWarriorTarget(target) && can_attack(target)) {
+    if (availableCombatMp() >= cost && !hurtsItself(character, target) && followerCanAttackWarriorTarget(target) && can_attack(target)) {
         return performCombatAction("attack", function () { return attack(target); }, cost, target);
     }
     return false;
@@ -642,7 +657,7 @@ function priestDamage(target) {
     var reserve = Math.max(CONFIG.priestHealingReserveMp, boss ? 0.4 * character.max_mp : 0) + (character.mp_cost || 0);
     if (ratio(character.mp, character.max_mp) > 0.80 && ratio(character.hp, character.max_hp) > 0.80 &&
         !character.s?.darkblessing) castRoleCombatSkill("darkblessing", null, reserve);
-    if (!target.immune && !target.s?.cursed && ratio(character.mp, character.max_mp) > 0.50 &&
+    if (!monsterIsImmune(target) && !target.s?.cursed && ratio(character.mp, character.max_mp) > 0.50 &&
         ((target.attack || 0) > 80 || (target.max_hp || 0) > 3000)) {
         castRoleCombatSkill("curse", target, reserve);
     }
@@ -683,6 +698,11 @@ function warriorCombat(target) {
     }
 
     if (!target) return;
+    if (hurtsItself(character, target)) {
+        gatherWarriorPack(target);
+        if (distance(character, target) > 60) moveToward(target, 40, true);
+        return;
+    }
     if (!is_in_range(target) && distance(character, target) > character.range + 50 &&
         !(typeof monsterHuntOneAtATime === "function" && monsterHuntOneAtATime()) && skillReady("charge")) {
 
@@ -710,7 +730,7 @@ function warriorCombat(target) {
 }
 
 function approvedExtraTarget(entity) {
-    return entity && entity.type === "monster" && !entity.dead && entity.visible &&
+    return entity && entity.type === "monster" && !entity.dead && entity.visible && !hurtsItself(character, entity) &&
         !trioSeasonalHold(entity) && currentCombatType(entity.mtype) && entity.target && isCurrentPartyMember(entity.target);
 }
 
@@ -724,14 +744,14 @@ function dyingToOneShot(entity, multiplier) {
 }
 
 function looseAndDying(entity, multiplier) {
-    return !!entity && entity.type === "monster" && !entity.dead && !!entity.visible &&
+    return !!entity && entity.type === "monster" && !entity.dead && !!entity.visible && !hurtsItself(character, entity) &&
         !trioSeasonalHold(entity) && currentCombatType(entity.mtype) && !entity.target && dyingToOneShot(entity, multiplier);
 }
 
 /** A weak monster of any kind that dies in a few hits and hardly hurts. */
 function harmlessBystander(entity) {
     var definition = G.monsters[entity.mtype] || {};
-    return !definition.cooperative && !definition.special && (entity.attack || definition.attack || 0) * (entity.frequency || definition.frequency || 1) < character.max_hp * 0.01 &&
+    return !definition.cooperative && !definition.special && !hurtsItself(character, entity) && (entity.attack || definition.attack || 0) * (entity.frequency || definition.frequency || 1) < character.max_hp * 0.01 &&
         (entity.hp || 0) <= (character.attack || 0) * 4;
 }
 
@@ -1011,7 +1031,7 @@ function followerCombat(target, strike) {
         return;
     }
 
-    if (personalThreat && warrior && trioLeaderTanks()) {
+    if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks()) {
         moveToward(warrior, typeof trioFollowerAnchorDistance === "function" ?
             trioFollowerAnchorDistance() : Math.max(20, warrior.range), true);
         return;
@@ -1439,13 +1459,14 @@ function leaderCombat(target) {
 }
 
 function rangerStrike(target) {
-    if (target.hp > character.attack * 3 && !(target.s && target.s.marked) &&
+    var plainOnly = monsterIsImmune(target);
+    if (!plainOnly && target.hp > character.attack * 3 && !(target.s && target.s.marked) &&
         skillReady("huntersmark") && is_in_range(target, "huntersmark") &&
         ratio(character.mp, character.max_mp) > 0.50) {
         if (followerCanAttackWarriorTarget(target)) castRoleCombatSkill("huntersmark", target, character.mp_cost || 0);
     }
 
-    if (character.max_mp >= 700 && ratio(character.mp, character.max_mp) > 0.75 &&
+    if (!plainOnly && character.max_mp >= 700 && ratio(character.mp, character.max_mp) > 0.75 &&
         target.hp > character.attack * 1.5 && skillReady("supershot") &&
         is_in_range(target, "supershot")) {
         if (followerCanAttackWarriorTarget(target)) castRoleCombatSkill("supershot", target, character.mp_cost || 0);
@@ -1583,7 +1604,7 @@ function priestCombat(target) {
         }
     }
 
-    if (personalThreat && warrior && trioLeaderTanks()) {
+    if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks()) {
         moveToward(warrior, typeof trioFollowerAnchorDistance === "function" ?
             trioFollowerAnchorDistance() : Math.max(20, warrior.range), true);
         return;
@@ -1636,7 +1657,7 @@ function rogueTrioCombat(target) {
     }
 
     var personalThreat = nearestConfiguredThreatTargeting(character.name);
-    if (personalThreat && warrior && trioLeaderTanks()) {
+    if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks()) {
         moveToward(warrior, Math.max(20, warrior.range));
         return;
     }

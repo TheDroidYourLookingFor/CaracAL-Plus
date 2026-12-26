@@ -785,6 +785,12 @@ function trioStaticBossDestination(monsterType) {
     return result;
 }
 
+/** A training dummy that walks about in town: no attack, no tricks, back at once. Worth nothing but a hunt's token. */
+function isTrainingDummy(monsterType) {
+    var monster = G.monsters[monsterType];
+    return !!monster && monster.attack === 0 && monster.respawn === 0 && !!monster.humanoid && !monster.stationary && !monster.abilities && !!findTrainingDestination(monsterType);
+}
+
 function isManualMonsterChoice(monsterType) {
     var monster = G.monsters[monsterType];
     var listedBoss = isTrioListedBossType(monsterType);

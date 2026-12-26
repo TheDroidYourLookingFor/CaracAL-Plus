@@ -153,7 +153,7 @@ function monsterHuntMitigation(state, monster) {
  * Warrior cleave, Mage splash) without double-counting overkill on weak mobs.
  */
 function monsterHuntMemberKillRate(state, monster, slots, healShare) {
-    if (!state || state.rip || !(state.hp > 0)) return { kps: 0, targets: 1 };
+    if (!state || state.rip || !(state.hp > 0) || hurtsItself(state, monster)) return { kps: 0, targets: 1 };
     var hp = Math.max(1, Number(monster.hp) || 1);
     var freq = Math.max(0.1, Number(state.frequency) || 1);
     var accuracy = hitChance(state, monster);
@@ -162,7 +162,7 @@ function monsterHuntMemberKillRate(state, monster, slots, healShare) {
     var critMult = 1 + critChance * (critDamage - 1);
     var hit = Math.max(1, (Number(state.attack) || 1) * monsterHuntMitigation(state, monster) * accuracy * critMult);
     var uptime = state.ctype === "priest" ? Math.max(0.25, 1 - healShare) : 1;
-    var aoeAllowed = CONFIG.allowMultiTargetSkills !== false && slots.count >= 2;
+    var aoeAllowed = CONFIG.allowMultiTargetSkills !== false && slots.count >= 2 && !monsterIsImmune(monster);
     var targets = 1;
     var swingKps = Math.min(freq, (hit * freq) / hp);
 
@@ -233,11 +233,15 @@ function monsterHuntKnownSeconds(hunt) {
     return times.length ? times[Math.floor((times.length - 1) / 2)] : null;
 }
 
+/**
+ * How long a hunt takes. High levels are gone after the first two rounds of a pack: a new monster comes back at half the level, and each kill
+ * of a level 1 takes one off all others of its kind.
+ */
 function monsterHuntEstimate(hunt, monster, states, destination) {
     var base = G.monsters[hunt.type] || {};
     var slots = monsterHuntSpawnSlots(hunt.type, destination);
     var level = monsterHuntLevel(hunt);
-    var evalMonster = level > 1 ? monsterHuntPlanningMonster(hunt.type, (level + 1) / 2) : monster;
+    var evalMonster = level > 1 ? monsterHuntPlanningMonster(hunt.type, 1 + (level - 1) * Math.min(0.5, 2 * slots.count / hunt.c)) : monster;
     var observed = observedKillSeconds(hunt.type);
     var combatRate;
     var killSeconds;
@@ -339,7 +343,7 @@ function monsterHuntAssess(hunt) {
     if (typeof isTrioListedBossType === "function" && isTrioListedBossType(hunt.type)) {
         return { ok: false, transient: false, reason: "it is a boss (left to the boss auto-interrupt)" };
     }
-    if (!isManualMonsterChoice(hunt.type)) {
+    if (!isManualMonsterChoice(hunt.type) && !isTrainingDummy(hunt.type)) {
         return { ok: false, transient: false, reason: "it is not a huntable type (special, cooperative, immune or no known spawn)" };
     }
     if ((CONFIG.neverHuntMonsterTypes || []).indexOf(hunt.type) !== -1) {
@@ -756,10 +760,13 @@ function monsterHuntHoldsTarget(mode, options) {
     return true;
 }
 
-/** True while a kind of monster is left alone because the Warrior died to it. */
+/** True while a kind of monster is left alone because the Warrior died to it: at most four hours after one death to what was beaten three times before. */
 function monsterHuntBarred(type) {
     var death = monsterHuntState.deadly[type];
-    return !!death && now() < death.until;
+    if (!death) return false;
+    var known = (monsterHuntState.history || []).filter(function (entry) { return entry.type === type && entry.outcome === "completed" && entry.count > MONSTER_HUNT_FEW_KILLS; }).length;
+    var until = known >= 3 && death.until - death.at <= MONSTER_HUNT_DEADLY_MS ? Math.min(death.until, death.at + MONSTER_HUNT_UNLUCKY_MS) : death.until;
+    return now() < until;
 }
 
 /** After a death: four hours off when the hunt went well until then, a day when it hardly began or asked for few kills, a week for a second one within a week. */
