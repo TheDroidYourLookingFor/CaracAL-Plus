@@ -16884,320 +16884,134 @@
     document.getElementById(RESOURCE_PANEL_ID)?.remove();
   }
 
-  function renderResourcePanel(body, payload) {
-    while (body.firstChild) body.removeChild(body.firstChild);
-    if (!payload || !payload.ok) {
-      body.textContent = "Resource information is unavailable.";
-      return;
-    }
-    const host = payload.host || {};
-    const cpu = payload.cpu || {};
-    const memory = payload.memory || {};
-    const disk = payload.disk || {};
-    const process = payload.process || {};
-    const telemetry = payload.telemetry || null;
-    if (telemetry) {
-      const fmtCompact = (n) => {
-        const v = Number(n || 0);
-        if (v >= 1e6) return (v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace(/\.0$/, "") + " M";
-        if (v >= 1e3) return (v / 1e3).toFixed(v >= 1e4 ? 0 : 1).replace(/\.0$/, "") + " K";
-        return String(Math.round(v));
-      };
-      const fmtRateBytes = (bps) => {
-        const v = Number(bps || 0);
-        if (v >= 1048576) return (v / 1048576).toFixed(1) + " MB/s";
-        if (v >= 1024) return (v / 1024).toFixed(1) + " kB/s";
-        return Math.round(v) + " B/s";
-      };
-      const sinkTitle = style(document.createElement("div"), {
-        margin: "2px 0 6px",
-        color: "#f0c766",
-        font: "bold 12px system-ui, sans-serif",
-      });
-      sinkTitle.textContent = "HTTP Telemetry (CaracAL+ dashboard)";
-      body.appendChild(sinkTitle);
-      const kpiRow = style(document.createElement("div"), {
-        display: "grid",
-        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-        gap: "8px",
-        marginBottom: "10px",
-      });
-      const makeKpi = (label, value, unit, color) => {
-        const card = style(document.createElement("div"), {
-          background: "#16181f",
-          border: "1px solid #2b2f3a",
-          borderRadius: "6px",
-          padding: "8px 10px",
-          textAlign: "center",
-        });
-        const lbl = style(document.createElement("div"), {
-          color: "#9aa3b2",
-          font: "11px system-ui, sans-serif",
-          marginBottom: "4px",
-        });
-        lbl.textContent = label;
-        const val = style(document.createElement("div"), {
-          color,
-          font: "bold 24px system-ui, sans-serif",
-          lineHeight: "1.1",
-        });
-        val.textContent = value;
-        if (unit) {
-          const u = style(document.createElement("span"), {
-            fontSize: "13px",
-            fontWeight: "600",
-            marginLeft: "2px",
-            opacity: "0.9",
-          });
-          u.textContent = unit;
-          val.appendChild(u);
-        }
-        card.append(lbl, val);
-        return card;
-      };
-      kpiRow.append(
-        makeKpi("Requests sent", fmtCompact(telemetry.totalRequests), "", "#4ade80"),
-        makeKpi("Dropped", fmtCompact(telemetry.droppedRequests), "", "#fb923c"),
-        makeKpi("Failed (5xx)", fmtCompact(telemetry.failedRequests), "", "#f87171"),
-        makeKpi("Avg duration", String(Number(telemetry.avgDurationMs || 0).toFixed(1)), "ms", "#60a5fa"),
-      );
-      body.appendChild(kpiRow);
+  const RESOURCE_STYLE = `
+    #pi-resource-panel .rs-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--rs-line)}
+    #pi-resource-panel .rs-head strong{color:var(--clive-accent,#d4f84a);font:700 18px/1.2 var(--clive-font,system-ui),sans-serif;text-transform:uppercase}
+    #pi-resource-panel .rs-pill{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:99px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);font-weight:600;font-size:12.5px}
+    #pi-resource-panel .rs-pill.dot::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+    #pi-resource-panel .rs-pill.sq{border-radius:7px;font-size:13px}
+    #pi-resource-panel .rs-when{flex:1;color:var(--clive-muted,#98a1b6);text-align:right;font:12px ui-monospace,Consolas,monospace}
+    #pi-resource-panel .rs-head button{padding:7px 13px;border:1px solid var(--rs-line);border-radius:8px;background:var(--clive-window-2,#181c28);color:inherit;font:600 13px system-ui,sans-serif;cursor:pointer}
+    #pi-resource-panel .rs-body{display:grid;gap:13px;padding:16px 18px;overflow:auto;scrollbar-width:thin}
+    #pi-resource-panel .rs-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    #pi-resource-panel .rs-card{display:grid;gap:8px;align-content:start;min-width:0;padding:14px 15px;border:1px solid var(--rs-line);border-radius:9px;background:var(--clive-window-2,#181c28)}
+    #pi-resource-panel .rs-card h4{margin:0;font:600 13px/1.3 system-ui,sans-serif;letter-spacing:.02em;text-transform:uppercase}
+    #pi-resource-panel .rs-card .big{color:var(--c);font:700 24px/1.15 system-ui,sans-serif}
+    #pi-resource-panel .rs-card .big small{font-size:15px}
+    #pi-resource-panel .rs-card p{margin:0;color:var(--clive-muted,#98a1b6);font:12px/1.5 ui-monospace,Consolas,monospace}
+    #pi-resource-panel .rs-bar{height:7px;border-radius:99px;background:color-mix(in srgb,var(--clive-text,#eef1f8) 13%,transparent);overflow:hidden}
+    #pi-resource-panel .rs-bar i{display:block;height:100%;border-radius:99px;background:var(--c)}
+    #pi-resource-panel .rs-pills{display:flex;flex-wrap:wrap;gap:8px}
+    #pi-resource-panel .rs-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+    #pi-resource-panel .rs-charts header{display:flex;flex-wrap:wrap;gap:4px 12px;font:600 13px system-ui,sans-serif}
+    #pi-resource-panel .rs-charts header span:first-child{flex:1}
+    #pi-resource-panel .rs-key{color:var(--clive-muted,#98a1b6);font-weight:400;font-size:12px}
+    #pi-resource-panel .rs-key::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--c)}
+    #pi-resource-panel svg{display:block;width:100%;height:auto;margin-top:6px}
+    #pi-resource-panel svg text{fill:var(--clive-muted,#98a1b6);font:10.5px system-ui,sans-serif}
+    #pi-resource-panel svg .g{stroke:color-mix(in srgb,var(--clive-text,#eef1f8) 13%,transparent)}
+    #pi-resource-panel .rs-host{padding:10px 14px;border:1px solid var(--rs-line);border-radius:8px;background:var(--clive-window-2,#181c28);color:var(--clive-muted,#98a1b6);font:12.5px/1.5 ui-monospace,Consolas,monospace}
+    #pi-resource-panel .rs-host b{color:var(--clive-text,#eef1f8);font-weight:500}
+    @media(max-width:760px){#pi-resource-panel .rs-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#pi-resource-panel .rs-charts{grid-template-columns:1fr}}`;
 
-      const history = Array.isArray(telemetry.history) ? telemetry.history : [];
-      const chartRow = style(document.createElement("div"), {
-        display: "grid",
-        gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-        gap: "8px",
-        marginBottom: "10px",
-      });
-      const makeSvgChart = (title, series, fmtY) => {
-        const card = style(document.createElement("div"), {
-          background: "var(--clive-window-2,#181c28)",
-          border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
-          borderRadius: "6px",
-          padding: "8px 10px",
-        });
-        const head = style(document.createElement("div"), {
-          color: "var(--clive-text,#eef1f8)",
-          font: "600 11px system-ui, sans-serif",
-          marginBottom: "4px",
-        });
-        head.textContent = title;
-        card.appendChild(head);
-        const w = 320;
-        const h = 110;
-        const padL = 46;
-        const padR = 6;
-        const padT = 8;
-        const padB = 18;
-        const plotW = w - padL - padR;
-        const plotH = h - padT - padB;
-        const svgNS = "http://www.w3.org/2000/svg";
-        const svg = document.createElementNS(svgNS, "svg");
-        svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-        svg.style.width = "100%";
-        svg.style.height = "110px";
-        svg.style.display = "block";
-        let maxVal = 0;
-        series.forEach((s) => history.forEach((pt) => { if (Number(pt[s.key]) > maxVal) maxVal = Number(pt[s.key]); }));
-        maxVal = maxVal > 0 ? maxVal * 1.15 : 1;
-        for (let i = 0; i <= 3; i++) {
-          const frac = i / 3;
-          const y = padT + plotH * (1 - frac);
-          const line = document.createElementNS(svgNS, "line");
-          line.setAttribute("x1", String(padL));
-          line.setAttribute("x2", String(w - padR));
-          line.setAttribute("y1", y.toFixed(1));
-          line.setAttribute("y2", y.toFixed(1));
-          line.setAttribute("stroke", "#262b36");
-          line.setAttribute("stroke-width", "1");
-          svg.appendChild(line);
-          const txt = document.createElementNS(svgNS, "text");
-          txt.setAttribute("x", String(padL - 4));
-          txt.setAttribute("y", (y + 3).toFixed(1));
-          txt.setAttribute("text-anchor", "end");
-          txt.setAttribute("fill", "#7e8797");
-          txt.setAttribute("font-size", "9");
-          txt.setAttribute("font-family", "system-ui, sans-serif");
-          txt.textContent = fmtY(maxVal * frac);
-          svg.appendChild(txt);
-        }
-        if (history.length >= 2) {
-          series.forEach((s) => {
-            const pts = history.map((pt, idx) => {
-              const x = padL + (idx / (history.length - 1)) * plotW;
-              const y = padT + plotH * (1 - Math.min(1, Math.max(0, Number(pt[s.key] || 0) / maxVal)));
-              return `${x.toFixed(1)},${y.toFixed(1)}`;
-            });
-            if (s.fill) {
-              const poly = document.createElementNS(svgNS, "polygon");
-              poly.setAttribute("points", `${padL},${padT + plotH} ${pts.join(" ")} ${padL + plotW},${padT + plotH}`);
-              poly.setAttribute("fill", s.fill);
-              svg.appendChild(poly);
-            }
-            const line = document.createElementNS(svgNS, "polyline");
-            line.setAttribute("points", pts.join(" "));
-            line.setAttribute("fill", "none");
-            line.setAttribute("stroke", s.color);
-            line.setAttribute("stroke-width", "1.6");
-            svg.appendChild(line);
-          });
-          const firstTs = new Date(history[0].ts).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
-          const lastTs = new Date(history[history.length - 1].ts).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
-          [[padL, "start", firstTs], [w - padR, "end", lastTs]].forEach(([x, anchor, label]) => {
-            const t = document.createElementNS(svgNS, "text");
-            t.setAttribute("x", String(x));
-            t.setAttribute("y", String(h - 4));
-            t.setAttribute("text-anchor", anchor);
-            t.setAttribute("fill", "#7e8797");
-            t.setAttribute("font-size", "9");
-            t.setAttribute("font-family", "system-ui, sans-serif");
-            t.textContent = label;
-            svg.appendChild(t);
-          });
-        } else {
-          const msg = document.createElementNS(svgNS, "text");
-          msg.setAttribute("x", String(padL + plotW / 2));
-          msg.setAttribute("y", String(padT + plotH / 2));
-          msg.setAttribute("text-anchor", "middle");
-          msg.setAttribute("fill", "#64748b");
-          msg.setAttribute("font-size", "10");
-          msg.setAttribute("font-family", "system-ui, sans-serif");
-          msg.textContent = "Collecting samples…";
-          svg.appendChild(msg);
-        }
-        card.appendChild(svg);
-        const legend = style(document.createElement("div"), {
-          display: "flex",
-          gap: "10px",
-          marginTop: "3px",
-          font: "10px system-ui, sans-serif",
-          color: "var(--clive-muted,#98a1b6)",
-        });
-        series.forEach((s) => {
-          const item = style(document.createElement("span"), { display: "inline-flex", alignItems: "center", gap: "4px" });
-          const sw = style(document.createElement("span"), { width: "10px", height: "3px", borderRadius: "2px", background: s.color, display: "inline-block" });
-          item.append(sw, s.label);
-          legend.appendChild(item);
-        });
-        card.appendChild(legend);
-        return card;
-      };
-      chartRow.append(
-        makeSvgChart(
-          "Request throughput",
-          [
-            { key: "acceptedPerSec", label: "accepted", color: "#60a5fa" },
-            { key: "sentPerSec", label: "sent", color: "#4ade80" },
-          ],
-          (v) => v.toFixed(1) + "/s",
-        ),
-        makeSvgChart(
-          "Data throughput",
-          [{ key: "bytesPerSec", label: "outbound", color: "#60a5fa", fill: "rgba(96,165,250,0.16)" }],
-          fmtRateBytes,
-        ),
-      );
-      body.appendChild(chartRow);
+  /** A chart of the last minutes: filled curves, four height marks and the time below. */
+  function resourceChart(history, series, format) {
+    const space = "http://www.w3.org/2000/svg", svg = document.createElementNS(space, "svg"), wide = 430, high = 172, left = 62, right = 10, top = 10, floor = high - 24;
+    const add = (tag, attributes, text) => { const node = document.createElementNS(space, tag); Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, value)); if (text !== undefined) node.textContent = text; svg.append(node); return node; };
+    svg.setAttribute("viewBox", `0 0 ${wide} ${high}`);
+    const most = Math.max(...history.flatMap((point) => series.map((line) => Number(point[line.key]) || 0)), 0) * 1.12 || 1, x = (index) => left + index / Math.max(1, history.length - 1) * (wide - left - right), y = (value) => floor - Math.max(0, Math.min(1, (Number(value) || 0) / most)) * (floor - top);
+    for (let mark = 0; mark <= 3; mark++) {
+      const line = y(most * mark / 3);
+      add("line", { class: "g", x1: left, x2: wide - right, y1: line, y2: line });
+      add("text", { x: left - 7, y: line + 4, "text-anchor": "end" }, format(most * mark / 3));
     }
-    const addSection = (title, rows) => {
-      const sectionTitle = style(document.createElement("div"), {
-        margin: "10px 0 3px",
-        color: "var(--clive-accent,#d4f84a)",
-        font: "bold 12px system-ui, sans-serif",
-      });
-      sectionTitle.textContent = title;
-      body.appendChild(sectionTitle);
-      rows.forEach((row) => body.appendChild(makeClientUpdateRow(row[0], row[1], row[2])));
+    if (history.length < 2) { add("text", { x: (left + wide) / 2, y: high / 2, "text-anchor": "middle" }, "Collecting samples…"); return svg; }
+    const marks = Math.min(6, history.length - 1);
+    for (let mark = 0; mark <= marks; mark++) {
+      const index = Math.round(mark / marks * (history.length - 1));
+      add("line", { class: "g", x1: x(index), x2: x(index), y1: top, y2: floor });
+      add("text", { x: x(index), y: high - 6, "text-anchor": mark === marks ? "end" : "middle" }, new Date(history[index].ts).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" }));
+    }
+    for (const line of series) {
+      const points = history.map((point, index) => `${x(index).toFixed(1)},${y(point[line.key]).toFixed(1)}`).join(" ");
+      add("polygon", { points: `${left},${floor} ${points} ${wide - right},${floor}`, fill: line.color, "fill-opacity": "0.2" });
+      add("polyline", { points, fill: "none", stroke: line.color, "stroke-width": "2", "stroke-linejoin": "round" });
+    }
+    return svg;
+  }
+
+  function renderResourcePanel(body, payload) {
+    const make = operationsMake, tone = (node, color) => { node.style.setProperty("--c", color); return node; };
+    const host = payload.host || {}, cpu = payload.cpu || {}, memory = payload.memory || {}, disk = payload.disk, process = payload.process || {}, telemetry = payload.telemetry;
+    const card = (title, value, unit, share, color, text, note) => {
+      const box = tone(make("section", "rs-card"), color), big = make("div", "big", value), bar = make("div", "rs-bar"), fill = make("i");
+      if (unit) big.append(" ", make("small", "", unit));
+      fill.style.width = Math.max(0, Math.min(100, Number(share) || 0)) + "%";
+      bar.append(fill);
+      box.append(make("h4", "", title), big, bar, make("p", "", text));
+      if (note) box.title = note;
+      return box;
     };
-    addSection("Host", [
-      ["Machine", (host.hostname || "Unknown") + " (" + (host.arch || "unknown") + ")"],
-      ["CPU", (host.cpuCount || "?") + " cores" + (host.cpuModel ? " — " + host.cpuModel : "")],
-      ["Uptime", formatResourceDuration(host.uptimeSeconds)],
-    ]);
-    addSection("CPU", [
-      ["Utilization", formatResourcePercent(cpu.utilizationPercent), resourceTone(cpu.utilizationPercent)],
-      ["Host CPU steal", cpu.stealPercent == null ? "Unavailable" : formatResourcePercent(cpu.stealPercent)],
-      ["Normalized load", formatResourcePercent(cpu.normalizedLoadPercent), resourceTone(cpu.normalizedLoadPercent)],
-      ["Load average", Array.isArray(cpu.loadAverage) ? cpu.loadAverage.map((value) => Number(value).toFixed(2)).join(" / ") : "Unavailable"],
-    ]);
-    addSection("Memory", [
-      ["Used", formatResourceBytes(memory.usedBytes) + " / " + formatResourceBytes(memory.totalBytes), resourceTone(memory.usedPercent)],
-      ["Usage", formatResourcePercent(memory.usedPercent), resourceTone(memory.usedPercent)],
-      ["Available", formatResourceBytes(memory.availableBytes)],
-    ]);
-    addSection("Root disk", disk ? [
-      ["Used", formatResourceBytes(disk.usedBytes) + " / " + formatResourceBytes(disk.totalBytes), resourceTone(disk.usedPercent)],
-      ["Usage", formatResourcePercent(disk.usedPercent), resourceTone(disk.usedPercent)],
-      ["Available", formatResourceBytes(disk.availableBytes)],
-    ] : [["Status", "Unavailable"]]);
-    addSection("CaracAL process", [
-      ["Node", process.nodeVersion || "Unknown"],
-      ["PID", String(process.pid || "Unknown")],
-      ["Resident memory", formatResourceBytes(process.rssBytes)],
-      ["Heap", formatResourceBytes(process.heapUsedBytes) + " / " + formatResourceBytes(process.heapTotalBytes)],
-    ]);
+    const load = Array.isArray(cpu.loadAverage) ? cpu.loadAverage.map((value) => Number(value).toFixed(2)).join(" / ") : "unavailable", cards = make("div", "rs-cards");
+    cards.append(
+      card("CPU utilization", formatResourcePercent(cpu.utilizationPercent), "", cpu.utilizationPercent, resourceTone(cpu.utilizationPercent), `${host.cpuCount || "?"} cores · Steal ${cpu.stealPercent == null ? "unknown" : formatResourcePercent(cpu.stealPercent)} · Load ${load}`, "Load for each core: " + formatResourcePercent(cpu.normalizedLoadPercent)),
+      card("Memory", formatResourcePercent(memory.usedPercent), "", memory.usedPercent, resourceTone(memory.usedPercent), `${formatResourceBytes(memory.usedBytes)} / ${formatResourceBytes(memory.totalBytes)} · ${formatResourceBytes(memory.availableBytes)} free`),
+      disk ? card("Root disk", formatResourcePercent(disk.usedPercent), "", disk.usedPercent, resourceTone(disk.usedPercent), `${formatResourceBytes(disk.usedBytes)} / ${formatResourceBytes(disk.totalBytes)} · ${formatResourceBytes(disk.availableBytes)} free`) : card("Root disk", "—", "", 0, "#98a1b6", "Unavailable"),
+      card("CaracAL process", formatResourceBytes(process.rssBytes), "RSS", process.heapUsedBytes / process.heapTotalBytes * 100, "#5fb0f5", `Heap ${formatResourceBytes(process.heapUsedBytes)} / ${formatResourceBytes(process.heapTotalBytes)} · Node ${process.nodeVersion || "?"} · PID ${process.pid || "?"}`));
+    const parts = [cards];
+    if (telemetry) {
+      const box = make("section", "rs-card"), pills = make("div", "rs-pills"), charts = make("div", "rs-charts"), history = Array.isArray(telemetry.history) ? telemetry.history : [], number = (value) => Number(value || 0).toLocaleString("en-US");
+      const rate = (value) => value >= 1048576 ? (value / 1048576).toFixed(1) + " MB/s" : value >= 1024 ? (value / 1024).toFixed(value >= 10240 ? 0 : 1) + " kB/s" : Math.round(value) + " B/s";
+      for (const [label, value, color] of [["Requests Sent", number(telemetry.totalRequests), "#4ade80"], ["Dropped", number(telemetry.droppedRequests), "#fbb03b"], ["Failed (5xx)", number(telemetry.failedRequests), "#f87171"], ["Avg Duration", Number(telemetry.avgDurationMs || 0).toFixed(1) + " ms", "#5fb0f5"]]) pills.append(tone(make("span", "rs-pill sq", label + ": " + value), color));
+      for (const [title, series, format] of [["Request Throughput (req/s)", [{ key: "acceptedPerSec", label: "Accepted", color: "#4ade80" }, { key: "sentPerSec", label: "Sent", color: "#2cc9d8" }], (value) => value.toFixed(value >= 10 ? 0 : 1) + " req/s"], ["Data Throughput", [{ key: "bytesPerSec", label: "Outbound", color: "#5fb0f5" }], rate]]) {
+        const chart = make("div"), head = make("header");
+        head.append(make("span", "", title), ...series.map((line) => tone(make("span", "rs-key", line.label), line.color)));
+        chart.append(head, resourceChart(history, series, format));
+        charts.append(chart);
+      }
+      box.append(make("h4", "", "HTTP telemetry (CaracAL+ dashboard)"), pills, charts);
+      parts.push(box);
+    }
+    const foot = make("div", "rs-host");
+    foot.append("Host: ", make("b", "", (host.hostname || "Unknown") + " (" + (host.arch || "unknown") + ")"), " · CPU: ", make("b", "", (host.cpuCount || "?") + " cores " + (host.cpuModel || "")), " · Uptime: ", make("b", "", formatResourceDuration(host.uptimeSeconds)));
+    body.replaceChildren(...parts, foot);
+    return Math.max(...[cpu.utilizationPercent, memory.usedPercent, disk?.usedPercent].map((value) => Number(value) || 0));
   }
 
   async function openResourcePanel() {
     closeResourcePanel();
-    const panel = style(document.createElement("section"), {
-      position: "fixed",
-      left: "50%",
-      top: "8vh",
-      transform: "translateX(-50%)",
-      width: "min(720px, calc(100vw - 24px))",
-      maxHeight: "84vh",
-      overflowY: "auto",
-      zIndex: "2147483647",
-      boxSizing: "border-box",
-      padding: "12px",
-      border: "2px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
-      borderRadius: "6px",
-      background: "var(--clive-window,#10131b)",
-      color: "var(--clive-text,#eef1f8)",
-      boxShadow: "0 8px 32px rgba(0,0,0,.75)",
+    const make = operationsMake, panel = style(make("section"), {
+      position: "fixed", left: "max(12px, calc(50vw - 465px))", top: "7vh", width: "min(930px, calc(100vw - 24px))", maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden", zIndex: "2147483647", boxSizing: "border-box",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)", borderRadius: "var(--clive-radius,13px)", background: "var(--clive-window,#10131b)", color: "var(--clive-text,#eef1f8)", boxShadow: "0 24px 70px rgba(0,0,0,.62)", font: "13px system-ui, sans-serif",
     });
     panel.id = RESOURCE_PANEL_ID;
-    const header = style(document.createElement("div"), {
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: "10px",
-      marginBottom: "8px",
-    });
-    const title = style(document.createElement("div"), {
-      color: "var(--clive-accent,#d4f84a)",
-      font: "bold 15px system-ui, sans-serif",
-    });
-    title.textContent = "Machine resources";
-    const close = settingsPanelButton("Close", closeResourcePanel, true);
-    header.append(title, close);
-    const status = style(document.createElement("div"), {
-      minHeight: "16px",
-      margin: "0 2px 4px",
-      color: "var(--clive-muted,#98a1b6)",
-      font: "11px system-ui, sans-serif",
-    });
-    const body = document.createElement("div");
-    panel.append(header, status, body);
+    panel.style.setProperty("--rs-line", "color-mix(in srgb,var(--clive-text,#eef1f8) 17%,transparent)");
+    const header = make("div", "rs-head"), pill = make("span", "rs-pill dot", "Reading…"), when = make("span", "rs-when"), pause = make("button", "", "⏸ Pause"), close = make("button", "", "× Close"), body = make("div", "rs-body");
+    let paused = false, level = 0;
+    pause.type = close.type = "button";
+    close.addEventListener("click", closeResourcePanel);
+    header.append(make("strong", "", "Machine resources"), pill, when, pause, close);
+    panel.append(make("style", "", RESOURCE_STYLE), header, body);
     document.body.appendChild(panel);
-    resizableWindow(panel, header, "caracal-window-resources");
+    resizableWindow(panel, header, "caracal-window-machine");
+    const say = (text, color) => { pill.textContent = text; pill.style.setProperty("--c", color); };
+    const state = () => paused ? say("PAUSED", "#98a1b6") : level >= 90 ? say("CRITICAL · 5s refresh", "#f87171") : level >= 75 ? say("BUSY · 5s refresh", "#fbb03b") : say("HEALTHY · 5s refresh", "#4ade80");
     const refresh = async () => {
       try {
         const response = await fetch(RESOURCE_ENDPOINT, { cache: "no-store" });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Resource information is unavailable");
-        renderResourcePanel(body, payload);
-        status.textContent = "Updated " + new Date(payload.checkedAtUtc || Date.now()).toLocaleTimeString() + " — refreshes every 5 seconds.";
-        status.style.color = "var(--clive-muted,#98a1b6)";
+        level = renderResourcePanel(body, payload);
+        when.textContent = "Updated " + new Date(payload.checkedAtUtc || Date.now()).toLocaleTimeString();
+        state();
       } catch (error) {
-        status.textContent = error && error.message ? error.message : String(error);
-        status.style.color = "#ffadad";
+        say("NO ANSWER", "#f87171");
+        when.textContent = error && error.message ? error.message : String(error);
       }
     };
+    pause.addEventListener("click", () => { paused = !paused; pause.textContent = paused ? "▶ Resume" : "⏸ Pause"; state(); if (!paused) refresh(); });
     await refresh();
-    resourceRefreshTimer = window.setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+    resourceRefreshTimer = window.setInterval(() => { if (!document.hidden && !paused) refresh(); }, 5000);
   }
 
   function characterRealm(nameElement) {
@@ -17380,7 +17194,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-157";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-158";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

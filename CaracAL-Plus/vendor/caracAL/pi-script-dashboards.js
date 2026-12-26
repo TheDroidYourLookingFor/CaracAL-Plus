@@ -333,6 +333,7 @@
       { key: "dailyCave", label: "Run the daily cave (Cave of Many Dreams)", type: "boolean" },
       { key: "joinLiveEvents", label: "Join live events (Snowman, A/B Testing etc.)", type: "boolean" },
       { key: "grinchHop", label: "Hop servers for the Grinch (needs Grinch ticked)", type: "boolean" },
+      { key: "bossPvpServers", label: "Bosses on PvP servers too (players can kill you there)", type: "boolean" },
       { key: "witchCipher", label: "Witch's Cipher first (gathers its ingredients before hunts)", type: "boolean" },
       { key: "monsterHuntsEnabled", label: "Take Daisy's Monster Hunts", type: "boolean" },
       { key: "monsterHuntMaxMs", label: "Longest hunt to attempt", min: 5, max: 28, step: 1, factor: 60000, unit: "min" },
@@ -466,7 +467,7 @@
     preferredKillSeconds: 2.5, maxQuickKillSeconds: 45,
     minimumKillsBeforePromotion: 5, maximumProgressionHpMultiplier: 8, requiredReadyMembers: 3,
     minimumCombatMembers: 2, allowMultiTargetSkills: false, pullPressureVeto: false,
-    joinLiveEvents: true, grinchHop: true, witchCipher: true, dailyCave: true, enableWarcry: true, enablePriestRevive: true, minimumPullHpRatio: 0.70,
+    joinLiveEvents: true, grinchHop: true, bossPvpServers: false, witchCipher: true, dailyCave: true, enableWarcry: true, enablePriestRevive: true, minimumPullHpRatio: 0.70,
     healBelow: 0.90, priestHealingReserveMp: 400, allowPriestAbsorb: false,
     potionHpBelow: 0.95, potionMpBelow: 0.80, retreatBelow: 0.22,
     potionRestockAt: 1500, potionTarget: 5000,
@@ -523,9 +524,9 @@
   let merchantLootDraft = {};
   let merchantPontySearch = "";
   let merchantPontyDraft = null;
+  let merchantPontyShow = "all";
   let merchantPontyDraftScanAll = false;
   let merchantPontyDraftLimits = { dayLimit: 0, keepGold: 0, sweepMinutes: 15 };
-  let merchantPontyView = "items";
   let trioHuntSubView = "quick";
   /** Early, mid and end game sets: single target first, then AOE where the class has its own. "-" is an empty slot. */
   function gearTierGuide() { return {
@@ -1551,39 +1552,6 @@
          #${WINDOW_ID} .m3-actions .m3-primary{background:var(--gx-tint);color:var(--gx-lime);border:1px solid var(--gx-lime)}
           #${WINDOW_ID} .m3-actions .m3-secondary{background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge)}
           #${WINDOW_ID} .pi-merchant-loot-window .pi-content{padding:0 10px 12px}
-          #${WINDOW_ID} .pi-merchant-ponty-window .pi-content{padding:0 10px 12px}
-          #${WINDOW_ID}.pi-merchant-ponty-window{display:flex;flex-direction:column}
-          #${WINDOW_ID}.pi-merchant-ponty-window .pi-content{height:auto;flex:1 1 auto;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-          #${WINDOW_ID}.pi-merchant-ponty-window .m3-ponty-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-          #${WINDOW_ID}.pi-merchant-ponty-window{border-color:#a56dcc;box-shadow:0 0 30px rgba(165,109,204,.25)}
-          #${WINDOW_ID}.pi-merchant-ponty-window .pi-head{background:linear-gradient(135deg,#30264a,var(--gx-bg))}
-          #${WINDOW_ID}.pi-merchant-ponty-window .pi-title{color:#e6c9ff}
-          #${WINDOW_ID} .m3-ponty-body{padding:12px;color:var(--gx-text);font:11px var(--gx-font)}
-          #${WINDOW_ID} .m3-ponty-help{color:var(--gx-dim);font-size:9px;line-height:1.4;margin:0 0 9px}
-          #${WINDOW_ID} .m3-ponty-scan{display:flex;align-items:flex-start;gap:6px;color:var(--gx-text);font-size:10px;line-height:1.35;margin:0 0 9px}
-          #${WINDOW_ID} .m3-ponty-scan input{accent-color:#a56dcc;margin-top:1px}
-          #${WINDOW_ID} .m3-ponty-search{width:100%;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:6px;font:11px var(--gx-font);margin-bottom:6px}
-          #${WINDOW_ID} .m3-ponty-picker{display:flex;gap:6px;align-items:center}
-          #${WINDOW_ID} .m3-ponty-picker select{flex:1;min-width:0;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:6px;font:10px var(--gx-font)}
-          #${WINDOW_ID} .m3-ponty-add,#${WINDOW_ID} .m3-ponty-remove{background:#30264a;color:#e6c9ff;border:1px solid #a56dcc;border-radius:4px;padding:6px 9px;cursor:pointer;font:600 10px var(--gx-font);white-space:nowrap}
-          #${WINDOW_ID} .m3-ponty-remove{background:var(--gx-card);color:#ffb0b0;border-color:#8a5252;padding:4px 7px}
-          #${WINDOW_ID} .m3-ponty-count{color:var(--gx-text);font-size:10px;margin:9px 0 5px}
-          #${WINDOW_ID} .m3-ponty-list{flex:1 1 auto;min-height:0;border:1px solid var(--gx-edge);border-radius:4px;background:var(--gx-bg);overflow-y:auto}
-          #${WINDOW_ID} .m3-ponty-selected-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--gx-edge);padding:7px 8px}
-          #${WINDOW_ID} .m3-ponty-selected-row:last-child{border-bottom:0}
-          #${WINDOW_ID} .m3-ponty-selected-row.is-always{background:rgba(165,109,204,.14)}
-          #${WINDOW_ID} .m3-ponty-settings{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 7px;flex-shrink:0}
-          #${WINDOW_ID} .m3-ponty-setting{display:flex;align-items:center;gap:6px;color:var(--gx-dim);font-size:9px}
-          #${WINDOW_ID} .m3-ponty-selected-row .m3-ponty-setting{flex-direction:column;align-items:flex-start;gap:2px}
-          #${WINDOW_ID} .m3-ponty-box{width:82px;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:4px 6px;font:11px var(--gx-font)}
-          #${WINDOW_ID} .m3-ponty-box:disabled{opacity:.35}
-          #${WINDOW_ID} .m3-ponty-always{display:flex;align-items:center;gap:4px;color:#e6c9ff;font-size:9px;cursor:pointer}
-          #${WINDOW_ID} .m3-ponty-list{min-height:120px}
-          #${WINDOW_ID}.pi-merchant-ponty-window .m3-ponty-body{overflow:auto}
-          #${WINDOW_ID} .m3-ponty-selected-copy{flex:1;min-width:0}
-          #${WINDOW_ID} .m3-ponty-name{color:var(--gx-text)}
-          #${WINDOW_ID} .m3-ponty-id{display:block;color:var(--gx-dim);font-size:8px;margin-top:2px}
-           #${WINDOW_ID} .m3-ponty-empty{padding:10px;color:var(--gx-dim);font-size:10px}
            #${WINDOW_ID} .pi-merchant-upgrade-window .pi-content{padding:0 10px 12px}
            #${WINDOW_ID} .m3-upgrade-body{padding:12px;color:var(--gx-text);font:11px var(--gx-font)}
            #${WINDOW_ID} .m3-upgrade-help{color:var(--gx-dim);font-size:10px;line-height:1.45;margin-bottom:10px}
@@ -1636,19 +1604,6 @@
            #${WINDOW_ID} .m4-button.gold{background:#3d3218;color:#ffe093;border-color:#d6a844}
            #${WINDOW_ID} .m4-button.red{background:#3b1e27;color:#ff9eac;border-color:#c55a6b}
            @media(max-width:620px){#${WINDOW_ID} .m4-grid,#${WINDOW_ID} .m4-ann-status{grid-template-columns:1fr}}
-           #${WINDOW_ID} .m3-plog{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:10px 12px;color:var(--gx-text);font:11px var(--gx-font)}
-          #${WINDOW_ID} .m3-plog-bar{display:flex;gap:6px;align-items:center;margin-bottom:6px}
-          #${WINDOW_ID} .m3-plog-bar select{flex:1;min-width:0;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:5px;font:10px var(--gx-font)}
-          #${WINDOW_ID} .m3-plog-btn{background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:5px 9px;cursor:pointer;font:600 10px var(--gx-font);white-space:nowrap}
-          #${WINDOW_ID} .m3-plog-btn.m3-plog-danger{color:#ffb0b0;border-color:#8a5252}
-          #${WINDOW_ID} .m3-plog-stats{color:var(--gx-dim);font-size:9px;line-height:1.4;margin:0 0 7px}
-          #${WINDOW_ID} .m3-plog-row{border:1px solid var(--gx-edge);border-left-width:3px;border-radius:4px;background:var(--gx-bg);padding:6px 8px;margin-bottom:6px}
-          #${WINDOW_ID} .m3-plog-row-ok{border-left-color:#66dd66}#${WINDOW_ID} .m3-plog-row-error{border-left-color:#ff8a8a}#${WINDOW_ID} .m3-plog-row-warn{border-left-color:#f0c766}#${WINDOW_ID} .m3-plog-row-event{border-left-color:#a56dcc}#${WINDOW_ID} .m3-plog-row-quiet{border-left-color:var(--gx-edge)}
-          #${WINDOW_ID} .m3-plog-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:2px;color:var(--gx-dim);font-size:9px}
-          #${WINDOW_ID} .m3-plog-time{color:var(--gx-text)}.m3-plog-tag,.m3-plog-server,.m3-plog-count{border:1px solid var(--gx-edge);border-radius:3px;padding:0 4px}.m3-plog-server{color:#e6c9ff;border-color:#a56dcc}.m3-plog-count{color:#f0c766;border-color:#8a7440}
-          #${WINDOW_ID} .m3-plog-main{color:var(--gx-text);line-height:1.35}#${WINDOW_ID} .m3-plog-row-quiet .m3-plog-main{color:var(--gx-dim)}
-          #${WINDOW_ID} .m3-plog-line{color:var(--gx-dim);font-size:10px;line-height:1.4;margin-top:2px;word-break:break-word}#${WINDOW_ID} .m3-plog-line b{color:var(--gx-dim);font-weight:600}#${WINDOW_ID} .m3-plog-line.m3-plog-ok{color:#8fe08f}#${WINDOW_ID} .m3-plog-line.m3-plog-error{color:#ffb0b0}#${WINDOW_ID} .m3-plog-line.m3-plog-warn{color:#f0d488}
-          #${WINDOW_ID} .m3-plog-empty{padding:10px;color:var(--gx-dim);font-size:10px}
          #${WINDOW_ID} .merchant-log-body{padding:12px;color:var(--gx-text);font:11px var(--gx-font)}
          #${WINDOW_ID} .merchant-log-toolbar{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}
          #${WINDOW_ID} .merchant-log-toolbar select,#${WINDOW_ID} .merchant-log-toolbar input{width:100%;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:6px;font:11px var(--gx-font)}
@@ -2022,7 +1977,7 @@
        #${WINDOW_ID}.gx-window .gx-btn.link{border-color:transparent;background:none;color:var(--gx-dim);padding-inline:8px}
        #${WINDOW_ID}.gx-window .gx-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
        #${WINDOW_ID}.gx-window .gx-switch{display:inline-flex;align-items:center;gap:9px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-align:left}
-       #${WINDOW_ID}.gx-window .gx-switch>i{flex:none;position:relative;width:36px;height:20px;border-radius:99px;background:var(--gx-card);transition:background .15s}#${WINDOW_ID}.gx-window .gx-switch>i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#aab2c5;transition:left .15s}
+       #${WINDOW_ID}.gx-window .gx-switch>i{flex:none;position:relative;width:36px;height:20px;border-radius:99px;background:rgba(148,163,196,.24);transition:background .15s}#${WINDOW_ID}.gx-window .gx-switch>i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#aab2c5;transition:left .15s}
        #${WINDOW_ID}.gx-window .gx-switch.on>i{background:#22c07a}#${WINDOW_ID}.gx-window .gx-switch.on>i::after{left:18px;background:#fff}
        #${WINDOW_ID}.gx-window .gx-select,#${WINDOW_ID}.gx-window .gx-input{box-sizing:border-box;padding:8px 11px;border:1px solid rgba(148,163,196,.3);border-radius:8px;background:rgba(5,7,12,.45);color:var(--gx-text);font:14px/1.3 var(--gx-font)}
        #${WINDOW_ID}.gx-window .gx-select option{background:var(--gx-card);color:#fff}
@@ -2065,6 +2020,30 @@
        #${WINDOW_ID}.gx-window .ul-forge{display:flex;align-items:center;justify-content:center;gap:16px;padding:8px 0 4px}#${WINDOW_ID}.gx-window .ul-forge .to{position:relative;border:2px solid #f0c14b;box-shadow:0 0 18px rgba(240,193,75,.35)}
        #${WINDOW_ID}.gx-window .ul-forge .to>b{position:absolute;right:4px;bottom:4px;padding:1px 6px;border-radius:5px;border:1px solid #f0c14b;background:#1a1608;color:#ffd978;font-size:13px}
        #${WINDOW_ID}.gx-window .ul-forge>span{color:#f0c14b;font-size:30px;line-height:1}
+       #${WINDOW_ID}.gx-window .gx-side .gx-switch{font:600 13px/1.2 var(--gx-font);color:var(--gx-text)}#${WINDOW_ID}.gx-window .gx-line-tabs{display:flex;gap:4px;border-bottom:1px solid var(--gx-line)}#${WINDOW_ID}.gx-window .gx-line-tabs>button{position:relative;padding:9px 12px 11px;border:0;background:none;color:var(--gx-dim);font:600 14px/1.2 var(--gx-font);white-space:nowrap;cursor:pointer}#${WINDOW_ID}.gx-window .gx-line-tabs>button:hover{color:var(--gx-text)}#${WINDOW_ID}.gx-window .gx-line-tabs>button.on{color:var(--gx-lime)}#${WINDOW_ID}.gx-window .gx-line-tabs>button.on::after{content:"";position:absolute;inset:auto 0 -1px;height:2px;border-radius:2px;background:var(--gx-lime)}
+       #${WINDOW_ID}.gx-window .gx-line-tabs b{margin-left:6px;padding:1px 8px;border-radius:99px;background:rgba(148,163,196,.18);font-size:12px}#${WINDOW_ID}.gx-window .gx-line-tabs .on b{background:var(--gx-lime);color:var(--gx-ink)}
+       #${WINDOW_ID}.gx-window .gx-chips{display:flex;flex-wrap:wrap;gap:3px;padding:3px;border:1px solid var(--gx-line);border-radius:9px;background:rgba(148,163,196,.08)}#${WINDOW_ID}.gx-window .gx-chips>button{padding:6px 10px;border:0;border-radius:6px;background:none;color:var(--gx-dim);font:600 13px/1.2 var(--gx-font);white-space:nowrap;cursor:pointer}#${WINDOW_ID}.gx-window .gx-chips>button.on{background:rgba(148,163,196,.26);color:var(--gx-text)}#${WINDOW_ID}.gx-window .gx-chips b{margin-left:6px;padding:1px 6px;border-radius:5px;background:rgba(148,163,196,.18);font-size:11.5px}
+       #${WINDOW_ID}.gx-window [hidden]{display:none!important}
+       #${WINDOW_ID}.gx-window .pt-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;flex-shrink:0}#${WINDOW_ID}.gx-window .pt-card{display:grid;gap:9px;align-content:start;padding:12px 13px;border:1px solid var(--gx-line);border-radius:9px;background:var(--gx-card)}#${WINDOW_ID}.gx-window .pt-card>span{color:var(--gx-dim);font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}#${WINDOW_ID}.gx-window .pt-card>small{color:var(--gx-dim);font-size:12.5px}#${WINDOW_ID}.gx-window .pt-card>small b{color:#fbbf4a;font-weight:600}
+       #${WINDOW_ID}.gx-window .pt-field{display:flex;align-items:center;gap:6px;min-width:0;padding:0 11px;border:1px solid var(--gx-line);border-radius:7px;background:color-mix(in srgb,var(--gx-bg) 70%,#000 18%);color:var(--gx-dim);font-size:13px;white-space:nowrap}#${WINDOW_ID}.gx-window .pt-field:focus-within{border-color:var(--gx-lime)}#${WINDOW_ID}.gx-window .pt-field:has(input:disabled){opacity:.45}
+       #${WINDOW_ID}.gx-window .pt-field input{flex:1;width:100%;min-width:0;padding:8px 0;border:0!important;outline:0;background:none!important;color:var(--gx-text);font:600 13.5px/1.2 var(--gx-font)}#${WINDOW_ID}.gx-window .pt-field input::placeholder{color:var(--gx-dim);font-weight:400;opacity:.85}#${WINDOW_ID}.gx-window .pt-field input::-webkit-inner-spin-button{display:none}
+       #${WINDOW_ID}.gx-window .pt-last{display:flex;align-items:center;gap:9px;flex-shrink:0;padding:10px 13px;border:1px solid rgba(34,192,122,.45);border-radius:8px;background:rgba(34,192,122,.14);color:var(--gx-text);font-size:13.5px}#${WINDOW_ID}.gx-window .pt-last::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:#34d399}#${WINDOW_ID}.gx-window .pt-last>span{flex:1;min-width:0}#${WINDOW_ID}.gx-window .pt-last b{color:#34d399}#${WINDOW_ID}.gx-window .pt-last button{border:0;background:none;color:#34d399;font:600 13.5px var(--gx-font);cursor:pointer;white-space:nowrap}
+       #${WINDOW_ID}.gx-window .pt-find{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;flex-shrink:0}#${WINDOW_ID}.gx-window .pt-find .gx-btn{border-color:var(--gx-lime);color:var(--gx-lime);background:none}
+       #${WINDOW_ID}.gx-window .pt-more{flex-shrink:0;max-height:210px;overflow:auto;border:1px solid var(--gx-lime);border-radius:9px;background:var(--gx-card)}#${WINDOW_ID}.gx-window .pt-more>button{display:flex;align-items:center;gap:10px;width:100%;padding:6px 12px;border:0;border-bottom:1px solid var(--gx-line);background:none;color:var(--gx-text);font:600 13.5px var(--gx-font);text-align:left;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 41px}#${WINDOW_ID}.gx-window .pt-more>button:hover{background:color-mix(in srgb,var(--gx-lime) 14%,transparent)}#${WINDOW_ID}.gx-window .pt-more small{flex:1;color:var(--gx-dim);font-weight:400}#${WINDOW_ID}.gx-window .pt-more i{color:var(--gx-lime);font-style:normal}
+       #${WINDOW_ID}.gx-window .pt-list{flex-shrink:0;border:1px solid var(--gx-line);border-radius:10px;overflow:clip;background:var(--gx-card)}#${WINDOW_ID}.gx-window .pt-row{display:grid;grid-template-columns:36px minmax(120px,1fr) 142px 152px 92px 32px;gap:11px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--gx-line);border-left:3px solid transparent}#${WINDOW_ID}.gx-window .pt-row:last-child{border-bottom:0}#${WINDOW_ID}.gx-window .pt-row.is-always{border-left-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 13%,transparent)}#${WINDOW_ID}.gx-window .pt-row strong{display:block;overflow:hidden;font-size:14.5px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID}.gx-window .pt-row small{color:var(--gx-dim);font-size:12.5px}#${WINDOW_ID}.gx-window .pt-row .gx-switch{font-size:13px}#${WINDOW_ID}.gx-window .pt-row .gx-switch.on>i{background:var(--gx-lime)}
+       #${WINDOW_ID}.gx-window .pt-bin{width:30px;height:30px;padding:0;border:0;border-radius:7px;background:none;color:var(--gx-dim);font-size:15px;cursor:pointer}#${WINDOW_ID}.gx-window .pt-bin:hover{background:rgba(239,68,68,.18);color:#fb8585}
+       #${WINDOW_ID}.gx-window .pt-log{display:grid;gap:3px;flex-shrink:0;padding:9px 13px;border:1px solid var(--gx-line);border-left:3px solid var(--gx-dim);border-radius:8px;background:var(--gx-card);font-size:13.5px;content-visibility:auto;contain-intrinsic-size:auto 62px}#${WINDOW_ID}.gx-window .pt-log.ok{border-left-color:#34d399;background:color-mix(in srgb,#34d399 9%,var(--gx-card))}#${WINDOW_ID}.gx-window .pt-log.error{border-left-color:#f87171}#${WINDOW_ID}.gx-window .pt-log.warn{border-left-color:#fbbf4a}#${WINDOW_ID}.gx-window .pt-log.event{border-left-color:var(--gx-lime)}#${WINDOW_ID}.gx-window .pt-log.quiet{color:var(--gx-dim)}#${WINDOW_ID}.gx-window .pt-log small{color:var(--gx-dim);font-size:12.5px;overflow-wrap:anywhere}#${WINDOW_ID}.gx-window .pt-log small.ok{color:#6ee7b7}#${WINDOW_ID}.gx-window .pt-log small.error{color:#fb8585}#${WINDOW_ID}.gx-window .pt-log small.warn{color:#fbc84f}
+       @media(max-width:760px){#${WINDOW_ID}.gx-window .pt-cards{grid-template-columns:1fr}#${WINDOW_ID}.gx-window .pt-find{grid-template-columns:minmax(0,1fr) auto}#${WINDOW_ID}.gx-window .pt-row{grid-template-columns:36px minmax(0,1fr) 32px}#${WINDOW_ID}.gx-window .pt-row>:nth-child(n+3):nth-child(-n+5){grid-column:2}#${WINDOW_ID}.gx-window .pt-row>.pt-bin{grid-area:1/3}}
+       #${WINDOW_ID}.gx-window .wm-chips{display:flex;flex-wrap:wrap;gap:7px;padding-bottom:12px;border-bottom:1px solid var(--gx-line)}#${WINDOW_ID}.gx-window .wm-chips>button{padding:7px 13px;border:1px solid var(--gx-line);border-radius:99px;background:rgba(148,163,196,.12);color:var(--gx-dim);font:600 13px/1.2 var(--gx-font);cursor:pointer}#${WINDOW_ID}.gx-window .wm-chips>button.on{border-color:var(--gx-lime);background:var(--gx-lime);color:var(--gx-ink)}
+       #${WINDOW_ID}.gx-window .wm-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,28%);flex:1;min-height:0}#${WINDOW_ID}.gx-window .wm-map{position:relative;min-width:0;min-height:260px;margin:13px 0 14px 18px;border:1px solid var(--gx-line);border-radius:9px;overflow:hidden;background:#0b1116}#${WINDOW_ID}.gx-window .wm-map>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+       #${WINDOW_ID}.gx-window .wm-float{position:absolute;z-index:1;display:flex;gap:4px;align-items:center;padding:4px;border-radius:8px;background:rgba(13,16,25,.84);color:#dfe4ef;font-size:12.5px;box-shadow:0 2px 10px rgba(0,0,0,.4)}#${WINDOW_ID}.gx-window .wm-float>button{padding:5px 9px;border:0;border-radius:6px;background:rgba(148,163,196,.17);color:#b9c1d3;font:600 12.5px/1.25 var(--gx-font);cursor:pointer}#${WINDOW_ID}.gx-window .wm-float>button.on{color:#fff;background:rgba(148,163,196,.36)}#${WINDOW_ID}.gx-window .wm-float>button.go{background:var(--gx-lime);color:var(--gx-ink)}#${WINDOW_ID}.gx-window .wm-float>b{min-width:44px;text-align:center}#${WINDOW_ID}.gx-window .wm-float.tl{left:9px;top:9px}#${WINDOW_ID}.gx-window .wm-float.tr{right:9px;top:9px}#${WINDOW_ID}.gx-window .wm-float.bl{left:9px;bottom:9px;padding:6px 11px;color:#a7b0c4;pointer-events:none}#${WINDOW_ID}.gx-window .wm-float.bl b{color:#fff;font-weight:600}
+       #${WINDOW_ID}.gx-window .wm-side{display:flex;flex-direction:column;gap:7px;min-height:0;overflow:auto;padding:14px 16px 14px 14px;scrollbar-width:thin;scrollbar-color:#4a5268 transparent}#${WINDOW_ID}.gx-window .wm-side h4{margin:3px 0 1px;color:var(--gx-dim);font:600 12px/1.3 var(--gx-font);letter-spacing:.05em;text-transform:uppercase}#${WINDOW_ID}.gx-window .wm-side h4:not(:first-child){margin-top:10px}
+       #${WINDOW_ID}.gx-window .wm-spot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:1px 8px;align-items:center;flex-shrink:0;width:100%;padding:8px 11px;border:1px solid var(--gx-line);border-radius:8px;background:var(--gx-card);color:var(--gx-text);font:600 13.5px/1.35 var(--gx-font);text-align:left;cursor:pointer}#${WINDOW_ID}.gx-window .wm-spot:hover{border-color:rgba(148,163,196,.55)}#${WINDOW_ID}.gx-window .wm-spot.pick{border-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 13%,var(--gx-card))}#${WINDOW_ID}.gx-window .wm-spot>i{width:8px;height:8px;border-radius:50%;background:var(--c)}#${WINDOW_ID}.gx-window .wm-spot>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID}.gx-window .wm-spot>small{grid-column:2/-1;color:var(--gx-dim);font-size:12px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID}.gx-window .wm-spot>code{color:var(--gx-dim);font:11.5px ui-monospace,Consolas,monospace}#${WINDOW_ID}.gx-window .wm-spot.zone{grid-template-columns:minmax(0,1fr) auto}#${WINDOW_ID}.gx-window .wm-spot.zone>small{grid-column:1/-1}
+       @media(max-width:760px){#${WINDOW_ID}.gx-window .wm-main{grid-template-columns:1fr;overflow:auto}#${WINDOW_ID}.gx-window .wm-map{margin:12px;min-height:46vh}}
+       #${WINDOW_ID}.gx-window .gl-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:13px;align-items:start}#${WINDOW_ID}.gx-window .gl-col{display:grid;gap:6px;min-width:0;padding:11px;border:1px solid var(--gx-line);border-top:3px solid var(--c);border-radius:10px;background:linear-gradient(color-mix(in srgb,var(--c) 9%,var(--gx-card)),var(--gx-card) 74px)}#${WINDOW_ID}.gx-window .gl-who{display:flex;align-items:center;gap:9px;min-width:0}#${WINDOW_ID}.gx-window .gl-who div{min-width:0}#${WINDOW_ID}.gx-window .gl-who strong{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID}.gx-window .gl-who small{color:var(--gx-dim);font-size:12.5px}
+       #${WINDOW_ID}.gx-window .gl-facts{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:2px 8px;padding:7px 9px;margin-bottom:3px;border:1px solid var(--gx-line);border-radius:7px;background:color-mix(in srgb,var(--gx-bg) 55%,transparent);font:11.5px/1.45 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--gx-dim)}#${WINDOW_ID}.gx-window .gl-facts b{color:var(--gx-text);font-weight:600}
+       #${WINDOW_ID}.gx-window .gl-slot{display:grid;grid-template-columns:26px minmax(0,1fr) auto auto;gap:6px;align-items:center;min-height:26px;padding:4px 8px;border:1px solid var(--gx-line);border-radius:7px;background:color-mix(in srgb,var(--gx-bg) 45%,transparent);font-size:13px}#${WINDOW_ID}.gx-window .gl-slot>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID}.gx-window .gl-slot.none{border-style:dashed;color:var(--gx-dim);opacity:.75}#${WINDOW_ID}.gx-window .gl-slot.gap{border-color:#fbbf4a;background:rgba(251,191,74,.1)}#${WINDOW_ID}.gx-window .gl-slot>small{grid-column:2/-1;margin-top:-3px;color:#fbbf4a;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID}.gx-window .gl-stat{padding:1px 6px;border-radius:5px;background:rgba(148,163,196,.17);color:var(--gx-dim);font-size:11px;text-transform:uppercase}
+       #${WINDOW_ID}.gx-window .gl-plus{--c:#8b93a8;padding:1px 6px;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);border-radius:5px;background:color-mix(in srgb,var(--c) 18%,transparent);color:color-mix(in srgb,var(--c) 82%,var(--gx-text));font:600 12px/1.35 ui-monospace,Consolas,monospace}
        @media(max-width:860px){#${WINDOW_ID}.gx-window .gx-two{grid-template-columns:1fr}#${WINDOW_ID}.gx-window .lp-row{grid-template-columns:20px 34px minmax(0,1fr)}#${WINDOW_ID}.gx-window .lp-row>:nth-child(n+4){grid-column:3}#${WINDOW_ID}.gx-window .lp-head{display:none}#${WINDOW_ID}.gx-window .lp-acts{flex-wrap:wrap}}
        #${WINDOW_ID}:not(.gx-window){background:var(--gx-bg)!important;color:var(--gx-text);border:1px solid rgba(148,163,196,.32)!important;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.62)!important;font-family:var(--gx-font)}
        #${WINDOW_ID}:not(.gx-window) .pi-head{padding:12px 16px!important;border-radius:0!important;background:none!important;border-bottom:1px solid var(--gx-line)!important}
@@ -2167,7 +2146,6 @@
     addStyle(panel);
     const header = make("div", { class: "pi-head" });
     const heading = make("div", { class: "pi-title", text: title });
-    const pontyViewButton = merchantPonty ? themedButton("PONTY LOG", () => { merchantPontyView = merchantPontyView === "log" ? "items" : "log"; heading.textContent = merchantPontyView === "log" ? "Merchant V3 Ponty Log" : "Merchant V3 Ponty Items"; pontyViewButton.textContent = merchantPontyView === "log" ? "PONTY ITEMS" : "PONTY LOG"; renderActive(panel); }) : null;
     const refresh = themedButton("REFRESH", () => { if (unsavedIn(panel.dataset.piDashboardId)) { statusNode(panel, "Unsaved changes are waiting. Apply or reset them before refreshing.", true); return; } loadAndRender(panel); });
     const close = themedButton("×", () => { panel.remove(); stopRefresh(panel); });
     refresh.className += " pi-refresh-control"; refresh.title = "Refresh"; close.title = "Close";
@@ -2197,7 +2175,7 @@
       heading.textContent = "TRIO STATS";
       header.append(heading, headerAction("📈 GRAPHS", "Open Trio graphs in CaracAL+", () => openDashboard("trio-graphs")), close);
     } else {
-      header.append(heading, ...(pontyViewButton ? [pontyViewButton] : []), ...(companionPanel ? [] : [refresh]), close);
+      header.append(heading, ...(companionPanel ? [] : [refresh]), close);
     }
     panel.append(header, make("div", { class: "pi-status", "data-pi-dashboard-status": "" }), make("div", { class: "pi-content", "data-pi-dashboard-content": "" }));
     let drag = null;
@@ -3686,7 +3664,7 @@
      activeDashboard = id; if (!Array.from(document.querySelectorAll("." + WINDOW_CLASS)).some((panel) => panel.dataset.piDashboardId !== id && dirtyWindows.has(panel.dataset.piDashboardId))) { settingsDirty = false; dirtyWindows.clear(); } else dirtyWindows.delete(id);
      if (id === "skills") selectedSkillId = null;
      if (id === "merchant-loot") { merchantLootSearch = ""; merchantLootTab = "all"; merchantLootDraft = {}; lootUi.chip = "all"; lootUi.picked.clear(); }
-     if (id === "merchant-ponty") { merchantPontySearch = ""; merchantPontyDraft = null; merchantPontyDraftScanAll = false; merchantPontyView = "items"; merchantPontyLogFilter = "all"; }
+     if (id === "merchant-ponty") { merchantPontySearch = ""; merchantPontyDraft = null; merchantPontyDraftScanAll = false; gxTab["merchant-ponty"] = "items"; merchantPontyShow = "all"; merchantPontyLogFilter = "all"; }
      if (id === "merchant-upgrade") merchantUpgradeDraft = null;
      const panel = makeDashboardWindow(dashboardTitle(id) + (charKey ? " — " + charKey : ""), id, charKey ? id + ":" + charKey : id);
      if (charKey) panel._targetCharacterName = charKey;
@@ -7288,16 +7266,33 @@
     (characterStateFor(MERCHANT_NAME)?.inventory?.slots || []).forEach(bump);
     return counts;
   }
-  /** Numbers that move by themselves. The rest of the window stays as it is, so scrolling and typing are never undone. */
+  const merchantPontySpentToday = () => (entry(MERCHANT_NAME + ".MerchantPontyLog.spent")?.value?.entries || []).filter((item) => Date.now() - Number(item?.at) < 864e5).reduce((sum, item) => sum + (Number(item.gold) || 0), 0);
+  const merchantPontyClock = (at) => new Date(Number(at)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  /** When the last sweep of all servers ended and the next one starts, for the title line. */
+  function merchantPontySweepText() {
+    const saved = isObject(merchantPontyContext().settings.ponty) ? merchantPontyContext().settings.ponty : {}, at = Number(entry(MERCHANT_NAME + ".MerchantPontyServerCycle.lastSweep")?.value?.at) || 0, running = entry(MERCHANT_NAME + ".MerchantPontyServerCycle.state")?.value;
+    if (running?.servers?.length) return "Sweeping: server " + Math.min(running.servers.length, number(running.index) + 1) + " of " + running.servers.length;
+    const next = at + Math.max(1, Number(saved.sweepMinutes) || 15) * 60000 - Date.now();
+    return (at ? "Last sweep " + merchantPontyClock(at) : "No sweep yet") + (saved.scanAllServers ? next > 0 ? " · Next " + Math.ceil(next / 60000) + "m" : " · Next one is due" : "");
+  }
+  function merchantPontyLastBuy() {
+    const runs = merchantPontyLogEntries().filter((record) => record.kind === "run"), last = runs.filter((record) => record.bought?.length).at(-1);
+    if (!last) return null;
+    const checks = runs.reduce((sum, record) => sum + (Number(record.count) || 1), 0), bought = runs.reduce((sum, record) => sum + (record.bought?.length || 0), 0);
+    return { text: last.bought.map((item) => merchantLootItemLabel(item.name) + (item.level ? " +" + item.level : "") + (Number(item.q) > 1 ? " ×" + item.q : "") + " for " + merchantPontyLogNumber(item.price) + " g").join(", ") + (last.server ? " on " + last.server : "") + " (" + clockText(Number(last.at)) + ")",
+      note: bought + " bought across " + formatNumber(checks) + " checks" };
+  }
+  /** Numbers that move by themselves. The rest of the buy list stays as it is, so scrolling and typing are never undone. */
   function merchantPontyTick(panel) {
-    const body = panel.querySelector(".m3-ponty-body");
+    const pill = panel.querySelector(".pt-sweep");
+    if (pill) pill.textContent = merchantPontySweepText();
+    const body = panel.querySelector(".pt-items");
     if (!body) return false;
-    const owned = merchantPontyOwned();
-    body.querySelectorAll("[data-ponty-owned]").forEach((node) => { node.textContent = "have " + formatNumber(owned[node.dataset.pontyOwned] || 0); });
-    const spent = (entry(MERCHANT_NAME + ".MerchantPontyLog.spent")?.value?.entries || []).filter((item) => Date.now() - Number(item?.at) < 864e5).reduce((sum, item) => sum + (Number(item.gold) || 0), 0);
-    body.querySelector(".m3-ponty-spent").textContent = "Spent in the last 24 hours: " + formatNumber(spent) + (merchantPontyDraftLimits.dayLimit ? " of " + formatNumber(merchantPontyDraftLimits.dayLimit) : "") + " gold (always-buy items not counted)";
-    const sweep = merchantPontyLogEntries().filter((record) => record.kind === "event").at(-1);
-    body.querySelector(".m3-ponty-sweep").textContent = sweep ? "Last sweep, " + new Date(Number(sweep.at)).toLocaleString() + ": " + sweep.text : "No server sweep logged yet.";
+    const owned = merchantPontyOwned(), buy = merchantPontyLastBuy(), strip = body.querySelector(".pt-last");
+    body.querySelectorAll("[data-ponty-owned]").forEach((node) => { node.textContent = "Have: " + formatNumber(owned[node.dataset.pontyOwned] || 0); });
+    body.querySelector(".pt-spent").textContent = merchantPontyShort(merchantPontySpentToday()).toUpperCase() + " g";
+    strip.hidden = !buy;
+    if (buy) strip.querySelector("span").replaceChildren(make("b", { text: "Last Buy: " }), buy.text + " · " + buy.note);
     return true;
   }
   function merchantPontyExportData() { return { type: MERCHANT_PONTY_EXPORT_TYPE, version: 2, exportedAt: new Date().toISOString(), ...merchantPontyDraftSettings() }; }
@@ -7359,65 +7354,157 @@
   function merchantPontyLogText(entries) {
     return entries.map((record) => new Date(Number(record.at) || Date.now()).toLocaleString() + " [" + (record.source || record.kind || "ponty") + "] " + merchantPontyLogSummary(record)).join("\n");
   }
-  function renderMerchantPontyItems(content, panel) {
-    const context = merchantPontyContext();
+  const gxLineTabs = (panel, id, list) => make("div", { class: "gx-line-tabs", role: "tablist" }, ...list.map(([tab, label, count]) => {
+    const button = make("button", { type: "button", role: "tab", class: gxTab[id] === tab ? "on" : "" }, label, count === undefined ? null : make("b", { text: String(count) }));
+    button.setAttribute("aria-selected", String(gxTab[id] === tab));
+    button.addEventListener("click", () => { gxTab[id] = tab; renderActive(panel); });
+    return button;
+  }));
+  const gxChips = (list, active, pick) => make("div", { class: "gx-chips" }, ...list.map(([id, label, count]) => {
+    const button = make("button", { type: "button", class: id === active ? "on" : "" }, label, count === undefined ? null : make("b", { text: String(count) }));
+    button.addEventListener("click", () => pick(id));
+    return button;
+  }));
+  /** What is known of Ponty on every server: the servers of the game, and what the log has about each. */
+  function merchantPontyServers() {
+    const rows = new Map(), row = (name) => { if (!rows.has(name)) rows.set(name, { name, at: 0, listings: null, checks: 0, bought: 0, gold: 0, players: null }); return rows.get(name); };
+    (Array.isArray(merchantLiveState?.servers) ? merchantLiveState.servers : []).forEach((server) => { row(SERVER_NAME(server.region, server.id)).players = server.players ?? null; });
+    merchantPontyLogEntries().filter((record) => record.kind === "run" && record.server).forEach((record) => {
+      const line = row(record.server), at = Number(record.lastAt || record.at) || 0;
+      line.checks += Number(record.count) || 1;
+      if (record.outcome === "ok" && at >= line.at) Object.assign(line, { at, listings: Number(record.listings) || 0 });
+      (record.bought || []).forEach((item) => { line.bought += 1; line.gold += Number(item.price) || 0; });
+    });
+    return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  function renderMerchantPonty(content, panel) {
+    const tab = gxTab["merchant-ponty"] ||= "items", context = merchantPontyContext();
     if (merchantPontyDraft === null) merchantPontyLoadDraft(context.settings.ponty);
-    const redraw = () => { settingsDirty = true; renderActive(panel); };
-    const body = make("div", { class: "m3-ponty-body" });
-    body.append(make("div", { class: "m3-ponty-help", text: "The Merchant buys the items below from Ponty and keeps them, within your limits. An empty box means no limit. Gold can be written as 500k, 25m or 1b. Ponty sells a stack only as a whole, so a stack that would go over a limit is left. If the bag is short of gold, he fetches it from the bank." }));
+    if (!merchantLiveState && !panel.pontyAsked) {
+      panel.pontyAsked = true;
+      readMerchantLiveState().then(() => { if (panel.isConnected && !dashboardEditorActive(panel)) renderActive(panel); }).catch(() => { });
+    }
+    gxSide(panel, make("span", { class: "gx-pill pt-sweep", text: merchantPontySweepText() }), gxButton("Sweep Now", () => sendMerchantAction(panel, "ponty"), "small"));
+    content.append(make("div", { class: "gx-top" }, gxLineTabs(panel, "merchant-ponty", [["items", "Buy List", merchantPontySelectedNames().length], ["log", "Sweep & Buy Log"], ["servers", "Servers", merchantPontyServers().length]])));
+    if (tab === "log") renderMerchantPontyLog(content, panel);
+    else if (tab === "servers") renderMerchantPontyServers(content);
+    else renderMerchantPontyItems(content, panel);
+  }
+  function renderMerchantPontyServers(content) {
+    const rows = merchantPontyServers(), here = characterStateFor(MERCHANT_NAME), main = make("div", { class: "gx-main" }), at = here.identity?.server || {};
+    main.append(rows.length ? gxTable(["Server", "Last look", "Ponty had", "Bought", "Players"], rows.map((row) => [
+      gxLine(make("b", { text: row.name }), row.name === SERVER_NAME(at.region, at.id) ? gxPill("Merchant", "sq lime") : null), row.at ? ago(row.at) : "not in the log", row.listings === null ? "—" : row.listings + " listings",
+      row.bought ? make("span", { class: "t-green", text: row.bought + " for " + merchantPontyShort(row.gold).toUpperCase() + " g" }) : "—", row.players === null ? "—" : String(row.players)]), "1.2fr 1.1fr 1fr 1.3fr .7fr")
+      : make("div", { class: "gx-label", text: "No server is known yet. They appear after the first check." }), make("div", { class: "gx-label", text: "From the log, which keeps the newest checks. A sweep visits all of them; only the Merchant travels." }));
+    content.append(main);
+  }
+  function renderMerchantPontyItems(content, panel) {
+    const redraw = () => { settingsDirty = true; renderActive(panel); }, changed = () => { settingsDirty = true; };
+    const main = make("div", { class: "gx-main pt-items" }), names = merchantPontySelectedNames(), limits = merchantPontyDraftLimits;
+    const field = (label, box) => make("label", { class: "pt-field" }, label ? make("span", { text: label }) : null, box);
     const goldBox = (value, title, save) => {
-      const box = make("input", { type: "text", inputmode: "decimal", class: "m3-ponty-box", value: value ? merchantPontyShort(value) : "", placeholder: "no limit", title });
-      box.addEventListener("input", () => { save(merchantPontyGold(box.value)); settingsDirty = true; });
-      box.addEventListener("change", () => { const gold = merchantPontyGold(box.value); box.value = gold ? merchantPontyShort(gold) : ""; });
+      const box = make("input", { type: "text", inputmode: "decimal", value: value ? merchantPontyShort(value).toUpperCase() : "", placeholder: "No limit", title });
+      box.addEventListener("input", () => { save(merchantPontyGold(box.value)); changed(); });
+      box.addEventListener("change", () => { const gold = merchantPontyGold(box.value); box.value = gold ? merchantPontyShort(gold).toUpperCase() : ""; });
       return box;
     };
-    const setting = (label, box) => make("label", { class: "m3-ponty-setting" }, make("span", { text: label }), box);
-    const minutes = make("input", { type: "number", min: "1", max: "1440", class: "m3-ponty-box", value: String(merchantPontyDraftLimits.sweepMinutes), title: "Minutes between two sweeps" });
-    minutes.addEventListener("input", () => { merchantPontyDraftLimits.sweepMinutes = Math.max(1, Math.min(1440, Math.floor(Number(minutes.value)) || 15)); settingsDirty = true; });
-    body.append(make("div", { class: "m3-ponty-settings" },
-      setting("Spend at most per 24 hours", goldBox(merchantPontyDraftLimits.dayLimit, "Gold spent at Ponty within any 24 hours", (gold) => { merchantPontyDraftLimits.dayLimit = gold; })),
-      setting("Always keep this much gold", goldBox(merchantPontyDraftLimits.keepGold, "Bag and bank together never go below this", (gold) => { merchantPontyDraftLimits.keepGold = gold; }))));
-    body.append(make("div", { class: "m3-ponty-help m3-ponty-spent" }));
-    const scan = make("label", { class: "m3-ponty-scan" }, make("input", { type: "checkbox", checked: merchantPontyDraftScanAll }), make("span", { text: "Check Ponty on every server. Only the Merchant travels; the Trio stays home." })); scan.querySelector("input").addEventListener("change", (event) => { merchantPontyDraftScanAll = event.target.checked; settingsDirty = true; });
-    body.append(scan, make("div", { class: "m3-ponty-settings" }, setting("Minutes between sweeps", minutes)), make("div", { class: "m3-ponty-help m3-ponty-sweep" }));
-    const search = make("input", { class: "m3-ponty-search", type: "search", placeholder: "Filter the item chooser by name or ID", value: merchantPontySearch });
-    const picker = make("div", { class: "m3-ponty-picker" }); const chooser = make("select", {}); chooser.append(make("option", { value: "", text: "Choose an item to add..." }));
-    merchantPontyAllNames().forEach((name) => chooser.append(make("option", { value: name, "data-ponty-name": name, text: merchantLootItemLabel(name) + " [" + name + "]" + (merchantPontyDraft[name] ? " (already added)" : "") })));
-    const add = make("button", { type: "button", class: "m3-ponty-add", text: "ADD ITEM" }); add.addEventListener("click", () => { if (merchantPontyKnownName(chooser.value)) { merchantPontyDraft[chooser.value] ||= { keep: 0, maxPrice: 0, always: MERCHANT_PONTY_ALWAYS.includes(chooser.value) }; panel.pontyShow = chooser.value; chooser.value = ""; redraw(); } }); picker.append(chooser, add);
-    search.addEventListener("input", () => { merchantPontySearch = search.value || ""; const needle = merchantPontySearch.trim().toLowerCase(); chooser.querySelectorAll("option[data-ponty-name]").forEach((option) => { option.hidden = !!needle && !option.textContent.toLowerCase().includes(needle); }); }); if (merchantPontySearch) { const needle = merchantPontySearch.trim().toLowerCase(); chooser.querySelectorAll("option[data-ponty-name]").forEach((option) => { option.hidden = !!needle && !option.textContent.toLowerCase().includes(needle); }); } body.append(search, picker);
-    body.append(make("div", { class: "m3-ponty-count", text: merchantPontySelectedNames().length + " selected" }));
-    const list = make("div", { class: "m3-ponty-list" }); const selected = merchantPontySelectedNames();
-    if (!selected.length) list.append(make("div", { class: "m3-ponty-empty", text: "No Ponty items added yet." }));
-    selected.forEach((name) => {
-      const draft = merchantPontyDraft[name], definition = gameCatalogItem(name)?.definition || gameCatalogItem(name) || {};
-      const price = (Number(definition.g) || 0) * (definition.cash ? 3 : 2);
-      const row = make("div", { class: "m3-ponty-selected-row", "data-ponty-row": name });
-      const keep = make("input", { type: "number", min: "0", step: "1", class: "m3-ponty-box", value: draft.keep ? String(draft.keep) : "", placeholder: "any", title: "Buy only while you own fewer than this, bag and bank together", disabled: draft.always });
-      keep.addEventListener("input", () => { draft.keep = Math.max(0, Math.floor(Number(keep.value)) || 0); settingsDirty = true; });
+    const minutes = make("input", { type: "number", min: "1", max: "1440", value: String(limits.sweepMinutes), title: "Minutes between two sweeps", style: { width: "44px", flex: "none" } });
+    minutes.addEventListener("input", () => { limits.sweepMinutes = Math.max(1, Math.min(1440, Math.floor(Number(minutes.value)) || 15)); changed(); });
+    const toggle = (on, save, texts) => { const button = gxSwitch(on, () => { on = !on; button.classList.toggle("on", on); button.setAttribute("aria-checked", String(on)); button.lastChild.textContent = texts[on ? 1 : 0]; save(on); changed(); }, texts[on ? 1 : 0]); return button; };
+    main.append(make("div", { class: "pt-cards" },
+      make("div", { class: "pt-card" }, make("span", { text: "24h budget" }), field("", goldBox(limits.dayLimit, "Gold spent at Ponty within any 24 hours. 500k, 25m or 1b work too.", (gold) => { limits.dayLimit = gold; })), make("small", { title: "Items on Always are not counted" }, "Spent 24h: ", make("b", { class: "pt-spent" }))),
+      make("div", { class: "pt-card" }, make("span", { text: "Gold reserve floor" }), field("", goldBox(limits.keepGold, "Bag and bank together never go below this", (gold) => { limits.keepGold = gold; })), make("small", { text: "Never drop below this, bag and bank" })),
+      make("div", { class: "pt-card" }, make("span", { text: "Multi-server sweep" }), gxLine(toggle(merchantPontyDraftScanAll, (on) => { merchantPontyDraftScanAll = on; }, ["Off", "On"]), field("Every", minutes), "min"), make("small", { text: "Only the Merchant travels; the Trio stays" }))));
+    const strip = make("div", { class: "pt-last", hidden: true }, make("span")), log = make("button", { type: "button", text: "View Log →" });
+    log.addEventListener("click", () => { gxTab["merchant-ponty"] = "log"; renderActive(panel); });
+    strip.append(log);
+    const search = make("input", { type: "search", placeholder: "Search or add any item to buy list...", value: merchantPontySearch }), more = make("div", { class: "pt-more", hidden: true }), list = make("div", { class: "pt-list" });
+    const banked = new Set(names.filter((name) => merchantLootBankCount(name) > 0)), all = merchantPontyAllNames().filter((name) => !merchantPontyDraft[name]);
+    const add = (name) => { merchantPontyDraft[name] = { keep: 0, maxPrice: 0, always: MERCHANT_PONTY_ALWAYS.includes(name) }; panel.pontyShow = name; merchantPontySearch = ""; merchantPontyShow = "all"; redraw(); };
+    const filter = (open) => {
+      const needle = merchantPontySearch.trim().toLowerCase(), fits = (name) => !needle || (merchantLootItemLabel(name) + " " + name).toLowerCase().includes(needle);
+      list.querySelectorAll("[data-ponty-row]").forEach((row) => { const name = row.dataset.pontyRow; row.hidden = !fits(name) || merchantPontyShow === "always" && !merchantPontyDraft[name]?.always || merchantPontyShow === "bank" && !banked.has(name); });
+      empty.hidden = Boolean(list.querySelector("[data-ponty-row]:not([hidden])"));
+      more.hidden = !needle && !open;
+      if (more.hidden) return more.replaceChildren();
+      const found = all.filter(fits);
+      more.replaceChildren(...found.map((name) => { const button = make("button", { type: "button" }, make("i", { text: "＋" }), merchantLootItemLabel(name), make("small", { text: name })); button.addEventListener("click", () => add(name)); return button; }));
+      if (!found.length) more.append(make("div", { class: "gx-label", style: { padding: "9px 12px" }, text: "Everything that fits is on the list already." }));
+    };
+    const empty = make("div", { class: "gx-label", style: { padding: "14px" }, text: names.length ? "Nothing on the list fits." : "Nothing is on the buy list yet." });
+    search.addEventListener("input", () => { merchantPontySearch = search.value; filter(false); });
+    main.append(strip, make("div", { class: "pt-find" }, field("", search), gxButton("＋ Add Item", () => { search.focus(); filter(more.hidden || Boolean(merchantPontySearch.trim())); }),
+      gxChips([["all", "All", names.length], ["always", "Always Buy", names.filter((name) => merchantPontyDraft[name].always).length], ["bank", "In Bank", banked.size]], merchantPontyShow, (id) => { merchantPontyShow = id; renderActive(panel); })), more);
+    names.forEach((name) => {
+      const draft = merchantPontyDraft[name], definition = gameCatalogItem(name)?.definition || gameCatalogItem(name) || {}, price = (Number(definition.g) || 0) * (definition.cash ? 3 : 2);
+      const row = make("div", { class: "pt-row" + (draft.always ? " is-always" : ""), "data-ponty-row": name });
+      const keep = make("input", { type: "number", min: "0", step: "1", value: draft.keep ? String(draft.keep) : "", placeholder: "Any", title: "Buy only while you own fewer than this, bag and bank together", disabled: draft.always });
+      keep.addEventListener("input", () => { draft.keep = Math.max(0, Math.floor(Number(keep.value)) || 0); changed(); });
       const most = goldBox(draft.maxPrice, "Most gold for one of them. Higher levels cost more.", (gold) => { draft.maxPrice = gold; });
       most.disabled = draft.always;
-      const always = make("input", { type: "checkbox", checked: draft.always });
-      always.addEventListener("change", () => { draft.always = keep.disabled = most.disabled = always.checked; row.classList.toggle("is-always", always.checked); settingsDirty = true; });
-      const remove = make("button", { type: "button", class: "m3-ponty-remove", text: "REMOVE" });
-      remove.addEventListener("click", () => { merchantPontyDraft[name] = false; redraw(); });
-      row.classList.toggle("is-always", draft.always);
-      row.append(make("div", { class: "m3-ponty-selected-copy" }, make("span", { class: "m3-ponty-name", text: merchantLootItemLabel(name) }),
-        make("small", { class: "m3-ponty-id" }, "[" + name + "] " + (price ? merchantPontyShort(price) + " each, " : ""), make("span", { "data-ponty-owned": name }))),
-        setting("Own at most", keep), setting("Max gold each", most),
-        make("label", { class: "m3-ponty-always", title: "Bought every time it shows up, whatever the limits say, as long as there is gold for it" }, always, make("span", { text: "Always buy" })), remove);
+      const always = toggle(draft.always, (on) => { draft.always = keep.disabled = most.disabled = on; row.classList.toggle("is-always", on); }, ["OFF", "Always"]);
+      always.title = "Bought every time it shows up, whatever the limits say, as long as there is gold for it";
+      const bin = make("button", { type: "button", class: "pt-bin", title: "Take " + merchantLootItemLabel(name) + " off the list", text: "🗑" });
+      bin.addEventListener("click", () => { merchantPontyDraft[name] = false; redraw(); });
+      row.append(gxPicture(name, 34), make("div", { style: { minWidth: "0" }, title: name }, make("strong", { text: merchantLootItemLabel(name) }), make("small", {}, price ? merchantPontyShort(price).toUpperCase() + " each · " : "", make("span", { "data-ponty-owned": name }))), field("Own max:", keep), field("Max gold:", most), always, bin);
       list.append(row);
     });
-    body.append(list);
-    const io = make("div", { class: "m3-loot-io" }); const ioArea = make("textarea", { spellcheck: false }); const ioStatus = make("div", { class: "m3-loot-help" }); const ioImport = themedButton("IMPORT TEXT", async () => { try { const parsed = merchantPontyParseImport(ioArea.value); if (parsed.error) throw new Error(parsed.error); const fresh = merchantPontyContext(); Object.assign(fresh.settings.ponty, parsed.numbers, { items: parsed.items }); if (parsed.limits) fresh.settings.ponty.limits = parsed.limits; if (parsed.scanAllServers !== null) fresh.settings.ponty.scanAllServers = parsed.scanAllServers; const ack = await merchantLootPersist(fresh.wrapper, fresh.settings, panel, "ponty"); merchantPontyDraft = null; io.classList.remove("is-open"); settingsDirty = false; renderActive(panel); if (ack?.ok) statusNode(panel, "Imported " + parsed.items.length + " Ponty items and applied them to the Merchant." + (parsed.skipped ? " " + parsed.skipped + " skipped." : "")); } catch (error) { ioStatus.textContent = error.message || "Unable to import Ponty items."; } }); const ioCancel = themedButton("CANCEL", () => io.classList.remove("is-open")); io.append(ioArea, ioStatus, ioImport, ioCancel);
-    const actions = make("div", { class: "pi-actions", style: { flexShrink: "0", padding: "8px 12px", borderTop: "1px solid var(--gx-edge)", background: "var(--gx-bg)", marginTop: "0" } }); actions.append(themedButton("APPLY AND SAVE", async () => { try { const fresh = merchantPontyContext(); Object.assign(fresh.settings.ponty, merchantPontyDraftSettings()); const ack = await merchantLootPersist(fresh.wrapper, fresh.settings, panel, "ponty"); merchantPontyDraft = null; settingsDirty = false; renderActive(panel); if (ack?.ok) statusNode(panel, "Ponty item settings saved and applied to the Merchant runtime."); } catch (error) { statusNode(panel, error.message || "Unable to save Ponty item settings.", true); } }, "primary"), themedButton("CLOSE", () => panel.remove()), themedButton("EXPORT", async () => { const text = JSON.stringify(merchantPontyExportData(), null, 2); try { await merchantLootClipboardWrite(text); statusNode(panel, "Ponty item settings copied to the clipboard."); } catch (_) { ioArea.value = text; ioStatus.textContent = "Clipboard blocked. Copy the exported JSON below."; io.classList.add("is-open"); } }), themedButton("IMPORT", async () => { try { ioArea.value = await merchantLootClipboardRead(); ioImport.click(); } catch (_) { ioArea.value = ""; ioStatus.textContent = "Clipboard read blocked. Paste the exported JSON below."; io.classList.add("is-open"); } }));
-    content.append(body, io, actions);
+    list.append(empty);
+    main.append(list, make("div", { class: "gx-label", text: "He keeps what he buys. An empty box means no limit; 500k, 25m and 1b work. Ponty sells a stack only whole, so one that goes over a limit is left. Missing gold is fetched from the bank." }));
+    const io = make("div", { class: "m3-loot-io", style: { padding: "0 18px 10px" } }), ioArea = make("textarea", { spellcheck: false }), ioStatus = make("div", { class: "m3-loot-help" });
+    const ioImport = themedButton("IMPORT TEXT", async () => {
+      try {
+        const parsed = merchantPontyParseImport(ioArea.value);
+        if (parsed.error) throw new Error(parsed.error);
+        const fresh = merchantPontyContext();
+        Object.assign(fresh.settings.ponty, parsed.numbers, { items: parsed.items });
+        if (parsed.limits) fresh.settings.ponty.limits = parsed.limits;
+        if (parsed.scanAllServers !== null) fresh.settings.ponty.scanAllServers = parsed.scanAllServers;
+        const ack = await merchantLootPersist(fresh.wrapper, fresh.settings, panel, "ponty");
+        merchantPontyDraft = null;
+        settingsDirty = false;
+        renderActive(panel);
+        if (ack?.ok) statusNode(panel, "Imported " + parsed.items.length + " Ponty items and applied them to the Merchant." + (parsed.skipped ? " " + parsed.skipped + " skipped." : ""));
+      } catch (error) { ioStatus.textContent = error.message || "Unable to import Ponty items."; }
+    });
+    io.append(ioArea, ioStatus, ioImport, themedButton("CANCEL", () => io.classList.remove("is-open")));
+    content.append(main, io, make("div", { class: "gx-foot" },
+      gxButton("Export", async () => { const text = JSON.stringify(merchantPontyExportData(), null, 2); try { await merchantLootClipboardWrite(text); statusNode(panel, "Ponty item settings copied to the clipboard."); } catch (_) { ioArea.value = text; ioStatus.textContent = "Clipboard blocked. Copy the exported JSON below."; io.classList.add("is-open"); } }),
+      gxButton("Import", async () => { try { ioArea.value = await merchantLootClipboardRead(); ioImport.click(); } catch (_) { ioArea.value = ""; ioStatus.textContent = "Clipboard read blocked. Paste the exported JSON below."; io.classList.add("is-open"); } }),
+      make("span", { class: "gx-grow" }), gxButton("Close", () => panel.remove()),
+      gxButton("Apply & Save", async () => {
+        try {
+          const fresh = merchantPontyContext();
+          Object.assign(fresh.settings.ponty, merchantPontyDraftSettings());
+          const ack = await merchantLootPersist(fresh.wrapper, fresh.settings, panel, "ponty");
+          merchantPontyDraft = null;
+          settingsDirty = false;
+          renderActive(panel);
+          if (ack?.ok) statusNode(panel, "Ponty item settings saved and applied to the Merchant runtime.");
+        } catch (error) { statusNode(panel, error.message || "Unable to save Ponty item settings.", true); }
+      }, "go")));
+    filter(false);
     merchantPontyTick(panel);
   }
   function renderMerchantPontyLog(content, panel) {
-    const entries = merchantPontyLogEntries(); const body = make("div", { class: "m3-plog" }); const toolbar = make("div", { class: "m3-plog-bar" }); const filter = make("select", {}); [["all", "All entries"], ["bought", "Bought something"], ["problems", "Problems and skips"], ["sweeps", "Server sweeps"]].forEach(([value, label]) => filter.append(make("option", { value, text: label }))); filter.value = merchantPontyLogFilter; filter.addEventListener("change", () => { merchantPontyLogFilter = filter.value; renderActive(panel); }); const copy = make("button", { type: "button", class: "m3-plog-btn", text: "COPY" }); copy.addEventListener("click", async () => { try { await merchantLootClipboardWrite(merchantPontyLogText(entries)); statusNode(panel, "Ponty log copied to the clipboard."); } catch (_) { statusNode(panel, "Clipboard access is unavailable.", true); } }); const clear = make("button", { type: "button", class: "m3-plog-btn m3-plog-danger", text: "CLEAR" }); clear.addEventListener("click", async () => { if (Date.now() - merchantPontyLogClearArmedAt > 4000) { merchantPontyLogClearArmedAt = Date.now(); clear.textContent = "CLICK AGAIN TO CLEAR"; return; } merchantPontyLogClearArmedAt = 0; await writeEntries({ [MERCHANT_PONTY_LOG_KEY]: { version: 1, entries: [] } }); renderActive(panel); statusNode(panel, "Ponty log cleared."); }); toolbar.append(filter, copy, clear); body.append(toolbar);
-    const checks = entries.filter((record) => record.kind === "run").reduce((total, record) => total + (Number(record.count) || 1), 0); const bought = entries.reduce((total, record) => total + (record.bought?.length || 0), 0); const spent = entries.reduce((total, record) => total + (record.bought || []).reduce((sum, item) => sum + (Number(item.price) || 0), 0), 0); body.append(make("div", { class: "m3-plog-stats", text: checks + " check" + (checks === 1 ? "" : "s") + " logged, " + bought + " listing" + (bought === 1 ? "" : "s") + " bought for " + merchantPontyLogNumber(spent) + " gold" }));
-    const shown = entries.filter(merchantPontyLogMatches).slice().reverse(); if (!shown.length) body.append(make("div", { class: "m3-plog-empty", text: entries.length ? "No entries match this filter." : "Nothing logged yet. Every Ponty check adds an entry here." }));
-    shown.forEach((record) => { const kind = merchantPontyLogClass(record); const row = make("div", { class: "m3-plog-row m3-plog-row-" + kind }); const head = make("div", { class: "m3-plog-head" }, make("span", { class: "m3-plog-time", text: new Date(Number(record.at) || Date.now()).toLocaleString() }), make("span", { class: "m3-plog-tag", text: record.kind === "event" ? "sweep" : (record.source || "auto") }), record.server ? make("span", { class: "m3-plog-server", text: record.server }) : null, Number(record.count) > 1 ? make("span", { class: "m3-plog-count", text: "x" + record.count }) : null); row.append(head, make("div", { class: "m3-plog-main", text: merchantPontyLogSummary(record) })); merchantPontyLogDetails(record).forEach(([label, text, lineClass]) => row.append(make("div", { class: "m3-plog-line" + (lineClass ? " m3-plog-" + lineClass : "" ) }, make("b", { text: label + ": " }), text))); body.append(row); }); content.append(body);
+    const entries = merchantPontyLogEntries(), main = make("div", { class: "gx-main" }), runs = entries.filter((record) => record.kind === "run"), count = (id) => { const before = merchantPontyLogFilter; merchantPontyLogFilter = id; const found = entries.filter(merchantPontyLogMatches).length; merchantPontyLogFilter = before; return found; };
+    const checks = runs.reduce((total, record) => total + (Number(record.count) || 1), 0), items = runs.flatMap((record) => record.bought || []);
+    main.append(gxLine(gxChips([["all", "All", entries.length], ["bought", "Bought", count("bought")], ["problems", "Problems", count("problems")], ["sweeps", "Sweeps", count("sweeps")]], merchantPontyLogFilter, (id) => { merchantPontyLogFilter = id; renderActive(panel); }), make("span", { class: "gx-grow" }),
+      make("span", { class: "gx-label", text: formatNumber(checks) + " checks · " + items.length + " bought for " + merchantPontyShort(items.reduce((sum, item) => sum + (Number(item.price) || 0), 0)).toUpperCase() + " g" })));
+    const shown = entries.filter(merchantPontyLogMatches).slice().reverse();
+    if (!shown.length) main.append(make("div", { class: "gx-label", text: entries.length ? "No entries match this filter." : "Nothing logged yet. Every Ponty check adds an entry here." }));
+    shown.forEach((record) => {
+      main.append(make("div", { class: "pt-log " + merchantPontyLogClass(record) }, make("small", { text: [new Date(Number(record.at) || Date.now()).toLocaleString(), record.server, record.kind === "event" ? "sweep" : record.source || "auto", Number(record.count) > 1 ? "×" + record.count : ""].filter(Boolean).join(" · ") }),
+        make("div", { text: merchantPontyLogSummary(record) }), ...merchantPontyLogDetails(record).map(([label, text, tone]) => make("small", { class: tone }, make("b", { text: label + ": " }), text))));
+    });
+    const clear = gxButton("Clear log", async () => {
+      if (Date.now() - merchantPontyLogClearArmedAt > 4000) { merchantPontyLogClearArmedAt = Date.now(); clear.textContent = "Click again to clear"; return; }
+      merchantPontyLogClearArmedAt = 0;
+      await writeEntries({ [MERCHANT_PONTY_LOG_KEY]: { version: 1, entries: [] } });
+      renderActive(panel);
+      statusNode(panel, "Ponty log cleared.");
+    });
+    content.append(main, make("div", { class: "gx-foot" }, gxButton("Copy", async () => { try { await merchantLootClipboardWrite(merchantPontyLogText(entries)); statusNode(panel, "Ponty log copied to the clipboard."); } catch (_) { statusNode(panel, "Clipboard access is unavailable.", true); } }), clear, make("span", { class: "gx-grow" }), gxButton("Close", () => panel.remove())));
   }
   function merchantSettingValue(settings, field) { const value = getPath(settings, field.path); return value === undefined || value === null ? field.defaultValue : value; }
   function merchantConfigStorageKeyIncluded(key) {
@@ -9516,8 +9603,9 @@
   const gxTab = {};
   const GX_WINDOWS = {
     "merchant-loot": ["", "Merchant Loot Policies", 1010, "min(86vh,820px)"], "merchant-upgrade": ["⚒️", "Merchant Upgrades & Compound Lab", 960, "min(86vh,800px)"], "merchant-stand": ["🛒", "Merchant Stand", 760, "min(84vh,760px)"],
-    "trio-combat": ["⚔️", "Trio Combat & DPS", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 960],
-    "trio-map": ["🗺️", "World Map", 940], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session Replay", 640, "min(80vh,720px)"],
+    "merchant-ponty": ["", "Ponty — Auto-Buy & Server Sweep", 830, "min(86vh,780px)"],
+    "trio-combat": ["⚔️", "Trio Combat & DPS", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 1060, "min(88vh,860px)"],
+    "trio-map": ["🗺️", "World Map", 1060, "min(86vh,720px)"], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session Replay", 640, "min(80vh,720px)"],
     "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600],
   };
   /** Gives a window the look of the new design: its icon and title, a place for pills, and its size. */
@@ -9691,7 +9779,7 @@
     gxSide(panel, gxDot(bossRadar.error ? "Auto-Scan: no answer" : "Auto-Scan: ON", bossRadar.error ? "red" : "green"));
     const main = gxFrame(content, gxPanelTabs(panel, "trio-bosses", [["live", "Live Bosses"], ["timers", "Spawn Timers"], ["rules", "Hop Rules"]]));
     if (bossRadar.error) main.append(make("div", { class: "gx-strip t-red", text: bossRadar.error }));
-    const trip = savedRecord("cstore_droid_trio_grinch_trip_v1"), hops = trioValues(leader).grinchHop && ticked.grinch, grinches = bossRadar.bosses.filter((boss) => boss.type === "grinch" && boss.id !== "PVP");
+    const trip = savedRecord("cstore_droid_trio_grinch_trip_v1"), hops = trioValues(leader).grinchHop && ticked.grinch, grinches = bossRadar.bosses.filter((boss) => boss.type === "grinch" && (boss.id !== "PVP" || trioValues(leader).bossPvpServers));
     if (grinches.length && (hops || trip?.region)) {
       const there = trip?.region && trip.until > Date.now() && SERVER_NAME(trip.region, trip.id), next = grinches.filter((boss) => !boss.live && boss.respawn > Date.now()).sort((a, b) => a.respawn - b.respawn)[0];
       main.append(make("div", { class: "gx-strip" }, "Grinch: ", make("b", { text: there ? there === here ? "the Trio is on " + there + " for him" : "the Trio is on its way to " + there : "the Trio hops by itself" }), next ? ` · next on ${SERVER_NAME(next.region, next.id)} at ${clockText(next.respawn)}` : ""));
@@ -9707,7 +9795,7 @@
         button = gxButton(on ? "Notifying" : "Notify", () => { window.localStorage.setItem(BOSS_WATCH_KEY, JSON.stringify(on ? watched.filter((id) => id !== bossId(boss)) : [...watched, bossId(boss)])); renderActive(panel); }, on ? "go" : "");
         button.title = "A message on this page when it is reported alive";
       } else if (server === here) { button = gxButton("Here", () => { }); button.disabled = true; button.title = "The Trio goes to the bosses ticked in Trio Hunt by itself"; }
-      else if (boss.id === "PVP") { button = gxButton("PvP", () => { }); button.disabled = true; button.title = "The Trio never goes to a PvP server"; }
+      else if (boss.id === "PVP" && !trioValues(leader).bossPvpServers) { button = gxButton("PvP", () => { }); button.disabled = true; button.title = "PvP servers are switched off in the settings of this window"; }
       else button = gxButton("Hop Trio", () => { if (window.confirm("Move the Trio and the Merchant to " + server + " for " + monsterTitle(boss.type) + "?")) void sendMerchantAction(panel, "server", { region: boss.region, id: boss.id }); }, "go");
       button.style.minWidth = "98px";
       return make("div", { class: "gx-item" }, gxPicture(boss.type, 54, { box: true, monster: true }), make("div", { style: { minWidth: "0" } }, make("div", { class: "gx-line" }, make("span", { class: "name" + (ticked[boss.type] ? " t-lime" : ""), title: ticked[boss.type] ? "Ticked in Trio Hunt" : "", style: { fontSize: "17px" }, text: monsterTitle(boss.type) }), gxPill(server, "sq"), state, make("span", { class: "gx-grow" }), make("span", { class: "t-dim", text: notes.filter(Boolean).join(" · ") })),
@@ -9718,32 +9806,53 @@
     else if (tab === "timers") main.append(...(coming.length ? coming.slice(0, 30).map(card) : [make("div", { class: "gx-label", text: "No respawn times known." })]), gxLine(gxButton("Timers & calendar", () => window.caracalBossTimers?.())));
     else {
       const rule = (label, note, control) => make("div", { class: "gx-item", style: { gridTemplateColumns: "minmax(0,1fr) auto" } }, make("div", {}, make("div", { class: "name", text: label }), make("small", { text: note })), control), toggle = (key, label, note) => rule(label, note, gxSwitch(rules[key], (on) => setRules({ [key]: on }), "", label));
-      main.append(rule("Hop for the Grinch by itself", "The Trio goes wherever he is alive and comes home afterwards. Needs Grinch ticked in Trio Hunt.", gxSwitch(Boolean(trioValues(leader).grinchHop), (on) => void sendTrioControl(panel, "options", { options: { ...trioSharedValues(), grinchHop: on } }), "", "Hop for the Grinch by itself")), toggle("mine", "Only my bosses", "Shows the ones ticked in Trio Hunt"), toggle("pvp", "Hide PvP servers", "The Trio never hops there anyway"), toggle("fresh", "Hide bosses in a fight", "Others are already on them"),
+      main.append(rule("Hop for the Grinch by itself", "The Trio goes wherever he is alive and comes home afterwards. Needs Grinch ticked in Trio Hunt.", gxSwitch(Boolean(trioValues(leader).grinchHop), (on) => void sendTrioControl(panel, "options", { options: { ...trioSharedValues(), grinchHop: on } }), "", "Hop for the Grinch by itself")), rule("Bosses on PvP servers too", "Other players can kill the Trio there. Off: nobody hops to a PvP server for a boss.", gxSwitch(Boolean(trioValues(leader).bossPvpServers), (on) => void sendTrioControl(panel, "options", { options: { ...trioSharedValues(), bossPvpServers: on } }), "", "Bosses on PvP servers too")), toggle("mine", "Only my bosses", "Shows the ones ticked in Trio Hunt"), toggle("pvp", "Hide PvP servers", "Takes them out of this list"), toggle("fresh", "Hide bosses in a fight", "Others are already on them"),
         rule("Least health", "Hides bosses that are nearly dead when you would arrive", gxSelect([[0, "any"], [25, "25%"], [50, "50%"], [75, "75%"]], rules.least, (least) => setRules({ least: Number(least) }), true)), make("div", { class: "gx-label", text: "Every other hop needs your click. Reports come from other players' scripts through ALData; bosses nobody saw are missing." }));
     }
     content.append(make("div", { class: "gx-foot" }, make("span", {}, "Current Server: ", make("b", { text: here }), bossRadar.at ? " · read " + ago(bossRadar.at) : "", " · Only my bosses"), make("span", { class: "gx-grow" }), gxSwitch(rules.mine, (mine) => setRules({ mine }), "", "Only bosses ticked in Trio Hunt")));
   }
 
   const GEAR_SLOTS = ["mainhand", "offhand", "helmet", "chest", "pants", "shoes", "gloves", "cape", "belt", "amulet", "ring1", "ring2", "earring1", "earring2", "orb"];
-  function renderGearPanel(content) {
-    const body = make("div", { class: "gx-main" }), team = [...activeTrioTeam(), { name: MERCHANT_NAME }].map((member) => ({ name: member.name, state: characterStateFor(member.name), ctype: characterStateFor(member.name).ctype }));
-    const cells = GEAR_SLOTS.map((slot) => [make("span", { class: "gx-label", text: slot }), ...team.map(({ state }) => {
-      const item = state.equipment?.[slot];
-      if (!item?.name) return make("span", { class: "gx-label", text: "—" });
-      const stat = item.stat_type || item.metadata?.stat_type;
-      return make("span", { style: { display: "flex", alignItems: "center", gap: "5px", minWidth: "0" }, title: itemTitle(item.name) }, gxPicture(item.name, 26), make("span", { text: `${itemTitle(item.name)}${number(item.level) ? " +" + item.level : ""}${stat ? " · " + stat : ""}` }));
-    })]);
-    const facts = [["HP", "max_hp"], ["Attack", "attack"], ["Speed of attacks", "frequency"], ["Armor", "armor"], ["Resistance", "resistance"], ["Range", "range"], ["Crit %", "crit"]]
-      .map(([label, key]) => [make("span", { class: "gx-label", text: label }), ...team.map(({ name }) => { const value = Number(stateFor(name)[key]); return Number.isFinite(value) ? formatNumber(Math.round(value * 100) / 100) : "—"; })]);
-    body.append(gxTable(["", ...team.map((member) => member.name)], [...cells, ...facts], "110px repeat(" + team.length + ",minmax(130px,1fr))"));
-    const classId = (ctype) => ["warrior", "priest", "ranger", "rogue", "mage"].includes(ctype) ? "trio-" + ctype + "-options" : null;
-    body.append(panelCard("WEAPON SETS AND UPGRADES"), gxLine(...team.filter((member) => classId(member.ctype)).map((member) => panelButton(member.name + " OPTIONS", () => openDashboard(classId(member.ctype)))),
-      panelButton("GEAR TIERS", () => openDashboard("gear-tiers")), panelButton("UPGRADES", () => openDashboard("merchant-upgrade")), panelButton("DELIVER GEAR", () => openDashboard("merchant-deliver"))),
-      make("div", { class: "gx-label", text: "The Warrior's farm and boss weapons are set in his options. Clear upgrades from the Merchant are put on by themselves when that option is on." }));
-    content.append(body);
+  const GEAR_SLOT_NAMES = { mainhand: "Main hand", offhand: "Offhand", helmet: "Helmet", chest: "Chest", pants: "Pants", shoes: "Shoes", gloves: "Gloves", cape: "Cape", belt: "Belt", amulet: "Amulet", ring1: "Ring", ring2: "Ring", earring1: "Earring", earring2: "Earring", orb: "Orb" };
+  const GEAR_KINDS = { weapons: ["mainhand", "offhand"], armor: ["helmet", "chest", "pants", "shoes", "gloves", "cape"], jewelry: ["belt", "amulet", "ring1", "ring2", "earring1", "earring2", "orb"] };
+  const GEAR_TIER_SLOTS = ["earring1", "helmet", "earring2", "amulet", "mainhand", "chest", "offhand", "cape", "ring1", "pants", "ring2", "orb", "belt", "shoes", "gloves", "elixir"];
+  const gearView = { kind: "all", gaps: false, tier: 1 };
+  const gearLevelColor = (level) => level >= 8 ? "#f5b83d" : level >= 6 ? "#b06cff" : level === 5 ? "#4b93ff" : level === 4 ? "#22d3c5" : level >= 2 ? "#3ed47c" : "#8b93a8";
+  /** What the Gear Tiers guide wants in a slot when less is worn there: another item, or the same one at a lower level. Null when all is well. */
+  function gearTierGap(ctype, slot, item) {
+    const wanted = gearTierItem(GEAR_TIER_GUIDE[ctype]?.tiers[gearView.tier][0].split(" ")[GEAR_TIER_SLOTS.indexOf(slot)] || "-");
+    const twin = /\d$/.test(slot) ? gearTierItem(GEAR_TIER_GUIDE[ctype]?.tiers[gearView.tier][0].split(" ")[GEAR_TIER_SLOTS.indexOf(slot.replace(/\d$/, (digit) => digit === "1" ? "2" : "1"))] || "-") : null;
+    if (!wanted || [wanted, twin].some((goal) => goal && item?.name === goal.name && number(item.level) >= number(goal.level))) return null;
+    return wanted;
+  }
+  function gearColumn(name, slots) {
+    const state = characterStateFor(name), own = stateFor(name), ctype = state.ctype || own.ctype || "", stats = { ...own, ...(state.max_hp ? { max_hp: state.max_hp } : {}) };
+    const fact = (label, value, title) => make("span", { title }, label + " ", make("b", { text: value }));
+    const figure = (key, digits = 0) => Number.isFinite(Number(stats[key])) && stats[key] !== null ? Number(stats[key]) >= 10000 ? compact(stats[key]) : formatNumber(Number(Number(stats[key]).toFixed(digits))) : "—";
+    const column = make("section", { class: "gl-col", style: { "--c": CLASS_COLORS[ctype] || "#e0b341" } }, make("div", { class: "gl-who" }, gxAvatar(name, 40), make("div", {}, make("strong", { text: name, title: name }), make("small", { text: (className(ctype) || "Character") + (state.level || own.level ? " · Lv." + (state.level || own.level) : "") }))),
+      make("div", { class: "gl-facts", title: "Range " + figure("range") + " · Magic damage per hit and speed of attacks count every bonus he has now" }, fact("HP", figure("max_hp"), "Health"), fact("ATK", figure("attack"), "Attack"), fact("SPD", figure("frequency", 2), "Attacks per second"), fact("ARM", figure("armor"), "Armor"), fact("RES", figure("resistance"), "Resistance"), fact("CRIT", figure("crit", 1).replace(/\d$/, "$&%"), "Chance of a critical hit")));
+    column.style.setProperty("--c", CLASS_COLORS[ctype] || "#e0b341");
+    slots.forEach((slot) => {
+      const item = state.equipment?.[slot] || own.equipment?.[slot], goal = gearView.gaps ? gearTierGap(ctype, slot, item) : null, wish = goal ? make("small", { text: "▲ " + itemTitle(goal.name) + (goal.level ? " +" + goal.level : "") }) : null;
+      if (!item?.name) { column.append(make("div", { class: "gl-slot none" + (goal ? " gap" : "") }, make("span"), make("span", { text: GEAR_SLOT_NAMES[slot] + ": —" }), null, null, wish)); return; }
+      const stat = item.stat_type || item.metadata?.stat_type, level = number(item.level), plus = level ? make("span", { class: "gl-plus", text: "+" + level }) : null;
+      plus?.style.setProperty("--c", gearLevelColor(level));
+      column.append(make("div", { class: "gl-slot" + (goal ? " gap" : ""), title: GEAR_SLOT_NAMES[slot] + ": " + itemTitle(item.name) + (level ? " +" + level : "") }, gxPicture(item.name, 26), make("span", { text: itemTitle(item.name) }), stat ? make("span", { class: "gl-stat", text: stat }) : make("span"), plus || make("span"), wish));
+    });
+    return column;
+  }
+  function renderGearPanel(content, panel) {
+    const team = [...activeTrioTeam().map((member) => member.name), MERCHANT_NAME], slots = gearView.kind === "all" ? GEAR_SLOTS : GEAR_KINDS[gearView.kind];
+    gxSide(panel, gxChips([["all", "All Slots"], ["weapons", "Weapons"], ["armor", "Armor"], ["jewelry", "Jewelry"]], gearView.kind, (kind) => { gearView.kind = kind; renderActive(panel); }),
+      gxSwitch(gearView.gaps, (on) => { gearView.gaps = on; renderActive(panel); }, "Highlight Tier Gaps", "Marks what is below the Gear Tiers guide"),
+      gearView.gaps ? gxSelect([[0, "Early"], [1, "Mid"], [2, "Endgame"]], gearView.tier, (tier) => { gearView.tier = Number(tier); renderActive(panel); }, true) : null);
+    const classId = (name) => { const ctype = characterStateFor(name).ctype || stateFor(name).ctype; return ["warrior", "priest", "ranger", "rogue", "mage"].includes(ctype) ? ["trio-" + ctype + "-options", className(ctype)] : null; };
+    content.append(make("div", { class: "gx-main" }, make("div", { class: "gl-cols" }, ...team.map((name) => gearColumn(name, slots)))), make("div", { class: "gx-foot" },
+      ...team.map(classId).filter(Boolean).map(([id, label]) => gxButton(label + " Options", () => openDashboard(id))), make("span", { class: "gx-grow" }),
+      gxButton("Gear Tiers", () => openDashboard("gear-tiers")), gxButton("Upgrades", () => openDashboard("merchant-upgrade")), gxButton("Deliver Gear", () => openDashboard("merchant-deliver"), "go")));
   }
 
-  const worldMap = { chosen: "", data: new Map(), tiles: new Map(), scene: null, sceneKey: "", zoom: 1, center: null, shown: "", frame: null, sceneFrame: null, settle: 0 };
+  const worldMap = { chosen: "", data: new Map(), tiles: new Map(), scene: null, sceneKey: "", zoom: 1, center: null, shown: "", frame: null, sceneFrame: null, settle: 0, touched: false, layers: { spawns: true, paths: true, bosses: true, ...(parseJson(window.localStorage.getItem("caracal-world-map-layers") || "null") || {}) } };
   function readWorldMap(name, redraw) {
     if (worldMap.data.has(name)) return worldMap.data.get(name);
     worldMap.data.set(name, null);
@@ -9805,6 +9914,7 @@
     if (!before) return;
     const scale = Math.max(before.fit, Math.min(Math.max(before.fit, WORLD_MAP_CLOSEST), before.scale * factor));
     worldMap.zoom = scale / before.fit;
+    worldMap.touched = true;
     if (pointer && (worldMap.center || worldMap.chosen)) worldMap.center = { x: before.x + (pointer.x - canvas.width / 2) * (1 / before.scale - 1 / scale), y: before.y + (pointer.y - canvas.height / 2) * (1 / before.scale - 1 / scale) };
     if (worldMap.zoom === 1) worldMap.center = null;
     worldMapMove(redraw);
@@ -9814,6 +9924,10 @@
     const spot = (event) => { const box = canvas.getBoundingClientRect(); return { x: (event.clientX - box.left) / box.width * canvas.width, y: (event.clientY - box.top) / box.height * canvas.height }; };
     Object.assign(canvas.style, { cursor: "grab", touchAction: "none" });
     canvas.addEventListener("wheel", (event) => { event.preventDefault(); worldMapZoom(canvas, Math.exp(-Math.max(-150, Math.min(150, event.deltaY * (event.deltaMode ? 30 : 1))) * 0.002), spot(event), redraw); }, { passive: false });
+    canvas.addEventListener("pointermove", (event) => {
+      const at = worldMap.frame, to = spot(event), line = canvas.parentElement?.querySelector(".wm-float.bl b");
+      if (at && line) line.textContent = worldMap.shown + " (" + Math.round(at.x + (to.x - canvas.width / 2) / at.scale) + ", " + Math.round(at.y + (to.y - canvas.height / 2) / at.scale) + ")";
+    });
     canvas.addEventListener("dblclick", (event) => worldMapZoom(canvas, 2, spot(event), redraw));
     canvas.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || !worldMap.frame || worldMap.zoom === 1) return;
@@ -9828,75 +9942,125 @@
     });
   }
   const WORLD_MAP_COLORS = ["#ff6b6b", "#ff7ac6", "#4ade80", "#ffd23f", "#c58cff"];
+  const isWorldBoss = (type) => { const monster = trioGameData.bestiary.find((entry) => entry.id === type), own = monster?.definition || monster || {}; return Boolean(own.cooperative || number(own.hp ?? monster?.hp) >= 80000 && number(own.attack) > 0 && (own.announce || own.special || number(own.respawn) < 0 || number(own.respawn) >= 600)); };
   function drawWorldMap(canvas, name, people, redraw) {
-    const pen = canvas.getContext("2d"), data = readWorldMap(name, redraw), info = mapGeometryBounds(data?.geometry);
+    const shown = canvas.getBoundingClientRect(), unit = (window.devicePixelRatio || 1) * (shown.width / (canvas.offsetWidth || shown.width || 1) || 1), wide = Math.max(320, Math.round(shown.width * (window.devicePixelRatio || 1))), high = Math.max(200, Math.round(shown.height * (window.devicePixelRatio || 1)));
+    if (canvas.width !== wide || canvas.height !== high) Object.assign(canvas, { width: wide, height: high });
+    const pen = canvas.getContext("2d"), data = readWorldMap(name, redraw), info = mapGeometryBounds(data?.geometry), font = (size, weight = 600) => { pen.font = `${weight} ${size * unit}px "Segoe UI",system-ui,sans-serif`; };
     pen.fillStyle = "#0b1116";
     pen.fillRect(0, 0, canvas.width, canvas.height);
-    pen.font = "13px sans-serif";
-    if (!info) { pen.fillStyle = "#8b90a8"; pen.fillText(data ? "No drawing for " + name + ". Inside the daily cave, open the Cave Guide." : "Loading " + name + "...", 16, 28); return; }
-    if (worldMap.shown !== name) Object.assign(worldMap, { shown: name, center: null });
-    const { scale, x: middleX, y: middleY } = worldMap.frame = worldMapFrame(info, canvas.width, canvas.height, worldMap.zoom, worldMap.center || (worldMap.chosen ? null : people[0]?.map === name ? people[0] : null));
+    font(13);
+    if (!info) { pen.fillStyle = "#8b90a8"; pen.fillText(data ? "No drawing for " + name + ". Inside the daily cave, open the Cave Guide." : "Loading " + name + "...", 16 * unit, 70 * unit); return; }
+    if (worldMap.shown !== name) {
+      Object.assign(worldMap, { shown: name, center: null });
+      const spans = [canvas.width / (info.maxX - info.minX), canvas.height / (info.maxY - info.minY)];
+      if (!worldMap.touched) worldMap.zoom = Math.max(...spans) / Math.min(...spans);
+    }
+    const { fit, scale, x: middleX, y: middleY } = worldMap.frame = worldMapFrame(info, canvas.width, canvas.height, worldMap.zoom, worldMap.center || (worldMap.chosen ? null : people[0]?.map === name ? people[0] : null));
+    const percent = canvas.parentElement?.querySelector(".wm-float.tr b");
+    if (percent) percent.textContent = Math.round(scale / fit * 100) + "%";
     const left = canvas.width / 2 - (middleX - info.minX) * scale, top = canvas.height / 2 - (middleY - info.minY) * scale, project = (x, y) => [left + (x - info.minX) * scale, top + (y - info.minY) * scale];
     const last = worldMap.sceneFrame, ratio = last ? scale / last.scale : 1;
     pen.imageSmoothingEnabled = false;
-    if (worldMap.settle && last?.name === name) pen.drawImage(worldMap.scene, left - last.left * ratio, top - last.top * ratio, canvas.width * ratio, canvas.height * ratio);
+    if (worldMap.settle && last?.name === name) pen.drawImage(worldMap.scene, left - last.left * ratio, top - last.top * ratio, worldMap.scene.width * ratio, worldMap.scene.height * ratio);
     else {
       pen.drawImage(worldMapScene(name, data, info, project, scale, canvas.width, canvas.height, redraw), 0, 0);
       worldMap.sceneFrame = { name, scale, left, top };
     }
-    pen.lineWidth = 1;
-    pen.font = "11px sans-serif";
-    const target = stateFor(LEADER_NAME).monsterMode, label = (text, x, y, color) => { pen.strokeStyle = "#000"; pen.lineWidth = 3; pen.strokeText(text, x, y); pen.fillStyle = color; pen.fillText(text, x, y); };
+    const target = stateFor(LEADER_NAME).monsterMode, tag = (text, x, y, back, color) => {
+      font(11.5);
+      const width = pen.measureText(text).width + 12 * unit;
+      pen.fillStyle = back;
+      pen.beginPath(); pen.roundRect(x, y, width, 18 * unit, 4 * unit); pen.fill();
+      pen.fillStyle = color;
+      pen.fillText(text, x + 6 * unit, y + 13 * unit);
+      return width;
+    };
+    const pin = (x, y, color, text) => {
+      pen.beginPath(); pen.arc(x, y - 13 * unit, 7.5 * unit, Math.PI * 0.85, Math.PI * 2.15); pen.lineTo(x, y); pen.closePath();
+      pen.fillStyle = color; pen.fill(); pen.lineWidth = 1.6 * unit; pen.strokeStyle = "rgba(0,0,0,.75)"; pen.stroke();
+      if (text) { font(9); pen.fillText(text, x, y); return; }
+      pen.beginPath(); pen.arc(x, y - 13 * unit, 2.8 * unit, 0, Math.PI * 2); pen.fillStyle = "#fff"; pen.fill();
+    };
     (data.packs || []).forEach((pack) => {
-      const [x, y] = project(pack.boundary[0], pack.boundary[1]), current = pack.type === target;
-      pen.lineWidth = current ? 2 : 1;
-      pen.strokeStyle = current ? "#ffd23f" : "rgba(255,255,255,.45)";
-      pen.strokeRect(x, y, (pack.boundary[2] - pack.boundary[0]) * scale, (pack.boundary[3] - pack.boundary[1]) * scale);
-      label(monsterTitle(pack.type) + " ×" + pack.count, x + 2, y - 3, current ? "#ffd23f" : "#dfe3ee");
+      const boss = isWorldBoss(pack.type);
+      if (!worldMap.layers[boss ? "bosses" : "spawns"]) return;
+      const [x, y] = project(pack.boundary[0], pack.boundary[1]), width = (pack.boundary[2] - pack.boundary[0]) * scale, height = (pack.boundary[3] - pack.boundary[1]) * scale, current = pack.type === target;
+      pen.lineWidth = (current ? 2 : 1.2) * unit;
+      pen.strokeStyle = current ? "#d4f84a" : boss ? "#f0524f" : "rgba(255,255,255,.55)";
+      pen.setLineDash([6 * unit, 4 * unit]);
+      if (current) { pen.fillStyle = "rgba(212,248,74,.14)"; pen.fillRect(x, y, width, height); }
+      pen.strokeRect(x, y, width, height);
+      pen.setLineDash([]);
+      tag((boss ? "☠ " : "") + monsterTitle(pack.type) + (pack.count > 1 ? " ×" + pack.count : ""), x + 3 * unit, y + 3 * unit, current ? "#d4f84a" : boss ? "#c93532" : "rgba(13,16,25,.78)", current ? "#161a08" : "#fff");
     });
-    people.forEach((person) => {
-      if (person.map !== name) return;
-      const [x, y] = project(person.x, person.y);
-      if (person.to?.map === name) {
-        const [toX, toY] = project(person.to.x, person.to.y);
-        pen.strokeStyle = person.color; pen.lineWidth = 2; pen.setLineDash([5, 4]);
-        pen.beginPath(); pen.moveTo(x, y); pen.lineTo(toX, toY); pen.stroke(); pen.setLineDash([]);
-      }
-      pen.fillStyle = person.color; pen.strokeStyle = "#000"; pen.lineWidth = 2;
-      pen.beginPath(); pen.arc(x, y, 6, 0, Math.PI * 2); pen.fill(); pen.stroke();
+    const here = people.filter((person) => person.map === name);
+    if (worldMap.layers.paths) here.forEach((person) => {
+      if (person.to?.map !== name) return;
+      pen.strokeStyle = person.color; pen.lineWidth = 2.4 * unit; pen.setLineDash([7 * unit, 5 * unit]);
+      pen.beginPath(); pen.moveTo(...project(person.x, person.y)); pen.lineTo(...project(person.to.x, person.to.y)); pen.stroke(); pen.setLineDash([]);
     });
+    here.forEach((person) => pin(...project(person.x, person.y), person.color));
     const taken = [];
-    people.filter((person) => person.map === name).forEach((person) => {
+    here.forEach((person) => {
       let [x, y] = project(person.x, person.y);
-      while (taken.some((other) => Math.abs(other[0] - x) < 90 && Math.abs(other[1] - y) < 13)) y += 13;
+      y += 3 * unit;
+      while (taken.some((other) => Math.abs(other[0] - x) < 95 * unit && Math.abs(other[1] - y) < 19 * unit)) y += 19 * unit;
       taken.push([x, y]);
-      pen.font = "bold 12px sans-serif";
-      label(person.name, x + 9, y + 4, person.color);
+      font(11.5);
+      tag(person.name, x - pen.measureText(person.name).width / 2 - 6 * unit, y, person.color, "#10131b");
     });
   }
+  /** What somebody is doing, in a few words. */
+  function worldMapActivity(name) {
+    const own = stateFor(name), state = characterStateFor(name), travel = own.travelDiagnostics;
+    if (state.rip || own.rip) return "Fallen";
+    if (own.scriptPaused) return "Paused";
+    if (own.targetName && own.targetLive) return "Fighting " + own.targetName;
+    if (travel?.routeActive || travel?.characterMoving) return "Walking" + (travel.destination?.map && travel.destination.map !== own.map ? " to " + travel.destination.map : "");
+    return safeText(state.currentAction || state.phase || own.action || own.step || (own.selectedMonster ? "Looking for " + monsterTitle(own.selectedMonster) : "Idle"));
+  }
+  const mapName = (map) => String(map || "").replace(/^[a-z]/, (letter) => letter.toUpperCase());
   function worldMapPeople() {
     return [...activeTrioTeam().map((member) => member.name), MERCHANT_NAME].map((name, index) => {
       const state = characterStateFor(name), spot = entry(name + ".TrioMovement.position")?.value, own = stateFor(name), newest = isObject(spot) && timestamp(spot.updatedAt) > (timestamp(state.updatedAt) || 0) ? spot : { map: state.map ?? own.map, x: state.x ?? own.x, y: state.y ?? own.y };
       const travel = own.travelDiagnostics;
-      return { name, color: WORLD_MAP_COLORS[name === MERCHANT_NAME ? 3 : index % 3], map: newest.map, x: Number(newest.x), y: Number(newest.y), to: travel?.routeActive || travel?.characterMoving ? travel.nextWaypoint || travel.activeMoveGoal || travel.destination : null };
+      return { name, color: name === MERCHANT_NAME ? "#e0b341" : CLASS_COLORS[state.ctype || own.ctype] || WORLD_MAP_COLORS[index % 3], map: newest.map, x: Number(newest.x), y: Number(newest.y), to: travel?.routeActive || travel?.characterMoving ? travel.nextWaypoint || travel.activeMoveGoal || travel.destination : null };
     }).filter((person) => person.map && Number.isFinite(person.x) && Number.isFinite(person.y));
   }
   function renderMapPanel(content, panel) {
+    readBossRadar(panel);
     const people = worldMapPeople(), maps = [...new Set([...people.map((person) => person.map), "main", ...(worldMap.chosen ? [worldMap.chosen] : [])])];
-    const name = worldMap.chosen || people[0]?.map || "main", body = make("div", { class: "gx-main" });
-    const pick = (map, text) => { const button = panelButton(text, () => { Object.assign(worldMap, { chosen: map, center: null, zoom: map ? 1 : worldMap.zoom }); renderActive(panel); }, (worldMap.chosen || "") === map ? "primary" : "normal"); return button; };
-    const zoom = (text, title, run) => { const button = gxButton(text, run); button.title = title; button.setAttribute("aria-label", title); return button; };
-    body.append(gxLine(pick("", "FOLLOW WARRIOR"), ...maps.map((map) => pick(map, map + (people.some((person) => person.map === map) ? " (" + people.filter((person) => person.map === map).length + ")" : ""))), make("span", { class: "gx-grow" }),
-      zoom("−", "Zoom out", () => worldMapZoom(canvas, 1 / 1.5, null, redraw)), zoom("+", "Zoom in", () => worldMapZoom(canvas, 1.5, null, redraw)), zoom("Whole map", "Show the whole map", () => { Object.assign(worldMap, { zoom: 1, center: null }); redraw(); })));
-    const fresh = !panel._worldCanvas, canvas = panel._worldCanvas ||= make("canvas", { width: 1080, height: 720, style: { width: "100%", height: "auto", display: "block", border: "1px solid var(--gx-edge)" } });
+    const name = worldMap.chosen || people[0]?.map || "main", here = people.filter((person) => person.map === name), data = readWorldMap(name, () => renderActive(panel)), leader = stateFor(LEADER_NAME);
+    const button = (text, run, kind = "", title = "") => { const node = make("button", { type: "button", class: kind, text, title }); node.addEventListener("click", run); return node; };
+    const goTo = (map) => { Object.assign(worldMap, { chosen: map, center: null, touched: false, shown: "" }); renderActive(panel); };
+    const fresh = !panel._worldCanvas, canvas = panel._worldCanvas ||= make("canvas", { width: 1080, height: 720 });
     const redraw = () => { if (canvas.isConnected) drawWorldMap(canvas, worldMap.chosen || worldMapPeople()[0]?.map || "main", worldMapPeople(), redraw); };
-    if (fresh) worldMapControls(canvas, redraw);
-    body.append(canvas, make("div", { class: "gx-label", text: people.map((person) => `${person.name}: ${person.map} ${Math.round(person.x)}, ${Math.round(person.y)}`).join(" · ") }), make("div", { class: "gx-label", text: "Mouse wheel or double click zooms, dragging moves the map. Boxes are monster areas, yellow the one being hunted. Dashed lines show where somebody is walking." }));
-    content.append(body);
+    if (fresh) { worldMapControls(canvas, redraw); new ResizeObserver(redraw).observe(canvas); }
+    const show = (x, y) => { worldMap.chosen = name; worldMap.center = { x, y }; if (worldMap.frame && worldMap.frame.scale < 0.8) { worldMap.zoom = 0.8 / worldMap.frame.fit; worldMap.touched = true; } renderActive(panel); };
+    const layer = (id, label) => button(label + (worldMap.layers[id] ? " ON" : " OFF"), () => { worldMap.layers[id] = !worldMap.layers[id]; window.localStorage.setItem("caracal-world-map-layers", JSON.stringify(worldMap.layers)); renderActive(panel); }, worldMap.layers[id] ? "on" : "");
+    const person = (one, away) => { const card = make("button", { type: "button", class: "wm-spot", title: away ? "Show " + one.map : "Put in the middle" }, make("i"), make("span", { text: one.name }), make("code", { text: Math.round(one.x) + ", " + Math.round(one.y) + " ⌖" }), make("small", { text: (away ? mapName(one.map) + " · " : "") + worldMapActivity(one.name) })); card.style.setProperty("--c", one.color); card.addEventListener("click", () => { if (away) goTo(one.map); else show(one.x, one.y); }); return card; };
+    const zone = (pack) => {
+      const boss = isWorldBoss(pack.type), hunted = pack.type === leader.monsterMode, middle = pack.boundary && [(pack.boundary[0] + pack.boundary[2]) / 2, (pack.boundary[1] + pack.boundary[3]) / 2], card = make("button", { type: "button", class: "wm-spot zone" + (hunted ? " pick" : "") }, make("span", { text: monsterTitle(pack.type) + (pack.count > 1 ? " ×" + pack.count : "") }),
+        hunted ? gxPill("HUNTING", "sq lime") : boss || pack.live ? gxPill(pack.live ? "LIVE BOSS" : "WORLD BOSS", "sq red") : make("span"), make("small", { text: middle ? Math.round(middle[0]) + ", " + Math.round(middle[1]) : pack.note }));
+      card.addEventListener("click", () => { if (middle) show(...middle); });
+      return card;
+    };
+    const packs = (data?.packs || []).slice().sort((a, b) => Number(b.type === leader.monsterMode) - Number(a.type === leader.monsterMode) || Number(isWorldBoss(a.type)) - Number(isWorldBoss(b.type)) || monsterTitle(a.type).localeCompare(monsterTitle(b.type)));
+    const live = bossRadar.bosses.filter((boss) => boss.live && boss.map === name && SERVER_NAME(boss.region, boss.id) === SERVER_NAME(leader.serverRegion, leader.serverId)).map((boss) => ({ type: boss.type, live: true, note: "Seen here " + ago(boss.seen) }));
+    const elsewhere = people.filter((one) => one.map !== name);
+    content.append(make("div", { class: "gx-top" }, make("div", { class: "wm-chips" }, ...maps.map((map) => button(mapName(map) + (people.some((one) => one.map === map) ? " (" + people.filter((one) => one.map === map).length + ")" : ""), () => goTo(map), map === name ? "on" : "")))),
+      make("div", { class: "wm-main" }, make("div", { class: "wm-map" }, canvas,
+        make("div", { class: "wm-float tl" }, button("Follow " + (className(leader.ctype) || "Leader"), () => goTo(""), worldMap.chosen ? "" : "go"), layer("spawns", "Spawns"), layer("paths", "Paths"), layer("bosses", "Bosses")),
+        make("div", { class: "wm-float tr" }, button("−", () => worldMapZoom(canvas, 1 / 1.5, null, redraw), "", "Zoom out"), make("b", { text: "100%" }), button("+", () => worldMapZoom(canvas, 1.5, null, redraw), "", "Zoom in"), button("Fit", () => { Object.assign(worldMap, { zoom: 1, center: null, touched: true }); redraw(); }, "", "Show the whole map")),
+        make("div", { class: "wm-float bl" }, "Cursor: ", make("b", { text: name }), " · Scroll to zoom · Drag to pan")),
+      make("div", { class: "wm-side" }, make("h4", { text: "Party on map (" + here.length + ")" }), ...here.map((one) => person(one, false)), here.length ? null : make("div", { class: "gx-label", text: "Nobody is here." }),
+        ...(elsewhere.length ? [make("h4", { text: "Elsewhere (" + elsewhere.length + ")" }), ...elsewhere.map((one) => person(one, true))] : []),
+        make("h4", { text: "Map zones (" + (packs.length + live.length) + ")" }), ...live.map(zone), ...packs.map(zone))));
     drawWorldMap(canvas, name, people, redraw);
   }
 
-  const PARTY_AI_SHARED = ["pullPressureVeto", "allowPriestAbsorb", "enablePriestRevive", "enableWarcry", "joinLiveEvents", "grinchHop", "witchCipher", "dailyCave", "monsterHuntsEnabled", "courierEnabled", "autoEquipCourierUpgrades", "minimumPullHpRatio", "healBelow", "minimumCombatMembers"];
+  const PARTY_AI_SHARED = ["pullPressureVeto", "allowPriestAbsorb", "enablePriestRevive", "enableWarcry", "joinLiveEvents", "grinchHop", "bossPvpServers", "witchCipher", "dailyCave", "monsterHuntsEnabled", "courierEnabled", "autoEquipCourierUpgrades", "minimumPullHpRatio", "healBelow", "minimumCombatMembers"];
   function renderPartyAiPanel(content, panel) {
     const values = trioValues(stateFor(LEADER_NAME)), form = make("form", { class: "gx-main" }), fields = TRIO_OPTION_GROUPS.flatMap((group) => group.fields).filter((field, index, all) => PARTY_AI_SHARED.includes(field.key) && all.findIndex((other) => other.key === field.key) === index);
     const shared = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup({ title: "Whole team", fields }, values));
@@ -10084,7 +10248,6 @@
        const results = content.querySelector(".m3-upgrade-results");
        if (rules && results) panel.upgradeScroll = [rules.scrollTop, results.scrollTop];
      }
-     const pontyScroll = dashboardId === "merchant-ponty" ? [".m3-ponty-body", ".m3-ponty-list", ".m3-plog"].map((name) => content.querySelector(name)?.scrollTop || 0).concat(content.scrollTop) : null;
      const view = () => dashboardId === "merchant-upgrade" ? merchantLabTab + merchantGoalTab : dashboardId + (gxTab[dashboardId] || "");
      const scrolled = panel._renderedView === view() ? scrollPlaces(content) : [];
      content.replaceChildren();
@@ -10102,9 +10265,7 @@
      else if (dashboardId === "merchant-deliver") renderMerchantDeliver(content, panel);
      else if (dashboardId === "merchant-craft") renderMerchantCraft(content, panel);
      else if (dashboardId === "merchant-ponty") {
-       merchantPontyView === "log" ? renderMerchantPontyLog(content, panel) : renderMerchantPontyItems(content, panel);
-       [".m3-ponty-body", ".m3-ponty-list", ".m3-plog"].forEach((name, index) => { const node = content.querySelector(name); if (node) node.scrollTop = pontyScroll[index]; });
-       content.scrollTop = pontyScroll[3];
+       renderMerchantPonty(content, panel);
        if (panel.pontyShow) content.querySelector(`[data-ponty-row="${CSS.escape(panel.pontyShow)}"]`)?.scrollIntoView({ block: "nearest" });
        panel.pontyShow = "";
      }

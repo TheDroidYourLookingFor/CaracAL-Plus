@@ -1411,12 +1411,14 @@ function siegeFightTick(hunt) {
     caveAttack(foe);
 }
 
-var KANE_BOSSES = { crabxx: true, franky: true };
+var KANE_BOSSES = { crabxx: true, franky: true, grinch: true };
 var KANE_WAY_OUT = { main: null, level2w: { length: 1270, x: 1937, y: -12 } };
 var KANE_REACH = 200;
 var KANE_LONGEST_WAY_MS = 90000;
 var KANE_STAY_MS = 60000;
+var KANE_MOST_LOST = 0.15;
 var kaneVisit = null;
+var kaneFight = { id: null, at: 0 };
 var kaneBossId = null;
 var kaneAskedAt = 0;
 
@@ -1450,7 +1452,8 @@ function kaneWayMs(spot) {
 
 /**
  * Whoever has hit a shared boss gets his part of the loot with the luck he has at the moment it dies, wherever he is. Kane gives 200%
- * luck to everybody near him, so each goes there for the last seconds when enough others stay to finish the boss.
+ * luck to everybody near him, so each goes there for the last seconds when enough others stay to finish the boss, and only while the hits he misses
+ * on the way are at most KANE_MOST_LOST of his whole part.
  */
 function trioKaneTick(leader) {
     var type = trioLeads ? bossInterruptState && bossInterruptState.event && bossInterruptState.type : leader && leader.bossInterruptActive;
@@ -1462,10 +1465,11 @@ function trioKaneTick(leader) {
     trioWatchRaidHp(type);
     askForKane();
     var left = trioRaidMsToDeath(type), spot = kaneSpot(), mark = character.s && character.s.coop;
+    if (mark && mark.id !== kaneFight.id) kaneFight = { id: mark.id, at: now() };
     if (!kaneVisit) {
         if (!mark || mark.id === kaneBossId || !(mark.p >= status.max_hp * 0.003) || !spot || !(left < KANE_LONGEST_WAY_MS + 10000)) return false;
         var way = kaneWayMs(spot), boss = parent.entities[mark.id];
-        if (way > KANE_LONGEST_WAY_MS || left > way + 10000 || left < way * 0.7 || !boss || isCurrentPartyMember(boss.target)) return false;
+        if (way > KANE_LONGEST_WAY_MS || left > way + 10000 || left < way * 0.7 || left > (now() - kaneFight.at + left) * KANE_MOST_LOST || !boss || isCurrentPartyMember(boss.target)) return false;
         var others = Object.keys(parent.entities).filter(function (id) {
             var player = parent.entities[id];
             return player.type === "character" && !player.npc && !player.rip && !isCurrentPartyMember(player.name) && distance(player, boss) < 500;

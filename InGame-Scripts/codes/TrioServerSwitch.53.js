@@ -548,10 +548,15 @@ function grinchMsLeft(realm, hp, at) {
     return hp / pace - (now() - at);
 }
 
+/** PvP servers are left out unless they are switched on: other players can kill the Trio there. */
+function grinchServerBarred(id) {
+    return String(id).toUpperCase() === "PVP" && CONFIG.bossPvpServers !== true;
+}
+
 /** What a visit to a server is worth, 0 when he cannot be reached: as many kills as possible, so the one that is dead soonest comes first. */
 function grinchWorth(row, place) {
     var realm = row.region + row.id, here = realm === place.here, starts = row.hp ? 0 : row.spawn - now();
-    if (row.id === "PVP" || !row.hp && !(row.spawn > now() - GRINCH_FIGHT_MS && starts <= (place.away ? GRINCH_FATIGUE_MS : GRINCH_WAIT_MS)) || row.hp && now() - row.seen > 150000) return 0;
+    if (grinchServerBarred(row.id) || !row.hp && !(row.spawn > now() - GRINCH_FIGHT_MS && starts <= (place.away ? GRINCH_FATIGUE_MS : GRINCH_WAIT_MS)) || row.hp && now() - row.seen > 150000) return 0;
     var left = row.hp ? grinchMsLeft(realm, row.hp, row.seen) : starts + GRINCH_FIGHT_MS;
     if (left < (here ? 0 : GRINCH_WAY_MS + 30000)) return 0;
     return 1 / Math.max(180000, left) * (here ? 1.5 : 1);
@@ -572,7 +577,7 @@ function grinchChoice(rows, known, place) {
 /** Tells all three when the next one is up anywhere, so that nobody starts a cave run, an arena or a Goo Brawl that would cost a kill. */
 function grinchNoteNext(rows, known) {
     var at = rows.reduce(function (soonest, row) {
-        if (row.id === "PVP") return soonest;
+        if (grinchServerBarred(row.id)) return soonest;
         if (row.hp) return known[row.region + row.id] > now() ? soonest : Math.min(soonest, now());
         return row.spawn > now() - GRINCH_FIGHT_MS ? Math.min(soonest, row.spawn) : soonest;
     }, Infinity), last = get(TRIO_GRINCH_NEXT_KEY);
@@ -631,7 +636,7 @@ function trioGrinchTick() {
     if (status) rows.push({ region: server.region, id: server.id, hp: status.live ? status.hp || 1 : 0, spawn: spawn, seen: now() });
     if (wanted) grinchNoteNext(rows, known);
     var best = wanted ? grinchChoice(rows, known, { here: here, away: away }) : null;
-    var soon = wanted && rows.some(function (row) { return row.id !== "PVP" && !row.hp && row.spawn > now() && row.spawn < now() + GRINCH_FATIGUE_MS; });
+    var soon = wanted && rows.some(function (row) { return !grinchServerBarred(row.id) && !row.hp && row.spawn > now() && row.spawn < now() + GRINCH_FATIGUE_MS; });
     if (wanted && status && (status.live || away && spawn > now() - 60000 && spawn - now() <= GRINCH_STAY_MS)) best = { region: server.region, id: server.id, hp: status.live ? status.hp || 1 : 0, spawn: spawn };
     var target = best || (away && !soon ? { region: home.region, id: home.id } : null);
     if (!target || target.region + target.id === here) {
