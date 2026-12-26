@@ -1081,15 +1081,28 @@ function mageStaffs() {
     return best;
 }
 
+/** Whether the Warrior's sets need this very weapon: of each kind the strongest ones, as many as one set holds. A weaker extra copy may go. */
+function warriorSetWeapon(item) {
+    var wanted = Math.max.apply(null, [[CONFIG.farmMain, CONFIG.farmOff], [CONFIG.bossMain, CONFIG.bossOff]].map(function (set) {
+        return set.filter(function (name) { return name === item.name; }).length;
+    }));
+    if (CONFIG.swapSugar && ["candycanesword", "ololipop"].includes(item.name)) wanted = 2;
+    if (!wanted) return false;
+    var slots = character.slots || {};
+    var better = [slots.mainhand, slots.offhand].concat(character.items || []).filter(function (other) {
+        return other && other !== item && other.name === item.name && itemLevel(other) > itemLevel(item);
+    }).length;
+    return better < wanted;
+}
+
 /** The staff the Mage does not wear now, the Priest's travel broom / combat weapon, and the Warrior's swap weapons, of each kind the strongest. Nobody may take or sell them. */
 function trioKeepsSpare(item) {
     if (role === "warrior" && item && (CONFIG.warriorSwap || warriorGearState)) {
-        if ([CONFIG.farmMain, CONFIG.farmOff, CONFIG.bossMain, CONFIG.bossOff].includes(item.name)) return true;
+        if (warriorSetWeapon(item)) return true;
         if (warriorGearState && warriorGearState.original.concat(warriorGearState.restore || []).some(function (spec) { return warriorMatches(item, spec); })) return true;
         var type = warriorWeaponType(item);
         var swaps = CONFIG.swapCleave && ["axe", "scythe"].includes(type) ? ["axe", "scythe"] : CONFIG.swapStomp && type === "basher" ? ["basher"] : null;
-        if (swaps && (item === warriorBestWeapon(swaps) || warriorGearBusy) ||
-            (CONFIG.swapSugar && ["candycanesword", "ololipop"].includes(item.name))) return true;
+        if (swaps && (item === warriorBestWeapon(swaps) || warriorGearBusy)) return true;
     }
     if (travelBroomSupported() && item) {
         if (item.name === "broom" && !item.l && !item.b) {
