@@ -789,10 +789,10 @@ function monsterHuntHoldsTarget(mode, options) {
     return true;
 }
 
-/** True while a kind of monster is left alone because the Warrior died to it: at most four hours after one death to what was beaten three times before. */
+/** True while a kind of monster is left alone because the Warrior died to it: at most four hours after one death to what was beaten three times before. A death in a raging pack says nothing about the calm place it is hunted at now. */
 function monsterHuntBarred(type) {
     var death = monsterHuntState.deadly[type];
-    if (!death) return false;
+    if (!death || !death.calm && monsterHuntRagesElsewhere(type) && !monsterHuntRagePack(type)) return false;
     var known = (monsterHuntState.history || []).filter(function (entry) { return entry.type === type && entry.outcome === "completed" && entry.count > MONSTER_HUNT_FEW_KILLS; }).length;
     var until = known >= 3 && death.until - death.at <= MONSTER_HUNT_DEADLY_MS ? Math.min(death.until, death.at + MONSTER_HUNT_UNLUCKY_MS) : death.until;
     return now() < until;
@@ -803,7 +803,7 @@ function monsterHuntNoteDeath(tracked) {
     var timestamp = now(), before = monsterHuntState.deadly[tracked.type];
     var again = before && timestamp - before.at < MONSTER_HUNT_DEADLY_AGAIN_MS;
     var wentWell = (tracked.initialCount || 0) - (tracked.lastCount || 0) >= 10;
-    monsterHuntState.deadly[tracked.type] = { at: timestamp, until: timestamp +
+    monsterHuntState.deadly[tracked.type] = { at: timestamp, calm: !monsterHuntRagePack(tracked.type), until: timestamp +
         (again ? MONSTER_HUNT_DEADLY_AGAIN_MS : wentWell ? MONSTER_HUNT_UNLUCKY_MS : MONSTER_HUNT_DEADLY_MS) };
 }
 
