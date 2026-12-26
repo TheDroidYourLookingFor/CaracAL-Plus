@@ -2962,7 +2962,7 @@
     return servers;
   }
 
-  /** Send the complete itinerary in one storage update so the merchant sees every stop before leaving. */
+  /** Queue only confirmed lines and save the remainder in the same guarded storage update. */
   async function marketCartSend(lines) {
     activeSnapshot = await readSnapshot();
     const jobs = standOrders().open;
@@ -2973,7 +2973,9 @@
       jobs.push({ ...job, cart, at, id: cart + ":" + jobs.length });
     }
     if (signedOut()) throw new Error("Sign in to check out.");
-    const snapshot = await writeEntries({ [STAND_REQUEST_KEY]: { jobs, updatedAt: at }, [MARKET_CART_KEY]: { items: [] } },
+    const selected = new Set(lines);
+    const remaining = [...marketCart.values()].filter(line => !selected.has(line));
+    const snapshot = await writeEntries({ [STAND_REQUEST_KEY]: { jobs, updatedAt: at }, [MARKET_CART_KEY]: marketCartRecord(remaining) },
       { [STAND_REQUEST_KEY]: activeSnapshot.entries?.[STAND_REQUEST_KEY] ?? null, [MARKET_CART_KEY]: marketCartRaw });
     marketCartApply(snapshot);
   }
@@ -3007,31 +3009,45 @@
       problems.clear();
       result.issues.forEach((issue, i) => { if (issue) problems.set(JSON.stringify(lines[i].job), issue); });
       draw();
+      const available = lines.filter((line, i) => result.issues[i] === null);
       if (problems.size) {
-        note.textContent = "Nothing ordered. Review the highlighted items and check out again.";
-        const first = list.querySelector(".mk-cart-issue");
-        if (first) first.scrollIntoView({ block: "nearest" });
-        return false;
+        note.textContent = available.length
+          ? "Available now for " + formatNumber(marketCartTotal(available)) + " gold. Highlighted items will stay in the cart."
+          : "Nothing available. Your cart is saved for later.";
+        list.querySelector(".mk-cart-issue")?.scrollIntoView({ block: "nearest" });
       }
-      return true;
+      return available;
     }
     const checkout = loginOnly(themedButton("Check out", async () => {
       if (signedOut() || marketCheckoutBusy || !marketCart.size) return;
-      const servers = marketCartPlan(), lines = [...servers.values()].flat(), cost = marketCartTotal(lines);
-      if (!Number.isSafeInteger(cost)) return;
+      const lines = [...marketCartPlan().values()].flat();
       marketCheckoutBusy = true;
       list.inert = true;
       checkout.disabled = clear.disabled = close.disabled = true;
-      let sending = false;
+      let sending = false, ordered = 0;
       try {
-        if (!await check(lines)) return;
-        const checkedAt = Date.now();
-        if (!window.confirm("Place " + lines.length + " order(s) across " + servers.size + " server(s) for up to " + formatNumber(cost) +
-            " gold?\n\nPrices and stock match the latest market reports. The Merchant may withdraw bank gold and will verify each slot again on arrival. Completed purchases are kept.")) return;
-        if (Date.now() - checkedAt > 15000 && !await check(lines)) return;
+        const available = await check(lines);
+        if (!available.length) return;
+        const checkedAt = Date.now(), cost = marketCartTotal(available);
+        if (!Number.isSafeInteger(cost)) throw new Error("Total too large. Remove items to continue.");
+        const servers = new Set(available.map(line => line.offer.server)).size;
+        const skipped = lines.length - available.length;
+        const summary = skipped ? "Buy " + available.length + " of " + lines.length + " orders now?\n" + available.slice(0, 6).map(({ group, job }) => job.q + " × " + group.label + " from " + job.seller).join("\n") +
+          (available.length > 6 ? "\n… and " + (available.length - 6) + " more" : "") + "\n\n" + skipped +
+          (skipped === 1 ? " unavailable order stays" : " unavailable orders stay") + " in your cart.\n" : "Place " + available.length + (available.length === 1 ? " order?\n" : " orders?\n");
+        if (!window.confirm(summary + "Total: " + formatNumber(cost) + " gold across " + servers + (servers === 1 ? " server." : " servers.") +
+            "\n\nThe Merchant may withdraw bank gold and will verify each slot again on arrival. Completed purchases are kept.")) return;
+        if (Date.now() - checkedAt > 15000) {
+          const verified = await check(lines);
+          if (verified.length !== available.length || verified.some((line, i) => line !== available[i])) {
+            note.textContent = "Availability changed while you were confirming. Nothing ordered. Check out again to review the new total.";
+            return;
+          }
+        }
         sending = true;
         note.textContent = "Sending orders…";
-        await marketCartSend(lines);
+        await marketCartSend(available);
+        ordered = available.length;
       } catch (error) {
         await readSnapshot().then(snapshot => marketCartApply(snapshot)).catch(() => {});
         note.textContent = (error.message || "Checkout could not be confirmed.") + (sending ? " Check Merchant Stand before retrying." : " Nothing ordered.");
@@ -3042,9 +3058,14 @@
         checkout.disabled = clear.disabled = !marketCart.size;
         close.disabled = false;
       }
+      const message = ordered + (ordered === 1 ? " order queued." : " orders queued.");
+      if (marketCart.size) {
+        note.textContent = message + " Unavailable items are saved here for later.";
+        return;
+      }
       dialog.close();
       renderActive(panel);
-      statusNode(panel, "Cart sent. Check Merchant Stand for pending purchases and results.");
+      statusNode(panel, message + " Check Merchant Stand for results.");
     }, "primary"));
     function draw() {
       marketCartRefresh();
