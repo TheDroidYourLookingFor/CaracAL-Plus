@@ -2390,12 +2390,6 @@
     box.append(merchantServerRow(box, state || {}, servers), make("div", { "data-pi-dashboard-status": "", style: { display: "none", marginTop: "6px", font: "12px system-ui,sans-serif" } }));
     return box;
   }
-  /** One of the quick actions of the Controls window. Answers with what came of it. */
-  async function quick(action) {
-    const panel = make("div");
-    await ({ regroup: () => sendTrioControl(panel, "regroup", {}), bags: () => sendTrioInventoryControl(panel, "syncAll"), courier: () => sendMerchantAction(panel, "courier"), patrol: () => sendMerchantAction(panel, "patrol") })[action]();
-    return panel.__piDashboardNotice;
-  }
   function renderMerchantServer(content, panel) {
     const state = isObject(merchantLiveState) ? merchantLiveState : {}; const body = make("div", { class: "m-body" }); const servers = Array.isArray(state.servers) ? state.servers : []; body.append(make("div", { class: "m-title", text: "Merchant Server" }), make("div", { class: "m-muted", text: "This uses the same coordinated server-switch request as the in-game SERVER panel." }));
     const row = merchantServerRow(panel, state, servers); body.append(row); if (!servers.length) body.append(make("div", { class: "m-muted", text: "The server list is unavailable until the merchant runtime is connected." })); body.append(sourceNote(MERCHANT_LIVE_ENDPOINT, "Live CaracAL merchant runtime")); content.append(body);
@@ -10367,5 +10361,5 @@
   }
   /** Draws every open window again, after signing in or out. */
   function refresh() { document.querySelectorAll("." + WINDOW_CLASS).forEach((panel) => { void loadAndRender(panel); }); }
-  window.PiScriptDashboards = { open, closeAll, refresh, serverSwitch, quick };
+  window.PiScriptDashboards = { open, closeAll, refresh, serverSwitch };
 })();

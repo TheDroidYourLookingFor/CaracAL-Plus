@@ -15731,32 +15731,6 @@
       addDashboardGroup("Trio Dashboards", "Trio");
       addDashboardGroup("Merchant Dashboards", "Merchant");
 
-      const quickLabel = operationsMake("div", "clive-section-label", "Quick Actions"), quickGrid = operationsMake("div", "clive-ctrl-grid");
-      quickLabel.style.marginTop = "12px";
-      quickGrid.style.gridTemplateColumns = "repeat(auto-fit,minmax(110px,1fr))";
-      [
-        ["regroup", "Regroup", "🏠", "All three go to town, wait for each other and return to their target together", "Call the Trio back to town? They go on with their target from there."],
-        ["bags", "Refresh Bags", "🎒", "Reads the bags of the Trio again"],
-        ["courier", "Send Courier", "📦", "The Merchant goes to the Trio now", "Send the Merchant to the Trio now? He buys missing potions with his gold."],
-        ["patrol", "Luck Patrol", "🍀", "The Merchant gives players around him his luck"],
-      ].forEach(([action, label, icon, title, question]) => {
-        const tile = operationsMake("button", "clive-ctrl-tile");
-        tile.type = "button";
-        tile.disabled = operationsViewOnly;
-        tile.title = operationsViewOnly ? title + " · Sign in required" : title;
-        tile.append(operationsMake("span", "", icon), operationsMake("span", "", label));
-        tile.addEventListener("click", async () => {
-          if (question && !window.confirm(question)) return;
-          showDashboardNotice(label + "…");
-          try {
-            await loadScriptDashboardHost();
-            const result = await window.PiScriptDashboards.quick(action);
-            showDashboardNotice(result?.message || label + " was sent.", Boolean(result?.error));
-          } catch (error) { showDashboardNotice(error.message || label + " did not work.", true); }
-        });
-        quickGrid.appendChild(tile);
-      });
-      mBody.append(quickLabel, quickGrid);
       const refLbl = operationsMake("div", "clive-section-label", "Reference & Info");
       refLbl.style.marginTop = "12px";
       mBody.appendChild(refLbl);
@@ -17246,7 +17220,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-159";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-160";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
