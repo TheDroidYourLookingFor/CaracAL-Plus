@@ -610,6 +610,10 @@ async function merchantFetchBankItems(itemNeeds, category, operationOwner) {
         })) break;
     }
     merchantOperationCheckpoint(operationOwner);
+    if (typeof storageNeed === "function") names.forEach(function (name) {
+        var short = Math.floor(itemNeeds[name]) - merchantTotalItemQuantity(name);
+        if (short > 0 && !leoCraftVendor(name + "+0")) storageNeed(name, undefined, short);
+    });
 
     var retrieved = Object.keys(taken);
     var retrievedSummary = retrieved.slice(0, 5).map(function (name) { return taken[name] + " " + name; }).join(", ");

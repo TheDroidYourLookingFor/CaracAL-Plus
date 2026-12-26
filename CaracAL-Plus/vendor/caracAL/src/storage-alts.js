@@ -6,6 +6,10 @@ const HOLD_LIMIT_MS = 45 * 60 * 1000;
 const WORK_LIMIT_MS = 8 * 60 * 1000;
 const START_LIMIT_MS = 3 * 60 * 1000;
 const MAX_ITEMS = 40;
+const MAX_QUEUE = 6;
+const BAG_AGE_MS = 30 * 60 * 1000;
+const NEED_AGE_MS = 10 * 60 * 1000;
+const BLOCK_MS = 30 * 60 * 1000;
 
 function refuse(message) {
   const error = new Error(message);
@@ -24,19 +28,82 @@ const cleanItem = (item) => {
 /**
  * Characters that only store things. Nobody is one until the user tags him, and only a merchant who is not on the team can be.
  * For a trip the Merchant logs off at a quiet moment, the storage character moves the items at the bank, and the Merchant returns.
- * `ports`: account(), team(), merchant(), running(name), ask(id), answered(id), pauseMerchant(), restoreMerchant(), startWorker(name, order), stopWorker(name), report(name), log(text).
+ * What the Merchant's scripts miss and only a storage character holds is brought to the bank by itself, unless that is switched off.
+ * `ports`: profile(name), publish(record), needs(), account(), team(), merchant(), running(name), ask(id), answered(id), pauseMerchant(), restoreMerchant(), startWorker(name, order), stopWorker(name), report(name), log(text).
  */
 function createStorageAlts(file, ports, clock = Date.now) {
-  let state = { tagged: [], order: null, last: null }, busy = false;
+  let state = { tagged: [], order: null, last: null, auto: true, queue: [] }, busy = false, looking = false, shown = false;
+  const bags = new Map(), served = new Map(), blocked = new Map(), keyOf = (item) => `${item.name}+${Number(item.level) || 0}`;
   try {
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (Array.isArray(saved.tagged)) state = { tagged: saved.tagged.map(String), order: null, last: saved.last || null };
+    if (Array.isArray(saved.tagged)) state = { tagged: saved.tagged.map(String), order: null, last: saved.last || null, auto: saved.auto !== false, queue: [] };
     if (saved.order) state.last = { ...saved.order, finishedAt: clock(), ok: false, message: "Interrupted by a restart. Look at the character's bag to see what was moved." };
   } catch { }
 
   function save() {
     fs.writeFileSync(file + ".tmp", JSON.stringify(state));
     fs.renameSync(file + ".tmp", file);
+    publish();
+  }
+
+  /** What the page and the Merchant's scripts see of the storage characters. */
+  function record() {
+    const { order, last } = state;
+    return {
+      at: clock(), auto: state.auto, last, waiting: state.queue.map((entry) => entry.name),
+      order: order && { name: order.name, phase: order.phase, auto: Boolean(order.auto), store: order.store.length, fetch: order.fetch.length },
+      blocked: [...blocked].filter(([, until]) => until > clock()).map(([key]) => key),
+      characters: state.tagged.filter((name) => bags.has(name)).map((name) => ({ name, size: bags.get(name).size, items: bags.get(name).items })),
+    };
+  }
+  function publish() { if (ports.publish) ports.publish(record()); }
+
+  function keepBag(name, inventory) {
+    bags.set(name, { at: clock(), size: inventory.length, items: inventory.map((item, slot) => item && { ...item, slot }).filter(Boolean) });
+  }
+
+  /** Reads the saved bags that are missing or old. */
+  async function look() {
+    if (looking || !ports.profile) return;
+    looking = true;
+    try {
+      for (const name of state.tagged) {
+        if (bags.has(name) && clock() - bags.get(name).at < BAG_AGE_MS) continue;
+        try { keepBag(name, (await ports.profile(name)).inventory); } catch (error) {
+          if (!bags.has(name)) bags.set(name, { at: 0, size: 0, items: [] });
+          bags.get(name).at = clock() - BAG_AGE_MS + 60000;
+          ports.log(`Could not read the bag of ${name}: ${error.message}`);
+        }
+        publish();
+      }
+    } finally { looking = false; }
+  }
+
+  /** The next trip: what the user lined up, else what the Merchant misses. */
+  function next() {
+    const planned = state.queue.shift();
+    if (planned) { begin(planned); return; }
+    if (!state.auto || !ports.needs) return;
+    const needs = ports.needs().filter((need) => need && typeof need.name === "string" && clock() - need.at < NEED_AGE_MS && !(served.get(need.name) >= need.at));
+    if (!needs.length) return;
+    for (const name of state.tagged) {
+      if (!usable(name) || !bags.has(name)) continue;
+      const picked = new Set();
+      for (const need of needs) {
+        let left = Math.max(1, Number(need.q) || 1);
+        const stacks = bags.get(name).items.filter((item) => !item.l && item.name === need.name && (need.level === null || need.level === undefined || (Number(item.level) || 0) === need.level) && !(blocked.get(keyOf(item)) > clock()));
+        for (const item of stacks.sort((a, b) => (b.q || 1) - (a.q || 1))) {
+          if (left <= 0 || picked.size >= MAX_ITEMS) break;
+          picked.add(item);
+          left -= item.q || 1;
+        }
+      }
+      if (picked.size) { begin({ name, store: [], fetch: [...picked].map(cleanItem), auto: true }); return; }
+    }
+  }
+  function begin(planned) {
+    state.order = { id: "storage-" + clock(), ...planned, phase: "waiting", since: clock() };
+    save();
   }
   const owned = (name) => (ports.account() || []).find((character) => character.name === name);
 
@@ -57,16 +124,23 @@ function createStorageAlts(file, ports, clock = Date.now) {
       const reason = problem(name);
       if (reason) throw refuse(reason);
       if (!state.tagged.includes(name)) state.tagged.push(name);
-    } else state.tagged = state.tagged.filter((other) => other !== name);
+    } else {
+      state.tagged = state.tagged.filter((other) => other !== name);
+      state.queue = state.queue.filter((entry) => entry.name !== name);
+      bags.delete(name);
+    }
     save();
   }
 
-  function order({ name, store = [], fetch = [] }) {
-    if (state.order) throw refuse("Another trip is still running");
+  function order({ name, store = [], fetch = [], queue = false }) {
+    if (state.order && !queue) throw refuse("Another trip is still running");
+    if (state.queue.length >= MAX_QUEUE) throw refuse("Too many trips are waiting");
     if (!usable(name)) throw refuse(problem(name) || "This character is not tagged for storage");
     if (!Array.isArray(store) || !Array.isArray(fetch) || !store.length && !fetch.length) throw refuse("Nothing was picked");
     if (store.length > MAX_ITEMS || fetch.length > MAX_ITEMS) throw refuse(`At most ${MAX_ITEMS} items each way`);
-    state.order = { id: "storage-" + clock(), name, store: store.map(cleanItem), fetch: fetch.map(cleanItem), phase: "waiting", since: clock() };
+    const planned = { name, store: store.map(cleanItem), fetch: fetch.map(cleanItem) };
+    if (!state.order) return begin(planned);
+    state.queue.push(planned);
     save();
   }
 
@@ -74,10 +148,20 @@ function createStorageAlts(file, ports, clock = Date.now) {
   function cancel() {
     if (!state.order) return;
     if (state.order.phase !== "waiting") throw refuse("The trip has already started");
+    state.queue = [];
     finish(false, "Cancelled");
   }
 
   function finish(ok, message, more) {
+    const { fetch, auto, phase, name } = state.order, left = phase === "working" && more ? more.missed || [] : fetch;
+    if (auto) {
+      fetch.forEach((item) => served.set(item.name, clock()));
+      left.forEach((item) => blocked.set(keyOf(item), clock() + BLOCK_MS));
+    }
+    if (phase === "working") {
+      if (more && more.bag) keepBag(name, more.bag); else if (bags.has(name)) bags.get(name).at = 0;
+    }
+    if (more) delete more.bag;
     state.last = { ...state.order, ...more, finishedAt: clock(), ok, message };
     state.order = null;
     save();
@@ -94,7 +178,13 @@ function createStorageAlts(file, ports, clock = Date.now) {
 
   /** One step of the running trip. Called every two seconds. */
   async function tick() {
-    if (busy || !state.order) return;
+    if (busy) return;
+    if (!shown) { shown = true; publish(); }
+    if (!state.order) {
+      void look();
+      next();
+      return;
+    }
     busy = true;
     const current = state.order, age = clock() - current.since;
     try {
@@ -117,7 +207,7 @@ function createStorageAlts(file, ports, clock = Date.now) {
       const mine = report && report.id === current.id ? report : null;
       if (mine && mine.done) {
         const missed = (mine.missed || []).length;
-        return await wrapUp(!mine.error && !missed, mine.error ? "Stopped: " + mine.error : `${mine.stored || 0} stored, ${mine.fetched || 0} brought to the bank` + (missed ? `, ${missed} not moved` : ""), { missed: mine.missed });
+        return await wrapUp(!mine.error && !missed, mine.error ? "Stopped: " + mine.error : `${mine.stored || 0} stored, ${mine.fetched || 0} brought to the bank` + (missed ? `, ${missed} not moved` : ""), { missed: mine.missed || [], bag: mine.bag });
       }
       if (!mine && age > START_LIMIT_MS) return await wrapUp(false, "The storage character did not get into the game");
       if (age > WORK_LIMIT_MS) return await wrapUp(false, "The storage character took too long");
@@ -125,7 +215,8 @@ function createStorageAlts(file, ports, clock = Date.now) {
   }
 
   return {
-    tag, order, cancel, tick, problem,
+    tag, order, cancel, tick, problem, record,
+    setAuto(on) { state.auto = Boolean(on); save(); },
     isTagged: (name) => state.tagged.includes(name),
     /** Throws when somebody wants to play a storage character, or to start the Merchant while one has his place. */
     assertPlayable(name) {

@@ -11,6 +11,8 @@
   const floorOf = (pack) => bank_packs[pack] && bank_packs[pack][0] || "bank";
   const count = (wanted) => character.items.reduce((sum, item) => sum + (item && item.name === wanted.name && Number(item.level || 0) === wanted.level ? Number(item.q || 1) : 0), 0);
 
+  const bagNow = () => Array.from(character.items, (item) => item && item.name !== "placeholder" ? { name: item.name, level: item.level, q: item.q, p: item.p, l: item.l, stat_type: item.stat_type } : null);
+
   async function visit(floor) {
     if (character.map !== floor) await smart_move(floor);
     if (!await until(() => character.map === floor && character.bank, 8000)) throw new Error("the bank did not open");
@@ -52,8 +54,8 @@
     if (fetch.length) { await visit("bank"); fetch = await round(fetch, bring, "fetched"); }
     report({ missed: fetch.concat(store).map(({ name, level }) => ({ name, level })) });
     await smart_move("main").catch(() => {});
-    report({ done: true });
+    report({ done: true, bag: bagNow() });
   } catch (error) {
-    report({ done: true, error: String(error && (error.message || error.reason) || error) });
+    report({ done: true, bag: bagNow(), error: String(error && (error.message || error.reason) || error) });
   }
 })();

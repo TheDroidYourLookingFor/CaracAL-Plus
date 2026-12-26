@@ -76,7 +76,7 @@
     if (!button) return;
     button.disabled = liveBankSort.running || operationsViewOnly;
     button.textContent = liveBankSort.running ? "Sorting…" : "Sort bank";
-    button.nextElementSibling.textContent = liveBankSort.message;
+    button.parentElement.querySelector("[role=status]").textContent = liveBankSort.message;
   }
   async function requestBankSort(statusOnly = false) {
     if (operationsViewOnly || (!statusOnly && liveBankSort.running)) return;
@@ -299,6 +299,7 @@
     { id: "trio-xp-planner", label: "XP Planner", shortLabel: "XP Planner", icon: "📐", group: "Other" },
     { id: "trio-quick", label: "Quick Actions", shortLabel: "Quick Actions", icon: "⚡", group: "Other" },
     { id: "alts", label: "Characters", shortLabel: "Characters", icon: "🧳", group: "Other" },
+    { id: "logistics", label: "Logistics", shortLabel: "Logistics", icon: "🚚", group: "Other" },
     { id: "drop-calculator", label: "Drop Calculator", shortLabel: "Drops", icon: "🎲", group: "Other" },
     { id: "script-storage", label: "Script Storage", shortLabel: "Storage", icon: "🗄️", group: "Other" },
   ];
@@ -2678,6 +2679,9 @@
         width: 22px; height: 22px;
         box-sizing: border-box;
       }
+      body.caracal-live-layout .clive-bank-actions{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px}
+      body.caracal-live-layout .clive-bank-actions button{padding:6px 11px;border:1px solid var(--clive-accent,#d4f84a);border-radius:6px;background:none;color:var(--clive-accent,#d4f84a);font:inherit;font-weight:700;cursor:pointer}
+      body.caracal-live-layout .clive-bank-actions button:hover:not(:disabled){background:var(--clive-accent,#d4f84a);color:var(--clive-accent-ink,#12150a)}
       body.caracal-live-layout .clive-party-list.is-gear-mode .clive-pcard-gear .clive-slot .caracal-ops-bank-slot-icon {
         width: 36px;
         height: 36px;
@@ -4109,7 +4113,7 @@
       }
       body.caracal-monitor-page .caracal-ops-subtitle,
       body.caracal-monitor-page .caracal-ops-muted {
-        color: #8fa5b3;
+        color: var(--clive-muted, #8fa5b3);
         font-size: 12px;
         overflow-wrap: anywhere;
       }
@@ -4627,22 +4631,22 @@
         gap: 5px;
       }
       body.caracal-monitor-page .caracal-ops-tracker-mode {
-        min-width: 76px;
-        padding: 6px 10px;
-        border: 1px solid #2d4356;
+        min-width: 92px;
+        padding: 8px 12px;
+        border: 1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 18%,transparent);
         border-radius: 4px;
-        background: #172230;
-        color: #8fa8b4;
+        background: var(--clive-window-2,#181c28);
+        color: var(--clive-muted,#98a1b6);
         cursor: pointer;
-        font: 700 10px/1 system-ui, "Segoe UI", sans-serif;
+        font: 700 12px/1 system-ui, "Segoe UI", sans-serif;
         text-transform: capitalize;
       }
       body.caracal-monitor-page .caracal-ops-tracker-mode:hover,
       body.caracal-monitor-page .caracal-ops-tracker-mode:focus-visible,
       body.caracal-monitor-page .caracal-ops-tracker-mode.is-active {
-        border-color: #f0c766;
-        background: #24242a;
-        color: #f0c766;
+        border-color: var(--clive-accent,#d4f84a);
+        background: var(--clive-accent,#d4f84a);
+        color: var(--clive-accent-ink,#12150a);
         outline: none;
       }
       body.caracal-monitor-page .caracal-ops-tracker-grid {
@@ -4656,17 +4660,17 @@
         min-width: 0;
         min-height: 88px;
         padding: 10px;
-        border: 1px solid rgba(101, 137, 156, .34);
+        border: 1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 18%,transparent);
         border-radius: 5px;
-        background: rgba(8, 15, 24, .58);
+        background: var(--clive-window-2,#181c28);
         cursor: pointer;
       }
       body.caracal-monitor-page .caracal-ops-tracker-card:hover {
-        border-color: rgba(240, 199, 102, .72);
-        background: rgba(17, 29, 43, .84);
+        border-color: var(--clive-accent,#d4f84a);
+        background: color-mix(in srgb,var(--clive-accent,#d4f84a) 10%,var(--clive-window-2,#181c28));
       }
       body.caracal-monitor-page .caracal-ops-tracker-card:focus-visible {
-        outline: 2px solid #f0c766;
+        outline: 2px solid var(--clive-accent,#d4f84a);
         outline-offset: 2px;
       }
       body.caracal-monitor-page .caracal-ops-tracker-detail-modal {
@@ -4684,10 +4688,10 @@
         max-height: min(820px, calc(100vh - 36px));
         overflow: auto;
         padding: 14px;
-        border: 2px solid #2d5969;
+        border: 2px solid color-mix(in srgb,var(--clive-text,#eef1f8) 18%,transparent);
         border-radius: 9px;
-        background: #0b111a;
-        color: #e7eef3;
+        background: var(--clive-window,#10131b);
+        color: var(--clive-text,#eef1f8);
         box-shadow: 0 14px 42px rgba(0, 0, 0, .78);
         font: 12px/1.45 system-ui, "Segoe UI", sans-serif;
       }
@@ -4699,17 +4703,17 @@
         margin-bottom: 10px;
       }
       body.caracal-monitor-page .caracal-ops-tracker-detail-title {
-        color: #f0c766;
+        color: var(--clive-accent,#d4f84a);
         font-size: 18px;
         font-weight: 800;
       }
       body.caracal-monitor-page .caracal-ops-tracker-detail-close {
         width: 30px;
         height: 30px;
-        border: 1px solid #355163;
+        border: 1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 18%,transparent);
         border-radius: 5px;
-        background: #121c29;
-        color: #dce7ee;
+        background: var(--clive-window-2,#181c28);
+        color: var(--clive-text,#eef1f8);
         cursor: pointer;
         font-size: 18px;
       }
@@ -4724,9 +4728,9 @@
         min-height: 82px;
         place-items: center;
         overflow: hidden;
-        border: 1px solid #27394a;
+        border: 1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 18%,transparent);
         border-radius: 6px;
-        background: rgba(3, 9, 15, .7);
+        background: rgba(5,7,12,.45);
       }
       body.caracal-monitor-page .caracal-ops-tracker-detail-sprite img,
       body.caracal-monitor-page .caracal-ops-tracker-detail-sprite .game-sprite {
@@ -4735,11 +4739,11 @@
       body.caracal-monitor-page .caracal-ops-tracker-detail-section {
         margin-top: 12px;
         padding-top: 10px;
-        border-top: 1px solid #263747;
+        border-top: 1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 18%,transparent);
       }
       body.caracal-monitor-page .caracal-ops-tracker-detail-section-title {
         margin-bottom: 6px;
-        color: #60d9e7;
+        color: var(--clive-accent,#d4f84a);
         font-weight: 800;
       }
       body.caracal-monitor-page .caracal-ops-tracker-detail-drop {
@@ -4760,7 +4764,7 @@
       }
       body.caracal-monitor-page .caracal-ops-tracker-name {
         max-width: calc(100% - 36px);
-        color: #f0c766;
+        color: var(--clive-accent,#d4f84a);
         font-size: 11px;
         font-weight: 750;
         overflow-wrap: anywhere;
@@ -4773,7 +4777,7 @@
         width: 30px;
         height: 30px;
         place-items: center;
-        color: #8fa8b4;
+        color: var(--clive-muted,#98a1b6);
         font: 700 8px/1 system-ui, "Segoe UI", sans-serif;
       }
       body.caracal-monitor-page .caracal-ops-tracker-icon img {
@@ -4788,14 +4792,14 @@
         justify-content: space-between;
         gap: 8px;
         margin-top: 16px;
-        color: #8fa8b4;
+        color: var(--clive-muted,#98a1b6);
         font-size: 10px;
       }
       body.caracal-monitor-page .caracal-ops-tracker-stat + .caracal-ops-tracker-stat {
         margin-top: 5px;
       }
       body.caracal-monitor-page .caracal-ops-tracker-stat strong {
-        color: #f5f8fa;
+        color: var(--clive-text,#eef1f8);
         font-size: 11px;
         font-weight: 750;
         text-align: right;
@@ -4806,11 +4810,29 @@
         display: grid;
         place-items: center;
         padding: 18px;
-        border: 1px dashed rgba(101, 137, 156, .34);
+        border: 1px dashed color-mix(in srgb,var(--clive-text,#eef1f8) 18%,transparent);
         border-radius: 6px;
         color: #8fa5b3;
         text-align: center;
       }
+      body.caracal-monitor-page .caracal-ops-bonus-grid {
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; align-items: start; padding: 2px 4px 3px 0;
+      }
+      body.caracal-monitor-page .caracal-ops-bonus {
+        min-width: 0; padding: 12px; border: 1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 18%,transparent); border-radius: 8px; background: var(--clive-window-2,#181c28); color: var(--clive-text,#eef1f8); font: 12px/1.4 system-ui, "Segoe UI", sans-serif;
+      }
+      body.caracal-monitor-page .caracal-ops-bonus.is-empty { opacity: .6; }
+      body.caracal-monitor-page .caracal-ops-bonus header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+      body.caracal-monitor-page .caracal-ops-bonus header strong { font-size: 13px; }
+      body.caracal-monitor-page .caracal-ops-bonus header b { color: var(--clive-accent,#d4f84a); font-size: 19px; font-variant-numeric: tabular-nums; }
+      body.caracal-monitor-page .caracal-ops-bonus small { color: var(--clive-muted,#98a1b6); font-size: 11px; font-weight: 400; }
+      body.caracal-monitor-page .caracal-ops-bonus-bar { height: 6px; margin: 7px 0 9px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb,var(--clive-text,#eef1f8) 12%,transparent); }
+      body.caracal-monitor-page .caracal-ops-bonus-bar i { display: block; height: 100%; border-radius: 99px; background: var(--clive-accent,#d4f84a); }
+      body.caracal-monitor-page .caracal-ops-bonus-line { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+      body.caracal-monitor-page .caracal-ops-bonus-line span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      body.caracal-monitor-page .caracal-ops-bonus-line span:last-child { flex: none; font-variant-numeric: tabular-nums; }
+      body.caracal-monitor-page .caracal-ops-bonus-line.is-next { color: var(--clive-muted,#98a1b6); }
+      body.caracal-monitor-page .caracal-ops-bonus details summary { margin-top: 4px; color: var(--clive-muted,#98a1b6); cursor: pointer; }
       body.caracal-monitor-page .caracal-ops-bank-heading {
         display: flex;
         align-items: center;
@@ -7255,6 +7277,55 @@
     return card;
   }
 
+  const BONUS_NAMES = { hp: "HP", mp: "MP", str: "Strength", dex: "Dexterity", int: "Intelligence", vit: "Vitality", for: "Fortitude", attack: "Attack", armor: "Armor", resistance: "Resistance", apiercing: "Armor piercing", rpiercing: "Resistance piercing",
+    luck: "Luck", gold: "Gold", xp: "XP", frequency: "Attack speed", crit: "Critical hits", critdamage: "Critical damage", evasion: "Evasion", reflection: "Reflection", dreturn: "Damage return", lifesteal: "Lifesteal", manasteal: "Manasteal", range: "Range", speed: "Speed", output: "Damage output", courage: "Courage",
+    fzresistance: "Freeze resistance", stresistance: "Stun resistance", phresistance: "Impact resistance", pnresistance: "Poison resistance", firesistance: "Fire resistance", mcourage: "Magic courage", pcourage: "Pure courage" };
+  const BONUS_PERCENT = new Set(["luck", "gold", "xp", "crit", "critdamage", "evasion", "reflection", "dreturn", "lifesteal", "manasteal", "output"]);
+
+  /** Permanent stats from kill milestones. The best score of any character counts for the whole account. */
+  function operationsAccountBonuses(rows) {
+    const stats = new Map();
+    const reached = new Map(rows.map((row) => [row.id, Math.max(Number(row.score) || 0, Number(row.maxScore) || 0)]));
+    const monsters = new Map(operationsCatalogMonsters.map((monster) => [monster.id, monster]));
+    Object.entries(window.G?.monsters || {}).forEach(([id, monster]) => { if (!monsters.has(id)) monsters.set(id, monster); });
+    monsters.forEach((monster, id) => (monster.achievements || monster.definition?.achievements || []).forEach(([need, kind, stat, amount]) => {
+      if (kind !== "stat") return;
+      if (!stats.has(stat)) stats.set(stat, { stat, have: 0, max: 0, earned: [], next: [] });
+      const row = stats.get(stat), score = reached.get(id) || 0, entry = { name: monster.name || id, need: Number(need), amount: Number(amount) || 0, missing: Number(need) - score };
+      row.max += entry.amount;
+      if (score >= need) { row.have += entry.amount; row.earned.push(entry); }
+      else row.next.push(entry);
+    }));
+    return [...stats.values()].map((row) => ({ ...row, earned: row.earned.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)), next: row.next.sort((a, b) => a.missing - b.missing) }))
+      .sort((a, b) => (b.have > 0) - (a.have > 0) || (BONUS_NAMES[a.stat] || a.stat).localeCompare(BONUS_NAMES[b.stat] || b.stat));
+  }
+
+  function operationsBonusGrid(rows) {
+    const grid = operationsMake("div", "caracal-ops-bonus-grid"), number = (value) => String(Number(value.toFixed(3)));
+    for (const row of operationsAccountBonuses(rows)) {
+      const unit = BONUS_PERCENT.has(row.stat) ? "%" : "", card = operationsMake("article", `caracal-ops-bonus${row.have ? "" : " is-empty"}`), head = operationsMake("header"), bar = operationsMake("div", "caracal-ops-bonus-bar"), fill = operationsMake("i");
+      head.append(operationsMake("strong", "", BONUS_NAMES[row.stat] || row.stat), operationsMake("b", "", row.have ? `+${number(row.have)}${unit}` : "—"));
+      fill.style.width = `${Math.min(100, 100 * row.have / (row.max || 1))}%`;
+      bar.append(fill);
+      card.append(head, operationsMake("small", "", `${number(row.have)} of ${number(row.max)}${unit} · ${row.earned.length} of ${row.earned.length + row.next.length} milestones`), bar);
+      const line = (entry, next) => {
+        const node = operationsMake("div", `caracal-ops-bonus-line${next ? " is-next" : ""}`);
+        node.append(operationsMake("span", "", next ? `Next: ${entry.name}, ${operationsFormatCompact(Math.ceil(entry.missing))} more kill${entry.missing > 1 ? "s" : ""}` : entry.name), operationsMake("span", "", `+${number(entry.amount)}${unit}`));
+        node.title = `${entry.name}: ${entry.need.toLocaleString()} kills`;
+        return node;
+      };
+      card.append(...row.earned.slice(0, 4).map((entry) => line(entry)));
+      if (row.earned.length > 4) {
+        const more = operationsMake("details");
+        more.append(operationsMake("summary", "", `${row.earned.length - 4} more`), ...row.earned.slice(4).map((entry) => line(entry)));
+        card.append(more);
+      }
+      if (row.next.length) card.append(line(row.next[0], true));
+      grid.append(card);
+    }
+    return grid;
+  }
+
   function operationsTrackerRenderKey(snapshots) {
     const record = operationsTrackerRecord(snapshots);
     const gameMonsters = Object.keys(window.G?.monsters || {}).length;
@@ -7269,7 +7340,7 @@
     const heading = operationsMake("div", "caracal-ops-tracker-heading");
     heading.appendChild(operationsMake("div", "caracal-ops-section-title", "Tracker & exchange"));
     const toolbar = operationsMake("div", "caracal-ops-tracker-toolbar");
-    ["monsters", "exchange"].forEach((mode) => {
+    ["monsters", "exchange", "bonuses"].forEach((mode) => {
       const button = operationsMake("button", `caracal-ops-tracker-mode${operationsTrackerViewMode === mode ? " is-active" : ""}`, mode);
       button.type = "button";
       button.setAttribute("aria-pressed", operationsTrackerViewMode === mode ? "true" : "false");
@@ -7303,10 +7374,17 @@
       "div",
       "caracal-ops-muted",
       hasTrackerRecord
-        ? `${operationsTrackerViewMode === "exchange" ? "Tracktrix exchange totals" : totalKills !== null ? `Total kills: ${operationsFormatCompact(totalKills)}` : "Tracktrix monster data"} · ${dataTimestamp}`
+        ? `${operationsTrackerViewMode === "bonuses" ? "Permanent stats from kill milestones. Every character on the account has them." : operationsTrackerViewMode === "exchange" ? "Tracktrix exchange totals" : totalKills !== null ? `Total kills: ${operationsFormatCompact(totalKills)}` : "Tracktrix monster data"} · ${dataTimestamp}`
         : "Waiting for CaracAL.TrioMetrics.v2…",
     ));
 
+    if (operationsTrackerViewMode === "bonuses" && rows.length) {
+      const bonuses = operationsBonusGrid(rows);
+      panel.append(bonuses.childElementCount ? bonuses : operationsMake("div", "caracal-ops-tracker-empty", "Loading the milestones…"));
+      panel._caracalSnapshots = snapshots;
+      operationsEnsureTrackerCatalog();
+      return panel;
+    }
     const grid = operationsMake("div", "caracal-ops-tracker-grid");
     const shared = (row) => operationsTrackerViewMode === "monsters" && rows.some((other) => other !== row && other.name === row.name);
     rows.forEach((row) => grid.appendChild(operationsTrackerCard(shared(row) ? { ...row, name: `${row.name} (${row.id})` } : row, operationsTrackerViewMode, snapshots)));
@@ -7514,13 +7592,19 @@
     grid.appendChild(button);
   }
 
+  /** The storage characters and their bags, as the coordinator publishes them. */
+  function operationsStorageBags() {
+    const record = operationsStoredObject(operationsStorageSnapshot?.entries, MERCHANT_NAME + ".StorageAlt.bags");
+    return Array.isArray(record?.characters) ? record.characters : [];
+  }
+
   function operationsBankRecord(snapshots) {
     return snapshots.map((snapshot) => snapshot.shared?.bank).find((record) => record && Object.keys(record).length) || {};
   }
 
   function operationsBankRenderKey(snapshots) {
     const bank = operationsBankRecord(snapshots);
-    return JSON.stringify({ mode: operationsBankViewMode, available: bank.available, schema: bank.schema,
+    return JSON.stringify({ mode: operationsBankViewMode, storage: operationsStorageBags(), available: bank.available, schema: bank.schema,
       gold: bank.accountGold ?? bank.gold ?? bank.bankGold, used: bank.used, capacity: bank.capacity,
       tabs: operationsBankTabs(bank).map((tab) => ({ name: tab.name, index: tab.index,
         capacity: tab.capacity, used: tab.used, slots: tab.slots })) });
@@ -7571,6 +7655,14 @@
       panel.appendChild(content);
       return panel;
     }
+    operationsStorageBags().forEach((character) => {
+      const section = operationsMake("section", "caracal-ops-bank-group");
+      section.appendChild(operationsMake("div", "caracal-ops-bank-group-title", `${character.name} · ${character.items.length}/${character.size}`));
+      const grid = operationsMake("div", "caracal-ops-bank-grid");
+      character.items.forEach((item, index) => operationsBankSlot(grid, operationsNormalizeBankItem(item), index));
+      section.appendChild(grid);
+      content.appendChild(section);
+    });
     if (operationsBankViewMode === "tab") {
       tabsData.forEach((tab) => {
         const section = operationsMake("section", "caracal-ops-bank-tab");
@@ -7799,25 +7891,25 @@
     const style = make("style");
     style.textContent = `
       #caracal-calendar {position:fixed;z-index:2147483646;inset:0;margin:auto;width:min(1120px,calc(100vw - 20px));height:fit-content;max-height:96vh;max-height:96dvh;resize:both;min-width:300px;min-height:150px;
-        box-sizing:border-box;overflow:hidden;outline:none;color:#e6edf6;font:14px/1.35 system-ui,sans-serif;text-align:left;
+        box-sizing:border-box;overflow:hidden;outline:none;color:var(--clive-text,#eef1f8);font:14px/1.35 system-ui,sans-serif;text-align:left;
         background:radial-gradient(900px 320px at 12% -10%,#27406466,transparent),radial-gradient(700px 300px at 100% 0,#4b2f6455,transparent),#0c1420;
-        border:1px solid #456079;border-radius:16px;box-shadow:0 25px 90px #000c}
+        border:1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent);border-radius:16px;box-shadow:0 25px 90px #000c}
       #caracal-calendar .ec-all {display:flex;flex-direction:column;box-sizing:border-box}
       #caracal-calendar header {display:flex;gap:12px;align-items:center;padding:14px 18px 10px;cursor:move;touch-action:none;user-select:none}
       #caracal-calendar h2 {margin:0;font-size:20px;font-weight:750;letter-spacing:.2px;flex:1}
-      #caracal-calendar h2 small {display:block;font-size:12px;font-weight:500;color:#9db0c8;letter-spacing:0}
-      #caracal-calendar header button {color:#ecf5ff;background:#0f1a29;border:1px solid #41526a;border-radius:8px;width:34px;height:34px;font-size:20px;line-height:1;cursor:pointer}
+      #caracal-calendar h2 small {display:block;font-size:12px;font-weight:500;color:var(--clive-muted,#98a1b6);letter-spacing:0}
+      #caracal-calendar header button {color:var(--clive-text,#eef1f8);background:var(--clive-window-2,#181c28);border:1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent);border-radius:8px;width:34px;height:34px;font-size:20px;line-height:1;cursor:pointer}
       #caracal-calendar .ec-next {display:flex;gap:10px;align-items:center;border:1px solid var(--tone);background:color-mix(in srgb,var(--tone) 14%,transparent);border-radius:999px;padding:4px 14px 4px 6px;font-size:13px}
       #caracal-calendar .ec-next b {font-family:ui-monospace,monospace;color:var(--tone)}
       #caracal-calendar .ec-grid {flex:1 0 auto;display:grid;gap:6px;padding:4px 14px 10px;grid-template-columns:62px repeat(var(--days),minmax(0,1fr));grid-template-rows:auto;grid-auto-rows:auto;align-content:stretch}
-      #caracal-calendar .ec-day {align-self:start;text-align:center;padding:7px 4px;border-radius:10px;background:#152236;color:#a9bbd2;font-size:11px;text-transform:uppercase;letter-spacing:1.2px}
-      #caracal-calendar .ec-day b {display:block;font-size:20px;line-height:1.1;color:#ecf5ff;letter-spacing:0}
-      #caracal-calendar .ec-day.is-today {background:linear-gradient(180deg,#2f6fb3,#1d4672);color:#dcecff}
-      #caracal-calendar .ec-time {align-self:center;text-align:right;padding-right:6px;color:#9db0c8;font:600 12px ui-monospace,monospace;white-space:nowrap}
+      #caracal-calendar .ec-day {align-self:start;text-align:center;padding:7px 4px;border-radius:10px;background:var(--clive-window-2,#181c28);color:var(--clive-muted,#98a1b6);font-size:11px;text-transform:uppercase;letter-spacing:1.2px}
+      #caracal-calendar .ec-day b {display:block;font-size:20px;line-height:1.1;color:var(--clive-text,#eef1f8);letter-spacing:0}
+      #caracal-calendar .ec-day.is-today {background:linear-gradient(180deg,#2f6fb3,#1d4672);color:var(--clive-text,#eef1f8)}
+      #caracal-calendar .ec-time {align-self:center;text-align:right;padding-right:6px;color:var(--clive-muted,#98a1b6);font:600 12px ui-monospace,monospace;white-space:nowrap}
       #caracal-calendar .ec-cell {display:flex;flex-direction:column;gap:5px;min-height:62px;padding:4px;border-radius:10px;background:#ffffff08}
       #caracal-calendar .ec-cell.is-today {background:#3d8de01c}
-      #caracal-calendar .ec-event {flex:1;display:flex;gap:7px;align-items:center;width:100%;min-width:0;box-sizing:border-box;padding:6px 7px;cursor:pointer;color:#f3f8ff;font:inherit;text-align:left;
-        border:1px solid color-mix(in srgb,var(--tone) 45%,transparent);border-left:3px solid var(--tone);border-radius:9px;background:linear-gradient(135deg,color-mix(in srgb,var(--tone) 30%,#0f1a29),color-mix(in srgb,var(--accent) 12%,#0f1a29));transition:transform .12s,box-shadow .12s}
+      #caracal-calendar .ec-event {flex:1;display:flex;gap:7px;align-items:center;width:100%;min-width:0;box-sizing:border-box;padding:6px 7px;cursor:pointer;color:var(--clive-text,#eef1f8);font:inherit;text-align:left;
+        border:1px solid color-mix(in srgb,var(--tone) 45%,transparent);border-left:3px solid var(--tone);border-radius:9px;background:linear-gradient(135deg,color-mix(in srgb,var(--tone) 30%,var(--clive-window-2,#181c28)),color-mix(in srgb,var(--accent) 12%,var(--clive-window-2,#181c28)));transition:transform .12s,box-shadow .12s}
       #caracal-calendar .ec-event:is(:hover,:focus-visible) {transform:translateY(-1px);box-shadow:0 5px 18px color-mix(in srgb,var(--tone) 35%,transparent);outline:none;border-color:var(--tone)}
       #caracal-calendar .ec-event.is-next {box-shadow:0 0 0 1px var(--tone),0 0 16px color-mix(in srgb,var(--tone) 40%,transparent)}
       #caracal-calendar .ec-event.is-live {animation:ec-live 1.4s ease-in-out infinite alternate}
@@ -7825,13 +7917,13 @@
       #caracal-calendar .ec-icon {flex:none;display:grid;place-items:center;width:32px;height:34px;overflow:hidden;font-size:11px;font-weight:700;color:var(--tone)}
       #caracal-calendar .ec-name {min-width:0;font-size:12.5px;font-weight:650;line-height:1.2;overflow-wrap:anywhere}
       #caracal-calendar .ec-name small {display:block;font-size:11px;font-weight:600;color:#55e4b7}
-      #caracal-calendar footer {padding:9px 18px 12px;font-size:12px;color:#9db0c8}
+      #caracal-calendar footer {padding:9px 18px 12px;font-size:12px;color:var(--clive-muted,#98a1b6)}
       #caracal-calendar .ec-tip {position:fixed;z-index:5;width:270px;box-sizing:border-box;padding:12px 14px;pointer-events:none;border:1px solid var(--tone);border-radius:12px;background:#0b121dfa;box-shadow:0 14px 45px #000d;font-size:12.5px}
       #caracal-calendar .ec-tip strong {display:block;font-size:15px;color:var(--tone)}
-      #caracal-calendar .ec-tip p {margin:2px 0 8px;color:#c4d2e4}
+      #caracal-calendar .ec-tip p {margin:2px 0 8px;color:var(--clive-muted,#98a1b6)}
       #caracal-calendar .ec-tip dl {display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0}
-      #caracal-calendar .ec-tip dt {color:#8ba4c2} #caracal-calendar .ec-tip dd {margin:0;text-align:right;font-weight:600}
-      #caracal-calendar .ec-tip em {display:block;margin-top:8px;font-size:11.5px;color:#8ba4c2}
+      #caracal-calendar .ec-tip dt {color:var(--clive-muted,#98a1b6)} #caracal-calendar .ec-tip dd {margin:0;text-align:right;font-weight:600}
+      #caracal-calendar .ec-tip em {display:block;margin-top:8px;font-size:11.5px;color:var(--clive-muted,#98a1b6)}
       @media (prefers-reduced-motion:reduce) {#caracal-calendar .ec-event {animation:none;transition:none}}
     `;
     const header = make("header"), title = make("h2", "", "Event calendar"), sub = make("small"), nextUp = make("div", "ec-next"), close = make("button", "", "×");
@@ -7861,7 +7953,7 @@
     const time = (at) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
     const about = (id) => {
       const event = window.G?.events?.[id], look = event?.announcement || {};
-      return { name: event?.name || EVENT_NAMES[id] || source.bosses.find((b) => b.id === id)?.name || id, tone: look.color || (id === "dreams" ? "#C7A0FF" : "#8BB8E8"), accent: look.accent || "#456079", duration: Number(event?.duration) || 0, type: event?.type,
+      return { name: event?.name || EVENT_NAMES[id] || source.bosses.find((b) => b.id === id)?.name || id, tone: look.color || (id === "dreams" ? "#C7A0FF" : "#8BB8E8"), accent: look.accent || "color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)", duration: Number(event?.duration) || 0, type: event?.type,
         text: id === "dreams" ? "The daily visit opens again. One run per account and day, for a party of three." : look.text || "", monster: window.G?.monsters?.[id] };
     };
     const paint = (node, info) => { node.style.setProperty("--tone", info.tone); node.style.setProperty("--accent", info.accent); return node; };
@@ -7989,25 +8081,25 @@
       #caracal-boss-timers {
         position:fixed;z-index:2147483645;top:9vh;left:max(8px,calc(50vw - 235px));
         width:min(470px,calc(100vw - 16px));max-height:82vh;max-height:82dvh;resize:both;min-width:320px;min-height:180px;
-        display:flex;flex-direction:column;background:#0e1623;color:#e6edf6;
-        border:1px solid #456079;border-radius:12px;box-shadow:0 15px 55px #000a;
+        display:flex;flex-direction:column;background:var(--clive-window,#10131b);color:var(--clive-text,#eef1f8);
+        border:1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent);border-radius:12px;box-shadow:0 15px 55px #000a;
         font:14px/1.4 system-ui,sans-serif;text-align:left;outline:none;overflow:hidden;box-sizing:border-box;
       }
-      #caracal-boss-timers header {display:flex;gap:10px;align-items:center;background:#182638;padding:10px 14px;cursor:move;touch-action:none;user-select:none}
+      #caracal-boss-timers header {display:flex;gap:10px;align-items:center;background:var(--clive-window-2,#181c28);padding:10px 14px;cursor:move;touch-action:none;user-select:none}
       #caracal-boss-timers header strong {font-size:16px;flex:1}
-      #caracal-boss-timers :is(select,button) {color:#ecf5ff;background:#0f1a29;border:1px solid #41526a;border-radius:6px;padding:5px 8px;cursor:pointer;font:inherit}
+      #caracal-boss-timers :is(select,button) {color:var(--clive-text,#eef1f8);background:var(--clive-window-2,#181c28);border:1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent);border-radius:6px;padding:5px 8px;cursor:pointer;font:inherit}
       #caracal-boss-timers header button {font-size:20px;line-height:20px}
       #caracal-boss-timers .bt-list {overflow:auto;overscroll-behavior:contain;padding:0 14px 8px}
-      #caracal-boss-timers .bt-group {font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:1.4px;color:#8ba4c2;padding-top:13px}
-      #caracal-boss-timers .bt-row {display:flex;gap:10px;align-items:center;text-align:left;width:100%;background:transparent;padding:10px 0;border:0;border-bottom:1px solid #243145;border-radius:0}
-      #caracal-boss-timers .bt-row::after {content:"›";font-size:18px;color:#8ba4c2}
-      #caracal-boss-timers .bt-row:is(:hover,:focus-visible) {background:#192c41;outline:1px solid #456079}
-      #caracal-boss-timers .bt-icon {display:grid;place-items:center;width:34px;height:36px;overflow:hidden;border-radius:6px;background:#192739;color:#91a8c5}
+      #caracal-boss-timers .bt-group {font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:1.4px;color:var(--clive-muted,#98a1b6);padding-top:13px}
+      #caracal-boss-timers .bt-row {display:flex;gap:10px;align-items:center;text-align:left;width:100%;background:transparent;padding:10px 0;border:0;border-bottom:1px solid var(--clive-window-2,#181c28);border-radius:0}
+      #caracal-boss-timers .bt-row::after {content:"›";font-size:18px;color:var(--clive-muted,#98a1b6)}
+      #caracal-boss-timers .bt-row:is(:hover,:focus-visible) {background:color-mix(in srgb,var(--clive-accent,#d4f84a) 12%,var(--clive-window-2,#181c28));outline:1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)}
+      #caracal-boss-timers .bt-icon {display:grid;place-items:center;width:34px;height:36px;overflow:hidden;border-radius:6px;background:var(--clive-window-2,#181c28);color:var(--clive-muted,#98a1b6)}
       #caracal-boss-timers .bt-main {flex:1;min-width:0}
-      #caracal-boss-timers .bt-sub,#caracal-boss-timers footer {font-size:12px;color:#a4b5cc}
-      #caracal-boss-timers .bt-time {font:600 16px ui-monospace,monospace;color:#ffd080}
+      #caracal-boss-timers .bt-sub,#caracal-boss-timers footer {font-size:12px;color:var(--clive-muted,#98a1b6)}
+      #caracal-boss-timers .bt-time {font:600 16px ui-monospace,monospace;color:var(--clive-accent,#d4f84a)}
       #caracal-boss-timers .bt-live {color:#55e4b7;font-size:13px;font-weight:750}
-      #caracal-boss-timers footer {padding:9px 14px;border-top:1px solid #26344a}
+      #caracal-boss-timers footer {padding:9px 14px;border-top:1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 18%,transparent)}
     `;
     const header = make("header"), realms = make("select"), close = make("button", "", "×");
     realms.setAttribute("aria-label", "Realm");
@@ -8146,6 +8238,7 @@
       ["Bestiary", "▤", "Open the client-free CaracAL bestiary", panel("bestiary", "Bestiary"), "bestiary", true],
       ["Drops", "🎲", "How many kills an item takes", panel("drop-calculator", "Drop Calculator"), "bestiary", true],
       ["Characters", "🧳", "Gear and bags of all your characters, and storage characters", panel("alts", "Characters"), "storage"],
+      ["Logistics", "🚚", "Move items between your storage characters and the bank", panel("logistics", "Logistics"), "storage"],
       ["Skills", "✦", "Open the client-free Adventure Land skills catalog", panel("skills", "Skills"), "skills", true],
       ["Inspect stand", "🛒", "Show the items currently listed on the merchant stand", panel("merchant-stand", "Inspect stand"), "stand"],
       ["Market trends", "📈", "Show market price trends and player market", panel("merchant-market-trends", "Market trends"), "market", true],
@@ -10186,7 +10279,9 @@
     }
 
     const packs = operationsMake("div", "caracal-det-bank-packs");
-    tabs.forEach((tab, idx) => {
+    const bags = operationsStorageBags().map((character) => ({ name: character.name, used: character.items.length, capacity: character.size,
+      slots: Array.from({ length: character.size }, (_, slot) => operationsNormalizeBankItem(character.items.find((item) => item.slot === slot))) }));
+    bags.concat(tabs).forEach((tab, idx) => {
       const pack = operationsMake("div", "caracal-det-bank-pack");
       const pHead = operationsMake("div", "caracal-det-bank-pack-head");
       pHead.append(operationsMake("span", "", tab.name || `Pack ${idx + 1}`), operationsMake("span", "caracal-det-bank-sub", `${tab.used} / ${tab.capacity}`));
@@ -10327,6 +10422,7 @@
       ["Bestiary", "Monster stats & drops", () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
       ["Drop calculator", "Kills and hours until an item drops", () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
       ["Characters", "Gear and bags of all characters, storage", () => operationsOpenScriptDashboard("alts", "Characters")],
+      ["Logistics", "Move items between storage characters and the bank", () => operationsOpenScriptDashboard("logistics", "Logistics")],
       ["Skills", "Adventure Land skills", () => operationsOpenScriptDashboard("skills", "Skills")],
       ["Market trends", "Merchant price trends", () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
       ["Gear Tiers", "Gear progression tiers", () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
@@ -14574,22 +14670,45 @@
       const bankGoldVal = opsParseNum(bank.gold ?? bank.accountGold ?? operationsAccountGold(snapshots).bankGold, 0);
       mainBody.append(search, operationsMake("div", "clive-char-gold", `${operationsFormatInteger(bankGoldVal)} gold · ${bankUsed}/${bankCap} slots`));
       if (!operationsViewOnly) {
-        const actions = operationsMake("div");
-        actions.style.cssText = "display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px";
+        const actions = operationsMake("div", "clive-bank-actions");
         const sort = operationsMake("button", "clive-ui-btn clive-sort-bank");
         sort.type = "button";
         sort.title = "Send the Merchant to organize the main bank. High-stack materials first, Pouches of Poof last. Needs one free bag slot.";
         sort.addEventListener("click", () => requestBankSort());
         const status = operationsMake("span");
         status.setAttribute("role", "status");
-        actions.append(sort, status);
+        const move = operationsMake("button", "clive-ui-btn", "Logistics");
+        move.type = "button";
+        move.title = "Move items between your storage characters and the bank";
+        move.addEventListener("click", () => operationsOpenScriptDashboard("logistics", "Logistics"));
+        actions.append(sort, move, status);
         mainBody.append(actions);
         paintBankSort(actions);
       }
       const q = operationsLiveBankSearch.trim().toLowerCase();
-      mainBody.dataset.signature = JSON.stringify([q, operationsViewOnly, selected?.name, selected?.equipment, bankUsed, bankCap, bankTabs.map((tab) => [tab.name, tab.slots])]);
+      const bags = operationsStorageBags();
+      mainBody.dataset.signature = JSON.stringify([q, bags, operationsViewOnly, selected?.name, selected?.equipment, bankUsed, bankCap, bankTabs.map((tab) => [tab.name, tab.slots])]);
       const previousBank = keepRight && sameTab && oldRight.querySelector(".clive-tab-body");
-      if (previousBank?.dataset?.signature !== mainBody.dataset.signature) bankTabs.forEach((tab) => {
+      const redraw = previousBank?.dataset?.signature !== mainBody.dataset.signature;
+      if (redraw) bags.forEach((character) => {
+        const items = q ? character.items.filter((item) => item.name.toLowerCase().includes(q)) : character.items;
+        if (q && !items.length) return;
+        mainBody.appendChild(operationsMake("div", "clive-section-label", `${character.name} · ${character.items.length}/${character.size}`));
+        const grid = operationsMake("div", "clive-slot-grid-7");
+        items.forEach((item) => {
+          const cell = opsSlotNode(item, selected);
+          if (!operationsViewOnly && !item.l) {
+            const pick = () => operationsOpenScriptDashboard("logistics", "Logistics", { owner: character.name, item });
+            cell.setAttribute("role", "button");
+            cell.tabIndex = 0;
+            cell.addEventListener("click", pick);
+            cell.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } });
+          }
+          grid.appendChild(cell);
+        });
+        mainBody.appendChild(grid);
+      });
+      if (redraw) bankTabs.forEach((tab) => {
         const filtered = q
           ? (tab.items || []).filter((it) => String(it?.name || "").toLowerCase().includes(q))
           : (tab.slots || []);
@@ -15431,6 +15550,7 @@
         ["Drops", "🎲", true, () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
         ["Gear Tiers", "⚔", true, () => operationsOpenScriptDashboard("gear-tiers", "Gear Tiers")],
         ["Ledger", "📒", true, () => { operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
+        ["Logistics", "🚚", false, () => operationsOpenScriptDashboard("logistics", "Logistics")],
         ["Loot Feed", "💎", false, () => operationsOpenScriptDashboard("trio-loot-feed", "Loot Feed")],
         ["Mail", "✉", false, () => operationsOpenScriptDashboard("mail", "Mail")],
         ["Market trends", "📈", true, () => operationsOpenScriptDashboard("merchant-market-trends", "Market trends")],
@@ -16717,13 +16837,13 @@
       });
       const makeSvgChart = (title, series, fmtY) => {
         const card = style(document.createElement("div"), {
-          background: "#16181f",
-          border: "1px solid #2b2f3a",
+          background: "var(--clive-window-2,#181c28)",
+          border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
           borderRadius: "6px",
           padding: "8px 10px",
         });
         const head = style(document.createElement("div"), {
-          color: "#e2e8f0",
+          color: "var(--clive-text,#eef1f8)",
           font: "600 11px system-ui, sans-serif",
           marginBottom: "4px",
         });
@@ -16817,7 +16937,7 @@
           gap: "10px",
           marginTop: "3px",
           font: "10px system-ui, sans-serif",
-          color: "#9aa3b2",
+          color: "var(--clive-muted,#98a1b6)",
         });
         series.forEach((s) => {
           const item = style(document.createElement("span"), { display: "inline-flex", alignItems: "center", gap: "4px" });
@@ -16848,7 +16968,7 @@
     const addSection = (title, rows) => {
       const sectionTitle = style(document.createElement("div"), {
         margin: "10px 0 3px",
-        color: "#f0c766",
+        color: "var(--clive-accent,#d4f84a)",
         font: "bold 12px system-ui, sans-serif",
       });
       sectionTitle.textContent = title;
@@ -16897,10 +17017,10 @@
       zIndex: "2147483647",
       boxSizing: "border-box",
       padding: "12px",
-      border: "2px solid #777",
+      border: "2px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "6px",
-      background: "#111",
-      color: "#eee",
+      background: "var(--clive-window,#10131b)",
+      color: "var(--clive-text,#eef1f8)",
       boxShadow: "0 8px 32px rgba(0,0,0,.75)",
     });
     panel.id = RESOURCE_PANEL_ID;
@@ -16912,7 +17032,7 @@
       marginBottom: "8px",
     });
     const title = style(document.createElement("div"), {
-      color: "#f0c766",
+      color: "var(--clive-accent,#d4f84a)",
       font: "bold 15px system-ui, sans-serif",
     });
     title.textContent = "Machine resources";
@@ -16921,7 +17041,7 @@
     const status = style(document.createElement("div"), {
       minHeight: "16px",
       margin: "0 2px 4px",
-      color: "#aaa",
+      color: "var(--clive-muted,#98a1b6)",
       font: "11px system-ui, sans-serif",
     });
     const body = document.createElement("div");
@@ -16935,7 +17055,7 @@
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Resource information is unavailable");
         renderResourcePanel(body, payload);
         status.textContent = "Updated " + new Date(payload.checkedAtUtc || Date.now()).toLocaleTimeString() + " — refreshes every 5 seconds.";
-        status.style.color = "#aaa";
+        status.style.color = "var(--clive-muted,#98a1b6)";
       } catch (error) {
         status.textContent = error && error.message ? error.message : String(error);
         status.style.color = "#ffadad";
@@ -17004,8 +17124,8 @@
       zIndex: "2147483646",
       display: "flex",
       flexDirection: "column",
-      background: "#111",
-      border: "1px solid #777",
+      background: "var(--clive-window,#10131b)",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "6px",
       boxShadow: "0 8px 30px rgba(0, 0, 0, .65)",
       overflow: "hidden",
@@ -17019,18 +17139,18 @@
       minHeight: "42px",
       padding: "6px 10px",
       boxSizing: "border-box",
-      background: "#202020",
-      color: "#eee",
+      background: "var(--clive-window-2,#181c28)",
+      color: "var(--clive-text,#eef1f8)",
       font: "14px system-ui, sans-serif",
     });
 
     const close = style(document.createElement("button"), {
       cursor: "pointer",
-      border: "1px solid #777",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "4px",
       padding: "6px 10px",
-      background: "#333",
-      color: "#fff",
+      background: "var(--clive-window-2,#181c28)",
+      color: "var(--clive-text,#eef1f8)",
       font: "inherit",
     });
     close.type = "button";
@@ -17045,7 +17165,7 @@
       flex: "1 1 auto",
       width: "100%",
       border: "0",
-      background: "#111",
+      background: "var(--clive-window,#10131b)",
     });
     frame.title = frameTitle;
     frame.src = source;
@@ -17096,10 +17216,10 @@
       zIndex: "2147483647",
       maxWidth: "min(620px, calc(100vw - 32px))",
       padding: "10px 14px",
-      border: "1px solid " + (isError ? "#b45d5d" : "#777"),
+      border: "1px solid " + (isError ? "#b45d5d" : "color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)"),
       borderRadius: "5px",
       background: "rgba(24, 24, 24, .97)",
-      color: isError ? "#ffb0b0" : "#eee",
+      color: isError ? "#ffb0b0" : "var(--clive-text,#eef1f8)",
       font: "13px system-ui, sans-serif",
       lineHeight: "1.35",
       boxShadow: "0 4px 18px rgba(0, 0, 0, .55)",
@@ -17125,7 +17245,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-153";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-154";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
@@ -17153,18 +17273,18 @@
     );
   }
 
-  function makeClientUpdateRow(label, value, color = "#eee") {
+  function makeClientUpdateRow(label, value, color = "var(--clive-text,#eef1f8)") {
     const row = style(document.createElement("div"), {
       display: "flex",
       justifyContent: "space-between",
       gap: "12px",
       padding: "5px 0",
-      borderBottom: "1px dotted #555",
+      borderBottom: "1px dotted color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       font: "12px system-ui, sans-serif",
     });
     const name = document.createElement("span");
     name.textContent = label;
-    name.style.color = "#aaa";
+    name.style.color = "var(--clive-muted,#98a1b6)";
     const result = document.createElement("strong");
     result.textContent = value;
     result.style.color = color;
@@ -17187,10 +17307,10 @@
       zIndex: "2147483647",
       boxSizing: "border-box",
       padding: "12px",
-      border: "2px solid #777",
+      border: "2px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "6px",
-      background: "#111",
-      color: "#eee",
+      background: "var(--clive-window,#10131b)",
+      color: "var(--clive-text,#eef1f8)",
       boxShadow: "0 8px 32px rgba(0,0,0,.75)",
     });
     panel.id = "pi-client-update-panel";
@@ -17203,7 +17323,7 @@
       marginBottom: "8px",
     });
     const title = style(document.createElement("div"), {
-      color: "#f0c766",
+      color: "var(--clive-accent,#d4f84a)",
       font: "bold 15px system-ui, sans-serif",
     });
     title.textContent = "Adventure Land client cache";
@@ -17213,7 +17333,7 @@
     const status = style(document.createElement("div"), {
       minHeight: "18px",
       margin: "0 2px 8px",
-      color: "#aaa",
+      color: "var(--clive-muted,#98a1b6)",
       font: "12px system-ui, sans-serif",
     });
     const body = document.createElement("div");
@@ -17237,7 +17357,7 @@
         updateButton = null;
       }
       status.textContent = "Checking the live game version and server caches...";
-      status.style.color = "#aaa";
+      status.style.color = "var(--clive-muted,#98a1b6)";
       while (body.firstChild) body.removeChild(body.firstChild);
       try {
         const response = await fetch(CLIENT_UPDATE_CHECK_ENDPOINT, { cache: "no-store" });
@@ -17258,7 +17378,7 @@
           ? "An update is available for one or more client caches."
           : "Both client caches match the live game version.";
         status.style.color = updateStatus.inProgress || updateNeeded
-          ? "#f0c766"
+          ? "var(--clive-accent,#d4f84a)"
           : updateStatus.error
             ? "#ff8585"
             : "#73d273";
@@ -17267,17 +17387,17 @@
           makeClientUpdateRow(
             "Full browser client in 8088",
             full.activeVersion === null || full.activeVersion === undefined ? "Missing" : String(full.activeVersion),
-            full.needsUpdate ? "#f0c766" : "#73d273",
+            full.needsUpdate ? "var(--clive-accent,#d4f84a)" : "#73d273",
           ),
           makeClientUpdateRow(
             "CaracAL runtime cache",
             runtime.latestCachedVersion === null || runtime.latestCachedVersion === undefined ? "Missing" : String(runtime.latestCachedVersion),
-            runtime.needsUpdate ? "#f0c766" : "#73d273",
+            runtime.needsUpdate ? "var(--clive-accent,#d4f84a)" : "#73d273",
           ),
         );
         const note = style(document.createElement("div"), {
           marginTop: "10px",
-          color: "#aaa",
+          color: "var(--clive-muted,#98a1b6)",
           font: "11px system-ui, sans-serif",
           lineHeight: "1.35",
         });
@@ -17308,7 +17428,7 @@
       if (updateButton) updateButton.disabled = true;
       checkAgain.disabled = true;
       status.textContent = "Downloading the latest Adventure Land client and runtime cache...";
-      status.style.color = "#f0c766";
+      status.style.color = "var(--clive-accent,#d4f84a)";
       try {
         const response = await fetch(CLIENT_UPDATE_APPLY_ENDPOINT, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", cache: "no-store" });
         const payload = await response.json().catch(() => ({}));
@@ -17316,7 +17436,7 @@
         if (payload.updating) {
           if (updateButton) updateButton.textContent = "Update running…";
           status.textContent = "Downloading the latest client cache. This may take several minutes; the services restart after it finishes.";
-          status.style.color = "#f0c766";
+          status.style.color = "var(--clive-accent,#d4f84a)";
           const startedAt = Date.now();
           const pollUpdate = async () => {
             if (!panel.isConnected) return;
@@ -17375,8 +17495,8 @@
   function serverLatencyTone(server) {
     if (!server || server.status !== "online") return "#ffadad";
     const ping = Number(server.pingMs);
-    if (!Number.isFinite(ping)) return "#f0c766";
-    return ping >= 250 ? "#ffadad" : ping >= 100 ? "#f0c766" : "#73d273";
+    if (!Number.isFinite(ping)) return "var(--clive-accent,#d4f84a)";
+    return ping >= 250 ? "#ffadad" : ping >= 100 ? "var(--clive-accent,#d4f84a)" : "#73d273";
   }
 
   function serverLatencyHistorySamples(payload, key) {
@@ -17410,12 +17530,12 @@
       marginBottom: "10px",
     });
     const headingName = style(document.createElement("strong"), {
-      color: "#f0c766",
+      color: "var(--clive-accent,#d4f84a)",
       font: "bold 14px system-ui, sans-serif",
     });
     headingName.textContent = server.name || server.key || "Unknown server";
     const headingEndpoint = style(document.createElement("span"), {
-      color: "#aaa",
+      color: "var(--clive-muted,#98a1b6)",
       font: "12px ui-monospace, SFMono-Regular, Consolas, monospace",
     });
     headingEndpoint.textContent = server.endpoint || "Unavailable";
@@ -17430,20 +17550,20 @@
       marginBottom: "10px",
     });
     [
-      ["Current", latest === null ? "—" : serverLatencyValue(latest), latest === null ? "#f0c766" : serverLatencyTone({ status: "online", pingMs: latest })],
+      ["Current", latest === null ? "—" : serverLatencyValue(latest), latest === null ? "var(--clive-accent,#d4f84a)" : serverLatencyTone({ status: "online", pingMs: latest })],
       ["Minimum", serverLatencyValue(minimum), "#73d273"],
-      ["Average", serverLatencyValue(average), "#f0c766"],
+      ["Average", serverLatencyValue(average), "var(--clive-accent,#d4f84a)"],
       ["Maximum", serverLatencyValue(maximum), "#ffadad"],
       ["Loss", loss === null ? "—" : `${loss.toFixed(1)}%`, loss !== null && loss > 0 ? "#ffadad" : "#73d273"],
     ].forEach(([label, value, color]) => {
       const card = style(document.createElement("div"), {
         minWidth: "0",
         padding: "7px 8px",
-        border: "1px solid #444",
+        border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
         borderRadius: "4px",
-        background: "#181818",
+        background: "var(--clive-window-2,#181c28)",
       });
-      const labelNode = style(document.createElement("div"), { color: "#aaa", font: "10px system-ui, sans-serif" });
+      const labelNode = style(document.createElement("div"), { color: "var(--clive-muted,#98a1b6)", font: "10px system-ui, sans-serif" });
       labelNode.textContent = label;
       const valueNode = style(document.createElement("strong"), { display: "block", marginTop: "3px", color, font: "bold 13px ui-monospace, SFMono-Regular, Consolas, monospace" });
       valueNode.textContent = value;
@@ -17453,9 +17573,9 @@
     body.appendChild(stats);
 
     const graph = style(document.createElement("div"), {
-      border: "1px solid #444",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "4px",
-      background: "#0d1116",
+      background: "var(--clive-window,#10131b)",
       overflow: "hidden",
     });
     const graphHeader = style(document.createElement("div"), {
@@ -17463,7 +17583,7 @@
       justifyContent: "space-between",
       gap: "8px",
       padding: "7px 9px",
-      color: "#aaa",
+      color: "var(--clive-muted,#98a1b6)",
       font: "11px system-ui, sans-serif",
     });
     const graphTitle = document.createElement("span");
@@ -17500,8 +17620,8 @@
     for (let index = 0; index <= 4; index += 1) {
       const value = low + (high - low) * (4 - index) / 4;
       const y = top + plotHeight * index / 4;
-      svg.appendChild(svgNode("line", { x1: left, y1: y, x2: 900 - right, y2: y, stroke: "#26313a", "stroke-width": 1 }));
-      const label = svgNode("text", { x: left - 8, y: y + 4, fill: "#82919b", "font-size": 11, "text-anchor": "end" });
+      svg.appendChild(svgNode("line", { x1: left, y1: y, x2: 900 - right, y2: y, stroke: "color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)", "stroke-width": 1 }));
+      const label = svgNode("text", { x: left - 8, y: y + 4, fill: "var(--clive-muted,#98a1b6)", "font-size": 11, "text-anchor": "end" });
       label.textContent = `${Math.round(value)} ms`;
       svg.appendChild(label);
     }
@@ -17515,13 +17635,13 @@
         svg.appendChild(svgNode("circle", { cx: xAt(index), cy: yAt(sample.pingMs), r: 2.5, fill: serverLatencyTone({ status: "online", pingMs: sample.pingMs }) }));
       });
     }
-    const firstLabel = svgNode("text", { x: left, y: 300, fill: "#82919b", "font-size": 11 });
+    const firstLabel = svgNode("text", { x: left, y: 300, fill: "var(--clive-muted,#98a1b6)", "font-size": 11 });
     firstLabel.textContent = samples.length ? new Date(samples[0].at).toLocaleTimeString() : "No samples yet";
-    const lastLabel = svgNode("text", { x: 900 - right, y: 300, fill: "#82919b", "font-size": 11, "text-anchor": "end" });
+    const lastLabel = svgNode("text", { x: 900 - right, y: 300, fill: "var(--clive-muted,#98a1b6)", "font-size": 11, "text-anchor": "end" });
     lastLabel.textContent = samples.length ? new Date(samples[samples.length - 1].at).toLocaleTimeString() : "Keep this window open to collect data";
     svg.append(firstLabel, lastLabel);
     if (!valid.length) {
-      const empty = svgNode("text", { x: 450, y: 160, fill: "#82919b", "font-size": 14, "text-anchor": "middle" });
+      const empty = svgNode("text", { x: 450, y: 160, fill: "var(--clive-muted,#98a1b6)", "font-size": 14, "text-anchor": "middle" });
       empty.textContent = "No successful samples yet";
       svg.appendChild(empty);
     }
@@ -17537,7 +17657,7 @@
       return;
     }
     const table = style(document.createElement("div"), {
-      border: "1px solid #555",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "4px",
       overflow: "hidden",
       font: "12px system-ui, sans-serif",
@@ -17547,8 +17667,8 @@
       gridTemplateColumns: "minmax(130px, 1fr) minmax(150px, 1.2fr) 76px 64px",
       gap: "8px",
       padding: "7px 8px",
-      background: "#262626",
-      color: "#f0c766",
+      background: "var(--clive-window-2,#181c28)",
+      color: "var(--clive-accent,#d4f84a)",
       fontWeight: "bold",
     });
     ["Server", "Endpoint", "Ping", "Samples"].forEach((label) => {
@@ -17564,24 +17684,24 @@
         gap: "8px",
         alignItems: "center",
         padding: "7px 8px",
-        borderTop: "1px dotted #555",
+        borderTop: "1px dotted color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       });
       const name = style(document.createElement("button"), {
         border: "0",
         padding: "0",
         background: "transparent",
-        color: "#e8f1f5",
+        color: "var(--clive-text,#eef1f8)",
         cursor: "pointer",
         font: "inherit",
         textAlign: "left",
-        textDecoration: "underline dotted #777",
+        textDecoration: "underline dotted color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       });
       name.type = "button";
       name.textContent = server.name || server.key || "Unknown server";
       name.title = server.key || "";
       name.addEventListener("click", () => onSelect?.(server));
       const endpoint = style(document.createElement("span"), {
-        color: "#aaa",
+        color: "var(--clive-muted,#98a1b6)",
         overflowWrap: "anywhere",
       });
       endpoint.textContent = server.endpoint || "Unavailable";
@@ -17594,7 +17714,7 @@
         : String(server.status || "Unavailable");
       if (server.error) ping.title = server.error;
       const history = serverLatencyHistorySamples(payload, server.key);
-      const samples = style(document.createElement("span"), { color: "#aaa", textAlign: "right" });
+      const samples = style(document.createElement("span"), { color: "var(--clive-muted,#98a1b6)", textAlign: "right" });
       samples.textContent = history.length ? String(history.length) : "—";
       row.append(name, endpoint, ping, samples);
       table.appendChild(row);
@@ -17609,20 +17729,20 @@
   });
   function characterLatencyPanel() {
     const box = style(document.createElement("section"), {
-      margin: "0 0 14px", color: "#eee", font: "13px system-ui, sans-serif", fontVariantNumeric: "tabular-nums",
+      margin: "0 0 14px", color: "var(--clive-text,#eef1f8)", font: "13px system-ui, sans-serif", fontVariantNumeric: "tabular-nums",
     });
-    const note = style(document.createElement("div"), { color: "#bbb", margin: "7px 0", fontSize: "12px", lineHeight: "1.45" });
+    const note = style(document.createElement("div"), { color: "var(--clive-muted,#98a1b6)", margin: "7px 0", fontSize: "12px", lineHeight: "1.45" });
     note.textContent = "Current is the latest game reply. Average and jitter use up to 40 replies. Jitter is the mean change between consecutive pings. Loop shows average and peak timer delay on the VPS over 10 seconds.";
     const table = style(document.createElement("div"), { display: "grid", gap: "5px" });
     const heading = style(document.createElement("div"), { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" });
-    const label = style(document.createElement("strong"), { color: "#f0c766" });
+    const label = style(document.createElement("strong"), { color: "var(--clive-accent,#d4f84a)" });
     label.textContent = "Character latency and pathfinding";
-    const updated = style(document.createElement("span"), { fontSize: "12px", color: "#aaa" });
+    const updated = style(document.createElement("span"), { fontSize: "12px", color: "var(--clive-muted,#98a1b6)" });
     updated.textContent = "Reading…";
     heading.append(label, updated);
     box.append(heading, table, note);
 
-    const traffic = style(document.createElement("div"), { background: "#1c2028", border: "1px solid #383e49", borderRadius: "5px", padding: "8px 10px", margin: "5px 0 0", fontSize: "12px", lineHeight: "1.5", color: "#c0cee2" });
+    const traffic = style(document.createElement("div"), { background: "var(--clive-window-2,#181c28)", border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)", borderRadius: "5px", padding: "8px 10px", margin: "5px 0 0", fontSize: "12px", lineHeight: "1.5", color: "var(--clive-muted,#98a1b6)" });
     box.append(traffic);
     /** What the pages cost: data sent by the server, and how smoothly the game view on screen draws. */
     function showTraffic(network) {
@@ -17639,17 +17759,17 @@
       for (const row of rows) {
         const card = style(document.createElement("div"), {
           display: "grid", gridTemplateColumns: compact ? "repeat(3,minmax(0,1fr))" : "minmax(130px,1.6fr) repeat(5,minmax(0,1fr))",
-          gap: "8px", background: "#1c2028", border: "1px solid #383e49", borderRadius: "5px", padding: "8px 10px",
+          gap: "8px", background: "var(--clive-window-2,#181c28)", border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)", borderRadius: "5px", padding: "8px 10px",
         });
         const who = style(document.createElement("div"), { gridColumn: compact ? "1 / -1" : "auto", overflowWrap: "anywhere" });
         const name = document.createElement("strong");
         name.textContent = row.name;
-        const age = style(document.createElement("div"), { fontSize: "11px", color: row.stale ? "#ffadad" : "#aab4c4" });
+        const age = style(document.createElement("div"), { fontSize: "11px", color: row.stale ? "#ffadad" : "var(--clive-muted,#98a1b6)" });
         age.textContent = row.offline ? "Disconnected · last reading" : row.loading ? "Connecting" : row.stale ? "Stale · waiting for data" : !row.count ? "Waiting for ping" :
           row.count + (row.count === 1 ? " reply" : " replies") + " · " + Math.floor(row.ageMs / 1000) + "s ago";
         who.append(name, age);
         if (row.reports) {
-          const history = style(document.createElement("div"), { gridColumn: "1 / -1", order: "1", fontSize: "11px", color: "#aab4c4" });
+          const history = style(document.createElement("div"), { gridColumn: "1 / -1", order: "1", fontSize: "11px", color: "var(--clive-muted,#98a1b6)" });
           history.textContent = "2 min · " + row.reports + " loop reports · avg " + serverLatencyValue(row.recentLoopMs) +
             " · peak " + serverLatencyValue(row.recentPeakMs) + " · last " + Math.floor(row.lastLoopAgeMs / 1000) + "s ago";
           history.title = "Includes rolling 10-second readings across server changes. Gaps are excluded.";
@@ -17657,7 +17777,7 @@
         }
         if (row.paths) {
           const paths = style(document.createElement("div"), {
-            gridColumn: "1 / -1", order: "2", fontSize: "12px", lineHeight: "1.5", color: "#c0cee2",
+            gridColumn: "1 / -1", order: "2", fontSize: "12px", lineHeight: "1.5", color: "var(--clive-muted,#98a1b6)",
           });
           const p = row.paths;
           paths.textContent = "Paths this session · Plans " + p.plans + " · Rejected " + p.rejected +
@@ -17669,7 +17789,7 @@
             (route.took == null ? "" : ", took " + time(route.took)) + (route.slowest ? " · slowest is " + route.slowest + " with " + time(route.team) : ""));
           if (p.trips) lines.push(p.trips + (p.trips === 1 ? " trip" : " trips") + " · planned " + time(p.planned) + " on average, took " + time(p.took) + " (waiting for the team included)");
           if (p.town || p.door) lines.push("Measured: Town " + time(p.town) + " · door " + time(p.door) + ". The planner counts with these.");
-          for (const line of lines) paths.append(style(Object.assign(document.createElement("div"), { textContent: line }), { color: "#9fb0c8" }));
+          for (const line of lines) paths.append(style(Object.assign(document.createElement("div"), { textContent: line }), { color: "var(--clive-muted,#98a1b6)" }));
           card.append(paths);
         }
         card.append(who);
@@ -17678,11 +17798,11 @@
           ["Loop avg", "loopMs", 10, 50], ["Loop peak", "peakMs", 50, 150],
         ]) {
           const cell = document.createElement("div");
-          const caption = style(document.createElement("div"), { fontSize: "11px", color: "#b8c2d2", marginBottom: "2px" });
+          const caption = style(document.createElement("div"), { fontSize: "11px", color: "var(--clive-muted,#98a1b6)", marginBottom: "2px" });
           caption.textContent = title;
           const value = row.stale ? null : row[key];
           const result = style(document.createElement("strong"), {
-            color: value == null ? "#aaa" : value >= high ? "#ffadad" : value >= warn ? "#f0c766" : "#86dfb2",
+            color: value == null ? "var(--clive-muted,#98a1b6)" : value >= high ? "#ffadad" : value >= warn ? "var(--clive-accent,#d4f84a)" : "#86dfb2",
           });
           result.textContent = value == null ? "—" : serverLatencyValue(value);
           cell.append(caption, result);
@@ -17731,10 +17851,10 @@
       zIndex: "2147483647",
       boxSizing: "border-box",
       padding: "12px",
-      border: "2px solid #777",
+      border: "2px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "6px",
-      background: "#111",
-      color: "#eee",
+      background: "var(--clive-window,#10131b)",
+      color: "var(--clive-text,#eef1f8)",
       boxShadow: "0 8px 32px rgba(0,0,0,.75)",
     });
     panel.id = SERVER_LATENCY_PANEL_ID;
@@ -17746,7 +17866,7 @@
       marginBottom: "8px",
     });
     const title = style(document.createElement("div"), {
-      color: "#f0c766",
+      color: "var(--clive-accent,#d4f84a)",
       font: "bold 15px system-ui, sans-serif",
     });
     title.textContent = "Adventure Land latency";
@@ -17755,7 +17875,7 @@
     const status = style(document.createElement("div"), {
       minHeight: "18px",
       margin: "0 2px 8px",
-      color: "#aaa",
+      color: "var(--clive-muted,#98a1b6)",
       font: "12px system-ui, sans-serif",
     });
     const body = document.createElement("div");
@@ -17775,7 +17895,7 @@
     if (closeButton) closeButton.onclick = closePanel;
     actions.appendChild(refresh);
     const diagnostics = characterLatencyPanel();
-    const serverHeading = style(document.createElement("strong"), { color: "#f0c766", font: "bold 13px system-ui, sans-serif" });
+    const serverHeading = style(document.createElement("strong"), { color: "var(--clive-accent,#d4f84a)", font: "bold 13px system-ui, sans-serif" });
     serverHeading.textContent = "Server TCP latency";
     panel.append(header, diagnostics.box, serverHeading, status, body, actions);
     document.body.appendChild(panel);
@@ -17803,7 +17923,7 @@
     async function runCheck() {
       refresh.disabled = true;
       status.textContent = "Checking every Adventure Land server from this host...";
-      status.style.color = "#aaa";
+      status.style.color = "var(--clive-muted,#98a1b6)";
       try {
         const response = await fetch(SERVER_LATENCY_ENDPOINT, { cache: "no-store" });
         const payload = await response.json().catch(() => ({}));
@@ -17817,7 +17937,7 @@
           renderServerLatency(body, payload, showHistory);
         }
         status.textContent = (payload.measurement || "Latency check") + " — updated " + new Date(payload.checkedAtUtc || Date.now()).toLocaleTimeString();
-        status.style.color = "#aaa";
+        status.style.color = "var(--clive-muted,#98a1b6)";
       } catch (error) {
         status.textContent = error && error.message ? error.message : String(error);
         status.style.color = "#ffadad";
@@ -17843,11 +17963,11 @@
   function settingsPanelButton(label, onClick, secondary = false) {
     const button = style(document.createElement("button"), {
       cursor: "pointer",
-      border: "1px solid #777",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "4px",
       padding: "6px 10px",
-      background: secondary ? "#262626" : "#353535",
-      color: "#fff",
+      background: secondary ? "var(--clive-window-2,#181c28)" : "var(--clive-window-2,#181c28)",
+      color: "var(--clive-text,#eef1f8)",
       font: "12px system-ui, sans-serif",
     });
     button.type = "button";
@@ -17864,10 +17984,10 @@
       width: "100%",
       boxSizing: "border-box",
       padding: "5px 6px",
-      border: "1px solid #666",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "3px",
-      background: "#111",
-      color: "#fff",
+      background: "var(--clive-window,#10131b)",
+      color: "var(--clive-text,#eef1f8)",
       font: "12px system-ui, sans-serif",
     });
   }
@@ -17877,10 +17997,10 @@
       width: "100%",
       boxSizing: "border-box",
       padding: "5px 6px",
-      border: "1px solid #666",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "3px",
-      background: "#111",
-      color: "#fff",
+      background: "var(--clive-window,#10131b)",
+      color: "var(--clive-text,#eef1f8)",
       font: "12px system-ui, sans-serif",
     });
     values.forEach((value) => {
@@ -17951,7 +18071,7 @@
       alignItems: "center",
       gap: "10px",
       margin: "6px 0",
-      color: "#eee",
+      color: "var(--clive-text,#eef1f8)",
       font: "12px system-ui, sans-serif",
     });
     const labelText = document.createElement("span");
@@ -17964,7 +18084,7 @@
       const help = style(document.createElement("div"), {
         gridColumn: "2",
         marginTop: "-4px",
-        color: "#999",
+        color: "var(--clive-muted,#98a1b6)",
         fontSize: "11px",
         lineHeight: "1.3",
       });
@@ -17980,12 +18100,12 @@
     const section = style(document.createElement("section"), {
       margin: "12px 0 0",
       padding: "8px 10px 10px",
-      border: "1px solid #555",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "4px",
-      background: "#1b1b1b",
+      background: "var(--clive-window-2,#181c28)",
     });
     const heading = style(document.createElement("div"), {
-      color: "#f0c766",
+      color: "var(--clive-accent,#d4f84a)",
       font: "bold 13px system-ui, sans-serif",
       marginBottom: "5px",
     });
@@ -17993,7 +18113,7 @@
     section.appendChild(heading);
     if (note) {
       const description = style(document.createElement("div"), {
-        color: "#aaa",
+        color: "var(--clive-muted,#98a1b6)",
         font: "11px system-ui, sans-serif",
         lineHeight: "1.35",
         marginBottom: "6px",
@@ -18291,7 +18411,7 @@
 
     const securityNote = style(document.createElement("div"), {
       margin: "10px 2px 0",
-      color: "#999",
+      color: "var(--clive-muted,#98a1b6)",
       font: "11px system-ui, sans-serif",
       lineHeight: "1.35",
     });
@@ -18353,12 +18473,12 @@
     backdrop.id = "pi-setup-window";
     const box = style(document.createElement("section"), {
       display: "flex", flexDirection: "column", width: "min(720px, calc(100vw - 20px))", height: "min(900px, calc(100vh - 20px))", overflow: "hidden",
-      border: "2px solid #777", borderRadius: "8px", background: "#111", boxShadow: "0 8px 32px rgba(0,0,0,.75)",
+      border: "2px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)", borderRadius: "8px", background: "var(--clive-window,#10131b)", boxShadow: "0 8px 32px rgba(0,0,0,.75)",
     });
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-label", "CaracAL+ setup");
-    const header = style(document.createElement("div"), { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderBottom: "1px solid #3a3a3a" });
-    const title = style(document.createElement("div"), { color: "#f0c766", font: "bold 15px system-ui, sans-serif" });
+    const header = style(document.createElement("div"), { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderBottom: "1px solid var(--clive-window-2,#181c28)" });
+    const title = style(document.createElement("div"), { color: "var(--clive-accent,#d4f84a)", font: "bold 15px system-ui, sans-serif" });
     title.textContent = "CaracAL+ setup";
     const close = () => { backdrop.remove(); document.removeEventListener("keydown", escape, true); };
     const escape = (event) => { if (event.key === "Escape") close(); };
@@ -18392,10 +18512,10 @@
       zIndex: "2147483647",
       boxSizing: "border-box",
       padding: "12px",
-      border: "2px solid #777",
+      border: "2px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "6px",
-      background: "#111",
-      color: "#eee",
+      background: "var(--clive-window,#10131b)",
+      color: "var(--clive-text,#eef1f8)",
       boxShadow: "0 8px 32px rgba(0,0,0,.75)",
     });
     panel.id = SETTINGS_PANEL_ID;
@@ -18409,7 +18529,7 @@
       marginBottom: "8px",
     });
     const title = style(document.createElement("div"), {
-      color: "#f0c766",
+      color: "var(--clive-accent,#d4f84a)",
       font: "bold 15px system-ui, sans-serif",
     });
     title.textContent = initialName ? `CaracAL settings — ${initialName}` : "CaracAL settings";
@@ -18417,7 +18537,7 @@
     const status = style(document.createElement("div"), {
       minHeight: "16px",
       margin: "0 2px 4px",
-      color: "#aaa",
+      color: "var(--clive-muted,#98a1b6)",
       font: "11px system-ui, sans-serif",
     });
     status.setAttribute("data-pi-settings-status", "");
@@ -18455,17 +18575,17 @@
       overflowY: "auto",
       padding: "8px",
       boxSizing: "border-box",
-      border: "1px solid #777",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "5px",
       background: "rgba(28, 28, 28, .98)",
-      color: "#eee",
+      color: "var(--clive-text,#eef1f8)",
       boxShadow: "0 2px 12px rgba(0,0,0,.45)",
     });
     menu.id = MENU_ID;
 
     const title = style(document.createElement("div"), {
       padding: "2px 4px 7px",
-      color: "#f0c766",
+      color: "var(--clive-accent,#d4f84a)",
       font: "bold 14px system-ui, sans-serif",
     });
     title.textContent = "CaracAL+";
@@ -18494,7 +18614,7 @@
 
     const note = style(document.createElement("div"), {
       margin: "8px 4px 2px",
-      color: "#aaa",
+      color: "var(--clive-muted,#98a1b6)",
       font: "11px system-ui, sans-serif",
       lineHeight: "1.35",
     });
@@ -18516,7 +18636,7 @@
       left: "8px",
       zIndex: "2147483645",
       cursor: "pointer",
-      border: "1px solid #777",
+      border: "1px solid color-mix(in srgb,var(--clive-text,#eef1f8) 24%,transparent)",
       borderRadius: "4px",
       padding: "7px 10px",
       background: "rgba(32, 32, 32, .92)",

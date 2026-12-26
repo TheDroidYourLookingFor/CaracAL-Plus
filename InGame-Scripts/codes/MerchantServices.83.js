@@ -1391,6 +1391,24 @@ async function leoCraftReturnLeftovers(job, owner) {
     if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
 }
 
+/** Asks for the materials that only storage characters hold, if that makes at least one more piece possible. Returns who brings them, or "". */
+function leoCraftAsk(job, bank) {
+    var stock = leoCraftStacks(character.items.concat(bank)), helper = "";
+    job.items.forEach(function (entry) {
+        var left = (entry.count || 9999) - entry.done, recipe = leoCraftRecipe(entry.name), parts = {}, asked = [];
+        if (left <= 0 || !recipe) return;
+        recipe.items.forEach(function (part) { var key = leoCraftKey(part[1], part[2]); parts[key] = (parts[key] || 0) + (part[0] || 1); });
+        var possible = Object.keys(parts).every(function (key) {
+            var held = stock[key] || 0, at = key.lastIndexOf("+"), name = key.slice(0, at), level = Number(key.slice(at + 1));
+            if (held >= parts[key] || leoCraftVendor(key)) return true;
+            asked.push({ name: name, level: level, q: parts[key] * left - held });
+            return held + storageHolders(name, level).reduce(function (sum, holder) { return sum + holder.q; }, 0) >= parts[key];
+        });
+        if (possible) asked.forEach(function (want) { helper = storageNeed(want.name, want.level, want.q) || helper; });
+    });
+    return helper;
+}
+
 async function runLeoCraft() {
     var job = leoCraftJob(), owner = merchantOperationOwner();
     if (!job) return;
@@ -1412,6 +1430,13 @@ async function runLeoCraft() {
                 if (plan.crafts.length) await leoCraftFetch(job, plan, owner);
             } else if (!complete) plan = leoCraftPlan(job, [], character.gold, true);
             if (plan.crafts.length) await leoCraftShop(job, plan, owner);
+            var helper = !plan.crafts.length && character.bank && (job.waits || 0) < 120 ? leoCraftAsk(job, leoCraftBankItems()) : "";
+            if (helper) {
+                job.waits = (job.waits || 0) + 1;
+                job.retryAt = now() + 30000;
+                leoCraftSave(job, "Waiting for materials from " + helper);
+                return;
+            }
             if (!plan.crafts.length || !(await leoCraftRound(job, plan, owner))) break;
             job.tries = 0;
         }
@@ -2164,6 +2189,36 @@ async function runStatScroll() {
 
 var STORAGE_TRIP_HOLD_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "StorageAlt", "hold", "droid_storage_hold_v1");
 var STORAGE_TRIP_READY_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "StorageAlt", "ready", "droid_storage_ready_v1");
+
+var STORAGE_BAGS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "StorageAlt", "bags", "droid_storage_bags_v1");
+var STORAGE_WANTS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "StorageAlt", "wants", "droid_storage_wants_v1");
+
+/** What the storage characters hold of an item, as [{ name, q }]. Without a level every level counts. */
+function storageHolders(name, level) {
+    var bags = get(STORAGE_BAGS_KEY);
+    if (!bags || bags.auto === false || !Array.isArray(bags.characters)) return [];
+    return bags.characters.map(function (character) {
+        return { name: character.name, q: character.items.reduce(function (sum, item) {
+            var fits = item.name === name && !item.l && (level === undefined || (Number(item.level) || 0) === level);
+            return sum + (fits && (bags.blocked || []).indexOf(name + "+" + (Number(item.level) || 0)) < 0 ? Number(item.q) || 1 : 0);
+        }, 0) };
+    }).filter(function (holder) { return holder.q > 0; });
+}
+
+/**
+ * Asks for something that neither his bag nor the bank has. When a storage character holds it, he is swapped in for a moment to
+ * put it in the bank. Returns the name of that character, or "" when nobody has it.
+ */
+function storageNeed(name, level, quantity) {
+    var holder = storageHolders(name, level)[0];
+    if (!holder) return "";
+    var wants = (get(STORAGE_WANTS_KEY) || []).filter(function (want) {
+        return now() - want.at < 10 * 60000 && !(want.name === name && want.level === (level === undefined ? null : level));
+    });
+    wants.push({ name: name, level: level === undefined ? null : level, q: Math.max(1, Math.floor(Number(quantity) || 1)), at: now() });
+    set(STORAGE_WANTS_KEY, wants);
+    return holder.name;
+}
 
 /** The coordinator wants to swap him for a storage character: he starts nothing new and says that he is free. */
 function storageTripWaiting() {

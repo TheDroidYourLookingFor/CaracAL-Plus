@@ -726,7 +726,14 @@ async function standBuy(job, slotName, owner) {
     standWanted();
 }
 
-/** Does one order and returns what to tell the user. */
+/** True while a storage character brings what this order lacks. The order waits for at most an hour. */
+function standStorageWait(job, short) {
+    var waits = mrt.standWaits || (mrt.standWaits = {}), helper = typeof storageNeed === "function" && now() - Number(job.at) < 3600 * 1000 ? storageNeed(job.name, Number(job.level) || 0, short) : "";
+    if (helper) waits[job.id] = short; else delete waits[job.id];
+    return !!helper;
+}
+
+/** Does one order and returns what to tell the user, or "" while it has to wait. */
 async function standJobRun(job, owner) {
     var label = (G.items[job.name].name || job.name) + (Number(job.level) > 0 ? " +" + job.level : ""), gold = Math.floor(Number(job.price)).toLocaleString("en-US");
     if (job.op === "buy") {
@@ -749,6 +756,8 @@ async function standJobRun(job, owner) {
         return label + " now costs " + gold + " gold each.";
     }
     await standFetch(job, owner);
+    var short = Math.max(1, Math.floor(Number(job.q) || 1)) - standHeld(job);
+    if (short > 0 && standStorageWait(job, short)) return "";
     if (!standHeld(job)) throw new Error("the item is neither in his bag nor in the bank");
     if (!character.stand) await openStand();
     if (job.op !== "list") {
@@ -873,7 +882,11 @@ async function runStandJobs() {
     for (var job of jobs) {
         merchantOperationCheckpoint(owner);
         setMerchantStep("Merchant stand: " + (G.items[job.name].name || job.name));
-        try { standJobDone(job, true, await standJobRun(job, owner)); }
+        if ((mrt.standWaits || {})[job.id] && standStorageWait(job, mrt.standWaits[job.id])) continue;
+        try {
+            var message = await standJobRun(job, owner);
+            if (message) standJobDone(job, true, message);
+        }
         catch (error) {
             merchantOperationCheckpoint(owner);
             if (error && error.merchantInterrupted) throw error;
@@ -881,6 +894,6 @@ async function runStandJobs() {
         }
     }
     if (standJobs().some(function (job) { return job.op === "sellto"; })) await runStandSales(owner);
-    mrt.standJobsRetryAt = now() + 1500;
+    mrt.standJobsRetryAt = now() + (Object.keys(mrt.standWaits || {}).length ? 15000 : 1500);
     if (jobs.length && typeof caracalPublishNow === "function") caracalPublishNow();
 }

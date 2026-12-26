@@ -338,14 +338,14 @@
     ]},
   ];
   const TRIO_WARRIOR_OPTION_GROUPS = [
-    { title: "Warrior Pull & Tanking", fields: [
+    { title: "Warrior Pull & Tanking", tab: "Tanking", fields: [
       { key: "minimumPullHpRatio", label: "Warrior HP needed for a new pull", min: 25, max: 100, step: 1, factor: 0.01, unit: "%" },
       { key: "pullPressureVeto", label: "Pause extra pulls under sustained damage", type: "boolean" },
       { key: "enableWarcry", label: "Use Warcry", type: "boolean" },
     ]},
   ];
   const TRIO_PRIEST_OPTION_GROUPS = [
-    { title: "Priest Healing & Support", fields: [
+    { title: "Priest Healing & Support", tab: "Healing", fields: [
       { key: "healBelow", label: "Priest heals below", min: 1, max: 100, step: 1, factor: 0.01, unit: "%" },
       { key: "priestHealingReserveMp", label: "MP reserved for healing", min: 0, max: 100000, step: 50, integer: true },
       { key: "allowPriestAbsorb", label: "Allow Priest to absorb aggro", type: "boolean" },
@@ -354,7 +354,7 @@
   ];
   const TRIO_RANGER_OPTION_GROUPS = [];
   const TRIO_PER_CLASS_OPTION_GROUPS = [
-    { title: "Weapon swaps · highest level carried", fields: [
+    { title: "Weapon swaps · highest level carried", tab: "Weapons", fields: [
       { key: "warriorSwap", label: "Automatic weapon swaps", classes: ["warrior"], type: "boolean" },
       { key: "farmMain", label: "Farm · main hand", classes: ["warrior"], type: "weapon" },
       { key: "farmOff", label: "Farm · off hand", classes: ["warrior"], type: "weapon" },
@@ -389,18 +389,18 @@
       { key: "useFan", label: "Use Fan of Knives", classes: ["rogue"], type: "boolean" },
       { key: "allowMultiTargetSkills", label: "Allow multi-target attacks", type: "boolean" },
     ]},
-    { title: "Potions and retreat", fields: [
+    { title: "Potions and retreat", tab: "Potions", fields: [
       { key: "potionHpBelow", label: "Use HP potion below", min: 1, max: 100, step: 1, factor: 0.01, unit: "%" },
       { key: "potionMpBelow", label: "Use MP potion below", min: 80, max: 100, step: 1, factor: 0.01, unit: "%" },
       { key: "retreatBelow", label: "Retreat below HP", min: 1, max: 100, step: 1, factor: 0.01, unit: "%" },
     ]},
-    { title: "Tome of Protection and boosters", fields: [
+    { title: "Tome of Protection and boosters", tab: "Tomes & boosters", fields: [
       { key: "useTomes", label: "Carry Tomes of Protection", type: "boolean" },
       { key: "xpTomeTarget", label: "Tomes to carry (3.2M each)", min: 0, max: 5, step: 1, integer: true },
       { key: "xpBooster", label: "XP Booster +20% (80M / 30 days)", type: "boolean" },
       { key: "luckBooster", label: "Luck Booster +20% (80M / 30 days)", type: "boolean" },
     ]},
-    { title: "Party and maintenance", fields: [
+    { title: "Party and maintenance", tab: "Maintenance", fields: [
       { key: "autoJoinWarriorServer", label: "Auto-join Warrior server", type: "boolean" },
       { key: "maintenanceGoldReserve", label: "Gold reserve", min: 0, max: 1000000000000, step: 1000, integer: true },
       { key: "sellJunkDuringMaintenance", label: "Sell junk during maintenance", type: "boolean" },
@@ -409,11 +409,11 @@
   ];
   const TRIO_PER_CLASS_KEYS = TRIO_PER_CLASS_OPTION_GROUPS.flatMap((group) => group.fields.map((field) => field.key));
   const TRIO_SESSION_OPTION_GROUPS = [
-    { title: "Training and safety", fields: [
+    { title: "Training and safety", tab: "Training", fields: [
       { key: "maxQuickKillSeconds", label: "Maximum kill time", min: 0.1, max: 600, step: 0.5, unit: "sec" },
       { key: "minimumCombatMembers", label: "Members needed to fight", min: 1, max: 3, step: 1, integer: true },
     ]},
-    { title: "Courier and restocking", fields: [
+    { title: "Courier and restocking", tab: "Courier", fields: [
       { key: "courierEnabled", label: "Use merchant courier", type: "boolean" },
       { key: "autoEquipCourierUpgrades", label: "Equip clear merchant upgrades", type: "boolean" },
       { key: "potionRestockAt", label: "Restock at or below", min: 0, max: 9999, step: 1, integer: true },
@@ -603,7 +603,7 @@
   }
   const GEAR_TIER_CLASSES = ["mage", "paladin", "priest", "ranger", "rogue", "warrior"];
   const GEAR_TIER_CLASS_LABELS = { mage: "Mage", paladin: "Paladin", priest: "Priest", ranger: "Ranger", rogue: "Rogue", warrior: "Warrior" };
-  const GEAR_TIER_CLASS_COLORS = { mage: "#BFA7FF", paladin: "#FFD36A", priest: "#8EF1FF", ranger: "#76E6A3", rogue: "#FF91C8", warrior: "#FF9B73" };
+  const GEAR_TIER_CLASS_COLORS = { mage: "#BFA7FF", paladin: "#FFD36A", priest: "var(--gx-lime)", ranger: "#76E6A3", rogue: "#FF91C8", warrior: "#FF9B73" };
   const GEAR_TIER_SLOT_NAMES = ["Earring I", "Helmet", "Earring II", "Amulet", "Main Hand", "Chest", "Off Hand", "Cape", "Ring I", "Pants", "Ring II", "Orb", "Belt", "Shoes", "Gloves", "Elixir"];
   let gearTiersSelectedClass = "warrior";
   let gearTiersSelectedTier = 1;
@@ -615,14 +615,14 @@
   let bestiarySort = "name";
   let bestiarySearch = "";
   const TRIO_LOG_CATEGORIES = [
-    { key: "all", label: "All activity", color: "#d7d9e8" },
-    { key: "targeting", label: "Targeting", color: "#51d2e1" },
+    { key: "all", label: "All activity", color: "var(--gx-text)" },
+    { key: "targeting", label: "Targeting", color: "var(--gx-lime)" },
     { key: "combat", label: "Combat", color: "#62d985" },
     { key: "movement", label: "Movement", color: "#67a7ff" },
     { key: "safety", label: "Safety", color: "#ef6868" },
     { key: "formation", label: "Formation", color: "#f0c766" },
     { key: "supplies", label: "Supplies", color: "#ff9e64" },
-    { key: "system", label: "System", color: "#9a9db3" },
+    { key: "system", label: "System", color: "var(--gx-dim)" },
   ];
   let trioLogFilter = "all";
   let trioLogSearch = "";
@@ -1309,41 +1309,41 @@
   function themedButton(text, handler, kind = "normal") {
     const node = make("button", { type: "button", text }); node.addEventListener("click", handler);
     const danger = kind === "danger";
-    Object.assign(node.style, { background: kind === "primary" ? "#173d46" : danger ? "#4b1e26" : "#17182a", color: kind === "primary" ? "#8ef1ff" : danger ? "#ff9da5" : "#d7d9e8", border: "1px solid " + (kind === "primary" ? "#51d2e1" : danger ? "#e36b78" : "#444861"), borderRadius: "4px", padding: "5px 10px", cursor: "pointer", font: "11px 'Courier New', monospace" }); return node;
+    Object.assign(node.style, { background: kind === "primary" ? "var(--gx-tint)" : danger ? "#4b1e26" : "var(--gx-card)", color: kind === "primary" ? "var(--gx-lime)" : danger ? "#ff9da5" : "var(--gx-text)", border: "1px solid " + (kind === "primary" ? "var(--gx-lime)" : danger ? "#e36b78" : "var(--gx-edge)"), borderRadius: "4px", padding: "5px 10px", cursor: "pointer", font: "11px var(--gx-font)" }); return node;
   }
   function statusNode(panel, message, error = false, remember = true) {
     if (remember && panel) panel.__piDashboardNotice = message ? { message, error } : null;
     const node = panel.querySelector("[data-pi-dashboard-status]");
-    if (node) { node.textContent = message || ""; node.style.color = error ? "#ff7777" : "#8ef1ff"; node.style.display = message ? "block" : "none"; }
+    if (node) { node.textContent = message || ""; node.style.color = error ? "#ff7777" : "var(--gx-lime)"; node.style.display = message ? "block" : "none"; }
     const inline = panel.querySelector("[data-pi-dashboard-inline-status]");
     if (inline) { inline.textContent = remember ? (message || "") : ""; inline.style.color = error ? "#ff7777" : "#66dd66"; }
   }
   function sourceNote(key, text = "Shared CaracAL localStorage") { return make("div", { class: "pi-source", text: text + (key ? " · " + key : "") }); }
   function addStyle(panel) {
     panel.append(make("style", { text: `
-      #${WINDOW_ID} *{box-sizing:border-box}#${WINDOW_ID}{font-family:'Courier New',monospace;color:#d7d9e8;background:#0d0d1a;border:2px solid #51d2e1;border-radius:9px;box-shadow:0 0 30px rgba(81,210,225,.22)}
-      #${WINDOW_ID} .pi-head{padding:8px 12px;display:flex;align-items:center;gap:8px;cursor:move;border-bottom:1px solid #343752;background:linear-gradient(135deg,#111133,#0d0d1a);user-select:none}#${WINDOW_ID} .pi-title{color:#8ef1ff;font-size:16px;font-weight:bold;flex:1}#${WINDOW_ID} .pi-status{min-height:18px;padding:4px 12px;color:#777b93;font-size:10px;border-bottom:1px solid #252638}#${WINDOW_ID} .pi-content{height:calc(100% - 69px);overflow:auto;padding:10px 12px 14px}
-      #${WINDOW_ID} .pi-body{color:#d7d9e8;font:12px 'Courier New',monospace}#${WINDOW_ID} .pi-headline{color:#51d2e1;font-size:16px;font-weight:bold;border-bottom:1px solid #343752;padding-bottom:7px;margin-bottom:8px}#${WINDOW_ID} .pi-sub{color:#898ca3;font-size:10px;line-height:1.4;margin-bottom:9px}#${WINDOW_ID} .pi-section{border-top:1px solid #343752;padding-top:9px;margin-top:10px}#${WINDOW_ID} .pi-section-title{color:#51d2e1;font-size:13px;margin-bottom:6px}
-      #${WINDOW_ID} .pi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#${WINDOW_ID} .pi-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID} .pi-card{background:#17182a;border:1px solid #343752;border-radius:7px;padding:8px;min-width:0}#${WINDOW_ID} .pi-metric{background:#141525;border:1px solid #2d3048;border-radius:6px;padding:7px;min-width:0}#${WINDOW_ID} .pi-label{color:#898ca3;font-size:10px}#${WINDOW_ID} .pi-value{color:#f0f1fa;font-size:14px;font-weight:bold;overflow-wrap:anywhere;margin-top:2px}
-      #${WINDOW_ID} .pi-current{background:#11232b;border:1px solid #3b8d9b;border-left:4px solid #51d2e1;border-radius:7px;padding:10px;margin:9px 0;overflow-wrap:anywhere}#${WINDOW_ID} .pi-current-label{color:#72e0eb;font-size:10px}#${WINDOW_ID} .pi-current-value{color:#fff;font-size:15px;font-weight:bold;margin-top:3px}#${WINDOW_ID} .pi-bar{height:18px;position:relative;background:#090a12;border:1px solid #444861;margin-top:4px;overflow:hidden}#${WINDOW_ID} .pi-bar-fill{height:100%;position:absolute;left:0;top:0}#${WINDOW_ID} .pi-bar-text{position:absolute;z-index:1;left:0;right:0;top:1px;text-align:center;color:#fff;font-weight:bold;font-size:11px;text-shadow:-1px 0 #000,0 1px #000,1px 0 #000,0 -1px #000}
-      #${WINDOW_ID} .pi-role{font-size:9px;padding:1px 4px;border-radius:3px;color:#fff;margin-left:4px}#${WINDOW_ID} .pi-muted{color:#777b93;font-size:10px;line-height:1.4}#${WINDOW_ID} .pi-form-section{border-top:1px solid #343752;padding-top:10px;margin-top:10px}#${WINDOW_ID} .pi-form-title{color:#51d2e1;font-size:12px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px}#${WINDOW_ID} .pi-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#${WINDOW_ID} .pi-field{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;align-items:center;color:#aaa;font-size:11px}#${WINDOW_ID} .pi-field.full{grid-column:1/-1}
-       #${WINDOW_ID} input,#${WINDOW_ID} select,#${WINDOW_ID} textarea{background:#151528;color:#eee;border:1px solid #444861;border-radius:4px;padding:5px 6px;font:11px 'Courier New',monospace;max-width:100%}#${WINDOW_ID} input[type=checkbox]{width:18px;height:18px;accent-color:#51d2e1;justify-self:start}#${WINDOW_ID} textarea{width:100%;min-height:110px;resize:vertical}#${WINDOW_ID} .pi-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid #333}#${WINDOW_ID} .pi-source{color:#777b93;font-size:9px;overflow-wrap:anywhere;margin-top:7px}#${WINDOW_ID} .pi-action-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}#${WINDOW_ID} .pi-action-grid button{padding:5px 2px}
-       #${WINDOW_ID}.pi-native-window{background:#0d0d1a;border-color:#51d2e1;border-radius:10px;box-shadow:0 0 30px rgba(81,210,225,.25);font-family:'Courier New',monospace}
-       #${WINDOW_ID}.pi-native-window .pi-head{padding:8px 12px;border-radius:8px 8px 0 0;background:linear-gradient(135deg,#111133,#0d0d1a)}
-       #${WINDOW_ID}.pi-native-window .pi-title{color:#8ef1ff;font-size:16px}
-       #${WINDOW_ID}.pi-native-window .pi-head button{padding:2px 6px;background:transparent;border-color:#444861;color:#999;font-size:18px;line-height:1}
-       #${WINDOW_ID}.pi-native-window .pi-status{font-size:10px;color:#777b93;border-bottom:1px solid #333}
+      #${WINDOW_ID} *{box-sizing:border-box}#${WINDOW_ID}{font-family:var(--gx-font);color:var(--gx-text);background:var(--gx-bg);border:2px solid var(--gx-lime);border-radius:9px;box-shadow:0 0 30px color-mix(in srgb,var(--gx-lime) 22%,transparent)}
+      #${WINDOW_ID} .pi-head{padding:8px 12px;display:flex;align-items:center;gap:8px;cursor:move;border-bottom:1px solid var(--gx-edge);background:linear-gradient(135deg,var(--gx-card),var(--gx-bg));user-select:none}#${WINDOW_ID} .pi-title{color:var(--gx-lime);font-size:16px;font-weight:bold;flex:1}#${WINDOW_ID} .pi-status{min-height:18px;padding:4px 12px;color:var(--gx-dim);font-size:10px;border-bottom:1px solid var(--gx-edge)}#${WINDOW_ID} .pi-content{height:calc(100% - 69px);overflow:auto;padding:10px 12px 14px}
+      #${WINDOW_ID} .pi-body{color:var(--gx-text);font:12px var(--gx-font)}#${WINDOW_ID} .pi-headline{color:var(--gx-lime);font-size:16px;font-weight:bold;border-bottom:1px solid var(--gx-edge);padding-bottom:7px;margin-bottom:8px}#${WINDOW_ID} .pi-sub{color:var(--gx-dim);font-size:10px;line-height:1.4;margin-bottom:9px}#${WINDOW_ID} .pi-section{border-top:1px solid var(--gx-edge);padding-top:9px;margin-top:10px}#${WINDOW_ID} .pi-section-title{color:var(--gx-lime);font-size:13px;margin-bottom:6px}
+      #${WINDOW_ID} .pi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#${WINDOW_ID} .pi-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID} .pi-card{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:7px;padding:8px;min-width:0}#${WINDOW_ID} .pi-metric{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:7px;min-width:0}#${WINDOW_ID} .pi-label{color:var(--gx-dim);font-size:10px}#${WINDOW_ID} .pi-value{color:var(--gx-text);font-size:14px;font-weight:bold;overflow-wrap:anywhere;margin-top:2px}
+      #${WINDOW_ID} .pi-current{background:var(--gx-tint);border:1px solid var(--gx-tint-edge);border-left:4px solid var(--gx-lime);border-radius:7px;padding:10px;margin:9px 0;overflow-wrap:anywhere}#${WINDOW_ID} .pi-current-label{color:var(--gx-lime);font-size:10px}#${WINDOW_ID} .pi-current-value{color:#fff;font-size:15px;font-weight:bold;margin-top:3px}#${WINDOW_ID} .pi-bar{height:18px;position:relative;background:var(--gx-bg);border:1px solid var(--gx-edge);margin-top:4px;overflow:hidden}#${WINDOW_ID} .pi-bar-fill{height:100%;position:absolute;left:0;top:0}#${WINDOW_ID} .pi-bar-text{position:absolute;z-index:1;left:0;right:0;top:1px;text-align:center;color:#fff;font-weight:bold;font-size:11px;text-shadow:-1px 0 #000,0 1px #000,1px 0 #000,0 -1px #000}
+      #${WINDOW_ID} .pi-role{font-size:9px;padding:1px 4px;border-radius:3px;color:#fff;margin-left:4px}#${WINDOW_ID} .pi-muted{color:var(--gx-dim);font-size:10px;line-height:1.4}#${WINDOW_ID} .pi-form-section{border-top:1px solid var(--gx-edge);padding-top:10px;margin-top:10px}#${WINDOW_ID} .pi-form-title{color:var(--gx-lime);font-size:12px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px}#${WINDOW_ID} .pi-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#${WINDOW_ID} .pi-field{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;align-items:center;color:#aaa;font-size:11px}#${WINDOW_ID} .pi-field.full{grid-column:1/-1}
+       #${WINDOW_ID} input,#${WINDOW_ID} select,#${WINDOW_ID} textarea{background:var(--gx-card);color:#eee;border:1px solid var(--gx-edge);border-radius:4px;padding:5px 6px;font:11px var(--gx-font);max-width:100%}#${WINDOW_ID} input[type=checkbox]{width:18px;height:18px;accent-color:var(--gx-lime);justify-self:start}#${WINDOW_ID} textarea{width:100%;min-height:110px;resize:vertical}#${WINDOW_ID} .pi-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--gx-edge)}#${WINDOW_ID} .pi-source{color:var(--gx-dim);font-size:9px;overflow-wrap:anywhere;margin-top:7px}#${WINDOW_ID} .pi-action-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}#${WINDOW_ID} .pi-action-grid button{padding:5px 2px}
+       #${WINDOW_ID}.pi-native-window{background:var(--gx-bg);border-color:var(--gx-lime);border-radius:10px;box-shadow:0 0 30px color-mix(in srgb,var(--gx-lime) 25%,transparent);font-family:var(--gx-font)}
+       #${WINDOW_ID}.pi-native-window .pi-head{padding:8px 12px;border-radius:8px 8px 0 0;background:linear-gradient(135deg,var(--gx-card),var(--gx-bg))}
+       #${WINDOW_ID}.pi-native-window .pi-title{color:var(--gx-lime);font-size:16px}
+       #${WINDOW_ID}.pi-native-window .pi-head button{padding:2px 6px;background:transparent;border-color:var(--gx-edge);color:#999;font-size:18px;line-height:1}
+       #${WINDOW_ID}.pi-native-window .pi-status{font-size:10px;color:var(--gx-dim);border-bottom:1px solid var(--gx-edge)}
        #${WINDOW_ID}.pi-native-window .pi-content{padding:10px 12px 12px}
        #${WINDOW_ID}.pi-native-window .pi-body{font-size:11px}
        #${WINDOW_ID}.pi-native-window .pi-headline{display:none}
-       #${WINDOW_ID}.pi-native-window .pi-form-section{margin-top:10px;padding-top:8px;border-top:1px solid #333}
-       #${WINDOW_ID}.pi-native-window .pi-form-title{color:#51d2e1;font-size:13px;text-transform:none;letter-spacing:0;margin-bottom:6px}
+       #${WINDOW_ID}.pi-native-window .pi-form-section{margin-top:10px;padding-top:8px;border-top:1px solid var(--gx-edge)}
+       #${WINDOW_ID}.pi-native-window .pi-form-title{color:var(--gx-lime);font-size:13px;text-transform:none;letter-spacing:0;margin-bottom:6px}
        #${WINDOW_ID}.pi-native-window .pi-form-grid{display:block}
        #${WINDOW_ID}.pi-native-window .pi-field{grid-template-columns:1fr 120px;margin:5px 0;color:#aaa;font-size:11px}
        #${WINDOW_ID}.pi-native-window .pi-field input[type=number]{width:88px;justify-self:start}
        #${WINDOW_ID}.pi-native-window .pi-field select{width:260px;justify-self:start}
        #${WINDOW_ID}.pi-native-window .pi-field.full{grid-column:auto}
-       #${WINDOW_ID}.pi-native-window .pi-actions{margin:0 -12px -12px;padding:10px 12px;border-top:1px solid #333;background:#0d0d1a}
+       #${WINDOW_ID}.pi-native-window .pi-actions{margin:0 -12px -12px;padding:10px 12px;border-top:1px solid var(--gx-edge);background:var(--gx-bg)}
        #${WINDOW_ID}.pi-native-window .pi-source{margin-left:auto;max-width:55%;text-align:right}
        #${WINDOW_ID}.pi-control-menu-window{display:flex!important;flex-direction:column;resize:both!important}
        #${WINDOW_ID}.pi-control-menu-window .pi-refresh-control,#${WINDOW_ID}.pi-control-menu-window .pi-status{display:none}
@@ -1353,40 +1353,40 @@
        #${WINDOW_ID}.pi-companion-window .pi-refresh-control{display:none}
        #${WINDOW_ID}.pi-trio-options-window,#${WINDOW_ID}.pi-trio-hunt-window,#${WINDOW_ID}.pi-trio-hunt-menu-window,#${WINDOW_ID}.pi-trio-inventory-window,#${WINDOW_ID}.pi-trio-runtime-window,#${WINDOW_ID}.pi-trio-stats-window{display:flex;flex-direction:column}
        #${WINDOW_ID}.pi-trio-options-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-content,#${WINDOW_ID}.pi-trio-hunt-sub-window .pi-content,#${WINDOW_ID}.pi-trio-inventory-window .pi-content,#${WINDOW_ID}.pi-trio-runtime-window .pi-content,#${WINDOW_ID}.pi-trio-stats-window .pi-content{height:auto;flex:1;min-height:0;overflow:auto}
-       #${WINDOW_ID}.pi-trio-options-window .pi-head,#${WINDOW_ID}.pi-trio-hunt-window .pi-head,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-head,#${WINDOW_ID}.pi-trio-stats-window .pi-head{background:linear-gradient(135deg,#111133,#0d0d1a)}
-       #${WINDOW_ID}.pi-trio-options-window .pi-title,#${WINDOW_ID}.pi-trio-hunt-window .pi-title,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-title,#${WINDOW_ID}.pi-trio-stats-window .pi-title{color:#8ef1ff}
+       #${WINDOW_ID}.pi-trio-options-window .pi-head,#${WINDOW_ID}.pi-trio-hunt-window .pi-head,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-head,#${WINDOW_ID}.pi-trio-stats-window .pi-head{background:linear-gradient(135deg,var(--gx-card),var(--gx-bg))}
+       #${WINDOW_ID}.pi-trio-options-window .pi-title,#${WINDOW_ID}.pi-trio-hunt-window .pi-title,#${WINDOW_ID}.pi-trio-hunt-menu-window .pi-title,#${WINDOW_ID}.pi-trio-stats-window .pi-title{color:var(--gx-lime)}
        #${WINDOW_ID}.pi-trio-runtime-window{border-color:#8b6dcc;border-radius:10px;box-shadow:0 0 30px rgba(139,109,204,.25)}
-       #${WINDOW_ID}.pi-trio-runtime-window .pi-head{background:linear-gradient(135deg,#292342,#0d0d1a)}
+       #${WINDOW_ID}.pi-trio-runtime-window .pi-head{background:linear-gradient(135deg,#292342,var(--gx-bg))}
        #${WINDOW_ID}.pi-trio-runtime-window .pi-title{color:#d4b9ff}
        #${WINDOW_ID}.pi-trio-inventory-window{border-color:#d6a844;border-radius:10px;box-shadow:0 0 30px rgba(214,168,68,.25)}
-       #${WINDOW_ID}.pi-trio-inventory-window .pi-head{background:linear-gradient(135deg,#292111,#0d0d1a)}
+       #${WINDOW_ID}.pi-trio-inventory-window .pi-head{background:linear-gradient(135deg,#292111,var(--gx-bg))}
        #${WINDOW_ID}.pi-trio-inventory-window .pi-title{color:#f0c766}
         #${WINDOW_ID}.pi-trio-inventory-window .pi-content{padding:10px;overflow:auto}
-        #${WINDOW_ID}.pi-trio-hunt-sub-window{background:#0d0d1a;border:2px solid #8ef1ff;border-radius:10px;box-shadow:0 0 30px rgba(142,241,255,.22);font-family:'Courier New',monospace;color:#d0d0d0;display:flex;flex-direction:column}
-        #${WINDOW_ID}.pi-trio-hunt-sub-window .pi-head{padding:8px 12px;border-radius:8px 8px 0 0;background:linear-gradient(135deg,#111133,#0d0d1a)}
-        #${WINDOW_ID}.pi-trio-hunt-sub-window .pi-title{color:#8ef1ff;font-size:16px}
+        #${WINDOW_ID}.pi-trio-hunt-sub-window{background:var(--gx-bg);border:2px solid var(--gx-lime);border-radius:10px;box-shadow:0 0 30px rgba(142,241,255,.22);font-family:var(--gx-font);color:var(--gx-text);display:flex;flex-direction:column}
+        #${WINDOW_ID}.pi-trio-hunt-sub-window .pi-head{padding:8px 12px;border-radius:8px 8px 0 0;background:linear-gradient(135deg,var(--gx-card),var(--gx-bg))}
+        #${WINDOW_ID}.pi-trio-hunt-sub-window .pi-title{color:var(--gx-lime);font-size:16px}
         #${WINDOW_ID}.pi-trio-hunt-sub-window .pi-content{padding:10px 12px;overflow:auto;flex:1;min-height:0}
         #${WINDOW_ID}.pi-trio-hunt-sub-window .pi-refresh-control{display:none}
         #${WINDOW_ID} .pi-hunt-navigation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0 12px}
         #${WINDOW_ID} .pi-hunt-navigation.pi-hunt-slots{grid-template-columns:repeat(3,minmax(0,1fr))}
         #${WINDOW_ID} .pi-hunt-nav{min-height:34px;text-align:left;white-space:normal}
-        #${WINDOW_ID} .pi-hunt-menu-divider{border-top:1px solid #343752;margin:8px 0}
-        #${WINDOW_ID} .pi-hunt-menu-title{color:#51d2e1;font-size:13px;font-weight:bold;margin:12px 0 5px}
+        #${WINDOW_ID} .pi-hunt-menu-divider{border-top:1px solid var(--gx-edge);margin:8px 0}
+        #${WINDOW_ID} .pi-hunt-menu-title{color:var(--gx-lime);font-size:13px;font-weight:bold;margin:12px 0 5px}
         #${WINDOW_ID} .pi-hunt-menu-footnote{color:#666;font-size:10px;line-height:1.35;margin-top:12px}
         #${WINDOW_ID} .pi-hunt-target-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px}
         #${WINDOW_ID} .pi-hunt-target-button{display:flex;align-items:center;gap:8px;min-width:0;min-height:56px;padding:5px 7px;white-space:normal}
-        #${WINDOW_ID} .pi-hunt-target-avatar{display:flex;align-items:center;justify-content:center;flex:0 0 42px;width:42px;height:46px;overflow:hidden;background:#090a12;border:1px solid #343752;border-radius:4px;image-rendering:pixelated}
+        #${WINDOW_ID} .pi-hunt-target-avatar{display:flex;align-items:center;justify-content:center;flex:0 0 42px;width:42px;height:46px;overflow:hidden;background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:4px;image-rendering:pixelated}
         #${WINDOW_ID} .pi-hunt-target-avatar img{max-width:none;max-height:none;image-rendering:pixelated}
         #${WINDOW_ID} .pi-hunt-target-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
-        #${WINDOW_ID} .pi-hunt-target-name{color:#f0f1fa;font-weight:bold;overflow-wrap:anywhere}
-        #${WINDOW_ID} .pi-hunt-target-detail{color:#aeb2c8;font-size:9px;line-height:1.35;overflow-wrap:anywhere}
-        #${WINDOW_ID} .pi-hunt-target-active{color:#8ef1ff;font-size:9px;font-weight:bold}
+        #${WINDOW_ID} .pi-hunt-target-name{color:var(--gx-text);font-weight:bold;overflow-wrap:anywhere}
+        #${WINDOW_ID} .pi-hunt-target-detail{color:var(--gx-dim);font-size:9px;line-height:1.35;overflow-wrap:anywhere}
+        #${WINDOW_ID} .pi-hunt-target-active{color:var(--gx-lime);font-size:9px;font-weight:bold}
         #${WINDOW_ID} .pi-hunt-sub-actions{display:flex;justify-content:space-between;margin-bottom:10px}
-        #${WINDOW_ID} .pi-hunt-drop-group{margin-top:8px;padding:6px 8px 4px;background:#121222;border:1px solid #29293d;border-radius:5px}
-       #${WINDOW_ID} .pi-header-action{flex:none;padding:3px 7px;font:9px 'Courier New',monospace}
+        #${WINDOW_ID} .pi-hunt-drop-group{margin-top:8px;padding:6px 8px 4px;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:5px}
+       #${WINDOW_ID} .pi-header-action{flex:none;padding:3px 7px;font:9px var(--gx-font)}
        #${WINDOW_ID} .pi-inventory-members{display:grid;grid-template-columns:repeat(3,minmax(270px,1fr));gap:10px;min-width:830px;width:max-content}
-       #${WINDOW_ID} .pi-inventory-card{background:#111326;border:1px solid #343752;border-radius:7px;padding:8px;min-width:270px}
-       #${WINDOW_ID} .pi-inventory-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #343752;padding-bottom:6px;margin-bottom:7px;gap:6px}
+       #${WINDOW_ID} .pi-inventory-card{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:7px;padding:8px;min-width:270px}
+       #${WINDOW_ID} .pi-inventory-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--gx-edge);padding-bottom:6px;margin-bottom:7px;gap:6px}
        #${WINDOW_ID} .pi-inventory-status{display:flex;align-items:center;gap:5px}
        #${WINDOW_ID} .pi-inventory-grid{display:grid;grid-template-columns:repeat(6,42px);gap:0;justify-content:center}
        #${WINDOW_ID} .pi-inventory-slot{position:relative;width:42px;height:42px;min-height:42px;background:rgba(255,255,255,.035);border:2px solid #444;display:flex;justify-content:center;align-items:center;overflow:hidden;padding:0}
@@ -1395,76 +1395,76 @@
         #${WINDOW_ID} .pi-inventory-slot .pi-catalog-icon img{max-width:100%;max-height:100%;image-rendering:pixelated}
        #${WINDOW_ID} .pi-inventory-slot .pi-item-quantity{position:absolute;right:1px;bottom:0;color:#fff;font:700 9px Arial,sans-serif;text-shadow:-1px 0 #000,0 1px #000,1px 0 #000,0 -1px #000}
        #${WINDOW_ID} .pi-inventory-slot .pi-item-level{position:absolute;left:1px;top:0;color:#ffe36b;font:700 9px Arial,sans-serif;text-shadow:-1px 0 #000,0 1px #000,1px 0 #000,0 -1px #000}
-       #${WINDOW_ID} .pi-inventory-gold{border-top:1px solid #343752;color:#f0c766;font-size:17px;font-weight:bold;text-align:center;margin-top:7px;padding-top:6px}
-       #${WINDOW_ID} .pi-inventory-empty{color:#777b93;text-align:center;padding:30px 8px;font-size:10px}
+       #${WINDOW_ID} .pi-inventory-gold{border-top:1px solid var(--gx-edge);color:#f0c766;font-size:17px;font-weight:bold;text-align:center;margin-top:7px;padding-top:6px}
+       #${WINDOW_ID} .pi-inventory-empty{color:var(--gx-dim);text-align:center;padding:30px 8px;font-size:10px}
        #${WINDOW_ID} .pi-inventory-slot .pi-catalog-icon{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
        #${WINDOW_ID} .pi-runtime-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-       #${WINDOW_ID} .pi-runtime-intro{color:#898ca3;font-size:10px;line-height:1.4;margin-bottom:8px}
-       #${WINDOW_ID} .pi-runtime-card{background:#141525;border:1px solid #2d3048;border-radius:6px;padding:8px;min-width:0}
+       #${WINDOW_ID} .pi-runtime-intro{color:var(--gx-dim);font-size:10px;line-height:1.4;margin-bottom:8px}
+       #${WINDOW_ID} .pi-runtime-card{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:8px;min-width:0}
        #${WINDOW_ID} .pi-runtime-card .pi-muted{font-size:9px;margin:4px 0}
        #${WINDOW_ID} .pi-runtime-buttons{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
-       #${WINDOW_ID} .pi-runtime-buttons button{flex:1;min-width:68px;padding:4px 5px;font:9px 'Courier New',monospace}
-       #${WINDOW_ID} .pi-runtime-log{color:#777b93;font-size:10px;line-height:1.4;padding:4px 0;border-bottom:1px solid #24263a}
+       #${WINDOW_ID} .pi-runtime-buttons button{flex:1;min-width:68px;padding:4px 5px;font:9px var(--gx-font)}
+       #${WINDOW_ID} .pi-runtime-log{color:var(--gx-dim);font-size:10px;line-height:1.4;padding:4px 0;border-bottom:1px solid var(--gx-edge)}
        #${WINDOW_ID} .pi-options-action-buttons{display:grid;gap:7px;align-items:center}
        #${WINDOW_ID} .pi-join-warrior-row{display:grid;grid-template-columns:110px minmax(120px,1fr);gap:6px;align-items:center;margin:0}
        #${WINDOW_ID} .pi-join-warrior-row button{grid-column:1/-1;justify-self:start}
        #${WINDOW_ID}.pi-trio-options-window .pi-field select[data-join-warrior-member]{width:100%;justify-self:stretch}
-       #${WINDOW_ID} .pi-trio-stats-body{font:10px 'Courier New',monospace;color:#d7d9e8}
+       #${WINDOW_ID} .pi-trio-stats-body{font:10px var(--gx-font);color:var(--gx-text)}
        #${WINDOW_ID} .pi-stats-warning{background:#2a2113;border:1px solid #6b5520;border-radius:5px;padding:8px 10px;color:#e8c46a;font-size:11px;line-height:1.45;margin-bottom:9px}
-       #${WINDOW_ID} .pi-stats-freshness{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#898ca3;font-size:10px;margin-bottom:8px}
+       #${WINDOW_ID} .pi-stats-freshness{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--gx-dim);font-size:10px;margin-bottom:8px}
        #${WINDOW_ID} .pi-stats-member-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}
-       #${WINDOW_ID} .pi-stats-member{background:#17172a;border:1px solid #343752;border-radius:5px;padding:6px;min-width:0}
+       #${WINDOW_ID} .pi-stats-member{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:5px;padding:6px;min-width:0}
        #${WINDOW_ID} .pi-stats-member-name{font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
        #${WINDOW_ID} .pi-stats-member-status{font-size:10px;margin-top:3px}
        #${WINDOW_ID} .pi-stats-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
        #${WINDOW_ID} .pi-stats-graphs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
-       #${WINDOW_ID} .pi-stats-caption{color:#898ca3;font-size:10px;margin-bottom:2px}
-       #${WINDOW_ID} .pi-stats-no-series,#${WINDOW_ID} .pi-stats-no-data{color:#777b93;padding:8px 0;font-size:10px}
+       #${WINDOW_ID} .pi-stats-caption{color:var(--gx-dim);font-size:10px;margin-bottom:2px}
+       #${WINDOW_ID} .pi-stats-no-series,#${WINDOW_ID} .pi-stats-no-data{color:var(--gx-dim);padding:8px 0;font-size:10px}
        #${WINDOW_ID} .pi-stats-no-series{text-align:center;padding:16px 0}
        #${WINDOW_ID} .pi-stats-lists{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-       #${WINDOW_ID} .pi-stats-name{color:#d7d9e8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID} .pi-stats-name{color:var(--gx-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
        #${WINDOW_ID} .pi-stats-number{color:#fff;text-align:right;white-space:nowrap}
-       #${WINDOW_ID} .pi-stats-share{color:#777b93;text-align:right}
+       #${WINDOW_ID} .pi-stats-share{color:var(--gx-dim);text-align:right}
        #${WINDOW_ID} .pi-stats-damage,#${WINDOW_ID} .pi-stats-measured{display:grid;grid-template-columns:minmax(130px,1fr) 60px 80px 65px;gap:3px 8px;align-items:center;font-size:10px;overflow-x:auto}
        #${WINDOW_ID} .pi-stats-measured{grid-template-columns:minmax(130px,1fr) 55px 72px 72px 72px}
-       #${WINDOW_ID} .pi-stats-table-head{color:#777b93}
+       #${WINDOW_ID} .pi-stats-table-head{color:var(--gx-dim)}
        #${WINDOW_ID} .pi-stats-targets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
-       #${WINDOW_ID} .pi-stats-targets>div{background:#17172a;border:1px solid #343752;border-radius:5px;padding:5px 8px;min-width:130px}
+       #${WINDOW_ID} .pi-stats-targets>div{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:5px;padding:5px 8px;min-width:130px}
        #${WINDOW_ID} .pi-stats-targets strong{display:block;color:#fff;font-size:12px;margin-top:2px}
-       #${WINDOW_ID} .pi-trio-stats-window{border-radius:8px;box-shadow:0 0 25px rgba(81,210,225,.2)}
+       #${WINDOW_ID} .pi-trio-stats-window{border-radius:8px;box-shadow:0 0 25px color-mix(in srgb,var(--gx-lime) 20%,transparent)}
        #${WINDOW_ID} .pi-trio-stats-window .pi-content{padding:10px 12px}
-       #${WINDOW_ID} .pi-stats-tile{background:#17172a;border:1px solid #343752;border-radius:5px;padding:6px 8px;min-width:0}
-       #${WINDOW_ID} .pi-stats-heading{color:#51d2e1;font-size:12px;font-weight:bold;border-bottom:1px solid #343752;padding:9px 0 5px;margin-bottom:5px}
+       #${WINDOW_ID} .pi-stats-tile{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:5px;padding:6px 8px;min-width:0}
+       #${WINDOW_ID} .pi-stats-heading{color:var(--gx-lime);font-size:12px;font-weight:bold;border-bottom:1px solid var(--gx-edge);padding:9px 0 5px;margin-bottom:5px}
        #${WINDOW_ID} .pi-stats-toplist{display:grid;grid-template-columns:minmax(120px,1fr) 60px 46px;gap:3px 8px;font-size:10px;align-items:center}
        #${WINDOW_ID} .pi-stats-sparkline{display:block;max-width:100%;height:46px}
        #${WINDOW_ID}.pi-trio-graphs-window .pi-content{padding:12px}
        #${WINDOW_ID} .pi-trio-graphs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-       #${WINDOW_ID} .pi-trio-graph-card{background:#0b1119;border:1px solid #293d4c;border-radius:6px;padding:10px;min-width:0}
-       #${WINDOW_ID} .pi-trio-graph-title{color:#51d2e1;font-size:11px;font-weight:bold;letter-spacing:.3px}
+       #${WINDOW_ID} .pi-trio-graph-card{background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:6px;padding:10px;min-width:0}
+       #${WINDOW_ID} .pi-trio-graph-title{color:var(--gx-lime);font-size:11px;font-weight:bold;letter-spacing:.3px}
        #${WINDOW_ID} .pi-trio-graph-value{color:#fff;font-size:18px;font-weight:bold;margin-top:3px}
-       #${WINDOW_ID} .pi-trio-graph-unit{color:#898ca3;font-size:9px;margin-left:5px}
+       #${WINDOW_ID} .pi-trio-graph-unit{color:var(--gx-dim);font-size:9px;margin-left:5px}
        #${WINDOW_ID} .pi-trio-graph-svg{display:block;width:100%;height:auto;margin-top:6px;overflow:visible}
-       #${WINDOW_ID} .pi-trio-graph-empty{display:flex;align-items:center;justify-content:center;min-height:190px;color:#898ca3;font-size:11px;text-align:center}
+       #${WINDOW_ID} .pi-trio-graph-empty{display:flex;align-items:center;justify-content:center;min-height:190px;color:var(--gx-dim);font-size:11px;text-align:center}
        #${WINDOW_ID} .pi-trio-graph-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:10px}
        #${WINDOW_ID} .pi-trio-graph-summary .pi-stats-tile{padding:8px}
        @media(max-width:760px){#${WINDOW_ID} .pi-trio-graphs{grid-template-columns:1fr}#${WINDOW_ID} .pi-trio-graph-summary{grid-template-columns:1fr 1fr}}
-        #${WINDOW_ID} .pi-boss-tier{margin-top:5px;padding:4px 6px 5px;background:#161323;border:1px solid #382a4d;border-radius:4px}
+        #${WINDOW_ID} .pi-boss-tier{margin-top:5px;padding:4px 6px 5px;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:4px}
         #${WINDOW_ID} .pi-boss-tier-title{color:#d39bff;font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:.2px}
         #${WINDOW_ID} .pi-trio-boss-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:3px 6px;margin-top:3px}
-        #${WINDOW_ID} .pi-trio-boss-chip{display:flex;align-items:center;gap:5px;min-height:32px;padding:3px 6px;border-radius:4px;cursor:pointer;font:10px 'Courier New',monospace;line-height:1.3;box-sizing:border-box}
+        #${WINDOW_ID} .pi-trio-boss-chip{display:flex;align-items:center;gap:5px;min-height:32px;padding:3px 6px;border-radius:4px;cursor:pointer;font:10px var(--gx-font);line-height:1.3;box-sizing:border-box}
         #${WINDOW_ID} .pi-trio-boss-avatar{display:flex;align-items:center;justify-content:center;flex:0 0 28px;width:28px;height:30px;overflow:hidden;image-rendering:pixelated}
         #${WINDOW_ID} .pi-trio-boss-avatar img{max-width:none;max-height:none;image-rendering:pixelated}
         #${WINDOW_ID} .pi-trio-active-boss{display:flex;align-items:center;gap:7px;margin-bottom:8px;padding:5px 7px;background:#292111;border:1px solid #ccaa22;border-radius:5px;color:#ffd98a;font-size:10px}
        #${WINDOW_ID} .pi-boss-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:3px 6px;margin-top:3px}
-       #${WINDOW_ID} .pi-boss-chip{display:flex;align-items:center;gap:5px;padding:3px 6px;border-radius:4px;cursor:pointer;font:10px 'Courier New',monospace;line-height:1.3}
-       #${WINDOW_ID} .pi-inventory-card{background:#111326;border:1px solid #d6a844;border-radius:8px;padding:8px;min-width:0}
+       #${WINDOW_ID} .pi-boss-chip{display:flex;align-items:center;gap:5px;padding:3px 6px;border-radius:4px;cursor:pointer;font:10px var(--gx-font);line-height:1.3}
+       #${WINDOW_ID} .pi-inventory-card{background:var(--gx-card);border:1px solid #d6a844;border-radius:8px;padding:8px;min-width:0}
        #${WINDOW_ID} .pi-inventory-head{display:flex;align-items:center;gap:7px;margin-bottom:6px;color:#ffd36a;font-weight:bold}
        #${WINDOW_ID} .pi-inventory-grid{display:grid;grid-template-columns:repeat(7,minmax(32px,1fr));gap:3px}
-       #${WINDOW_ID} .pi-inventory-slot{min-height:42px;background:#191b2c;border:2px solid #45485e;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:#d7d9e8;font-size:8px;overflow:hidden;padding:2px}
+       #${WINDOW_ID} .pi-inventory-slot{min-height:42px;background:var(--gx-card);border:2px solid var(--gx-edge);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:var(--gx-text);font-size:8px;overflow:hidden;padding:2px}
        #${WINDOW_ID} .pi-inventory-slot.has-item{border-color:#aaa875;color:#fff}
        #${WINDOW_ID} .pi-inventory-slot .pi-item-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-       #${WINDOW_ID}.pi-merchant-window{border-color:#d6a844;border-radius:10px;box-shadow:0 0 30px rgba(214,168,68,.25);background:#0d0d1a}
-       #${WINDOW_ID}.pi-merchant-window .pi-head{padding:8px 12px;border-radius:8px 8px 0 0;background:linear-gradient(135deg,#292111,#0d0d1a)}
+       #${WINDOW_ID}.pi-merchant-window{border-color:#d6a844;border-radius:10px;box-shadow:0 0 30px rgba(214,168,68,.25);background:var(--gx-bg)}
+       #${WINDOW_ID}.pi-merchant-window .pi-head{padding:8px 12px;border-radius:8px 8px 0 0;background:linear-gradient(135deg,#292111,var(--gx-bg))}
        #${WINDOW_ID}.pi-merchant-window .pi-title{color:#f0c766;font-size:16px}
        #${WINDOW_ID}.pi-merchant-dashboard-window .pi-head{display:flex;flex-direction:column;align-items:stretch;gap:6px}
        #${WINDOW_ID}.pi-merchant-dashboard-window .pi-title-line{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -1474,182 +1474,182 @@
        #${WINDOW_ID}.pi-merchant-dashboard-window .pi-content{height:calc(100% - 58px)}
        #${WINDOW_ID}.pi-merchant-dashboard-window .m-actions{margin:0;flex-wrap:nowrap}
        #${WINDOW_ID}.pi-merchant-window .pi-content{padding:0 10px 12px}
-       #${WINDOW_ID} .m-body{padding:10px 0;color:#d7d9e8;font:12px 'Courier New',monospace}
+       #${WINDOW_ID} .m-body{padding:10px 0;color:var(--gx-text);font:12px var(--gx-font)}
        #${WINDOW_ID} .m-summary{display:grid;grid-template-columns:1.2fr .8fr;gap:8px;margin-bottom:9px}
-       #${WINDOW_ID} .m-card{background:#17182a;border:1px solid #343752;border-radius:7px;padding:9px}
-       #${WINDOW_ID} .m-current{background:#11232b;border:1px solid #3b8d9b;border-left:4px solid #51d2e1;border-radius:7px;padding:10px;margin:9px 0;overflow-wrap:anywhere}
-       #${WINDOW_ID} .m-current-head{display:flex;justify-content:space-between;gap:8px;align-items:center;color:#72e0eb;font-size:11px}
+       #${WINDOW_ID} .m-card{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:7px;padding:9px}
+       #${WINDOW_ID} .m-current{background:var(--gx-tint);border:1px solid var(--gx-tint-edge);border-left:4px solid var(--gx-lime);border-radius:7px;padding:10px;margin:9px 0;overflow-wrap:anywhere}
+       #${WINDOW_ID} .m-current-head{display:flex;justify-content:space-between;gap:8px;align-items:center;color:var(--gx-lime);font-size:11px}
        #${WINDOW_ID} .m-current-job{font-size:15px;font-weight:bold;color:#fff;margin:6px 0}
-       #${WINDOW_ID} .m-current-step{font-size:12px;line-height:1.45;color:#d2e7eb}
-       #${WINDOW_ID} .m-current-time{font-size:10px;color:#98b9c1;margin-top:7px}
+       #${WINDOW_ID} .m-current-step{font-size:12px;line-height:1.45;color:var(--gx-text)}
+       #${WINDOW_ID} .m-current-time{font-size:10px;color:var(--gx-dim);margin-top:7px}
        #${WINDOW_ID} .m-name{color:#e8bb55;font-size:15px;font-weight:bold;margin-bottom:4px}
-       #${WINDOW_ID} .m-muted{color:#898ca3;font-size:10px}
-       #${WINDOW_ID} .m-bar-label{font-size:10px;color:#a9acc0;margin-top:6px}
-       #${WINDOW_ID} .m-bar-wrap{height:8px;background:#090a12;border-radius:4px;overflow:hidden;margin-top:2px}
+       #${WINDOW_ID} .m-muted{color:var(--gx-dim);font-size:10px}
+       #${WINDOW_ID} .m-bar-label{font-size:10px;color:var(--gx-dim);margin-top:6px}
+       #${WINDOW_ID} .m-bar-wrap{height:8px;background:var(--gx-bg);border-radius:4px;overflow:hidden;margin-top:2px}
        #${WINDOW_ID} .m-bar{height:100%;border-radius:4px}
-       #${WINDOW_ID} .m-section{border-top:1px solid #343752;padding-top:9px;margin-top:9px}
-       #${WINDOW_ID} .m-title{color:#51d2e1;font-size:13px;margin-bottom:7px}
+       #${WINDOW_ID} .m-section{border-top:1px solid var(--gx-edge);padding-top:9px;margin-top:9px}
+       #${WINDOW_ID} .m-title{color:var(--gx-lime);font-size:13px;margin-bottom:7px}
        #${WINDOW_ID} .m-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
        #${WINDOW_ID} .m-grid-two{grid-template-columns:repeat(2,minmax(0,1fr))}
-       #${WINDOW_ID} .m-metric{background:#141525;border:1px solid #2d3048;border-radius:6px;padding:7px;min-width:0}
-       #${WINDOW_ID} .m-label{color:#898ca3;font-size:9px;text-transform:uppercase;letter-spacing:.4px}
-       #${WINDOW_ID} .m-value{color:#f0f1fa;font-size:13px;font-weight:bold;margin-top:2px;overflow:hidden;text-overflow:ellipsis}
-       #${WINDOW_ID} .m-detail{color:#777b93;font-size:9px;margin-top:2px}
-       #${WINDOW_ID} .m-positive{color:#5bd46d}.m-negative{color:#ef6868}.m-neutral{color:#f0f1fa}
+       #${WINDOW_ID} .m-metric{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:7px;min-width:0}
+       #${WINDOW_ID} .m-label{color:var(--gx-dim);font-size:9px;text-transform:uppercase;letter-spacing:.4px}
+       #${WINDOW_ID} .m-value{color:var(--gx-text);font-size:13px;font-weight:bold;margin-top:2px;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID} .m-detail{color:var(--gx-dim);font-size:9px;margin-top:2px}
+       #${WINDOW_ID} .m-positive{color:#5bd46d}.m-negative{color:#ef6868}.m-neutral{color:var(--gx-text)}
        #${WINDOW_ID} .m-live{display:inline-block;width:7px;height:7px;border-radius:50%;background:#54d66a;box-shadow:0 0 6px #54d66a;margin-right:5px}
        #${WINDOW_ID} .m-actions{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 9px}
-       #${WINDOW_ID} .m-actions button{border-radius:4px;padding:3px 7px;cursor:pointer;font:10px 'Courier New',monospace;white-space:nowrap}
+       #${WINDOW_ID} .m-actions button{border-radius:4px;padding:3px 7px;cursor:pointer;font:10px var(--gx-font);white-space:nowrap}
        #${WINDOW_ID} .m-actions .m-config{background:#292342;color:#d4b9ff;border:1px solid #8b6dcc}
-       #${WINDOW_ID} .m-actions .m-blue{background:#172f3d;color:#8edfff;border:1px solid #4599bb}
+       #${WINDOW_ID} .m-actions .m-blue{background:var(--gx-tint);color:var(--gx-lime);border:1px solid var(--gx-tint-edge)}
        #${WINDOW_ID} .m-actions .m-gold{background:#3d3218;color:#ffe093;border:1px solid #d6a844}
        #${WINDOW_ID} .m-actions .m-green{background:#1a2f1a;color:#8eff8e;border:1px solid #44bb44}
        #${WINDOW_ID} .m-actions .m-purple{background:#2f2440;color:#e1c7ff;border:1px solid #a56dcc}
-         #${WINDOW_ID} .m-log-entry{border-bottom:1px solid #24263a;padding:6px 2px;color:#d7d9e8;font-size:10px;line-height:1.35}
-         #${WINDOW_ID} .m-log-meta{color:#777b93;font-size:9px;margin-bottom:2px}
-         #${WINDOW_ID} .m3-body{padding:12px;color:#d7d9e8;font:11px 'Courier New',monospace}
-         #${WINDOW_ID} .m3-section{border-top:1px solid #343752;padding-top:10px;margin-top:10px}
+         #${WINDOW_ID} .m-log-entry{border-bottom:1px solid var(--gx-edge);padding:6px 2px;color:var(--gx-text);font-size:10px;line-height:1.35}
+         #${WINDOW_ID} .m-log-meta{color:var(--gx-dim);font-size:9px;margin-bottom:2px}
+         #${WINDOW_ID} .m3-body{padding:12px;color:var(--gx-text);font:11px var(--gx-font)}
+         #${WINDOW_ID} .m3-section{border-top:1px solid var(--gx-edge);padding-top:10px;margin-top:10px}
          #${WINDOW_ID} .m3-section:first-child{border-top:0;margin-top:0}
-         #${WINDOW_ID} .m3-title{color:#51d2e1;font-size:12px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px}
+         #${WINDOW_ID} .m3-title{color:var(--gx-lime);font-size:12px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px}
          #${WINDOW_ID} .m3-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-         #${WINDOW_ID} .m3-field{display:flex;flex-direction:column;gap:3px;color:#898ca3}
-         #${WINDOW_ID} .m3-field input,#${WINDOW_ID} .m3-field select,#${WINDOW_ID} .m3-area{width:100%;background:#17182a;color:#f0f1fa;border:1px solid #444861;border-radius:4px;padding:5px;font:11px 'Courier New',monospace}
-         #${WINDOW_ID} .m3-check{display:flex;align-items:center;gap:6px;color:#d7d9e8;padding:4px 0}
-         #${WINDOW_ID} .m3-check input{accent-color:#51d2e1}
+         #${WINDOW_ID} .m3-field{display:flex;flex-direction:column;gap:3px;color:var(--gx-dim)}
+         #${WINDOW_ID} .m3-field input,#${WINDOW_ID} .m3-field select,#${WINDOW_ID} .m3-area{width:100%;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:5px;font:11px var(--gx-font)}
+         #${WINDOW_ID} .m3-check{display:flex;align-items:center;gap:6px;color:var(--gx-text);padding:4px 0}
+         #${WINDOW_ID} .m3-check input{accent-color:var(--gx-lime)}
          #${WINDOW_ID} .m3-area{min-height:72px;resize:vertical;margin-top:5px}
-         #${WINDOW_ID} .m3-help{color:#777b93;font-size:9px;line-height:1.35;margin-top:4px}
-         #${WINDOW_ID} .m3-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px -12px -12px;padding:10px 12px;border-top:1px solid #333;background:#0d0d1a}
-         #${WINDOW_ID} .m3-actions button{font:11px 'Courier New',monospace;border-radius:4px;padding:5px 10px;cursor:pointer}
-         #${WINDOW_ID} .m3-actions .m3-primary{background:#173d46;color:#8ef1ff;border:1px solid #51d2e1}
-          #${WINDOW_ID} .m3-actions .m3-secondary{background:#17182a;color:#d7d9e8;border:1px solid #444861}
+         #${WINDOW_ID} .m3-help{color:var(--gx-dim);font-size:9px;line-height:1.35;margin-top:4px}
+         #${WINDOW_ID} .m3-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px -12px -12px;padding:10px 12px;border-top:1px solid var(--gx-edge);background:var(--gx-bg)}
+         #${WINDOW_ID} .m3-actions button{font:11px var(--gx-font);border-radius:4px;padding:5px 10px;cursor:pointer}
+         #${WINDOW_ID} .m3-actions .m3-primary{background:var(--gx-tint);color:var(--gx-lime);border:1px solid var(--gx-lime)}
+          #${WINDOW_ID} .m3-actions .m3-secondary{background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge)}
           #${WINDOW_ID} .pi-merchant-loot-window .pi-content{padding:0 10px 12px}
           #${WINDOW_ID} .pi-merchant-ponty-window .pi-content{padding:0 10px 12px}
           #${WINDOW_ID}.pi-merchant-ponty-window{display:flex;flex-direction:column}
           #${WINDOW_ID}.pi-merchant-ponty-window .pi-content{height:auto;flex:1 1 auto;display:flex;flex-direction:column;min-height:0;overflow:hidden}
           #${WINDOW_ID}.pi-merchant-ponty-window .m3-ponty-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
           #${WINDOW_ID}.pi-merchant-ponty-window{border-color:#a56dcc;box-shadow:0 0 30px rgba(165,109,204,.25)}
-          #${WINDOW_ID}.pi-merchant-ponty-window .pi-head{background:linear-gradient(135deg,#30264a,#0d0d1a)}
+          #${WINDOW_ID}.pi-merchant-ponty-window .pi-head{background:linear-gradient(135deg,#30264a,var(--gx-bg))}
           #${WINDOW_ID}.pi-merchant-ponty-window .pi-title{color:#e6c9ff}
-          #${WINDOW_ID} .m3-ponty-body{padding:12px;color:#d7d9e8;font:11px 'Courier New',monospace}
-          #${WINDOW_ID} .m3-ponty-help{color:#777b93;font-size:9px;line-height:1.4;margin:0 0 9px}
-          #${WINDOW_ID} .m3-ponty-scan{display:flex;align-items:flex-start;gap:6px;color:#d7d9e8;font-size:10px;line-height:1.35;margin:0 0 9px}
+          #${WINDOW_ID} .m3-ponty-body{padding:12px;color:var(--gx-text);font:11px var(--gx-font)}
+          #${WINDOW_ID} .m3-ponty-help{color:var(--gx-dim);font-size:9px;line-height:1.4;margin:0 0 9px}
+          #${WINDOW_ID} .m3-ponty-scan{display:flex;align-items:flex-start;gap:6px;color:var(--gx-text);font-size:10px;line-height:1.35;margin:0 0 9px}
           #${WINDOW_ID} .m3-ponty-scan input{accent-color:#a56dcc;margin-top:1px}
-          #${WINDOW_ID} .m3-ponty-search{width:100%;background:#17182a;color:#f0f1fa;border:1px solid #444861;border-radius:4px;padding:6px;font:11px 'Courier New',monospace;margin-bottom:6px}
+          #${WINDOW_ID} .m3-ponty-search{width:100%;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:6px;font:11px var(--gx-font);margin-bottom:6px}
           #${WINDOW_ID} .m3-ponty-picker{display:flex;gap:6px;align-items:center}
-          #${WINDOW_ID} .m3-ponty-picker select{flex:1;min-width:0;background:#17182a;color:#f0f1fa;border:1px solid #444861;border-radius:4px;padding:6px;font:10px 'Courier New',monospace}
-          #${WINDOW_ID} .m3-ponty-add,#${WINDOW_ID} .m3-ponty-remove{background:#30264a;color:#e6c9ff;border:1px solid #a56dcc;border-radius:4px;padding:6px 9px;cursor:pointer;font:600 10px 'Courier New',monospace;white-space:nowrap}
-          #${WINDOW_ID} .m3-ponty-remove{background:#17182a;color:#ffb0b0;border-color:#8a5252;padding:4px 7px}
-          #${WINDOW_ID} .m3-ponty-count{color:#d7d9e8;font-size:10px;margin:9px 0 5px}
-          #${WINDOW_ID} .m3-ponty-list{flex:1 1 auto;min-height:0;border:1px solid #343752;border-radius:4px;background:#101121;overflow-y:auto}
-          #${WINDOW_ID} .m3-ponty-selected-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid #24263a;padding:7px 8px}
+          #${WINDOW_ID} .m3-ponty-picker select{flex:1;min-width:0;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:6px;font:10px var(--gx-font)}
+          #${WINDOW_ID} .m3-ponty-add,#${WINDOW_ID} .m3-ponty-remove{background:#30264a;color:#e6c9ff;border:1px solid #a56dcc;border-radius:4px;padding:6px 9px;cursor:pointer;font:600 10px var(--gx-font);white-space:nowrap}
+          #${WINDOW_ID} .m3-ponty-remove{background:var(--gx-card);color:#ffb0b0;border-color:#8a5252;padding:4px 7px}
+          #${WINDOW_ID} .m3-ponty-count{color:var(--gx-text);font-size:10px;margin:9px 0 5px}
+          #${WINDOW_ID} .m3-ponty-list{flex:1 1 auto;min-height:0;border:1px solid var(--gx-edge);border-radius:4px;background:var(--gx-bg);overflow-y:auto}
+          #${WINDOW_ID} .m3-ponty-selected-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--gx-edge);padding:7px 8px}
           #${WINDOW_ID} .m3-ponty-selected-row:last-child{border-bottom:0}
           #${WINDOW_ID} .m3-ponty-selected-row.is-always{background:rgba(165,109,204,.14)}
           #${WINDOW_ID} .m3-ponty-settings{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 7px;flex-shrink:0}
-          #${WINDOW_ID} .m3-ponty-setting{display:flex;align-items:center;gap:6px;color:#a6a9c0;font-size:9px}
+          #${WINDOW_ID} .m3-ponty-setting{display:flex;align-items:center;gap:6px;color:var(--gx-dim);font-size:9px}
           #${WINDOW_ID} .m3-ponty-selected-row .m3-ponty-setting{flex-direction:column;align-items:flex-start;gap:2px}
-          #${WINDOW_ID} .m3-ponty-box{width:82px;background:#17182a;color:#f0f1fa;border:1px solid #444861;border-radius:4px;padding:4px 6px;font:11px 'Courier New',monospace}
+          #${WINDOW_ID} .m3-ponty-box{width:82px;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:4px 6px;font:11px var(--gx-font)}
           #${WINDOW_ID} .m3-ponty-box:disabled{opacity:.35}
           #${WINDOW_ID} .m3-ponty-always{display:flex;align-items:center;gap:4px;color:#e6c9ff;font-size:9px;cursor:pointer}
           #${WINDOW_ID} .m3-ponty-list{min-height:120px}
           #${WINDOW_ID}.pi-merchant-ponty-window .m3-ponty-body{overflow:auto}
           #${WINDOW_ID} .m3-ponty-selected-copy{flex:1;min-width:0}
-          #${WINDOW_ID} .m3-ponty-name{color:#f0f1fa}
-          #${WINDOW_ID} .m3-ponty-id{display:block;color:#777b93;font-size:8px;margin-top:2px}
-           #${WINDOW_ID} .m3-ponty-empty{padding:10px;color:#777b93;font-size:10px}
+          #${WINDOW_ID} .m3-ponty-name{color:var(--gx-text)}
+          #${WINDOW_ID} .m3-ponty-id{display:block;color:var(--gx-dim);font-size:8px;margin-top:2px}
+           #${WINDOW_ID} .m3-ponty-empty{padding:10px;color:var(--gx-dim);font-size:10px}
            #${WINDOW_ID} .pi-merchant-upgrade-window .pi-content{padding:0 10px 12px}
-           #${WINDOW_ID} .m3-upgrade-body{padding:12px;color:#d7d9e8;font:11px 'Courier New',monospace}
-           #${WINDOW_ID} .m3-upgrade-help{color:#898ca3;font-size:10px;line-height:1.45;margin-bottom:10px}
-           #${WINDOW_ID} .m3-upgrade-section{border-top:1px solid #343752;padding-top:10px;margin-top:10px}
-           #${WINDOW_ID} .m3-upgrade-title{color:#51d2e1;font-size:12px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px}
+           #${WINDOW_ID} .m3-upgrade-body{padding:12px;color:var(--gx-text);font:11px var(--gx-font)}
+           #${WINDOW_ID} .m3-upgrade-help{color:var(--gx-dim);font-size:10px;line-height:1.45;margin-bottom:10px}
+           #${WINDOW_ID} .m3-upgrade-section{border-top:1px solid var(--gx-edge);padding-top:10px;margin-top:10px}
+           #${WINDOW_ID} .m3-upgrade-title{color:var(--gx-lime);font-size:12px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px}
            #${WINDOW_ID} .m3-production-head,#${WINDOW_ID} .m3-production-row{display:grid;grid-template-columns:minmax(135px,1.4fr) 74px 86px 110px 105px 62px;gap:6px;align-items:center}
-           #${WINDOW_ID} .m3-production-head{color:#777b93;text-transform:uppercase;font-size:9px;padding:0 0 5px}
-           #${WINDOW_ID} .m3-production-row{padding:6px 0;border-top:1px solid #24263a}
-           #${WINDOW_ID} .m3-production-row input,#${WINDOW_ID} .m3-production-row select{width:100%;min-width:0;background:#17182a;color:#f0f1fa;border:1px solid #444861;border-radius:4px;padding:5px;font:10px 'Courier New',monospace}
-           #${WINDOW_ID} .m3-production-row button{background:#3b1e27;color:#ff9eac;border:1px solid #c55a6b;border-radius:4px;padding:5px 4px;cursor:pointer;font:9px 'Courier New',monospace}
-           #${WINDOW_ID} .m3-production-add{background:#172f3d;color:#8edfff;border:1px solid #4599bb;border-radius:4px;padding:6px 9px;cursor:pointer;font:10px 'Courier New',monospace;margin-top:7px}
-           #${WINDOW_ID} .m3-production-empty{color:#777b93;font-size:10px;padding:6px 0}
+           #${WINDOW_ID} .m3-production-head{color:var(--gx-dim);text-transform:uppercase;font-size:9px;padding:0 0 5px}
+           #${WINDOW_ID} .m3-production-row{padding:6px 0;border-top:1px solid var(--gx-edge)}
+           #${WINDOW_ID} .m3-production-row input,#${WINDOW_ID} .m3-production-row select{width:100%;min-width:0;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:5px;font:10px var(--gx-font)}
+           #${WINDOW_ID} .m3-production-row button{background:#3b1e27;color:#ff9eac;border:1px solid #c55a6b;border-radius:4px;padding:5px 4px;cursor:pointer;font:9px var(--gx-font)}
+           #${WINDOW_ID} .m3-production-add{background:var(--gx-tint);color:var(--gx-lime);border:1px solid var(--gx-tint-edge);border-radius:4px;padding:6px 9px;cursor:pointer;font:10px var(--gx-font);margin-top:7px}
+           #${WINDOW_ID} .m3-production-empty{color:var(--gx-dim);font-size:10px;padding:6px 0}
            @media(max-width:760px){#${WINDOW_ID} .m3-production-head,#${WINDOW_ID} .m3-production-row{grid-template-columns:minmax(115px,1.3fr) 58px 70px 88px 82px 56px;gap:4px}#${WINDOW_ID} .m3-production-row input,#${WINDOW_ID} .m3-production-row select{padding:4px 3px;font-size:9px}}
            #${WINDOW_ID}.pi-merchant-anniversary-window .pi-content{padding:0 10px 12px}
-           #${WINDOW_ID} .m4-body{padding:12px;color:#d7d9e8;font:11px 'Courier New',monospace}
-           #${WINDOW_ID} .m4-section{border-top:1px solid #343752;padding-top:10px;margin-top:10px}
+           #${WINDOW_ID} .m4-body{padding:12px;color:var(--gx-text);font:11px var(--gx-font)}
+           #${WINDOW_ID} .m4-section{border-top:1px solid var(--gx-edge);padding-top:10px;margin-top:10px}
            #${WINDOW_ID} .m4-section:first-child{border-top:0;margin-top:0}
            #${WINDOW_ID} .m4-title{color:#f0c766;font-size:12px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px}
-           #${WINDOW_ID} .m4-help{color:#898ca3;font-size:9px;line-height:1.4;margin:5px 0}
+           #${WINDOW_ID} .m4-help{color:var(--gx-dim);font-size:9px;line-height:1.4;margin:5px 0}
            #${WINDOW_ID} .m4-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-           #${WINDOW_ID} .m4-field{display:flex;flex-direction:column;gap:3px;color:#898ca3}
-           #${WINDOW_ID} .m4-field input,#${WINDOW_ID} .m4-field select{width:100%;background:#17182a;color:#f0f1fa;border:1px solid #444861;border-radius:4px;padding:5px;font:11px 'Courier New',monospace}
-           #${WINDOW_ID} .m4-check{display:flex;align-items:center;gap:6px;color:#d7d9e8;padding:4px 0}
-           #${WINDOW_ID} .m4-check input{accent-color:#51d2e1;width:14px;height:14px}
+           #${WINDOW_ID} .m4-field{display:flex;flex-direction:column;gap:3px;color:var(--gx-dim)}
+           #${WINDOW_ID} .m4-field input,#${WINDOW_ID} .m4-field select{width:100%;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:5px;font:11px var(--gx-font)}
+           #${WINDOW_ID} .m4-check{display:flex;align-items:center;gap:6px;color:var(--gx-text);padding:4px 0}
+           #${WINDOW_ID} .m4-check input{accent-color:var(--gx-lime);width:14px;height:14px}
            #${WINDOW_ID} .m4-ann-status{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
            #${WINDOW_ID} .m4-ev-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:10px 12px 0}
-           #${WINDOW_ID} .m4-ev-tab{background:#17182a;color:#9ea2bb;border:1px solid #343752;border-radius:4px;padding:4px 8px;cursor:pointer;font:10px 'Courier New',monospace}
+           #${WINDOW_ID} .m4-ev-tab{background:var(--gx-card);color:var(--gx-dim);border:1px solid var(--gx-edge);border-radius:4px;padding:4px 8px;cursor:pointer;font:10px var(--gx-font)}
            #${WINDOW_ID} .m4-ev-tab.is-active{background:#2d2614;color:#ffe093;border-color:#d6a844}
-           #${WINDOW_ID} .m4-ev-card{border:1px solid #343752;border-radius:7px;background:#121322;padding:10px;margin-bottom:10px}
-           #${WINDOW_ID} .m4-ev-card.is-live{border-color:#4599bb;box-shadow:0 0 0 1px rgba(69,153,187,.2)}
-           #${WINDOW_ID} .m4-ev-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;border-bottom:1px solid #282b42;padding-bottom:6px}
+           #${WINDOW_ID} .m4-ev-card{border:1px solid var(--gx-edge);border-radius:7px;background:var(--gx-card);padding:10px;margin-bottom:10px}
+           #${WINDOW_ID} .m4-ev-card.is-live{border-color:var(--gx-tint-edge);box-shadow:0 0 0 1px rgba(69,153,187,.2)}
+           #${WINDOW_ID} .m4-ev-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;border-bottom:1px solid var(--gx-edge);padding-bottom:6px}
            #${WINDOW_ID} .m4-ev-title{color:#f0c766;font-size:12px;font-weight:bold;letter-spacing:.3px;display:flex;align-items:center;gap:6px}
-           #${WINDOW_ID} .m4-ev-badge{font-size:9px;padding:2px 6px;border-radius:99px;border:1px solid #444861;color:#9ea2bb;background:#1a1c2e;text-transform:uppercase;white-space:nowrap}
+           #${WINDOW_ID} .m4-ev-badge{font-size:9px;padding:2px 6px;border-radius:99px;border:1px solid var(--gx-edge);color:var(--gx-dim);background:var(--gx-card);text-transform:uppercase;white-space:nowrap}
            #${WINDOW_ID} .m4-ev-badge.live{border-color:#56c271;color:#9bf2ae;background:#142c1c}
            #${WINDOW_ID} .m4-ev-badge.hardcore{border-color:#c55a6b;color:#ffb0bc;background:#2f1720}
            #${WINDOW_ID} .m4-ev-chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
-           #${WINDOW_ID} .m4-ev-chip{background:#17182a;border:1px solid #2e314a;border-radius:4px;padding:3px 6px;font-size:10px;color:#d7d9e8}
+           #${WINDOW_ID} .m4-ev-chip{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:4px;padding:3px 6px;font-size:10px;color:var(--gx-text)}
            #${WINDOW_ID} .m4-ev-chip b{color:#ffe093;font-weight:700}
-           #${WINDOW_ID} .m4-ev-list{margin:5px 0 0;padding-left:15px;color:#b8bcd4;font-size:10px;line-height:1.45}
+           #${WINDOW_ID} .m4-ev-list{margin:5px 0 0;padding-left:15px;color:var(--gx-dim);font-size:10px;line-height:1.45}
            #${WINDOW_ID} .m4-ev-sched{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}
-           #${WINDOW_ID} .m4-ev-sched-row{background:#17182a;border:1px solid #2e314a;border-radius:5px;padding:6px;font-size:10px}
-           #${WINDOW_ID} .m4-ev-sched-row b{color:#f0f1fa;display:block;margin-bottom:2px}
-           #${WINDOW_ID} .m4-ev-sched-row span{color:#898ca3;font-size:9px}
+           #${WINDOW_ID} .m4-ev-sched-row{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:5px;padding:6px;font-size:10px}
+           #${WINDOW_ID} .m4-ev-sched-row b{color:var(--gx-text);display:block;margin-bottom:2px}
+           #${WINDOW_ID} .m4-ev-sched-row span{color:var(--gx-dim);font-size:9px}
            @media(max-width:600px){#${WINDOW_ID} .m4-ev-sched{grid-template-columns:1fr}}
-           #${WINDOW_ID} .m4-ann-status>div{background:#17182a;border:1px solid #343752;border-radius:5px;padding:6px;min-width:0}
-           #${WINDOW_ID} .m4-ann-status b{display:block;color:#f0f1fa;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-           #${WINDOW_ID} .m4-label{display:block;color:#777b93;font-size:8px;text-transform:uppercase}
+           #${WINDOW_ID} .m4-ann-status>div{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:5px;padding:6px;min-width:0}
+           #${WINDOW_ID} .m4-ann-status b{display:block;color:var(--gx-text);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+           #${WINDOW_ID} .m4-label{display:block;color:var(--gx-dim);font-size:8px;text-transform:uppercase}
            #${WINDOW_ID} .m4-actions{display:flex;flex-wrap:wrap;gap:6px}
-           #${WINDOW_ID} .m4-button{background:#172f3d;color:#8edfff;border:1px solid #4599bb;border-radius:4px;padding:6px 8px;cursor:pointer;font:10px 'Courier New',monospace}
+           #${WINDOW_ID} .m4-button{background:var(--gx-tint);color:var(--gx-lime);border:1px solid var(--gx-tint-edge);border-radius:4px;padding:6px 8px;cursor:pointer;font:10px var(--gx-font)}
            #${WINDOW_ID} .m4-button.gold{background:#3d3218;color:#ffe093;border-color:#d6a844}
            #${WINDOW_ID} .m4-button.red{background:#3b1e27;color:#ff9eac;border-color:#c55a6b}
            @media(max-width:620px){#${WINDOW_ID} .m4-grid,#${WINDOW_ID} .m4-ann-status{grid-template-columns:1fr}}
-           #${WINDOW_ID} .m3-plog{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:10px 12px;color:#d7d9e8;font:11px 'Courier New',monospace}
+           #${WINDOW_ID} .m3-plog{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:10px 12px;color:var(--gx-text);font:11px var(--gx-font)}
           #${WINDOW_ID} .m3-plog-bar{display:flex;gap:6px;align-items:center;margin-bottom:6px}
-          #${WINDOW_ID} .m3-plog-bar select{flex:1;min-width:0;background:#17182a;color:#f0f1fa;border:1px solid #444861;border-radius:4px;padding:5px;font:10px 'Courier New',monospace}
-          #${WINDOW_ID} .m3-plog-btn{background:#17182a;color:#d7d9e8;border:1px solid #555b73;border-radius:4px;padding:5px 9px;cursor:pointer;font:600 10px 'Courier New',monospace;white-space:nowrap}
+          #${WINDOW_ID} .m3-plog-bar select{flex:1;min-width:0;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:5px;font:10px var(--gx-font)}
+          #${WINDOW_ID} .m3-plog-btn{background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:5px 9px;cursor:pointer;font:600 10px var(--gx-font);white-space:nowrap}
           #${WINDOW_ID} .m3-plog-btn.m3-plog-danger{color:#ffb0b0;border-color:#8a5252}
-          #${WINDOW_ID} .m3-plog-stats{color:#777b93;font-size:9px;line-height:1.4;margin:0 0 7px}
-          #${WINDOW_ID} .m3-plog-row{border:1px solid #343752;border-left-width:3px;border-radius:4px;background:#101121;padding:6px 8px;margin-bottom:6px}
-          #${WINDOW_ID} .m3-plog-row-ok{border-left-color:#66dd66}#${WINDOW_ID} .m3-plog-row-error{border-left-color:#ff8a8a}#${WINDOW_ID} .m3-plog-row-warn{border-left-color:#f0c766}#${WINDOW_ID} .m3-plog-row-event{border-left-color:#a56dcc}#${WINDOW_ID} .m3-plog-row-quiet{border-left-color:#444861}
-          #${WINDOW_ID} .m3-plog-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:2px;color:#9a9db3;font-size:9px}
-          #${WINDOW_ID} .m3-plog-time{color:#f0f1fa}.m3-plog-tag,.m3-plog-server,.m3-plog-count{border:1px solid #444861;border-radius:3px;padding:0 4px}.m3-plog-server{color:#e6c9ff;border-color:#a56dcc}.m3-plog-count{color:#f0c766;border-color:#8a7440}
-          #${WINDOW_ID} .m3-plog-main{color:#f0f1fa;line-height:1.35}#${WINDOW_ID} .m3-plog-row-quiet .m3-plog-main{color:#9a9db3}
-          #${WINDOW_ID} .m3-plog-line{color:#b9bbd0;font-size:10px;line-height:1.4;margin-top:2px;word-break:break-word}#${WINDOW_ID} .m3-plog-line b{color:#9a9db3;font-weight:600}#${WINDOW_ID} .m3-plog-line.m3-plog-ok{color:#8fe08f}#${WINDOW_ID} .m3-plog-line.m3-plog-error{color:#ffb0b0}#${WINDOW_ID} .m3-plog-line.m3-plog-warn{color:#f0d488}
-          #${WINDOW_ID} .m3-plog-empty{padding:10px;color:#777b93;font-size:10px}
-         #${WINDOW_ID} .merchant-log-body{padding:12px;color:#d7d9e8;font:11px 'Courier New',monospace}
+          #${WINDOW_ID} .m3-plog-stats{color:var(--gx-dim);font-size:9px;line-height:1.4;margin:0 0 7px}
+          #${WINDOW_ID} .m3-plog-row{border:1px solid var(--gx-edge);border-left-width:3px;border-radius:4px;background:var(--gx-bg);padding:6px 8px;margin-bottom:6px}
+          #${WINDOW_ID} .m3-plog-row-ok{border-left-color:#66dd66}#${WINDOW_ID} .m3-plog-row-error{border-left-color:#ff8a8a}#${WINDOW_ID} .m3-plog-row-warn{border-left-color:#f0c766}#${WINDOW_ID} .m3-plog-row-event{border-left-color:#a56dcc}#${WINDOW_ID} .m3-plog-row-quiet{border-left-color:var(--gx-edge)}
+          #${WINDOW_ID} .m3-plog-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:2px;color:var(--gx-dim);font-size:9px}
+          #${WINDOW_ID} .m3-plog-time{color:var(--gx-text)}.m3-plog-tag,.m3-plog-server,.m3-plog-count{border:1px solid var(--gx-edge);border-radius:3px;padding:0 4px}.m3-plog-server{color:#e6c9ff;border-color:#a56dcc}.m3-plog-count{color:#f0c766;border-color:#8a7440}
+          #${WINDOW_ID} .m3-plog-main{color:var(--gx-text);line-height:1.35}#${WINDOW_ID} .m3-plog-row-quiet .m3-plog-main{color:var(--gx-dim)}
+          #${WINDOW_ID} .m3-plog-line{color:var(--gx-dim);font-size:10px;line-height:1.4;margin-top:2px;word-break:break-word}#${WINDOW_ID} .m3-plog-line b{color:var(--gx-dim);font-weight:600}#${WINDOW_ID} .m3-plog-line.m3-plog-ok{color:#8fe08f}#${WINDOW_ID} .m3-plog-line.m3-plog-error{color:#ffb0b0}#${WINDOW_ID} .m3-plog-line.m3-plog-warn{color:#f0d488}
+          #${WINDOW_ID} .m3-plog-empty{padding:10px;color:var(--gx-dim);font-size:10px}
+         #${WINDOW_ID} .merchant-log-body{padding:12px;color:var(--gx-text);font:11px var(--gx-font)}
          #${WINDOW_ID} .merchant-log-toolbar{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}
-         #${WINDOW_ID} .merchant-log-toolbar select,#${WINDOW_ID} .merchant-log-toolbar input{width:100%;background:#17182a;color:#f0f1fa;border:1px solid #444861;border-radius:4px;padding:6px;font:11px 'Courier New',monospace}
-         #${WINDOW_ID} .merchant-log-count{color:#777b93;white-space:nowrap;text-align:right}
+         #${WINDOW_ID} .merchant-log-toolbar select,#${WINDOW_ID} .merchant-log-toolbar input{width:100%;background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:6px;font:11px var(--gx-font)}
+         #${WINDOW_ID} .merchant-log-count{color:var(--gx-dim);white-space:nowrap;text-align:right}
          #${WINDOW_ID} .merchant-log-characters{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 8px}
-         #${WINDOW_ID} .merchant-log-character{background:#17182a;color:#9a9db3;border:1px solid #444861;border-radius:12px;padding:4px 9px;cursor:pointer;font:10px 'Courier New',monospace;white-space:nowrap}
-         #${WINDOW_ID} .merchant-log-character:hover{border-color:#51d2e1;color:#d7faff}
-         #${WINDOW_ID} .merchant-log-character.active{background:#173d46;color:#8ef1ff;border-color:#51d2e1}
-         #${WINDOW_ID} .merchant-log-list{border-top:1px solid #24263a}
-         #${WINDOW_ID} .merchant-log-row{display:grid;grid-template-columns:66px 92px minmax(0,1fr);gap:8px;align-items:start;padding:7px 9px;border-bottom:1px solid #24263a;font-size:11px;line-height:1.35}
-         #${WINDOW_ID} .merchant-log-row:hover{background:#141525}
-         #${WINDOW_ID} .merchant-log-time{color:#898ca3}
+         #${WINDOW_ID} .merchant-log-character{background:var(--gx-card);color:var(--gx-dim);border:1px solid var(--gx-edge);border-radius:12px;padding:4px 9px;cursor:pointer;font:10px var(--gx-font);white-space:nowrap}
+         #${WINDOW_ID} .merchant-log-character:hover{border-color:var(--gx-lime);color:var(--gx-lime)}
+         #${WINDOW_ID} .merchant-log-character.active{background:var(--gx-tint);color:var(--gx-lime);border-color:var(--gx-lime)}
+         #${WINDOW_ID} .merchant-log-list{border-top:1px solid var(--gx-edge)}
+         #${WINDOW_ID} .merchant-log-row{display:grid;grid-template-columns:66px 92px minmax(0,1fr);gap:8px;align-items:start;padding:7px 9px;border-bottom:1px solid var(--gx-edge);font-size:11px;line-height:1.35}
+         #${WINDOW_ID} .merchant-log-row:hover{background:var(--gx-card)}
+         #${WINDOW_ID} .merchant-log-time{color:var(--gx-dim)}
          #${WINDOW_ID} .merchant-log-category{border:1px solid currentColor;border-radius:10px;padding:1px 6px;text-align:center;font-size:9px;text-transform:uppercase;white-space:nowrap}
          #${WINDOW_ID} .merchant-log-message{overflow-wrap:anywhere}
-         #${WINDOW_ID} .merchant-log-empty{padding:12px;color:#777b93}
+         #${WINDOW_ID} .merchant-log-empty{padding:12px;color:var(--gx-dim)}
          #${WINDOW_ID} .pi-merchant-config-window .pi-status,#${WINDOW_ID} .pi-merchant-log-window .pi-status{min-height:16px}
          #${WINDOW_ID} .pi-merchant-config-window .pi-content,#${WINDOW_ID} .pi-merchant-log-window .pi-content{padding:0 10px 12px}
-         #${WINDOW_ID} .pi-merchant-config-window .pi-head,#${WINDOW_ID} .pi-merchant-log-window .pi-head{background:linear-gradient(135deg,#292111,#0d0d1a)}
+         #${WINDOW_ID} .pi-merchant-config-window .pi-head,#${WINDOW_ID} .pi-merchant-log-window .pi-head{background:linear-gradient(135deg,#292111,var(--gx-bg))}
          #${WINDOW_ID} .pi-merchant-config-window .pi-title,#${WINDOW_ID} .pi-merchant-log-window .pi-title{color:#f0c766}
-        #${WINDOW_ID} .m-server-row{display:flex;align-items:center;gap:7px;padding:7px 0;border-bottom:1px solid #24263a}
+        #${WINDOW_ID} .m-server-row{display:flex;align-items:center;gap:7px;padding:7px 0;border-bottom:1px solid var(--gx-edge)}
         #${WINDOW_ID} .m-server-row select{flex:1;min-width:0}
         #${WINDOW_ID} .m-listing-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:7px}
-        #${WINDOW_ID} .m-listing{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px;align-items:center;background:#141525;border:1px solid #2d3048;border-radius:6px;padding:7px;min-width:0}
-        #${WINDOW_ID} .m-listing-icon{width:42px;height:42px;display:flex;align-items:center;justify-content:center;background:#090a12;border:1px solid #45485e;border-radius:4px;overflow:hidden;color:#8ef1ff;font-weight:bold;font-size:10px}
+        #${WINDOW_ID} .m-listing{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px;align-items:center;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:7px;min-width:0}
+        #${WINDOW_ID} .m-listing-icon{width:42px;height:42px;display:flex;align-items:center;justify-content:center;background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:4px;overflow:hidden;color:var(--gx-lime);font-weight:bold;font-size:10px}
         #${WINDOW_ID} .m-listing-icon img{max-width:none;max-height:none;image-rendering:pixelated}
-        #${WINDOW_ID} .m-listing-name{color:#f0f1fa;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        #${WINDOW_ID} .m-listing-name{color:var(--gx-text);font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         #${WINDOW_ID} .m-listing-meta{color:#ffd36a;font-size:10px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        #${WINDOW_ID} .m-listing-detail{color:#898ca3;font-size:9px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        #${WINDOW_ID} .mk{font:13px/1.4 system-ui,"Segoe UI",sans-serif;color:#e6eaf5;display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;box-sizing:border-box}
-        #${WINDOW_ID} .mk-dim{color:#8f96b2;font-size:11.5px}
+        #${WINDOW_ID} .m-listing-detail{color:var(--gx-dim);font-size:9px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        #${WINDOW_ID} .mk{font:13px/1.4 system-ui,"Segoe UI",sans-serif;color:var(--gx-text);display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;box-sizing:border-box}
+        #${WINDOW_ID} .mk-dim{color:var(--gx-dim);font-size:11.5px}
         #${WINDOW_ID} .mk-gold{color:#ffd36a;font-weight:700;font-variant-numeric:tabular-nums}
         #${WINDOW_ID} .mk-bid{color:#4cc3ff;display:block;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
         #${WINDOW_ID} .mk-up{color:#6fe08d;font-size:11.5px;font-weight:600}
@@ -1657,165 +1657,165 @@
         #${WINDOW_ID} .mk-hero{display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(90deg,rgba(47,120,76,.26),rgba(20,25,38,.7));border:1px solid rgba(111,224,141,.28);border-left:3px solid #6fe08d;border-radius:6px;padding:8px 12px}
         #${WINDOW_ID} .mk-hero strong{color:#6fe08d;font-size:15px}
         #${WINDOW_ID} .mk-header-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-        #${WINDOW_ID} .mk-subtitle{color:#8f96b2;font-size:12px}
-        #${WINDOW_ID} .mk-popup-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;background:linear-gradient(180deg,#1d4a57,#13323b);color:#a7f4ff;border:1px solid #4fc9da;border-radius:6px;cursor:pointer;font:700 11.5px system-ui,"Segoe UI",sans-serif;letter-spacing:.03em;white-space:nowrap;transition:filter .12s ease,border-color .12s ease}
-        #${WINDOW_ID} .mk-popup-btn:hover{filter:brightness(1.12);border-color:#8ef1ff}
-        #${WINDOW_ID} .mk-popup-btn .mk-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ffd36a;color:#111320;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums}
-        #${WINDOW_ID} .mk-tabs{display:inline-flex;background:#0b0d17;border:1px solid #2a2f47;border-radius:6px;padding:2px;gap:2px}
-        #${WINDOW_ID} .mk-tabs button{background:transparent;color:#9da4c0;border:0;border-radius:4px;padding:5px 10px;cursor:pointer;font:600 11.5px system-ui,"Segoe UI",sans-serif;white-space:nowrap;transition:background .12s ease,color .12s ease}
-        #${WINDOW_ID} .mk-tabs button:hover{color:#e6eaf5;background:#191d30}
-        #${WINDOW_ID} .mk-tabs button.is-active{background:#18414c;color:#8ef1ff;box-shadow:inset 0 0 0 1px rgba(81,210,225,.42)}
+        #${WINDOW_ID} .mk-subtitle{color:var(--gx-dim);font-size:12px}
+        #${WINDOW_ID} .mk-popup-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;background:linear-gradient(180deg,var(--gx-card),var(--gx-card));color:#a7f4ff;border:1px solid var(--gx-lime);border-radius:6px;cursor:pointer;font:700 11.5px system-ui,"Segoe UI",sans-serif;letter-spacing:.03em;white-space:nowrap;transition:filter .12s ease,border-color .12s ease}
+        #${WINDOW_ID} .mk-popup-btn:hover{filter:brightness(1.12);border-color:var(--gx-lime)}
+        #${WINDOW_ID} .mk-popup-btn .mk-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ffd36a;color:var(--gx-bg);font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums}
+        #${WINDOW_ID} .mk-tabs{display:inline-flex;background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:6px;padding:2px;gap:2px}
+        #${WINDOW_ID} .mk-tabs button{background:transparent;color:var(--gx-dim);border:0;border-radius:4px;padding:5px 10px;cursor:pointer;font:600 11.5px system-ui,"Segoe UI",sans-serif;white-space:nowrap;transition:background .12s ease,color .12s ease}
+        #${WINDOW_ID} .mk-tabs button:hover{color:var(--gx-text);background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card))}
+        #${WINDOW_ID} .mk-tabs button.is-active{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card));color:var(--gx-lime);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gx-lime) 42%,transparent)}
         #${WINDOW_ID} .mk-tabs small{opacity:.72;margin-left:2px;font-weight:600}
-        #${WINDOW_ID} .mk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px;background:#10121f;border:1px solid #242940;border-radius:7px}
-        #${WINDOW_ID} .mk-control{box-sizing:border-box;height:31px;padding:0 9px;background:#080a12;color:#eef1fb;border:1px solid #2f3552;border-radius:5px;font:12.5px system-ui,"Segoe UI",sans-serif;outline:none}
-        #${WINDOW_ID} .mk-control:focus{border-color:#51d2e1;box-shadow:0 0 0 2px rgba(81,210,225,.14)}
+        #${WINDOW_ID} .mk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px;background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:7px}
+        #${WINDOW_ID} .mk-control{box-sizing:border-box;height:31px;padding:0 9px;background:var(--gx-bg);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:5px;font:12.5px system-ui,"Segoe UI",sans-serif;outline:none}
+        #${WINDOW_ID} .mk-control:focus{border-color:var(--gx-lime);box-shadow:0 0 0 2px color-mix(in srgb,var(--gx-lime) 14%,transparent)}
         #${WINDOW_ID} input.mk-control{flex:1 1 180px;min-width:140px}
-        #${WINDOW_ID} .mk-row{background:#111322;border:1px solid #23283f;border-radius:6px;margin-top:5px}
+        #${WINDOW_ID} .mk-row{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;margin-top:5px}
         #${WINDOW_ID} .mk-row summary,#${WINDOW_ID} .mk-title{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 10px;cursor:pointer;list-style:none}
         #${WINDOW_ID} .mk-row summary::-webkit-details-marker{display:none}
         #${WINDOW_ID} .mk-title{padding:0;cursor:default}
-        #${WINDOW_ID} .mk-row summary:hover{background:#171a2d}
+        #${WINDOW_ID} .mk-row summary:hover{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card))}
         #${WINDOW_ID} .mk-name{min-width:0}
         #${WINDOW_ID} .mk-name strong{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f2f4fb}
         #${WINDOW_ID} .mk-figure{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-        #${WINDOW_ID} .mk-both{padding:6px 10px 10px 60px;display:grid;gap:10px;border-top:1px solid #1e2236;background:#0d0f1a}
+        #${WINDOW_ID} .mk-both{padding:6px 10px 10px 60px;display:grid;gap:10px;border-top:1px solid var(--gx-edge);background:var(--gx-bg)}
         #${WINDOW_ID} .mk-offers{max-height:220px;overflow-y:auto;scrollbar-width:thin}
         #${WINDOW_ID} .mk-offer-head,#${WINDOW_ID} .mk-offer{display:grid;grid-template-columns:68px 80px minmax(84px,1fr) minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 4px;font-size:12px}
-        #${WINDOW_ID} .mk-offer-head{color:#78809f;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #23283f;padding-bottom:3px}
-        #${WINDOW_ID} .mk-offer{border-top:1px solid #1a1e30}
+        #${WINDOW_ID} .mk-offer-head{color:var(--gx-dim);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--gx-edge);padding-bottom:3px}
+        #${WINDOW_ID} .mk-offer{border-top:1px solid var(--gx-edge)}
         #${WINDOW_ID} .mk-offer:first-of-type{border-top:0}
-        #${WINDOW_ID} .mk-more{width:100%;margin-top:0;padding:8px;background:#121524;color:#b8c0dc;border:0;border-top:1px solid #23283f;cursor:pointer;font:600 12px system-ui,"Segoe UI",sans-serif}
-        #${WINDOW_ID} .mk-more:hover{background:#181c30;color:#fff}
+        #${WINDOW_ID} .mk-more{width:100%;margin-top:0;padding:8px;background:var(--gx-card);color:#b8c0dc;border:0;border-top:1px solid var(--gx-edge);cursor:pointer;font:600 12px system-ui,"Segoe UI",sans-serif}
+        #${WINDOW_ID} .mk-more:hover{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card));color:#fff}
         #${WINDOW_ID} .mk-split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(330px,1fr);gap:10px;align-items:stretch;flex:1 1 auto;min-height:0}
-        #${WINDOW_ID} .mk-detail{display:flex;flex-direction:column;gap:10px;background:#10121f;border:1px solid #28334c;border-radius:8px;padding:12px 14px;min-width:0;min-height:0;overflow-y:auto;scrollbar-width:thin}
-        #${WINDOW_ID} .mk-detail-head{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid #20253b}
-        #${WINDOW_ID} .mk-detail-head .m-listing-icon{width:48px;height:48px;flex:none;border-color:#3a4a68;background:#090b14;border-radius:6px}
+        #${WINDOW_ID} .mk-detail{display:flex;flex-direction:column;gap:10px;background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:8px;padding:12px 14px;min-width:0;min-height:0;overflow-y:auto;scrollbar-width:thin}
+        #${WINDOW_ID} .mk-detail-head{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--gx-edge)}
+        #${WINDOW_ID} .mk-detail-head .m-listing-icon{width:48px;height:48px;flex:none;border-color:#3a4a68;background:var(--gx-bg);border-radius:6px}
         #${WINDOW_ID} .mk-detail-title{font-size:17px;font-weight:700;color:#f5f7ff;line-height:1.2}
         #${WINDOW_ID} .mk-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;align-items:center}
-        #${WINDOW_ID} .mk-chip{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;background:#181d31;color:#aeb6d2;border:1px solid #2a314e;text-transform:capitalize}
+        #${WINDOW_ID} .mk-chip{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;background:var(--gx-card);color:#aeb6d2;border:1px solid var(--gx-edge);text-transform:capitalize}
         #${WINDOW_ID} .mk-chip.is-deal{background:rgba(111,224,141,.13);color:#7fe99c;border-color:rgba(111,224,141,.35)}
         #${WINDOW_ID} .mk-chip.is-high{background:rgba(255,126,150,.13);color:#ff94a8;border-color:rgba(255,126,150,.35)}
-        #${WINDOW_ID} .mk-chip.is-none{background:#151726;color:#78809f;border-color:#252a40}
+        #${WINDOW_ID} .mk-chip.is-none{background:var(--gx-card);color:var(--gx-dim);border-color:var(--gx-edge)}
         #${WINDOW_ID} .mk-levels{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-        #${WINDOW_ID} .mk-lvl{position:relative;min-width:30px;height:24px;padding:0 7px;background:#0b0d17;color:#8f96b2;border:1px solid #252b44;border-radius:4px;cursor:pointer;font:600 11px system-ui,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
-        #${WINDOW_ID} .mk-lvl:hover{color:#e6eaf5;border-color:#4fc9da}
-        #${WINDOW_ID} .mk-lvl.is-active{background:#18414c;color:#8ef1ff;border-color:#51d2e1}
+        #${WINDOW_ID} .mk-lvl{position:relative;min-width:30px;height:24px;padding:0 7px;background:var(--gx-bg);color:var(--gx-dim);border:1px solid var(--gx-edge);border-radius:4px;cursor:pointer;font:600 11px system-ui,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+        #${WINDOW_ID} .mk-lvl:hover{color:var(--gx-text);border-color:var(--gx-lime)}
+        #${WINDOW_ID} .mk-lvl.is-active{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card));color:var(--gx-lime);border-color:var(--gx-lime)}
         #${WINDOW_ID} .mk-lvl.has-data::after{content:"";position:absolute;top:2px;right:2px;width:4px;height:4px;border-radius:50%;background:#ff5fa8}
         #${WINDOW_ID} .mk-lvl.is-live::after{background:#6fe08d}
         #${WINDOW_ID} .mk-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-        #${WINDOW_ID} .mk-fact{background:#090b14;border:1px solid #20253b;border-radius:6px;padding:7px 9px;display:flex;flex-direction:column;gap:2px;min-width:0}
-        #${WINDOW_ID} .mk-fact-label{font-size:10.5px;color:#7f87a6;text-transform:uppercase;letter-spacing:.04em}
-        #${WINDOW_ID} .mk-fact-val{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;color:#e6eaf5}
+        #${WINDOW_ID} .mk-fact{background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:6px;padding:7px 9px;display:flex;flex-direction:column;gap:2px;min-width:0}
+        #${WINDOW_ID} .mk-fact-label{font-size:10.5px;color:var(--gx-dim);text-transform:uppercase;letter-spacing:.04em}
+        #${WINDOW_ID} .mk-fact-val{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--gx-text)}
         #${WINDOW_ID} .mk-fact-val.is-ask{color:#ff7db9}
         #${WINDOW_ID} .mk-fact-val.is-bid{color:#4cc3ff}
         #${WINDOW_ID} .mk-fact-val.is-gold{color:#ffd36a}
-        #${WINDOW_ID} .mk-chart-wrap{position:relative;background:#090b14;border:1px solid #20253b;border-radius:7px;padding:8px 10px 6px}
-        #${WINDOW_ID} .mk-chart-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:11px;color:#8f96b2}
+        #${WINDOW_ID} .mk-chart-wrap{position:relative;background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:7px;padding:8px 10px 6px}
+        #${WINDOW_ID} .mk-chart-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:11px;color:var(--gx-dim)}
         #${WINDOW_ID} .mk-chart{display:block;width:100%}
-        #${WINDOW_ID} .mk-chart-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:150px;color:#7f87a6;font-size:12.5px;text-align:center}
-        #${WINDOW_ID} .mk-chart-empty strong{color:#c9d0e8;font-size:13px}
-        #${WINDOW_ID} .mk-tooltip{position:absolute;pointer-events:none;z-index:3;display:none;min-width:136px;padding:6px 8px;background:rgba(12,15,26,.96);border:1px solid #4fc9da;border-radius:5px;box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:11.5px;line-height:1.4;color:#e6eaf5}
-        #${WINDOW_ID} .mk-key{display:flex;align-items:center;gap:12px;font-size:11px;color:#9da4c0}
+        #${WINDOW_ID} .mk-chart-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:150px;color:var(--gx-dim);font-size:12.5px;text-align:center}
+        #${WINDOW_ID} .mk-chart-empty strong{color:var(--gx-text);font-size:13px}
+        #${WINDOW_ID} .mk-tooltip{position:absolute;pointer-events:none;z-index:3;display:none;min-width:136px;padding:6px 8px;background:rgba(12,15,26,.96);border:1px solid var(--gx-lime);border-radius:5px;box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:11.5px;line-height:1.4;color:var(--gx-text)}
+        #${WINDOW_ID} .mk-key{display:flex;align-items:center;gap:12px;font-size:11px;color:var(--gx-dim)}
         #${WINDOW_ID} .mk-key span{display:inline-flex;align-items:center;gap:5px}
         #${WINDOW_ID} .mk-key i{display:inline-block;width:10px;height:3px;border-radius:2px}
-        #${WINDOW_ID} .mk-book{display:grid;gap:8px;border-top:1px solid #20253b;padding-top:10px}
-        #${WINDOW_ID} .mk-book-box{background:#090b14;border:1px solid #20253b;border-radius:6px;padding:7px 9px}
-        #${WINDOW_ID} .mk-book-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#9da4c0;margin-bottom:4px;display:flex;justify-content:space-between}
-        #${WINDOW_ID} .mk-list-shell{display:flex;flex-direction:column;background:#10121f;border:1px solid #242940;border-radius:8px;min-width:0;min-height:0;overflow:hidden}
-        #${WINDOW_ID} .mk-list-head{display:grid;grid-template-columns:36px minmax(0,1fr) 74px 72px;gap:8px;align-items:center;padding:6px 10px;background:#0b0d17;border-bottom:1px solid #242940;color:#78809f;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+        #${WINDOW_ID} .mk-book{display:grid;gap:8px;border-top:1px solid var(--gx-edge);padding-top:10px}
+        #${WINDOW_ID} .mk-book-box{background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:6px;padding:7px 9px}
+        #${WINDOW_ID} .mk-book-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--gx-dim);margin-bottom:4px;display:flex;justify-content:space-between}
+        #${WINDOW_ID} .mk-list-shell{display:flex;flex-direction:column;background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:8px;min-width:0;min-height:0;overflow:hidden}
+        #${WINDOW_ID} .mk-list-head{display:grid;grid-template-columns:36px minmax(0,1fr) 74px 72px;gap:8px;align-items:center;padding:6px 10px;background:var(--gx-bg);border-bottom:1px solid var(--gx-edge);color:var(--gx-dim);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
         #${WINDOW_ID} .mk-list-head span:last-child{text-align:right}
         #${WINDOW_ID} .mk-list{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin}
-        #${WINDOW_ID} .mk-item{display:grid;grid-template-columns:36px minmax(0,1fr) 74px 72px;gap:8px;align-items:center;width:100%;padding:5px 10px;background:transparent;color:inherit;border:0;border-left:3px solid transparent;border-bottom:1px solid #1b1f33;text-align:left;cursor:pointer;font:inherit;transition:background .1s ease}
-        #${WINDOW_ID} .mk-item:hover{background:#171b2e}
-        #${WINDOW_ID} .mk-item.is-active{border-left-color:#51d2e1;background:#142834}
-        #${WINDOW_ID} .mk-item .m-listing-icon{width:34px;height:34px;border-radius:4px;border-color:#2e3550}
+        #${WINDOW_ID} .mk-item{display:grid;grid-template-columns:36px minmax(0,1fr) 74px 72px;gap:8px;align-items:center;width:100%;padding:5px 10px;background:transparent;color:inherit;border:0;border-left:3px solid transparent;border-bottom:1px solid var(--gx-edge);text-align:left;cursor:pointer;font:inherit;transition:background .1s ease}
+        #${WINDOW_ID} .mk-item:hover{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card))}
+        #${WINDOW_ID} .mk-item.is-active{border-left-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card))}
+        #${WINDOW_ID} .mk-item .m-listing-icon{width:34px;height:34px;border-radius:4px;border-color:var(--gx-edge)}
         #${WINDOW_ID} .mk-item .mk-name strong{font-size:12.5px}
         #${WINDOW_ID} .mk-item .mk-dim,#${WINDOW_ID} .mk-item .mk-up,#${WINDOW_ID} .mk-item .mk-down{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         #${WINDOW_ID} .mk-item .mk-chart{height:24px}
         #${WINDOW_ID} .mk-item.is-empty{opacity:.78}
         #${WINDOW_ID} .mk-item.is-empty:hover,#${WINDOW_ID} .mk-item.is-empty.is-active{opacity:1}
         #${WINDOW_ID} .mk-modal{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(4,6,14,.82);backdrop-filter:blur(2px)}
-        #${WINDOW_ID} .mk-modal-card{display:flex;flex-direction:column;width:min(860px,100%);max-height:100%;background:#0d0f1b;border:1px solid #4fc9da;border-radius:9px;box-shadow:0 16px 48px rgba(0,0,0,.65),0 0 28px rgba(81,210,225,.18);overflow:hidden}
-        #${WINDOW_ID} .mk-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;background:#121629;border-bottom:1px solid #262e49}
-        #${WINDOW_ID} .mk-modal-title{color:#8ef1ff;font-size:14px;font-weight:700;letter-spacing:.02em}
+        #${WINDOW_ID} .mk-modal-card{display:flex;flex-direction:column;width:min(860px,100%);max-height:100%;background:var(--gx-bg);border:1px solid var(--gx-lime);border-radius:9px;box-shadow:0 16px 48px rgba(0,0,0,.65),0 0 28px color-mix(in srgb,var(--gx-lime) 18%,transparent);overflow:hidden}
+        #${WINDOW_ID} .mk-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;background:var(--gx-card);border-bottom:1px solid var(--gx-edge)}
+        #${WINDOW_ID} .mk-modal-title{color:var(--gx-lime);font-size:14px;font-weight:700;letter-spacing:.02em}
         #${WINDOW_ID} .mk-modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 14px;scrollbar-width:thin}
         @media (max-width:780px){#${WINDOW_ID} .mk-split{grid-template-columns:1fr;overflow-y:auto}#${WINDOW_ID} .mk-detail{overflow:visible}#${WINDOW_ID} .mk-list-shell{max-height:360px}}
         @media (max-width:640px){#${WINDOW_ID} .mk-facts{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID} .mk-list-head,#${WINDOW_ID} .mk-item{grid-template-columns:36px minmax(0,1fr) 68px}#${WINDOW_ID} .mk-list-head .mk-col-spark,#${WINDOW_ID} .mk-item .mk-chart{display:none}#${WINDOW_ID} .mk-both{padding-left:10px}#${WINDOW_ID} .mk-offer-head,#${WINDOW_ID} .mk-offer{grid-template-columns:60px 70px 1fr}}
         #${WINDOW_ID} .m-market-tabs{display:flex;gap:6px;margin:0 0 10px}
-        #${WINDOW_ID} .m-market-tab{background:#17182a;color:#d7d9e8;border:1px solid #444861;border-radius:4px;padding:5px 10px;cursor:pointer;font:11px 'Courier New',monospace}
-        #${WINDOW_ID} .m-market-tab.is-active{background:#173d46;color:#8ef1ff;border-color:#51d2e1;box-shadow:inset 0 0 0 1px rgba(81,210,225,.16)}
+        #${WINDOW_ID} .m-market-tab{background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:5px 10px;cursor:pointer;font:11px var(--gx-font)}
+        #${WINDOW_ID} .m-market-tab.is-active{background:var(--gx-tint);color:var(--gx-lime);border-color:var(--gx-lime);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gx-lime) 16%,transparent)}
         #${WINDOW_ID}[data-pi-dashboard-id="merchant-market-trends"] .m-body{font:13px/1.45 system-ui,"Segoe UI",sans-serif;padding:10px 12px;height:100%;box-sizing:border-box;overflow:hidden}
         @media(max-width:620px){#${WINDOW_ID} .m-trend-grid{grid-template-columns:1fr}#${WINDOW_ID} .m-trend-prices{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID} .m-trend-chart-large{height:84px}#${WINDOW_ID} .m-trend-activity-chart{height:112px}}
-        #${WINDOW_ID} .m-stand-empty{background:#141525;border:1px dashed #45485e;border-radius:6px;padding:12px;color:#898ca3}
+        #${WINDOW_ID} .m-stand-empty{background:var(--gx-card);border:1px dashed var(--gx-edge);border-radius:6px;padding:12px;color:var(--gx-dim)}
         #${WINDOW_ID} .pi-catalog-toolbar{display:flex;gap:7px;align-items:center;margin-bottom:9px;flex-wrap:wrap}
        #${WINDOW_ID} .pi-catalog-toolbar input{flex:1;min-width:180px}
        #${WINDOW_ID} .pi-catalog-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:6px}
-       #${WINDOW_ID} .pi-catalog-card{display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center;background:#111326;border:1px solid #343752;border-radius:6px;padding:7px;cursor:pointer;color:#d7d9e8}
-       #${WINDOW_ID} .pi-catalog-card:hover{border-color:#51d2e1;background:#162332}
-       #${WINDOW_ID} .pi-catalog-icon{height:44px;width:44px;display:flex;align-items:center;justify-content:center;color:#8ef1ff;font-weight:bold;font-size:10px;overflow:hidden}
+       #${WINDOW_ID} .pi-catalog-card{display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:7px;cursor:pointer;color:var(--gx-text)}
+       #${WINDOW_ID} .pi-catalog-card:hover{border-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card))}
+       #${WINDOW_ID} .pi-catalog-icon{height:44px;width:44px;display:flex;align-items:center;justify-content:center;color:var(--gx-lime);font-weight:bold;font-size:10px;overflow:hidden}
        #${WINDOW_ID} .pi-catalog-icon img{max-width:none;max-height:none;image-rendering:pixelated}
-       #${WINDOW_ID} .pi-catalog-name{max-width:100%;margin-top:4px;color:#f0f1fa;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-       #${WINDOW_ID} .gt-toolbar{display:flex;flex-direction:column;gap:6px;padding:8px 12px;background:#0b0d17;border-bottom:1px solid #242940;flex-shrink:0}
+       #${WINDOW_ID} .pi-catalog-name{max-width:100%;margin-top:4px;color:var(--gx-text);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID} .gt-toolbar{display:flex;flex-direction:column;gap:6px;padding:8px 12px;background:var(--gx-bg);border-bottom:1px solid var(--gx-edge);flex-shrink:0}
        #${WINDOW_ID} .gt-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-       #${WINDOW_ID} .gt-label{color:#7f87a6;font:700 9.5px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.06em;margin-right:3px}
-       #${WINDOW_ID} .gt-pill{border:1px solid #2d334d;background:#131626;color:#9da4c0;border-radius:5px;padding:4px 9px;cursor:pointer;font:600 11px system-ui,"Segoe UI",sans-serif;transition:background .12s ease,border-color .12s ease,color .12s ease}
-       #${WINDOW_ID} .gt-pill:hover{background:#1b2036;color:#eef1fb}
-       #${WINDOW_ID} .gt-toggle{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:#9da4c0;font:600 11px system-ui,"Segoe UI",sans-serif;cursor:pointer;user-select:none}
-       #${WINDOW_ID} .gt-toggle input{accent-color:#d4f84a;cursor:pointer}
-       #${WINDOW_ID} .gt-body{padding:10px 12px 14px;font:12px/1.4 system-ui,"Segoe UI",sans-serif;color:#d7d9e8}
-       #${WINDOW_ID} .gt-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#101322;border:1px solid #242a42;border-radius:8px;padding:9px 12px;margin-bottom:10px}
+       #${WINDOW_ID} .gt-label{color:var(--gx-dim);font:700 9.5px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.06em;margin-right:3px}
+       #${WINDOW_ID} .gt-pill{border:1px solid var(--gx-edge);background:var(--gx-card);color:var(--gx-dim);border-radius:5px;padding:4px 9px;cursor:pointer;font:600 11px system-ui,"Segoe UI",sans-serif;transition:background .12s ease,border-color .12s ease,color .12s ease}
+       #${WINDOW_ID} .gt-pill:hover{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card));color:var(--gx-text)}
+       #${WINDOW_ID} .gt-toggle{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:var(--gx-dim);font:600 11px system-ui,"Segoe UI",sans-serif;cursor:pointer;user-select:none}
+       #${WINDOW_ID} .gt-toggle input{accent-color:var(--gx-lime);cursor:pointer}
+       #${WINDOW_ID} .gt-body{padding:10px 12px 14px;font:12px/1.4 system-ui,"Segoe UI",sans-serif;color:var(--gx-text)}
+       #${WINDOW_ID} .gt-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:8px;padding:9px 12px;margin-bottom:10px}
        #${WINDOW_ID} .gt-progress-wrap{flex:1 1 220px;min-width:180px}
        #${WINDOW_ID} .gt-progress-head{display:flex;justify-content:space-between;align-items:baseline;font-size:11.5px;margin-bottom:5px}
-       #${WINDOW_ID} .gt-progress-bar{height:7px;border-radius:999px;background:#1c2035;overflow:hidden}
+       #${WINDOW_ID} .gt-progress-bar{height:7px;border-radius:999px;background:var(--gx-card);overflow:hidden}
        #${WINDOW_ID} .gt-progress-fill{height:100%;border-radius:999px;transition:width .2s ease}
        #${WINDOW_ID} .gt-counts{display:flex;gap:6px;flex-wrap:wrap}
-       #${WINDOW_ID} .gt-count-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font:700 10.5px system-ui,"Segoe UI",sans-serif;background:#151829;border:1px solid #2a304a;color:#c9d0e8}
+       #${WINDOW_ID} .gt-count-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font:700 10.5px system-ui,"Segoe UI",sans-serif;background:var(--gx-card);border:1px solid var(--gx-edge);color:var(--gx-text)}
        #${WINDOW_ID} .gt-count-chip.is-eq{background:rgba(52,211,153,.13);border-color:rgba(52,211,153,.38);color:#6ee7b7}
        #${WINDOW_ID} .gt-count-chip.is-bank{background:rgba(251,191,36,.13);border-color:rgba(251,191,36,.38);color:#fcd34d}
-       #${WINDOW_ID} .gt-count-chip.is-miss{background:rgba(148,163,184,.1);border-color:rgba(148,163,184,.25);color:#94a3b8}
-       #${WINDOW_ID} .gt-note{margin-bottom:10px;padding:7px 10px;background:#111626;border-left:3px solid #51d2e1;border-radius:4px;color:#c9d0e8;font-size:11.5px;line-height:1.45}
+       #${WINDOW_ID} .gt-count-chip.is-miss{background:rgba(148,163,184,.1);border-color:rgba(148,163,184,.25);color:var(--gx-dim)}
+       #${WINDOW_ID} .gt-note{margin-bottom:10px;padding:7px 10px;background:var(--gx-card);border-left:3px solid var(--gx-lime);border-radius:4px;color:var(--gx-text);font-size:11.5px;line-height:1.45}
        #${WINDOW_ID} .gt-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
-       #${WINDOW_ID} .gt-card{display:flex;flex-direction:column;align-items:center;min-width:0;cursor:pointer;background:linear-gradient(155deg,#151829,#0d0f1b);border:1px solid #2b314a;border-top:2px solid #51d2e1;border-radius:7px;padding:7px 6px 8px;text-align:center;color:inherit;font:inherit;appearance:none;transition:transform .1s ease,border-color .12s ease,background .12s ease}
-       #${WINDOW_ID} .gt-card:hover{background:#181d31;transform:translateY(-1px)}
+       #${WINDOW_ID} .gt-card{display:flex;flex-direction:column;align-items:center;min-width:0;cursor:pointer;background:linear-gradient(155deg,var(--gx-card),var(--gx-bg));border:1px solid var(--gx-card);border-top:2px solid var(--gx-lime);border-radius:7px;padding:7px 6px 8px;text-align:center;color:inherit;font:inherit;appearance:none;transition:transform .1s ease,border-color .12s ease,background .12s ease}
+       #${WINDOW_ID} .gt-card:hover{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card));transform:translateY(-1px)}
        #${WINDOW_ID} .gt-card-top{width:100%;display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:4px}
-       #${WINDOW_ID} .gt-slot{color:#7f87a6;font:700 9px system-ui,"Segoe UI",sans-serif;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID} .gt-slot{color:var(--gx-dim);font:700 9px system-ui,"Segoe UI",sans-serif;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
        #${WINDOW_ID} .gt-status{flex:none;padding:1px 5px;border-radius:4px;font:700 9px system-ui,"Segoe UI",sans-serif;letter-spacing:.02em;white-space:nowrap}
        #${WINDOW_ID} .gt-status.is-ready{background:rgba(52,211,153,.18);color:#6ee7b7;border:1px solid rgba(52,211,153,.4)}
        #${WINDOW_ID} .gt-status.is-low{background:rgba(251,191,36,.18);color:#fde68a;border:1px solid rgba(251,191,36,.42)}
        #${WINDOW_ID} .gt-status.is-bank{background:rgba(96,165,250,.16);color:#93c5fd;border:1px solid rgba(96,165,250,.38)}
-       #${WINDOW_ID} .gt-status.is-miss{background:#151828;color:#78809f;border:1px solid #282d44}
-       #${WINDOW_ID} .gt-name{color:#eef1fb;font:600 11px/1.25 system-ui,"Segoe UI",sans-serif;min-height:26px;display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere;margin-top:3px}
-       #${WINDOW_ID} .gt-stat{color:#8f96b2;font-size:9.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+       #${WINDOW_ID} .gt-status.is-miss{background:var(--gx-card);color:var(--gx-dim);border:1px solid var(--gx-edge)}
+       #${WINDOW_ID} .gt-name{color:var(--gx-text);font:600 11px/1.25 system-ui,"Segoe UI",sans-serif;min-height:26px;display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere;margin-top:3px}
+       #${WINDOW_ID} .gt-stat{color:var(--gx-dim);font-size:9.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
        #${WINDOW_ID} .gt-foot{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:5px}
        #${WINDOW_ID} .gt-lvl{display:inline-block;padding:1px 5px;border-radius:4px;font:700 9.5px system-ui,"Segoe UI",sans-serif}
        #${WINDOW_ID} .gt-type{color:#6d7594;font:600 9px system-ui,"Segoe UI",sans-serif;text-transform:uppercase}
        #${WINDOW_ID} .gt-bottom{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-top:12px;align-items:start}
-       #${WINDOW_ID} .gt-panel{background:#101322;border:1px solid #242a42;border-radius:8px;padding:9px 10px}
+       #${WINDOW_ID} .gt-panel{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:8px;padding:9px 10px}
        #${WINDOW_ID} .gt-panel-title{font:700 11px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.06em;margin-bottom:7px}
        #${WINDOW_ID} .gt-swaps{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:5px}
-       #${WINDOW_ID} .gt-swap{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;cursor:pointer;background:#0d0f1b;border:1px solid #2a304a;border-radius:6px;padding:5px 4px;color:#c9d0e8;font:600 9.5px/1.2 system-ui,"Segoe UI",sans-serif;text-align:center;overflow-wrap:anywhere}
-       #${WINDOW_ID} .gt-swap:hover{border-color:#51d2e1;background:#161b2f}
+       #${WINDOW_ID} .gt-swap{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;cursor:pointer;background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:6px;padding:5px 4px;color:var(--gx-text);font:600 9.5px/1.2 system-ui,"Segoe UI",sans-serif;text-align:center;overflow-wrap:anywhere}
+       #${WINDOW_ID} .gt-swap:hover{border-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card))}
        #${WINDOW_ID} .gt-swap-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%}
-       #${WINDOW_ID} .gt-scores{display:grid;grid-template-columns:auto 1fr auto;gap:5px 8px;align-items:center;font-size:10.5px;color:#c9d0e8}
-       #${WINDOW_ID} .gt-score-bar{height:6px;border-radius:999px;background:#1b1f33;overflow:hidden}
+       #${WINDOW_ID} .gt-scores{display:grid;grid-template-columns:auto 1fr auto;gap:5px 8px;align-items:center;font-size:10.5px;color:var(--gx-text)}
+       #${WINDOW_ID} .gt-score-bar{height:6px;border-radius:999px;background:var(--gx-card);overflow:hidden}
        @media(max-width:680px){#${WINDOW_ID} .gt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID} .gt-bottom{grid-template-columns:1fr}}
        #${WINDOW_ID}[data-pi-dashboard-id="bestiary"] .pi-content{padding:0;display:flex;flex-direction:column;overflow:hidden}
-       #${WINDOW_ID} .bs-shell{display:flex;flex-direction:column;height:100%;min-height:0;font:12.5px/1.4 system-ui,"Segoe UI",sans-serif;color:#d7d9e8}
-       #${WINDOW_ID} .bs-top{display:flex;flex-direction:column;gap:7px;padding:10px 12px;background:#0b0d17;border-bottom:1px solid #242940;flex-shrink:0}
+       #${WINDOW_ID} .bs-shell{display:flex;flex-direction:column;height:100%;min-height:0;font:12.5px/1.4 system-ui,"Segoe UI",sans-serif;color:var(--gx-text)}
+       #${WINDOW_ID} .bs-top{display:flex;flex-direction:column;gap:7px;padding:10px 12px;background:var(--gx-bg);border-bottom:1px solid var(--gx-edge);flex-shrink:0}
        #${WINDOW_ID} .bs-search-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-       #${WINDOW_ID} .bs-input,#${WINDOW_ID} .bs-select{box-sizing:border-box;height:31px;padding:0 10px;background:#080a12;color:#eef1fb;border:1px solid #2f3552;border-radius:6px;font:12px system-ui,"Segoe UI",sans-serif;outline:none}
+       #${WINDOW_ID} .bs-input,#${WINDOW_ID} .bs-select{box-sizing:border-box;height:31px;padding:0 10px;background:var(--gx-bg);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:6px;font:12px system-ui,"Segoe UI",sans-serif;outline:none}
        #${WINDOW_ID} .bs-input{flex:1 1 200px;min-width:150px}
-       #${WINDOW_ID} .bs-input:focus,#${WINDOW_ID} .bs-select:focus{border-color:#d4f84a;box-shadow:0 0 0 2px rgba(212,248,74,.14)}
+       #${WINDOW_ID} .bs-input:focus,#${WINDOW_ID} .bs-select:focus{border-color:var(--gx-lime);box-shadow:0 0 0 2px rgba(212,248,74,.14)}
        #${WINDOW_ID} .bs-chips{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-       #${WINDOW_ID} .bs-chip{border:1px solid #2d334d;background:#131626;color:#9da4c0;border-radius:999px;padding:3px 9px;cursor:pointer;font:600 11px system-ui,"Segoe UI",sans-serif;display:inline-flex;align-items:center;gap:5px}
-       #${WINDOW_ID} .bs-chip:hover{background:#1b2036;color:#eef1fb}
-       #${WINDOW_ID} .bs-chip.is-active{background:#d4f84a;color:#0d1017;border-color:#d4f84a}
+       #${WINDOW_ID} .bs-chip{border:1px solid var(--gx-edge);background:var(--gx-card);color:var(--gx-dim);border-radius:999px;padding:3px 9px;cursor:pointer;font:600 11px system-ui,"Segoe UI",sans-serif;display:inline-flex;align-items:center;gap:5px}
+       #${WINDOW_ID} .bs-chip:hover{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card));color:var(--gx-text)}
+       #${WINDOW_ID} .bs-chip.is-active{background:var(--gx-lime);color:var(--gx-ink);border-color:var(--gx-lime)}
        #${WINDOW_ID} .bs-chip small{opacity:.78;font-variant-numeric:tabular-nums}
        #${WINDOW_ID} .bs-split{display:grid;grid-template-columns:minmax(240px,34%) minmax(0,1fr);flex:1 1 auto;min-height:0;overflow:hidden}
-       #${WINDOW_ID} .bs-list{overflow-y:auto;border-right:1px solid #22273c;background:#0d0f1a;scrollbar-width:thin}
-       #${WINDOW_ID} .bs-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;padding:7px 10px;background:transparent;border:0;border-left:3px solid transparent;border-bottom:1px solid #191d30;color:inherit;text-align:left;cursor:pointer;font:inherit}
-       #${WINDOW_ID} .bs-row:hover{background:#15192b}
-       #${WINDOW_ID} .bs-row.is-active{background:#182032;border-left-color:#d4f84a}
+       #${WINDOW_ID} .bs-list{overflow-y:auto;border-right:1px solid var(--gx-edge);background:var(--gx-bg);scrollbar-width:thin}
+       #${WINDOW_ID} .bs-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;padding:7px 10px;background:transparent;border:0;border-left:3px solid transparent;border-bottom:1px solid var(--gx-edge);color:inherit;text-align:left;cursor:pointer;font:inherit}
+       #${WINDOW_ID} .bs-row:hover{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card))}
+       #${WINDOW_ID} .bs-row.is-active{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card));border-left-color:var(--gx-lime)}
        #${WINDOW_ID} .bs-row .pi-catalog-icon{width:36px;height:36px}
        #${WINDOW_ID} .bs-row-name{color:#f2f4fb;font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
        #${WINDOW_ID} .bs-row-meta{color:#8990ad;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
@@ -1823,112 +1823,115 @@
        #${WINDOW_ID} .bs-badge.is-boss{background:rgba(248,113,113,.16);color:#fca5a5;border:1px solid rgba(248,113,113,.38)}
        #${WINDOW_ID} .bs-badge.is-coop{background:rgba(192,132,252,.16);color:#d8b4fe;border:1px solid rgba(192,132,252,.38)}
        #${WINDOW_ID} .bs-badge.is-safe{background:rgba(52,211,153,.14);color:#6ee7b7;border:1px solid rgba(52,211,153,.35)}
-       #${WINDOW_ID} .bs-badge.is-hunt{background:rgba(212,248,74,.14);color:#d4f84a;border:1px solid rgba(212,248,74,.38)}
-       #${WINDOW_ID} .bs-detail{overflow-y:auto;padding:12px 14px;background:#10121e;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
-       #${WINDOW_ID} .bs-hero{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid #22273c}
+       #${WINDOW_ID} .bs-badge.is-hunt{background:rgba(212,248,74,.14);color:var(--gx-lime);border:1px solid rgba(212,248,74,.38)}
+       #${WINDOW_ID} .bs-detail{overflow-y:auto;padding:12px 14px;background:var(--gx-bg);display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+       #${WINDOW_ID} .bs-hero{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--gx-edge)}
        #${WINDOW_ID} .bs-hero-id{display:flex;align-items:center;gap:12px;min-width:0}
-       #${WINDOW_ID} .bs-hero-avatar{width:54px;height:54px;border-radius:8px;background:#090b14;border:1px solid #2f3652;display:flex;align-items:center;justify-content:center;flex:none}
+       #${WINDOW_ID} .bs-hero-avatar{width:54px;height:54px;border-radius:8px;background:var(--gx-bg);border:1px solid var(--gx-edge);display:flex;align-items:center;justify-content:center;flex:none}
        #${WINDOW_ID} .bs-hero-title{font-size:18px;font-weight:800;color:#f5f7ff;line-height:1.15}
        #${WINDOW_ID} .bs-hero-sub{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:5px}
-       #${WINDOW_ID} .bs-map-pill{padding:2px 7px;border-radius:999px;background:#171c30;border:1px solid #2c3350;color:#b5bdd9;font-size:10.5px;font-weight:600}
+       #${WINDOW_ID} .bs-map-pill{padding:2px 7px;border-radius:999px;background:var(--gx-card);border:1px solid var(--gx-edge);color:#b5bdd9;font-size:10.5px;font-weight:600}
        #${WINDOW_ID} .bs-actions{display:flex;gap:6px;flex-wrap:wrap}
-       #${WINDOW_ID} .bs-btn{border:1px solid #313854;background:#171b2d;color:#e6eaf5;border-radius:6px;padding:6px 11px;cursor:pointer;font:700 11px system-ui,"Segoe UI",sans-serif;letter-spacing:.02em;white-space:nowrap}
-       #${WINDOW_ID} .bs-btn:hover{background:#20263f;border-color:#51d2e1}
-       #${WINDOW_ID} .bs-btn.is-primary{background:#d4f84a;color:#0d1017;border-color:#d4f84a}
+       #${WINDOW_ID} .bs-btn{border:1px solid var(--gx-edge);background:var(--gx-card);color:var(--gx-text);border-radius:6px;padding:6px 11px;cursor:pointer;font:700 11px system-ui,"Segoe UI",sans-serif;letter-spacing:.02em;white-space:nowrap}
+       #${WINDOW_ID} .bs-btn:hover{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card));border-color:var(--gx-lime)}
+       #${WINDOW_ID} .bs-btn.is-primary{background:var(--gx-lime);color:var(--gx-ink);border-color:var(--gx-lime)}
        #${WINDOW_ID} .bs-btn.is-primary:hover{filter:brightness(1.06)}
        #${WINDOW_ID} .bs-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-       #${WINDOW_ID} .bs-stat{background:#0b0d17;border:1px solid #22273c;border-radius:6px;padding:7px 8px;min-width:0}
-       #${WINDOW_ID} .bs-stat-k{color:#7f87a6;font:700 9.5px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.05em}
+       #${WINDOW_ID} .bs-stat{background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:6px;padding:7px 8px;min-width:0}
+       #${WINDOW_ID} .bs-stat-k{color:var(--gx-dim);font:700 9.5px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.05em}
        #${WINDOW_ID} .bs-stat-v{color:#f2f4fb;font:700 13.5px system-ui,"Segoe UI",sans-serif;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
        #${WINDOW_ID} .bs-kpi-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-       #${WINDOW_ID} .bs-kpi{background:linear-gradient(135deg,#131829,#0c0f1b);border:1px solid #262e49;border-radius:7px;padding:8px 10px}
+       #${WINDOW_ID} .bs-kpi{background:linear-gradient(135deg,var(--gx-card),var(--gx-bg));border:1px solid var(--gx-card);border-radius:7px;padding:8px 10px}
        #${WINDOW_ID} .bs-kpi-v{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
-       #${WINDOW_ID} .bs-sec-title{display:flex;justify-content:space-between;align-items:center;color:#9da4c0;font:700 11px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+       #${WINDOW_ID} .bs-sec-title{display:flex;justify-content:space-between;align-items:center;color:var(--gx-dim);font:700 11px system-ui,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
        #${WINDOW_ID} .bs-drops{display:flex;flex-direction:column;gap:5px}
-       #${WINDOW_ID} .bs-drop-row{display:grid;grid-template-columns:36px minmax(0,1.2fr) minmax(110px,1fr) auto auto;gap:9px;align-items:center;padding:6px 9px;background:#0c0f1a;border:1px solid #22273c;border-radius:6px;cursor:pointer;text-align:left;color:inherit;font:inherit}
-       #${WINDOW_ID} .bs-drop-row:hover{border-color:#51d2e1;background:#14192b}
+       #${WINDOW_ID} .bs-drop-row{display:grid;grid-template-columns:36px minmax(0,1.2fr) minmax(110px,1fr) auto auto;gap:9px;align-items:center;padding:6px 9px;background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:6px;cursor:pointer;text-align:left;color:inherit;font:inherit}
+       #${WINDOW_ID} .bs-drop-row:hover{border-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card))}
        #${WINDOW_ID} .bs-drop-row .pi-catalog-icon{width:34px;height:34px}
-       #${WINDOW_ID} .bs-drop-bar-wrap{height:5px;border-radius:999px;background:#1b1f33;overflow:hidden;margin-top:3px}
-       #${WINDOW_ID} .bs-drop-bar{height:100%;border-radius:999px;background:linear-gradient(90deg,#51d2e1,#d4f84a)}
+       #${WINDOW_ID} .bs-drop-bar-wrap{height:5px;border-radius:999px;background:var(--gx-card);overflow:hidden;margin-top:3px}
+       #${WINDOW_ID} .bs-drop-bar{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--gx-lime),var(--gx-lime))}
        #${WINDOW_ID} .bs-pol{padding:2px 7px;border-radius:4px;font:700 10px system-ui,"Segoe UI",sans-serif;text-transform:capitalize;white-space:nowrap}
-       #${WINDOW_ID} .bs-pol.is-auto{background:rgba(81,210,225,.14);color:#7dd3fc;border:1px solid rgba(81,210,225,.35)}
+       #${WINDOW_ID} .bs-pol.is-auto{background:color-mix(in srgb,var(--gx-lime) 14%,transparent);color:#7dd3fc;border:1px solid color-mix(in srgb,var(--gx-lime) 35%,transparent)}
        #${WINDOW_ID} .bs-pol.is-keep{background:rgba(52,211,153,.14);color:#6ee7b7;border:1px solid rgba(52,211,153,.35)}
        #${WINDOW_ID} .bs-pol.is-bank{background:rgba(251,191,36,.14);color:#fcd34d;border:1px solid rgba(251,191,36,.35)}
        #${WINDOW_ID} .bs-pol.is-sell{background:rgba(248,113,113,.14);color:#fca5a5;border:1px solid rgba(248,113,113,.35)}
        #${WINDOW_ID} .bs-pol.is-upgrade{background:rgba(96,165,250,.16);color:#93c5fd;border:1px solid rgba(96,165,250,.4)}
-       @media(max-width:780px){#${WINDOW_ID} .bs-split{grid-template-columns:1fr;overflow-y:auto}#${WINDOW_ID} .bs-list{max-height:240px;border-right:0;border-bottom:1px solid #22273c}#${WINDOW_ID} .bs-stats{grid-template-columns:repeat(3,minmax(0,1fr))}#${WINDOW_ID} .bs-kpi-strip{grid-template-columns:1fr}#${WINDOW_ID} .bs-drop-row{grid-template-columns:34px minmax(0,1fr) auto}}
-       #${WINDOW_ID} .pi-catalog-meta{max-width:100%;color:#898ca3;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-       #${WINDOW_ID} .pi-catalog-detail{margin-top:9px;padding:9px;background:#11232b;border:1px solid #3b8d9b;border-radius:6px;line-height:1.45;overflow-wrap:anywhere}
-        #${WINDOW_ID} .pi-skill-detail{position:sticky;bottom:0;z-index:4;background:#101d2b;box-shadow:0 -8px 18px rgba(3,4,12,.55)}
+       @media(max-width:780px){#${WINDOW_ID} .bs-split{grid-template-columns:1fr;overflow-y:auto}#${WINDOW_ID} .bs-list{max-height:240px;border-right:0;border-bottom:1px solid var(--gx-edge)}#${WINDOW_ID} .bs-stats{grid-template-columns:repeat(3,minmax(0,1fr))}#${WINDOW_ID} .bs-kpi-strip{grid-template-columns:1fr}#${WINDOW_ID} .bs-drop-row{grid-template-columns:34px minmax(0,1fr) auto}}
+       #${WINDOW_ID} .pi-catalog-meta{max-width:100%;color:var(--gx-dim);font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID} .pi-catalog-detail{margin-top:9px;padding:9px;background:var(--gx-tint);border:1px solid var(--gx-tint-edge);border-radius:6px;line-height:1.45;overflow-wrap:anywhere}
+        #${WINDOW_ID} .pi-skill-detail{position:sticky;bottom:0;z-index:4;background:var(--gx-card);box-shadow:0 -8px 18px rgba(3,4,12,.55)}
         #${WINDOW_ID} .pi-skill-detail-head{display:flex;align-items:flex-start;gap:9px;margin-bottom:7px}
-        #${WINDOW_ID} .pi-skill-detail-title{flex:1;color:#8ef1ff;font-size:14px;font-weight:bold}
+        #${WINDOW_ID} .pi-skill-detail-title{flex:1;color:var(--gx-lime);font-size:14px;font-weight:bold}
        #${WINDOW_ID} .pi-catalog-modal{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(3,4,12,.84)}
-       #${WINDOW_ID} .pi-catalog-modal-card{width:min(820px,100%);max-height:100%;overflow:auto;background:#0d0d1a;border:1px solid #51d2e1;border-radius:8px;box-shadow:0 0 28px rgba(81,210,225,.28);padding:12px}
-       #${WINDOW_ID} .pi-catalog-modal-head{display:flex;align-items:flex-start;gap:9px;border-bottom:1px solid #343752;padding-bottom:8px;margin-bottom:9px}
-       #${WINDOW_ID} .pi-catalog-modal-title{flex:1;color:#8ef1ff;font-size:15px;font-weight:bold;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-catalog-modal-card{width:min(820px,100%);max-height:100%;overflow:auto;background:var(--gx-bg);border:1px solid var(--gx-lime);border-radius:8px;box-shadow:0 0 28px color-mix(in srgb,var(--gx-lime) 28%,transparent);padding:12px}
+       #${WINDOW_ID} .pi-catalog-modal-head{display:flex;align-items:flex-start;gap:9px;border-bottom:1px solid var(--gx-edge);padding-bottom:8px;margin-bottom:9px}
+       #${WINDOW_ID} .pi-catalog-modal-title{flex:1;color:var(--gx-lime);font-size:15px;font-weight:bold;overflow-wrap:anywhere}
        #${WINDOW_ID} .pi-catalog-modal-close{flex:none}
        #${WINDOW_ID} .pi-catalog-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;margin-top:9px}
-       #${WINDOW_ID} .pi-catalog-stat{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #24263a;padding:5px 0;min-width:0}
-       #${WINDOW_ID} .pi-catalog-stat-key{color:#898ca3;text-transform:capitalize;overflow-wrap:anywhere}
-       #${WINDOW_ID} .pi-catalog-stat-value{color:#8ef1ff;font-family:'Courier New',monospace;text-align:right;overflow-wrap:anywhere}
-       #${WINDOW_ID} .pi-catalog-explanation{margin-top:9px;padding:8px;background:#11232b;border-left:3px solid #51d2e1;color:#d7d9e8;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
-       #${WINDOW_ID} .pi-catalog-acquisition{margin-top:13px;padding-top:10px;border-top:1px solid #343752}
-       #${WINDOW_ID} .pi-catalog-acquisition-title{color:#8ef1ff;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:.06em}
+       #${WINDOW_ID} .pi-catalog-stat{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--gx-edge);padding:5px 0;min-width:0}
+       #${WINDOW_ID} .pi-catalog-stat-key{color:var(--gx-dim);text-transform:capitalize;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-catalog-stat-value{color:var(--gx-lime);font-family:var(--gx-font);text-align:right;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-catalog-explanation{margin-top:9px;padding:8px;background:var(--gx-tint);border-left:3px solid var(--gx-lime);color:var(--gx-text);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-catalog-acquisition{margin-top:13px;padding-top:10px;border-top:1px solid var(--gx-edge)}
+       #${WINDOW_ID} .pi-catalog-acquisition-title{color:var(--gx-lime);font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:.06em}
        #${WINDOW_ID} .pi-catalog-acquisition-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px;margin-top:7px}
-       #${WINDOW_ID} .pi-catalog-source-card{display:grid;grid-template-columns:38px minmax(0,1fr);gap:7px;align-items:start;background:#111326;border:1px solid #343752;border-radius:6px;padding:7px;min-width:0}
+       #${WINDOW_ID} .pi-catalog-source-card{display:grid;grid-template-columns:38px minmax(0,1fr);gap:7px;align-items:start;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:7px;min-width:0}
        #${WINDOW_ID} .pi-catalog-source-card .pi-catalog-icon{height:36px;width:36px}
-       #${WINDOW_ID} .pi-catalog-source-name{color:#f0f1fa;font-size:11px;font-weight:bold;overflow-wrap:anywhere}
-       #${WINDOW_ID} .pi-catalog-source-odds{color:#8ef1ff;font-size:10px;margin-top:3px;overflow-wrap:anywhere}
-       #${WINDOW_ID} .pi-catalog-source-meta{color:#898ca3;font-size:9px;margin-top:3px;overflow-wrap:anywhere}
-       #${WINDOW_ID} .pi-catalog-acquisition-note{color:#898ca3;font-size:9px;margin-top:7px;line-height:1.4;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-catalog-source-name{color:var(--gx-text);font-size:11px;font-weight:bold;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-catalog-source-odds{color:var(--gx-lime);font-size:10px;margin-top:3px;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-catalog-source-meta{color:var(--gx-dim);font-size:9px;margin-top:3px;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-catalog-acquisition-note{color:var(--gx-dim);font-size:9px;margin-top:7px;line-height:1.4;overflow-wrap:anywhere}
        #${WINDOW_ID} .pi-catalog-recipe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:6px;margin-top:7px}
-       #${WINDOW_ID} .pi-catalog-recipe-item{display:flex;align-items:center;gap:7px;background:#111326;border:1px solid #343752;border-radius:6px;padding:5px;min-width:0}
+       #${WINDOW_ID} .pi-catalog-recipe-item{display:flex;align-items:center;gap:7px;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:5px;min-width:0}
        #${WINDOW_ID} .pi-catalog-recipe-item .pi-catalog-icon{height:30px;width:30px;flex:none}
-       #${WINDOW_ID} .pi-catalog-recipe-name{color:#d7d9e8;font-size:10px;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-catalog-recipe-name{color:var(--gx-text);font-size:10px;overflow-wrap:anywhere}
        @media(max-width:620px){#${WINDOW_ID} .pi-catalog-stat-grid{grid-template-columns:1fr}}
        #${WINDOW_ID} .pi-drop-modal{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(3,4,12,.82)}
-       #${WINDOW_ID} .pi-drop-modal-card{width:min(700px,100%);max-height:100%;overflow:auto;background:#0d0d1a;border:1px solid #51d2e1;border-radius:8px;box-shadow:0 0 28px rgba(81,210,225,.28);padding:12px}
-       #${WINDOW_ID} .pi-drop-modal-head{display:flex;align-items:flex-start;gap:9px;border-bottom:1px solid #343752;padding-bottom:8px;margin-bottom:9px}
-       #${WINDOW_ID} .pi-drop-modal-title{flex:1;color:#8ef1ff;font-size:15px;font-weight:bold}
+       #${WINDOW_ID} .pi-drop-modal-card{width:min(700px,100%);max-height:100%;overflow:auto;background:var(--gx-bg);border:1px solid var(--gx-lime);border-radius:8px;box-shadow:0 0 28px color-mix(in srgb,var(--gx-lime) 28%,transparent);padding:12px}
+       #${WINDOW_ID} .pi-drop-modal-head{display:flex;align-items:flex-start;gap:9px;border-bottom:1px solid var(--gx-edge);padding-bottom:8px;margin-bottom:9px}
+       #${WINDOW_ID} .pi-drop-modal-title{flex:1;color:var(--gx-lime);font-size:15px;font-weight:bold}
        #${WINDOW_ID} .pi-drop-modal-close{flex:none}
        #${WINDOW_ID} .pi-drop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px}
-       #${WINDOW_ID} .pi-drop-card{display:grid;grid-template-columns:46px minmax(0,1fr);gap:7px;align-items:center;background:#17182a;border:1px solid #343752;border-radius:6px;padding:6px}
+       #${WINDOW_ID} .pi-drop-card{display:grid;grid-template-columns:46px minmax(0,1fr);gap:7px;align-items:center;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:6px}
        #${WINDOW_ID} .pi-drop-card .pi-catalog-icon{height:42px;width:42px}
-       #${WINDOW_ID} .pi-drop-name{color:#f0f1fa;font-size:11px;font-weight:bold;overflow-wrap:anywhere}
-       #${WINDOW_ID} .pi-drop-id{color:#777b93;font-size:9px;overflow-wrap:anywhere}
-       #${WINDOW_ID} .pi-drop-chance{color:#8ef1ff;font-size:10px;margin-top:2px}
+       #${WINDOW_ID} .pi-drop-name{color:var(--gx-text);font-size:11px;font-weight:bold;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-drop-id{color:var(--gx-dim);font-size:9px;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-drop-chance{color:var(--gx-lime);font-size:10px;margin-top:2px}
        #${WINDOW_ID} .pi-mail-list,#${WINDOW_ID} .pi-log-list{display:grid;gap:7px}
-       #${WINDOW_ID} .pi-mail-card,#${WINDOW_ID} .pi-log-card{background:#111326;border:1px solid #343752;border-radius:6px;padding:9px;overflow-wrap:anywhere}
-       #${WINDOW_ID} .pi-mail-head,#${WINDOW_ID} .pi-log-head{display:flex;justify-content:space-between;gap:8px;color:#8ef1ff;font-size:10px}
+       #${WINDOW_ID} .pi-mail-card,#${WINDOW_ID} .pi-log-card{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:9px;overflow-wrap:anywhere}
+       #${WINDOW_ID} .pi-mail-head,#${WINDOW_ID} .pi-log-head{display:flex;justify-content:space-between;gap:8px;color:var(--gx-lime);font-size:10px}
        #${WINDOW_ID} .pi-mail-subject{color:#fff;font-weight:bold;margin:4px 0}
-       #${WINDOW_ID} .pi-mail-message{color:#d7d9e8;white-space:pre-wrap;line-height:1.45}
+       #${WINDOW_ID} .pi-mail-message{color:var(--gx-text);white-space:pre-wrap;line-height:1.45}
        #${WINDOW_ID} .pi-mail-attachment{display:flex;align-items:center;gap:6px;margin-top:7px;color:#ffd36a}
-       #${WINDOW_ID} .pi-class-block{border-top:1px solid #343752;padding-top:8px;margin-top:9px}
+       #${WINDOW_ID} .pi-class-block{border-top:1px solid var(--gx-edge);padding-top:8px;margin-top:9px}
        #${WINDOW_ID} .pi-class-title{color:#d39bff;font-size:12px;font-weight:bold;margin-bottom:6px}
-        #${WINDOW_ID} .pi-bank-tab{border-top:1px solid #343752;padding-top:8px;margin-top:8px}
+        #${WINDOW_ID} .pi-bank-tab{border-top:1px solid var(--gx-edge);padding-top:8px;margin-top:8px}
         #${WINDOW_ID} .pi-bank-grid{display:grid;grid-template-columns:repeat(7,42px);grid-auto-rows:42px;gap:3px;margin-top:5px;justify-content:start}
-        #${WINDOW_ID} .pi-bank-slot{position:relative;width:42px;height:42px;padding:0;background:#090a12;border:2px solid #45485e;border-radius:0;color:#d7d9e8;overflow:hidden;cursor:pointer}
+        #${WINDOW_ID} .pi-bank-slot{position:relative;width:42px;height:42px;padding:0;background:var(--gx-bg);border:2px solid var(--gx-edge);border-radius:0;color:var(--gx-text);overflow:hidden;cursor:pointer}
         #${WINDOW_ID} .pi-bank-slot:disabled{cursor:default;opacity:.8}
-        #${WINDOW_ID} .pi-bank-slot.has-item:hover,#${WINDOW_ID} .pi-bank-slot.has-item:focus-visible{border-color:#51d2e1;outline:none}
-        #${WINDOW_ID} .pi-bank-slot-icon{position:absolute;inset:0;width:38px;height:38px;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#8ef1ff;font-weight:bold;font-size:9px}
+        #${WINDOW_ID} .pi-bank-slot.has-item:hover,#${WINDOW_ID} .pi-bank-slot.has-item:focus-visible{border-color:var(--gx-lime);outline:none}
+        #${WINDOW_ID} .pi-bank-slot-icon{position:absolute;inset:0;width:38px;height:38px;display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--gx-lime);font-weight:bold;font-size:9px}
         #${WINDOW_ID} .pi-bank-slot-icon img{max-width:none;max-height:none;width:auto;height:auto;image-rendering:pixelated}
         #${WINDOW_ID} .pi-bank-slot-quantity,#${WINDOW_ID} .pi-bank-slot-level{position:absolute;z-index:2;color:#fff;font:700 10px Arial,sans-serif;line-height:11px;text-shadow:-1px 0 #000,0 1px #000,1px 0 #000,0 -1px #000;pointer-events:none}
         #${WINDOW_ID} .pi-bank-slot-quantity{right:1px;bottom:0}
         #${WINDOW_ID} .pi-bank-slot-level{left:1px;top:0;color:#ffe36b}
-       #${WINDOW_ID} .pi-log-character{color:#51d2e1;font-size:12px;font-weight:bold;margin:8px 0 4px}
+       #${WINDOW_ID} .pi-log-character{color:var(--gx-lime);font-size:12px;font-weight:bold;margin:8px 0 4px}
        @media(max-width:620px){#${WINDOW_ID} .m-grid,#${WINDOW_ID} .m-grid-two,#${WINDOW_ID} .m-summary{grid-template-columns:1fr}}
         @media(max-width:620px){#${WINDOW_ID} .pi-grid,#${WINDOW_ID} .pi-grid.two,#${WINDOW_ID} .pi-form-grid,#${WINDOW_ID} .m3-grid{grid-template-columns:1fr}#${WINDOW_ID} .pi-field.full{grid-column:auto}#${WINDOW_ID} .merchant-log-toolbar{grid-template-columns:1fr}#${WINDOW_ID} .merchant-log-count{text-align:left}}
       
-          #${WINDOW_ID} .m3-loot-help{color:#777b93;font-size:9px;line-height:1.35;margin:5px 0 8px}
+          #${WINDOW_ID} .m3-loot-help{color:var(--gx-dim);font-size:9px;line-height:1.35;margin:5px 0 8px}
           #${WINDOW_ID} .m3-loot-io{display:none;flex:1 1 100%;gap:6px;flex-wrap:wrap;margin-top:2px}
           #${WINDOW_ID} .m3-loot-io.is-open{display:flex}
           #${WINDOW_ID} .m3-loot-io textarea{flex:1 1 100%;min-height:90px}
-       #${WINDOW_ID}.gx-window{--gx-lime:var(--clive-accent,#d4f84a);--gx-ink:var(--clive-accent-ink,#12150a);--gx-bg:var(--clive-window,#10131b);--gx-card:var(--clive-window-2,#181c28);--gx-line:rgba(148,163,196,.2);--gx-text:#eef1f8;--gx-dim:#98a1b6;
-         display:flex;flex-direction:column;background:var(--gx-bg);color:var(--gx-text);border:1px solid rgba(148,163,196,.32);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.62);font:14px/1.4 Inter,system-ui,"Segoe UI",sans-serif}
+       html{--gx-lime:var(--clive-accent,#d4f84a);--gx-ink:var(--clive-accent-ink,#12150a);--gx-bg:var(--clive-window,#10131b);--gx-card:var(--clive-window-2,#181c28);--gx-line:rgba(148,163,196,.2);--gx-text:var(--clive-text,#eef1f8);--gx-dim:var(--clive-muted,#98a1b6);
+         --gx-edge:color-mix(in srgb,var(--gx-text) 20%,transparent);--gx-tint:color-mix(in srgb,var(--gx-lime) 16%,var(--gx-bg));--gx-tint-edge:color-mix(in srgb,var(--gx-lime) 55%,transparent);--gx-font:Inter,system-ui,"Segoe UI",sans-serif;--gx-title:var(--clive-title,Inter,system-ui,"Segoe UI",sans-serif)}
+       html[data-caracal-live-theme="crt"]{--gx-font:ui-monospace,"Cascadia Mono",Consolas,monospace}
+       #${WINDOW_ID}.gx-window{
+         display:flex;flex-direction:column;background:var(--gx-bg);color:var(--gx-text);border:1px solid rgba(148,163,196,.32);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.62);font:14px/1.4 var(--gx-font)}
        #${WINDOW_ID}.pi-scales>*{zoom:var(--window-zoom,1)}
        #${WINDOW_ID}.gx-window .pi-title .gx-tip{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border:1px solid var(--gx-dim);border-radius:50%;color:var(--gx-dim);font-size:12px;vertical-align:middle}
        #${WINDOW_ID}.gx-window .pi-head{flex-shrink:0;display:flex;align-items:center;gap:10px;padding:14px 18px;background:none;border-bottom:1px solid var(--gx-line)}
-       #${WINDOW_ID}.gx-window .pi-title{flex:1;min-width:0;color:var(--gx-text);font:700 19px/1.2 Inter,system-ui,"Segoe UI",sans-serif;letter-spacing:0;text-shadow:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+       #${WINDOW_ID}.gx-window .pi-title{flex:1;min-width:0;color:var(--gx-text);font:700 19px/1.2 var(--gx-font);letter-spacing:0;text-shadow:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
        #${WINDOW_ID}.gx-window .gx-side{display:flex;gap:7px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
        #${WINDOW_ID}.gx-window .pi-refresh-control{display:none!important}
        #${WINDOW_ID}.gx-window .pi-head>button:last-child{width:30px;height:30px;padding:0!important;background:transparent!important;color:#c9cfdd!important;border:1px solid transparent!important;border-radius:8px!important;font:20px/1 system-ui!important}
@@ -1941,16 +1944,16 @@
        #${WINDOW_ID}.gx-window .gx-foot b{color:var(--gx-text);font-weight:600}
        #${WINDOW_ID}.gx-window .gx-grow{flex:1}
        #${WINDOW_ID}.gx-window .gx-tabs{display:flex;gap:3px;padding:4px;border-radius:10px;background:rgba(148,163,196,.13);border:1px solid rgba(148,163,196,.1)}
-       #${WINDOW_ID}.gx-window .gx-tabs>button{flex:1;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--gx-dim);font:600 14px/1.2 Inter,system-ui,"Segoe UI",sans-serif;white-space:nowrap;cursor:pointer}
+       #${WINDOW_ID}.gx-window .gx-tabs>button{flex:1;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--gx-dim);font:600 14px/1.2 var(--gx-font);white-space:nowrap;cursor:pointer}
        #${WINDOW_ID}.gx-window .gx-tabs>button:hover{color:#fff}
        #${WINDOW_ID}.gx-window .gx-tabs>button.on{background:var(--gx-lime);color:var(--gx-ink)}
        #${WINDOW_ID}.gx-window .gx-tabs.dark>button{flex:0 1 auto;padding:7px 11px;font-size:13px}
-       #${WINDOW_ID}.gx-window .gx-tabs.dark>button.on{background:#0a0c12;color:#fff}
+       #${WINDOW_ID}.gx-window .gx-tabs.dark>button.on{background:var(--gx-bg);color:#fff}
        #${WINDOW_ID}.gx-window .gx-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:11px}
        #${WINDOW_ID}.gx-window .gx-stat{min-width:0;padding:11px 13px;background:var(--gx-card);border:1px solid var(--gx-line);border-radius:9px}
        #${WINDOW_ID}.gx-window .gx-stat>span{display:block;color:var(--gx-dim);font-size:12.5px}
        #${WINDOW_ID}.gx-window .gx-stat>strong{display:block;margin-top:3px;font:700 21px/1.2 ui-monospace,"Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere}
-       #${WINDOW_ID}.gx-window .gx-stat>strong.text{font:700 17px/1.3 Inter,system-ui,"Segoe UI",sans-serif}
+       #${WINDOW_ID}.gx-window .gx-stat>strong.text{font:700 17px/1.3 var(--gx-font)}
        #${WINDOW_ID}.gx-window .gx-stat>small{display:block;margin-top:2px;color:var(--gx-dim);font-size:12px}
        #${WINDOW_ID}.gx-window .t-lime{color:var(--gx-lime)}#${WINDOW_ID}.gx-window .t-cyan{color:#22d3ee}#${WINDOW_ID}.gx-window .t-gold{color:#fbbf4a}#${WINDOW_ID}.gx-window .t-green{color:#4ade80}#${WINDOW_ID}.gx-window .t-red{color:#f87171}#${WINDOW_ID}.gx-window .t-dim{color:var(--gx-dim)}#${WINDOW_ID}.gx-window .t-purple{color:#c084fc}
        #${WINDOW_ID}.gx-window .gx-label{color:var(--gx-dim);font-size:13px}
@@ -1971,18 +1974,18 @@
        #${WINDOW_ID}.gx-window .gx-pic .pi-catalog-icon>div{border-color:transparent!important;background:transparent!important}
        #${WINDOW_ID}.gx-window .gx-pic.box{border:1px solid var(--gx-line);border-radius:9px;background:rgba(148,163,196,.13)}
        #${WINDOW_ID}.gx-window .gx-pic .caracal-party-portrait{width:100%!important;height:100%!important;margin:0!important;background:none!important;border:0!important}
-       #${WINDOW_ID}.gx-window .gx-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--gx-line);border-radius:999px;background:rgba(148,163,196,.12);color:#cfd6e6;font:600 12.5px/1.35 Inter,system-ui,"Segoe UI",sans-serif;white-space:nowrap}
+       #${WINDOW_ID}.gx-window .gx-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--gx-line);border-radius:999px;background:rgba(148,163,196,.12);color:#cfd6e6;font:600 12.5px/1.35 var(--gx-font);white-space:nowrap}
        #${WINDOW_ID}.gx-window .gx-pill.sq{border-radius:6px;padding:2px 8px}
        #${WINDOW_ID}.gx-window .gx-pill.green{background:rgba(34,197,94,.2);border-color:rgba(74,222,128,.5);color:#6ee79b}#${WINDOW_ID}.gx-window .gx-pill.gold{background:rgba(234,179,8,.17);border-color:rgba(234,179,8,.55);color:#fbc84f}#${WINDOW_ID}.gx-window .gx-pill.red{background:rgba(239,68,68,.17);border-color:rgba(239,68,68,.5);color:#fb8585}#${WINDOW_ID}.gx-window .gx-pill.blue{background:rgba(59,130,246,.17);border-color:rgba(59,130,246,.5);color:#7db3ff}
        #${WINDOW_ID}.gx-window .gx-pill.lime{background:var(--gx-lime);border-color:var(--gx-lime);color:var(--gx-ink)}#${WINDOW_ID}.gx-window .gx-pill.full{background:#fbbf3b;border-color:#fbbf3b;color:#231a04}
        #${WINDOW_ID}.gx-window .gx-pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
-       #${WINDOW_ID}.gx-window button.gx-pill{cursor:pointer;font:600 12.5px/1.35 Inter,system-ui,"Segoe UI",sans-serif!important}
+       #${WINDOW_ID}.gx-window button.gx-pill{cursor:pointer;font:600 12.5px/1.35 var(--gx-font)!important}
        #${WINDOW_ID}.gx-window .lp-row .gx-pill{justify-self:start}
        #${WINDOW_ID}.gx-window.pi-merchant-window .pi-title{text-transform:uppercase}
        #${WINDOW_ID}.gx-window .gx-bar{height:8px;border-radius:99px;background:rgba(148,163,196,.17);overflow:hidden}
        #${WINDOW_ID}.gx-window .gx-bar>i{display:block;height:100%;border-radius:99px;background:var(--gx-lime);transition:width .3s}
        #${WINDOW_ID}.gx-window .gx-bar.boss{background:#5c2626}
-       #${WINDOW_ID}.gx-window .gx-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 15px;border:1px solid rgba(148,163,196,.34);border-radius:8px;background:rgba(148,163,196,.1);color:var(--gx-text);font:600 14px/1.25 Inter,system-ui,"Segoe UI",sans-serif;white-space:nowrap;cursor:pointer}
+       #${WINDOW_ID}.gx-window .gx-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 15px;border:1px solid rgba(148,163,196,.34);border-radius:8px;background:rgba(148,163,196,.1);color:var(--gx-text);font:600 14px/1.25 var(--gx-font);white-space:nowrap;cursor:pointer}
        #${WINDOW_ID}.gx-window .gx-btn:hover:not(:disabled){border-color:rgba(148,163,196,.7);background:rgba(148,163,196,.18)}
        #${WINDOW_ID}.gx-window .gx-btn.go{background:var(--gx-lime);border-color:var(--gx-lime);color:var(--gx-ink)}#${WINDOW_ID}.gx-window .gx-btn.go:hover:not(:disabled){filter:brightness(1.1);background:var(--gx-lime)}
        #${WINDOW_ID}.gx-window .gx-btn.small{padding:5px 11px;font-size:13px;border-radius:6px}
@@ -1990,10 +1993,10 @@
        #${WINDOW_ID}.gx-window .gx-btn.link{border-color:transparent;background:none;color:var(--gx-dim);padding-inline:8px}
        #${WINDOW_ID}.gx-window .gx-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
        #${WINDOW_ID}.gx-window .gx-switch{display:inline-flex;align-items:center;gap:9px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-align:left}
-       #${WINDOW_ID}.gx-window .gx-switch>i{flex:none;position:relative;width:36px;height:20px;border-radius:99px;background:#3b4256;transition:background .15s}#${WINDOW_ID}.gx-window .gx-switch>i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#aab2c5;transition:left .15s}
+       #${WINDOW_ID}.gx-window .gx-switch>i{flex:none;position:relative;width:36px;height:20px;border-radius:99px;background:var(--gx-card);transition:background .15s}#${WINDOW_ID}.gx-window .gx-switch>i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#aab2c5;transition:left .15s}
        #${WINDOW_ID}.gx-window .gx-switch.on>i{background:#22c07a}#${WINDOW_ID}.gx-window .gx-switch.on>i::after{left:18px;background:#fff}
-       #${WINDOW_ID}.gx-window .gx-select,#${WINDOW_ID}.gx-window .gx-input{box-sizing:border-box;padding:8px 11px;border:1px solid rgba(148,163,196,.3);border-radius:8px;background:rgba(5,7,12,.45);color:var(--gx-text);font:14px/1.3 Inter,system-ui,"Segoe UI",sans-serif}
-       #${WINDOW_ID}.gx-window .gx-select option{background:#151924;color:#fff}
+       #${WINDOW_ID}.gx-window .gx-select,#${WINDOW_ID}.gx-window .gx-input{box-sizing:border-box;padding:8px 11px;border:1px solid rgba(148,163,196,.3);border-radius:8px;background:rgba(5,7,12,.45);color:var(--gx-text);font:14px/1.3 var(--gx-font)}
+       #${WINDOW_ID}.gx-window .gx-select option{background:var(--gx-card);color:#fff}
        #${WINDOW_ID}.gx-window .gx-select.small,#${WINDOW_ID}.gx-window .gx-input.small{padding:5px 8px;font-size:13px;border-radius:6px}
        #${WINDOW_ID}.gx-window .gx-check{flex:none;appearance:none;width:17px;height:17px;margin:0;border:1px solid #59627a;border-radius:4px;background:rgba(0,0,0,.3);cursor:pointer}
        #${WINDOW_ID}.gx-window .gx-check:checked{border-color:var(--gx-lime);background:var(--gx-lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%23111' stroke-width='2.4'/%3E%3C/svg%3E")}
@@ -2001,17 +2004,17 @@
        #${WINDOW_ID}.gx-window .gx-two{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1fr);gap:12px;align-items:start}
        #${WINDOW_ID}.gx-window .gx-table{display:grid;align-items:stretch}
        #${WINDOW_ID}.gx-window .gx-table>*{display:flex;align-items:center;gap:7px;min-width:0;padding:7px 12px 7px 0;border-bottom:1px solid rgba(148,163,196,.1)}#${WINDOW_ID}.gx-window .gx-table>.th{color:var(--gx-dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
-       #${WINDOW_ID}.gx-window .pi-tb{padding:7px 12px!important;border-radius:7px!important;font:600 13px/1.25 Inter,system-ui,"Segoe UI",sans-serif!important;background:rgba(148,163,196,.1)!important;border-color:rgba(148,163,196,.34)!important;color:var(--gx-text)!important}
+       #${WINDOW_ID}.gx-window .pi-tb{padding:7px 12px!important;border-radius:7px!important;font:600 13px/1.25 var(--gx-font)!important;background:rgba(148,163,196,.1)!important;border-color:rgba(148,163,196,.34)!important;color:var(--gx-text)!important}
        #${WINDOW_ID}.gx-window .pi-tb-primary{background:var(--gx-lime)!important;border-color:var(--gx-lime)!important;color:var(--gx-ink)!important}#${WINDOW_ID}.gx-window .pi-tb-danger{color:#fb8585!important;border-color:rgba(239,68,68,.5)!important}
        #${WINDOW_ID}.gx-window>.pi-actions{padding:11px 18px;border-top:1px solid var(--gx-line);background:rgba(255,255,255,.025)}
-       #${WINDOW_ID}.gx-window .m3-upgrade-body,#${WINDOW_ID}.gx-window .m3-upgrade-body *{font-family:Inter,system-ui,"Segoe UI",sans-serif!important}
+       #${WINDOW_ID}.gx-window .m3-upgrade-body,#${WINDOW_ID}.gx-window .m3-upgrade-body *{font-family:var(--gx-font)!important}
        #${WINDOW_ID}.gx-window .m3-upgrade-body{padding:0!important;font-size:13px}
        #${WINDOW_ID}.gx-window .m3-upgrade-title{color:var(--gx-text)!important;font-size:14px!important;font-weight:700;text-transform:uppercase}
        #${WINDOW_ID}.gx-window .m3-upgrade-body [style*="font-size: 9px"],#${WINDOW_ID}.gx-window .m3-upgrade-body [style*="font-size: 10px"]{font-size:11.5px!important}#${WINDOW_ID}.gx-window .m3-upgrade-body [style*="font-size: 11px"]{font-size:13px!important}
        #${WINDOW_ID}.gx-window .m3-upgrade-body input:not([type=checkbox]),#${WINDOW_ID}.gx-window .m3-upgrade-body select{border-radius:6px!important;border-color:rgba(148,163,196,.3)!important;background:rgba(5,7,12,.45)!important;font-size:13px!important}
        #${WINDOW_ID}.gx-window .m3-upgrade-body .m3-production-head{font-size:11.5px;color:var(--gx-dim)}
-       #${WINDOW_ID}.gx-window .pi-form-section{border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card);padding:12px 14px;margin:0 0 11px}#${WINDOW_ID}.gx-window .pi-form-title{color:var(--gx-text);font:700 14px Inter,system-ui,"Segoe UI",sans-serif;margin-bottom:6px}
-       #${WINDOW_ID}.gx-window .pi-field,#${WINDOW_ID}.gx-window .pi-field *{font-family:Inter,system-ui,"Segoe UI",sans-serif}#${WINDOW_ID}.gx-window .pi-field{font-size:13.5px;color:#d7dceb}
+       #${WINDOW_ID}.gx-window .pi-form-section{border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card);padding:12px 14px;margin:0 0 11px}#${WINDOW_ID}.gx-window .pi-form-title{color:var(--gx-text);font:700 14px var(--gx-font);margin-bottom:6px}
+       #${WINDOW_ID}.gx-window .pi-field,#${WINDOW_ID}.gx-window .pi-field *{font-family:var(--gx-font)}#${WINDOW_ID}.gx-window .pi-field{font-size:13.5px;color:#d7dceb}
        #${WINDOW_ID}.gx-window input[type=checkbox]:not(.gx-check){accent-color:var(--gx-lime)}
        #${WINDOW_ID}.gx-window .lp-row,#${WINDOW_ID}.gx-window .lp-head{display:grid;grid-template-columns:20px 34px minmax(130px,1.25fr) minmax(110px,.9fr) 322px 132px;gap:10px;align-items:center;padding:6px 13px}
        #${WINDOW_ID}.gx-window .lp-row{border-top:1px solid rgba(148,163,196,.12);min-height:40px;content-visibility:auto;contain-intrinsic-size:auto 53px}
@@ -2023,10 +2026,10 @@
        #${WINDOW_ID}.gx-window .lp-new{flex-shrink:0;max-height:250px;overflow:auto;border:2px solid var(--gx-lime);border-radius:10px;background:color-mix(in srgb,var(--gx-lime) 11%,var(--gx-bg))}
        #${WINDOW_ID}.gx-window .lp-new>header{display:flex;align-items:center;gap:10px;padding:8px 13px;color:var(--gx-lime);font-weight:700}
        #${WINDOW_ID}.gx-window .lp-acts{display:flex;gap:6px}
-       #${WINDOW_ID}.gx-window .lp-act{--c:#2dd4bf;padding:4px 9px;border:1px solid color-mix(in srgb,var(--c) 48%,transparent);border-radius:6px;background:color-mix(in srgb,var(--c) 13%,transparent);color:color-mix(in srgb,var(--c) 85%,#fff);font:600 13px/1.25 Inter,system-ui,"Segoe UI",sans-serif;cursor:pointer}
+       #${WINDOW_ID}.gx-window .lp-act{--c:#2dd4bf;padding:4px 9px;border:1px solid color-mix(in srgb,var(--c) 48%,transparent);border-radius:6px;background:color-mix(in srgb,var(--c) 13%,transparent);color:color-mix(in srgb,var(--c) 85%,#fff);font:600 13px/1.25 var(--gx-font);cursor:pointer}
        #${WINDOW_ID}.gx-window .lp-act.keep{--c:#10b981}#${WINDOW_ID}.gx-window .lp-act.bank{--c:#f59e0b}#${WINDOW_ID}.gx-window .lp-act.sell{--c:#ef4444}#${WINDOW_ID}.gx-window .lp-act.upgrade{--c:#3b82f6}
        #${WINDOW_ID}.gx-window .lp-act:hover{background:color-mix(in srgb,var(--c) 32%,transparent)}#${WINDOW_ID}.gx-window .lp-act.on{background:var(--c);border-color:var(--c);color:#fff}
-       #${WINDOW_ID}.gx-window .lp-chip{padding:6px 11px;border:1px solid rgba(148,163,196,.28);border-radius:8px;background:rgba(148,163,196,.07);color:#cfd6e6;font:600 13.5px/1.3 Inter,system-ui,"Segoe UI",sans-serif;cursor:pointer}
+       #${WINDOW_ID}.gx-window .lp-chip{padding:6px 11px;border:1px solid rgba(148,163,196,.28);border-radius:8px;background:rgba(148,163,196,.07);color:#cfd6e6;font:600 13.5px/1.3 var(--gx-font);cursor:pointer}
        #${WINDOW_ID}.gx-window .lp-chip b{margin-left:5px;padding:1px 7px;border-radius:99px;background:rgba(148,163,196,.2);color:#dfe4ef;font-weight:600}
        #${WINDOW_ID}.gx-window .lp-chip.auto{color:#4fd8c7}#${WINDOW_ID}.gx-window .lp-chip.keep{color:#34d399}#${WINDOW_ID}.gx-window .lp-chip.bank{color:#fbb23f}#${WINDOW_ID}.gx-window .lp-chip.sell{color:#fb7f7f}#${WINDOW_ID}.gx-window .lp-chip.upgrade{color:#79aefc}
        #${WINDOW_ID}.gx-window .lp-chip.on{border-color:var(--gx-lime);box-shadow:0 0 0 1px var(--gx-lime);color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 12%,transparent)}
@@ -2034,7 +2037,36 @@
        #${WINDOW_ID}.gx-window .ul-forge .to>b{position:absolute;right:4px;bottom:4px;padding:1px 6px;border-radius:5px;border:1px solid #f0c14b;background:#1a1608;color:#ffd978;font-size:13px}
        #${WINDOW_ID}.gx-window .ul-forge>span{color:#f0c14b;font-size:30px;line-height:1}
        @media(max-width:860px){#${WINDOW_ID}.gx-window .gx-two{grid-template-columns:1fr}#${WINDOW_ID}.gx-window .lp-row{grid-template-columns:20px 34px minmax(0,1fr)}#${WINDOW_ID}.gx-window .lp-row>:nth-child(n+4){grid-column:3}#${WINDOW_ID}.gx-window .lp-head{display:none}#${WINDOW_ID}.gx-window .lp-acts{flex-wrap:wrap}}
-       html[data-caracal-live-theme="cyber"] #${WINDOW_ID}.gx-window{border-color:transparent;border-radius:10px;background:linear-gradient(#0f0d22,#0f0d22) padding-box,linear-gradient(135deg,#00f0ff,#7a3cff 45%,#ff2a85) border-box;box-shadow:0 0 24px rgba(0,240,255,.2)}
+       #${WINDOW_ID}:not(.gx-window){background:var(--gx-bg)!important;color:var(--gx-text);border:1px solid rgba(148,163,196,.32)!important;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.62)!important;font-family:var(--gx-font)}
+       #${WINDOW_ID}:not(.gx-window) .pi-head{padding:12px 16px!important;border-radius:0!important;background:none!important;border-bottom:1px solid var(--gx-line)!important}
+       #${WINDOW_ID}:not(.gx-window) .pi-title{color:var(--gx-text)!important;font:700 18px/1.2 var(--gx-title)!important;letter-spacing:0;text-shadow:none}
+       #${WINDOW_ID}:not(.gx-window) .pi-head>button:last-child,#${WINDOW_ID}:not(.gx-window) .pi-title-line>button:last-child{width:30px;height:30px;padding:0!important;background:transparent!important;color:var(--gx-dim)!important;border:1px solid transparent!important;border-radius:8px!important;font:20px/1 system-ui!important}
+       #${WINDOW_ID}:not(.gx-window) .pi-head>button:last-child:hover{border-color:var(--gx-line)!important;color:var(--gx-text)!important}
+       #${WINDOW_ID}:not(.gx-window) .pi-tb:not(.pi-head>:last-child,.pi-title-line>:last-child){border-radius:7px!important;font-family:var(--gx-font)!important;font-weight:600!important;background:rgba(148,163,196,.1);border-color:rgba(148,163,196,.34)!important;color:var(--gx-text)!important}
+       #${WINDOW_ID}:not(.gx-window) .pi-tb:hover:not(:disabled){filter:brightness(1.15)}
+       #${WINDOW_ID}:not(.gx-window) .pi-tb-primary{background:var(--gx-lime)!important;border-color:var(--gx-lime)!important;color:var(--gx-ink)!important}#${WINDOW_ID}:not(.gx-window) .pi-tb-danger{color:#fb8585!important;border-color:rgba(239,68,68,.5)!important}
+       #${WINDOW_ID}:not(.gx-window) input:not([type=checkbox],[type=range],[type=color]),#${WINDOW_ID}:not(.gx-window) select,#${WINDOW_ID}:not(.gx-window) textarea{border:1px solid rgba(148,163,196,.3)!important;border-radius:7px!important;background:rgba(5,7,12,.45)!important;color:var(--gx-text)!important}#${WINDOW_ID}:not(.gx-window) select option{background:var(--gx-card);color:var(--gx-text)}
+       #${WINDOW_ID}:not(.gx-window) input[type=checkbox]{accent-color:var(--gx-lime)!important}
+       #${WINDOW_ID}:not(.gx-window) :is(.pi-form-title,.pi-headline,.m-title,.m3-title,.m4-title,.pi-stats-heading,.pi-hunt-menu-title){color:var(--gx-text)!important;font-weight:700}
+       #${WINDOW_ID} .stor-line{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px;padding:8px 11px;border:1px solid var(--gx-line);border-radius:8px;background:var(--gx-card);font-size:12.5px;line-height:1.4}#${WINDOW_ID} .stor-line.on{border-color:var(--gx-lime)}#${WINDOW_ID} .stor-line.bad{border-color:#b9822f}
+       #${WINDOW_ID} .stor-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:8px;font-size:12.5px}#${WINDOW_ID} .stor-bar label{display:flex;align-items:center;gap:7px}#${WINDOW_ID} .stor-warn{color:#fbbf24}
+       #${WINDOW_ID} .stor-sides{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px 20px;margin-top:12px}#${WINDOW_ID} .stor-left{flex:0 0 auto;padding:11px 13px 13px;border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card)}#${WINDOW_ID} .stor-right{flex:1 1 320px;min-width:0}
+       #${WINDOW_ID} .stor-title{margin-bottom:8px;font:700 14px/1.3 var(--gx-font);color:var(--gx-text)}#${WINDOW_ID} .stor-title select{font:13px var(--gx-font)}#${WINDOW_ID} .stor-banks{display:flex;flex-wrap:wrap;gap:4px 20px}#${WINDOW_ID} .stor-banks .pi-bank-tab{border-top:0}
+       #${WINDOW_ID} .stor-char{margin-top:10px}#${WINDOW_ID} .stor-head{display:flex;align-items:center;gap:9px;font-size:13px}#${WINDOW_ID} .stor-head b{color:var(--gx-lime)}#${WINDOW_ID} .stor-head button{margin-left:auto}
+       #${WINDOW_ID} .sec-tabs{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;gap:3px;margin:0 0 12px;padding:4px;border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card)}
+       #${WINDOW_ID} .sec-tabs>button{flex:1 1 auto;padding:8px 11px;border:0;border-radius:7px;background:none;color:var(--gx-dim);font:600 13px/1.2 var(--gx-font);white-space:nowrap;cursor:pointer}
+       #${WINDOW_ID} .sec-tabs>button:hover{color:var(--gx-text)}#${WINDOW_ID} .sec-tabs>button.on{background:var(--gx-lime);color:var(--gx-ink)}
+       #${WINDOW_ID} .sec-page[hidden]{display:none!important}#${WINDOW_ID} .sec-page{margin-top:0!important;padding-top:0!important;border-top:0!important}
+       #${WINDOW_ID}:is(.pi-trio-options-window,.pi-merchant-config-window) :is(.pi-field,.m3-field,.m3-check){font:13.5px/1.35 var(--gx-font);color:var(--gx-text)}
+       #${WINDOW_ID}:is(.pi-trio-options-window,.pi-merchant-config-window) :is(.pi-field input,.pi-field select,.m3-field input,.m3-field select){font:13.5px/1.3 var(--gx-font)}
+       #${WINDOW_ID}:is(.pi-trio-options-window,.pi-merchant-config-window) :is(.pi-sub,.pi-muted,.m3-help){font-size:12.5px;line-height:1.45;color:var(--gx-dim)}
+       #${WINDOW_ID}.pi-trio-options-window .pi-field{grid-template-columns:1fr 170px;align-items:center;margin:0;padding:7px 2px;border-bottom:1px solid var(--gx-line)}
+       #${WINDOW_ID}.pi-trio-options-window .pi-field :is(select,input[type=number]){width:150px;justify-self:end}#${WINDOW_ID}.pi-trio-options-window .pi-field input[type=checkbox]{justify-self:end}#${WINDOW_ID}.pi-trio-options-window .pi-field>span:last-child:not(:first-child){justify-self:end}
+       #${WINDOW_ID}.pi-trio-options-window .sec-page{min-height:290px}#${WINDOW_ID}.pi-trio-options-window .pi-actions{margin:0!important;padding:11px 16px!important}#${WINDOW_ID}.pi-merchant-config-window .m3-grid{gap:9px 16px}#${WINDOW_ID}.pi-merchant-config-window .m3-body>.m3-actions{position:sticky;bottom:-12px;z-index:2;background:var(--gx-bg)!important}
+       #${WINDOW_ID}:not(.gx-window) :is(.pi-actions,.m3-actions){background:rgba(255,255,255,.025)!important;border-top:1px solid var(--gx-line)!important}
+       #${WINDOW_ID} .pi-title{font-family:var(--gx-title)!important}
+       html[data-caracal-live-theme="cyber"] #${WINDOW_ID}{border-color:transparent!important;border-radius:10px;background:linear-gradient(var(--gx-bg),var(--gx-bg)) padding-box,linear-gradient(135deg,#00f0ff,#7a3cff 45%,#ff2a85) border-box!important;box-shadow:0 0 24px rgba(0,240,255,.2)!important}
+       html:is([data-caracal-live-theme="tavern"],[data-caracal-live-theme="crt"]) #${WINDOW_ID}{border-color:var(--clive-border)!important;border-radius:var(--clive-radius)}
 `.replaceAll("#" + WINDOW_ID, "." + WINDOW_CLASS) }));
   }
   function makeDashboardWindow(title, dashboardId, layoutName = dashboardId) {
@@ -2063,7 +2095,7 @@
     const controlMenu = dashboardId === "trio-ai" || trioOptions || trioHunt || trioHuntMenu || trioHuntSub;
     const native = /^trio-/.test(dashboardId || "") || ["merchant-dashboard", "merchant-stand", "merchant-server", "merchant-log", "merchant-market", "merchant-market-trends", "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "gear-tiers", "mail", "catalog", "bestiary", "skills", "bank", "logs"].includes(dashboardId);
     const merchant = ["merchant-dashboard", "merchant-stand", "merchant-server", "merchant-log", "merchant-market", "merchant-market-trends", "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "logs"].includes(dashboardId);
-    const wide = ["catalog", "bestiary", "skills", "bank", "logs", "merchant-stand", "merchant-market", "merchant-market-trends", "trio-graphs"].includes(dashboardId);
+    const wide = ["catalog", "bestiary", "skills", "bank", "logistics", "logs", "merchant-stand", "merchant-market", "merchant-market-trends", "trio-graphs"].includes(dashboardId);
     const windowClass = (native ? (merchant ? "pi-native-window pi-merchant-window" : "pi-native-window") : "") +
       (controlMenu ? " pi-control-menu-window" : "") + (merchantDashboard ? " pi-merchant-dashboard-window" : "") +
       (merchantConfig ? " pi-merchant-config-window" : "") + (merchantLoot ? " pi-merchant-loot-window" : "") +
@@ -2072,9 +2104,9 @@
       (trioOptions ? " pi-trio-options-window" : "") + (trioHunt ? " pi-trio-hunt-window" : "") + (trioHuntMenu ? " pi-trio-hunt-menu-window" : "") + (trioHuntSub ? " pi-trio-hunt-sub-window" : "") +
       (trioInventory ? " pi-trio-inventory-window" : "") + (trioRuntime ? " pi-trio-runtime-window" : "") +
       (trioStats ? " pi-trio-stats-window" : "") + (trioGraphs ? " pi-trio-graphs-window" : "") + (companionPanel ? " pi-companion-window" : "");
-    const width = TRIO_PANELS[dashboardId] ? `min(${TRIO_PANELS[dashboardId][1]}px, calc(100vw - 30px))` : gearTiers ? "min(760px, calc(100vw - 24px))" : dashboardId === "bestiary" ? "min(1040px, calc(100vw - 30px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
+    const width = TRIO_PANELS[dashboardId] ? `min(${TRIO_PANELS[dashboardId][1]}px, calc(100vw - 30px))` : gearTiers ? "min(760px, calc(100vw - 24px))" : dashboardId === "bestiary" ? "min(1040px, calc(100vw - 30px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(540px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
       trioInventory ? "max-content" : trioRuntime ? "min(610px, calc(100vw - 30px))" : trioStats ? "min(640px, calc(100vw - 30px))" : trioGraphs ? "min(1100px, calc(100vw - 30px))" :
-      merchantConfig ? "min(560px, calc(100vw - 30px))" : merchantLoot ? "min(430px, calc(100vw - 30px))" :
+      merchantConfig ? "min(720px, calc(100vw - 30px))" : merchantLoot ? "min(430px, calc(100vw - 30px))" :
       merchantPonty ? "min(680px, calc(100vw - 30px))" : dashboardId === "merchant-route" ? "min(640px, calc(100vw - 30px))" : merchantUpgrade ? "min(760px, calc(100vw - 30px))" :
       merchantAnniversary ? "min(740px, calc(100vw - 30px))" : merchantDeliver ? "min(680px, calc(100vw - 30px))" : merchantLog ? "min(650px, calc(100vw - 30px))" :
       marketTrendWindow ? "min(1200px, calc(100vw - 30px))" : playerMarketWindow ? "min(680px, calc(100vw - 30px))" : merchant ? "min(500px, calc(100vw - 30px))" : native ? (wide ? "min(900px, calc(100vw - 30px))" : "min(500px, calc(100vw - 30px))") : "min(900px, calc(100vw - 24px))";
@@ -2086,7 +2118,7 @@
     const panel = make("div", { id: panelId, class: WINDOW_CLASS + " " + windowClass, "data-pi-dashboard-id": dashboardId });
     Object.assign(panel.style, { position: "fixed", left: native ? "35px" : "clamp(12px, 18vw, 260px)", top: native ? "95px" : "70px", width, height,
       maxHeight: gearTiers || trioLog ? "calc(100vh - 16px)" : marketTrendWindow ? "calc(100vh - 30px)" : merchantPonty ? "calc(100vh - 30px)" : trioRuntime ? "min(70vh, calc(100vh - 40px))" : trioGraphs ? "calc(100vh - 50px)" : (trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioStats || TRIO_PANELS[dashboardId]) ? "min(82vh, calc(100vh - 30px))" : "",
-      maxWidth: gearTiers ? "calc(100vw - 16px)" : merchantPonty || trioInventory || trioLog ? "calc(100vw - 30px)" : "", minWidth: gearTiers || trioLog ? "0" : trioOptions ? "min(430px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt || trioHuntMenu ? "min(460px, calc(100vw - 30px))" : trioInventory ? "min(830px, calc(100vw - 30px))" : marketTrendWindow || merchantPonty ? "min(390px, calc(100vw - 30px))" : "390px",
+      maxWidth: gearTiers ? "calc(100vw - 16px)" : merchantPonty || trioInventory || trioLog ? "calc(100vw - 30px)" : "", minWidth: gearTiers || trioLog ? "0" : trioOptions ? "min(360px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt || trioHuntMenu ? "min(460px, calc(100vw - 30px))" : trioInventory ? "min(830px, calc(100vw - 30px))" : marketTrendWindow || merchantPonty ? "min(390px, calc(100vw - 30px))" : "390px",
       minHeight: gearTiers || trioLog || trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || TRIO_PANELS[dashboardId] ? "0" : trioGraphs ? "min(360px, calc(100vh - 50px))" : merchantPonty ? "min(300px, calc(100vh - 30px))" : "320px", resize: "both", overflow: "hidden", zIndex: String(dashboardWindowZIndex) });
     if (trioOptions) { panel.style.left = "40px"; panel.style.top = "95px"; }
     if (trioHunt) { panel.style.left = "auto"; panel.style.right = "40px"; panel.style.top = "95px"; }
@@ -2113,7 +2145,7 @@
       button.className += " pi-header-action";
       if (color === "gold") Object.assign(button.style, { background: "#3d3218", color: "#ffe093", borderColor: "#d6a844" });
       else if (color === "purple") Object.assign(button.style, { background: "#292342", color: "#d4b9ff", borderColor: "#8b6dcc" });
-      else if (color === "blue") Object.assign(button.style, { background: "#193047", color: "#8fdfff", borderColor: "#4599bb" });
+      else if (color === "blue") Object.assign(button.style, { background: "var(--gx-tint)", color: "var(--gx-lime)", borderColor: "var(--gx-tint-edge)" });
       return button;
     };
     if (merchantDashboard) {
@@ -2193,7 +2225,7 @@
   }
    function stopRefresh(panel) { if (!panel) return; const timer = refreshTimers.get(panel); if (timer) window.clearInterval(timer); refreshTimers.delete(panel); }
     function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (unsavedIn(dashboardId)) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
-   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (unsavedIn(dashboardId) || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "trio-bosses" && Date.now() - bossRadar.players > 60000) { bossRadar.players = Date.now(); await readMerchantLiveState().catch(() => {}); } if (dashboardId === "merchant-stand") { await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (dashboardId === "bank" && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
+   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (unsavedIn(dashboardId) || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "trio-bosses" && Date.now() - bossRadar.players > 60000) { bossRadar.players = Date.now(); await readMerchantLiveState().catch(() => {}); } if (dashboardId === "merchant-stand") { await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (["bank", "logistics"].includes(dashboardId) && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
   function section(title, className = "pi-section") { return make("section", { class: className }, make("div", { class: "pi-section-title", text: title })); }
   function bar(labelText, value, maximum, color, display) { const percent = Math.max(0, Math.min(100, maximum ? number(value) / number(maximum, 1) * 100 : 0)); return make("div", { class: "pi-bar" }, make("div", { class: "pi-bar-fill", style: { width: percent + "%", background: color } }), make("div", { class: "pi-bar-text", text: labelText + ": " + (display ?? (formatNumber(value) + "/" + formatNumber(maximum))) })); }
   function valueFrom(object, paths, fallback = "—") { for (const path of paths) { const value = getPath(object, path); if (value !== undefined && value !== null && value !== "") return value; } return fallback; }
@@ -2201,10 +2233,10 @@
 
   function merchantDuration(milliseconds) { const value = Math.max(0, number(milliseconds, 0)); if (!Number.isFinite(Number(milliseconds))) return "—"; const seconds = Math.floor(value / 1000); const days = Math.floor(seconds / 86400); const hours = Math.floor((seconds % 86400) / 3600); const minutes = Math.floor((seconds % 3600) / 60); const rest = seconds % 60; if (days) return days + "d " + hours + "h"; if (hours) return hours + "h " + minutes + "m"; if (minutes) return minutes + "m " + rest + "s"; return rest + "s"; }
   function merchantMetric(title, value, detail = "") { return make("div", { class: "m-metric" }, make("div", { class: "m-label", text: title }), make("div", { class: "m-value", text: safeText(value) }), detail ? make("div", { class: "m-detail", text: safeText(detail) }) : null); }
-  const MERCHANT_ACTION_COLORS = { "m-config": ["#292342", "#d4b9ff", "#8b6dcc"], "m-blue": ["#172f3d", "#8edfff", "#4599bb"], "m-gold": ["#3d3218", "#ffe093", "#d6a844"], "m-green": ["#1a2f1a", "#8eff8e", "#44bb44"], "m-purple": ["#2f2440", "#e1c7ff", "#a56dcc"] };
+  const MERCHANT_ACTION_COLORS = { "m-config": ["#292342", "#d4b9ff", "#8b6dcc"], "m-blue": ["var(--gx-tint)", "var(--gx-lime)", "var(--gx-tint-edge)"], "m-gold": ["#3d3218", "#ffe093", "#d6a844"], "m-green": ["#1a2f1a", "#8eff8e", "#44bb44"], "m-purple": ["#2f2440", "#e1c7ff", "#a56dcc"] };
   function merchantActionButton(label, className, handler) {
     const button = make("button", { type: "button", class: className, text: label }); const colors = MERCHANT_ACTION_COLORS[className];
-    if (colors) button.style.cssText = "background:" + colors[0] + ";color:" + colors[1] + ";border:1px solid " + colors[2] + ";border-radius:4px;padding:3px 7px;cursor:pointer;font:10px 'Courier New',monospace;white-space:nowrap;flex:0 0 auto;text-transform:none;letter-spacing:normal;width:auto;height:auto;line-height:normal";
+    if (colors) button.style.cssText = "background:" + colors[0] + ";color:" + colors[1] + ";border:1px solid " + colors[2] + ";border-radius:4px;padding:3px 7px;cursor:pointer;font:10px var(--gx-font);white-space:nowrap;flex:0 0 auto;text-transform:none;letter-spacing:normal;width:auto;height:auto;line-height:normal";
     button.addEventListener("click", handler); return button;
   }
   /** Mirrors merchantDashboardHtml() in the in-game MerchantDashboard.18.js: same sections, wording and number formats. */
@@ -2241,8 +2273,8 @@
     content.append(body);
   }
   const MERCHANT_LOG_CATEGORIES = [
-    { key: "all", label: "All activity", color: "#d7d9e8" },
-    { key: "courier", label: "Courier", color: "#51d2e1" },
+    { key: "all", label: "All activity", color: "var(--gx-text)" },
+    { key: "courier", label: "Courier", color: "var(--gx-lime)" },
     { key: "gathering", label: "Gathering", color: "#62d985" },
     { key: "mluck", label: "Mluck", color: "#62d985" },
     { key: "production", label: "Production", color: "#ba8cff" },
@@ -2251,11 +2283,11 @@
     { key: "supplies", label: "Supplies", color: "#ff9e64" },
     { key: "safety", label: "Safety", color: "#ef6868" },
     { key: "donation", label: "Donation", color: "#ffd700" },
-    { key: "system", label: "System", color: "#9a9db3" },
+    { key: "system", label: "System", color: "var(--gx-dim)" },
   ];
   function merchantLogCategory(record) {
     const key = String(record?.category || record?.type || "system").toLowerCase();
-    return MERCHANT_LOG_CATEGORIES.find((category) => category.key === key) || { key, label: key || "System", color: "#9a9db3" };
+    return MERCHANT_LOG_CATEGORIES.find((category) => category.key === key) || { key, label: key || "System", color: "var(--gx-dim)" };
   }
   function merchantLogTime(value) {
     const stamp = timestamp(value);
@@ -2901,14 +2933,14 @@
       for (let i = 0; i <= 4; i += 1) {
         const level = low + (high - low) * i / 4;
         const at = top + (1 - i / 4) * plotHeight;
-        svg.append(node("line", { x1: left, x2: width - right, y1: at, y2: at, stroke: i === 0 ? "#2a314c" : "#1c2238", "stroke-dasharray": i === 0 ? "" : "3 3" }),
+        svg.append(node("line", { x1: left, x2: width - right, y1: at, y2: at, stroke: i === 0 ? "var(--gx-edge)" : "var(--gx-edge)", "stroke-dasharray": i === 0 ? "" : "3 3" }),
           node("text", { x: left - 7, y: at + 3.5, "text-anchor": "end", fill: "#8690b0", "font-size": 10.5, "font-family": "system-ui, sans-serif" }, marketGold(log ? 10 ** level : level)));
       }
       const tickCount = 3;
       for (let i = 0; i <= tickCount; i += 1) {
         const at = since + (until - since) * (i / tickCount);
         const anchor = i === 0 ? "start" : i === tickCount ? "end" : "middle";
-        if (i > 0 && i < tickCount) svg.append(node("line", { x1: x(at), x2: x(at), y1: top, y2: plotBottom, stroke: "#181d30", "stroke-dasharray": "2 4" }));
+        if (i > 0 && i < tickCount) svg.append(node("line", { x1: x(at), x2: x(at), y1: top, y2: plotBottom, stroke: "var(--gx-edge)", "stroke-dasharray": "2 4" }));
         svg.append(node("text", { x: x(at), y: height - 6, "text-anchor": anchor, fill: "#8690b0", "font-size": 10.5, "font-family": "system-ui, sans-serif" }, merchantMarketTrendTime(at)));
       }
     }
@@ -2936,11 +2968,11 @@
       });
       if (axes && area) svg.append(node("path", { d: area, fill: `url(#mk-grad-${idx})`, stroke: "none" }));
       if (path) svg.append(node("path", { d: path, fill: "none", stroke: color, "stroke-width": axes ? 2 : 1.5, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
-      if (axes && lastEnd !== null && lastPrice !== null) svg.append(node("circle", { cx: lastEnd.toFixed(1), cy: lastPrice.toFixed(1), r: 3.5, fill: color, stroke: "#090b14", "stroke-width": 1.5 }));
+      if (axes && lastEnd !== null && lastPrice !== null) svg.append(node("circle", { cx: lastEnd.toFixed(1), cy: lastPrice.toFixed(1), r: 3.5, fill: color, stroke: "var(--gx-bg)", "stroke-width": 1.5 }));
     });
     if (axes && tooltipNode) {
-      const hoverLine = node("line", { x1: left, x2: left, y1: top, y2: plotBottom, stroke: "#4fc9da", "stroke-width": 1, "stroke-dasharray": "3 3", opacity: "0" });
-      const hoverDots = lines.map(({ color }) => node("circle", { cx: left, cy: top, r: 4, fill: color, stroke: "#090b14", "stroke-width": 1.5, opacity: "0" }));
+      const hoverLine = node("line", { x1: left, x2: left, y1: top, y2: plotBottom, stroke: "var(--gx-lime)", "stroke-width": 1, "stroke-dasharray": "3 3", opacity: "0" });
+      const hoverDots = lines.map(({ color }) => node("circle", { cx: left, cy: top, r: 4, fill: color, stroke: "var(--gx-bg)", "stroke-width": 1.5, opacity: "0" }));
       const priceAt = (series, at) => {
         for (let i = series.length - 1; i >= 0; i -= 1) {
           if (series[i].at <= at) {
@@ -2971,7 +3003,7 @@
             hoverDots[idx].setAttribute("opacity", "0");
           }
         });
-        tooltipNode.innerHTML = `<div style="color:#8f96b2;margin-bottom:2px">${merchantMarketTrendTime(at)}</div>` + (rows.length ? rows.join("") : `<div style="color:#7f87a6">No price recorded</div>`);
+        tooltipNode.innerHTML = `<div style="color:var(--gx-dim);margin-bottom:2px">${merchantMarketTrendTime(at)}</div>` + (rows.length ? rows.join("") : `<div style="color:var(--gx-dim)">No price recorded</div>`);
         tooltipNode.style.display = "block";
         const parentRect = tooltipNode.parentElement.getBoundingClientRect();
         const tipX = event.clientX - parentRect.left + 12;
@@ -3217,24 +3249,24 @@
     const modal = make("div", { class: "pi-catalog-modal gear-tier-item-modal", role: "dialog", "aria-modal": "true", "aria-label": "Item details" });
     Object.assign(modal.style, { position: "fixed", inset: "0", zIndex: "2147483647", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", background: "rgba(3,4,12,.84)" });
     modal.append(make("style", { text: `
-      .gear-tier-item-modal .pi-catalog-modal-head{display:flex;align-items:flex-start;gap:9px;border-bottom:1px solid #343752;padding-bottom:8px;margin-bottom:9px}
-      .gear-tier-item-modal .pi-catalog-modal-title{flex:1;color:#8ef1ff;font-size:15px;font-weight:bold;overflow-wrap:anywhere}
+      .gear-tier-item-modal .pi-catalog-modal-head{display:flex;align-items:flex-start;gap:9px;border-bottom:1px solid var(--gx-edge);padding-bottom:8px;margin-bottom:9px}
+      .gear-tier-item-modal .pi-catalog-modal-title{flex:1;color:var(--gx-lime);font-size:15px;font-weight:bold;overflow-wrap:anywhere}
       .gear-tier-item-modal .pi-catalog-icon{height:38px;width:38px;object-fit:contain;image-rendering:pixelated}
-      .gear-tier-item-modal .pi-catalog-acquisition{margin-top:13px;padding-top:10px;border-top:1px solid #343752}
+      .gear-tier-item-modal .pi-catalog-acquisition{margin-top:13px;padding-top:10px;border-top:1px solid var(--gx-edge)}
       .gear-tier-item-modal .pi-catalog-acquisition-title{font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:.06em}
       .gear-tier-item-modal .pi-catalog-acquisition-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:6px;margin-top:7px}
-      .gear-tier-item-modal .pi-catalog-source-card{display:grid;grid-template-columns:38px minmax(0,1fr);gap:7px;align-items:start;background:#111326;border:1px solid #343752;border-radius:6px;padding:7px;min-width:0}
+      .gear-tier-item-modal .pi-catalog-source-card{display:grid;grid-template-columns:38px minmax(0,1fr);gap:7px;align-items:start;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:7px;min-width:0}
       .gear-tier-item-modal .pi-catalog-source-card .pi-catalog-icon{height:36px;width:36px}
-      .gear-tier-item-modal .pi-catalog-source-name{color:#e6e7ef;font-size:11px;font-weight:bold;overflow-wrap:anywhere}
-      .gear-tier-item-modal .pi-catalog-source-meta{color:#898ca3;font-size:9px;line-height:1.4;overflow-wrap:anywhere}
-      .gear-tier-item-modal .pi-catalog-explanation{margin-top:9px;padding:8px;background:#11232b;border-left:3px solid #51d2e1;color:#d7d9e8;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
-      .gear-tier-item-modal .pi-catalog-acquisition-note{color:#898ca3;font-size:9px;margin-top:7px;line-height:1.4;overflow-wrap:anywhere}
+      .gear-tier-item-modal .pi-catalog-source-name{color:var(--gx-text);font-size:11px;font-weight:bold;overflow-wrap:anywhere}
+      .gear-tier-item-modal .pi-catalog-source-meta{color:var(--gx-dim);font-size:9px;line-height:1.4;overflow-wrap:anywhere}
+      .gear-tier-item-modal .pi-catalog-explanation{margin-top:9px;padding:8px;background:var(--gx-tint);border-left:3px solid var(--gx-lime);color:var(--gx-text);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+      .gear-tier-item-modal .pi-catalog-acquisition-note{color:var(--gx-dim);font-size:9px;margin-top:7px;line-height:1.4;overflow-wrap:anywhere}
       .gear-tier-item-modal .pi-catalog-recipe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(145px,100%),1fr));gap:6px;margin-top:7px}
-      .gear-tier-item-modal .pi-catalog-recipe-item{display:flex;align-items:center;gap:7px;background:#111326;border:1px solid #343752;border-radius:6px;padding:5px;min-width:0}
+      .gear-tier-item-modal .pi-catalog-recipe-item{display:flex;align-items:center;gap:7px;background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:5px;min-width:0}
       .gear-tier-item-modal .pi-catalog-recipe-item .pi-catalog-icon{height:30px;width:30px;flex:none}
-      .gear-tier-item-modal .pi-catalog-recipe-name{color:#d7d9e8;font-size:10px;overflow-wrap:anywhere}
+      .gear-tier-item-modal .pi-catalog-recipe-name{color:var(--gx-text);font-size:10px;overflow-wrap:anywhere}
     ` }));
-    const modalCard = make("div", { class: "pi-catalog-modal-card", style: { boxSizing: "border-box", width: "min(1120px, calc(100vw - 32px))", maxHeight: "calc(100vh - 32px)", overflow: "auto", background: "#0d0d1a", border: `1px solid ${color}`, borderRadius: "8px", boxShadow: `0 0 28px ${color}44`, padding: "16px", font: '14px "Courier New",monospace', color: "#e6e7ef" } });
+    const modalCard = make("div", { class: "pi-catalog-modal-card", style: { boxSizing: "border-box", width: "min(1120px, calc(100vw - 32px))", maxHeight: "calc(100vh - 32px)", overflow: "auto", background: "var(--gx-bg)", border: `1px solid ${color}`, borderRadius: "8px", boxShadow: `0 0 28px ${color}44`, padding: "16px", font: '14px var(--gx-font)', color: "var(--gx-text)" } });
     const closeModal = () => modal.remove();
     const close = themedButton("×", closeModal);
     close.className += " pi-catalog-modal-close";
@@ -3274,7 +3306,7 @@
         const card = make("div", { style: { boxSizing: "border-box", width: "100%", maxWidth: "260px", minHeight: "150px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", textAlign: "center", lineHeight: "1.5", background: "#050608", border: "5px solid #666", borderRadius: "2px", padding: "12px 10px" } });
         const icon = gameIcon(itemData.skin || itemId, "pi-catalog-icon", levelItem);
         Object.assign(icon.style, { width: "54px", height: "54px", margin: "0 auto 4px", imageRendering: "pixelated" });
-        card.append(icon, make("div", { style: { color: "#f0f1fa", fontSize: "16px", fontWeight: "bold", overflowWrap: "anywhere" }, text: title }));
+        card.append(icon, make("div", { style: { color: "var(--gx-text)", fontSize: "16px", fontWeight: "bold", overflowWrap: "anywhere" }, text: title }));
         if (level.grade) card.append(make("div", { style: { color, fontSize: "14px" }, text: `Grade: ${gradeNames[level.grade] || "Grade " + level.grade}` }));
         const properties = statKeys.filter((key) => Number(level.properties?.[key]) !== 0);
         if (properties.length) {
@@ -3394,7 +3426,7 @@
     panel.style.borderRadius = "9px";
     panel.style.boxShadow = `0 0 28px ${color}33,inset 0 0 24px rgba(255,255,255,.02)`;
     const head = panel.querySelector(".pi-head");
-    if (head) { head.style.padding = "8px 12px"; head.style.background = `linear-gradient(135deg,${color}22,#101225 55%,#0A0C16)`; }
+    if (head) { head.style.padding = "8px 12px"; head.style.background = `linear-gradient(135deg,${color}22,var(--gx-bg) 55%,var(--gx-bg))`; }
     if (title) Object.assign(title.style, { color: "#F5F6FF", fontSize: "13px", letterSpacing: "1px" });
     const close = panel.querySelector(".pi-head button:last-child");
     if (close) Object.assign(close.style, { background: "transparent", color: "#9A9EB4", border: "0", fontSize: "18px", padding: "0 2px" });
@@ -3438,7 +3470,7 @@
     const slotRow = make("div", { class: "gt-row" }, make("span", { class: "gt-label", text: "Slots" }));
     [["all", "All Slots"], ["weapons", "Weapons"], ["armor", "Armor"], ["accessories", "Accessories"], ["special", "Orb & Elixir"]].forEach(([key, label]) => {
       const active = gearTiersSlotFilter === key;
-      const button = make("button", { type: "button", class: "gt-pill", text: label, style: active ? { borderColor: "#d4f84a", background: "rgba(212,248,74,.16)", color: "#d4f84a" } : {} });
+      const button = make("button", { type: "button", class: "gt-pill", text: label, style: active ? { borderColor: "var(--gx-lime)", background: "rgba(212,248,74,.16)", color: "var(--gx-lime)" } : {} });
       button.addEventListener("click", () => { gearTiersSlotFilter = key; renderActive(panel); });
       slotRow.append(button);
     });
@@ -3471,7 +3503,7 @@
       make("div", { class: "gt-progress-wrap" },
         make("div", { class: "gt-progress-head" },
           make("strong", { text: `${GEAR_TIER_CLASS_LABELS[className]} · ${["Early", "Mid", "Endgame"][tierIndex]}${aoe ? " (AOE)" : ""}`, style: { color } }),
-          make("span", { text: `${readyCount} / ${totalSlots} at target (${pct}%)`, style: { color: "#9da4c0", fontVariantNumeric: "tabular-nums" } }),
+          make("span", { text: `${readyCount} / ${totalSlots} at target (${pct}%)`, style: { color: "var(--gx-dim)", fontVariantNumeric: "tabular-nums" } }),
         ),
         make("div", { class: "gt-progress-bar" }, make("div", { class: "gt-progress-fill", style: { width: `${pct}%`, background: color } })),
       ),
@@ -3494,7 +3526,7 @@
     visible.forEach(({ item, index, eqLevel, bankCount, state }) => {
       const slotName = GEAR_TIER_SLOT_NAMES[index] || "Slot";
       if (!item) {
-        grid.append(make("div", { text: `${slotName}: empty`, style: { display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed #2d334d", borderRadius: "7px", color: "#555B74", fontSize: "9.5px", textTransform: "uppercase", minHeight: "100px" } }));
+        grid.append(make("div", { text: `${slotName}: empty`, style: { display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed var(--gx-edge)", borderRadius: "7px", color: "#555B74", fontSize: "9.5px", textTransform: "uppercase", minHeight: "100px" } }));
         return;
       }
       const itemData = gameCatalogItem(item.name);
@@ -3541,7 +3573,7 @@
 
     const scoresGrid = make("div", { class: "gt-scores" });
     guide.scores.forEach((score, index) => {
-      const barColor = index > 7 ? (score >= 7 ? "#f87171" : "#7f87a6") : color;
+      const barColor = index > 7 ? (score >= 7 ? "#f87171" : "var(--gx-dim)") : color;
       const bar = make("div", { class: "gt-score-bar" }, make("div", { style: { width: `${score * 10}%`, height: "100%", background: barColor } }));
       scoresGrid.append(make("span", { text: GEAR_TIER_SCORES[index] }), bar, make("strong", { text: String(score), style: { fontVariantNumeric: "tabular-nums" } }));
     });
@@ -3549,7 +3581,7 @@
     const bottom = make("div", { class: "gt-bottom" },
       make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Possible Swaps" }), swapsGrid),
       make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Class Scores (0–10)" }), scoresGrid,
-        make("div", { text: "Last two scores (gear dependency & cost) are better when low.", style: { marginTop: "7px", color: "#7f87a6", fontSize: "10px" } })),
+        make("div", { text: "Last two scores (gear dependency & cost) are better when low.", style: { marginTop: "7px", color: "var(--gx-dim)", fontSize: "10px" } })),
     );
 
     body.append(grid, bottom);
@@ -3563,7 +3595,7 @@
     const status = panel.querySelector(".pi-status");
     if (status) status.style.display = "none";
     const header = panel.querySelector(".pi-head");
-    if (header) header.style.background = "linear-gradient(135deg,#111133,#0d0d1a)";
+    if (header) header.style.background = "linear-gradient(135deg,var(--gx-card),var(--gx-bg))";
     content.style.height = "calc(100% - 40px)";
     content.style.padding = "0";
     const saved = entry(LEADER_NAME + ".TrioBase.activityLog")?.value;
@@ -3577,14 +3609,14 @@
         return !needle || `${item.message || ""} ${item.category || ""} ${label} ${item.level || ""}`.toLowerCase().includes(needle);
       }).reverse();
     };
-    const body = make("div", { style: { display: "flex", flexDirection: "column", minHeight: "100%", font: '11px "Courier New",monospace' } });
-    const toolbar = make("div", { style: { padding: "9px 10px", display: "grid", gridTemplateColumns: "170px minmax(0,1fr) auto", gap: "8px", alignItems: "center", borderBottom: "1px solid #343752" } });
-    const filter = make("select", { style: { width: "100%", background: "#17182a", color: "#e6e7ef", border: "1px solid #444861", borderRadius: "4px", padding: "6px", font: '11px "Courier New",monospace' } });
+    const body = make("div", { style: { display: "flex", flexDirection: "column", minHeight: "100%", font: '11px var(--gx-font)' } });
+    const toolbar = make("div", { style: { padding: "9px 10px", display: "grid", gridTemplateColumns: "170px minmax(0,1fr) auto", gap: "8px", alignItems: "center", borderBottom: "1px solid var(--gx-edge)" } });
+    const filter = make("select", { style: { width: "100%", background: "var(--gx-card)", color: "var(--gx-text)", border: "1px solid var(--gx-edge)", borderRadius: "4px", padding: "6px", font: '11px var(--gx-font)' } });
     TRIO_LOG_CATEGORIES.forEach((item) => filter.append(make("option", { value: item.key, text: item.label })));
     filter.value = trioLogFilter;
-    const count = make("span", { style: { color: "#777b93", fontSize: "9px", whiteSpace: "nowrap" } });
+    const count = make("span", { style: { color: "var(--gx-dim)", fontSize: "9px", whiteSpace: "nowrap" } });
     filter.addEventListener("change", () => { trioLogFilter = filter.value || "all"; renderRows(); });
-    const search = make("input", { type: "search", value: trioLogSearch, placeholder: "Search activity…", autocomplete: "off", style: { width: "100%", background: "#17182a", color: "#e6e7ef", border: "1px solid #444861", borderRadius: "4px", padding: "6px 8px", font: '11px "Courier New",monospace' } });
+    const search = make("input", { type: "search", value: trioLogSearch, placeholder: "Search activity…", autocomplete: "off", style: { width: "100%", background: "var(--gx-card)", color: "var(--gx-text)", border: "1px solid var(--gx-edge)", borderRadius: "4px", padding: "6px 8px", font: '11px var(--gx-font)' } });
     search.addEventListener("input", () => { trioLogSearch = search.value || ""; renderRows(); });
     toolbar.append(filter, search, count);
     const list = make("div", { style: { overflowY: "auto", flex: "1", minHeight: "0" } });
@@ -3592,12 +3624,12 @@
       const rows = getVisible();
       count.textContent = `${rows.length} of ${entries.length} entries`;
       list.replaceChildren();
-      if (!rows.length) { list.append(make("div", { text: entries.length ? "No activity matches this filter." : "No Trio activity has been saved yet.", style: { color: "#777b93", textAlign: "center", padding: "50px 20px", fontSize: "11px" } })); return; }
+      if (!rows.length) { list.append(make("div", { text: entries.length ? "No activity matches this filter." : "No Trio activity has been saved yet.", style: { color: "var(--gx-dim)", textAlign: "center", padding: "50px 20px", fontSize: "11px" } })); return; }
       rows.slice(0, 50).forEach((item) => {
         const tag = category(item.category);
-        const color = item.level === "error" ? "#ff8b8b" : item.level === "warning" ? "#f1ce78" : item.level === "success" ? "#bde9c3" : "#d7d9e8";
+        const color = item.level === "error" ? "#ff8b8b" : item.level === "warning" ? "#f1ce78" : item.level === "success" ? "#bde9c3" : "var(--gx-text)";
         const date = new Date(Number(item.at));
-        const row = make("div", { style: { display: "grid", gridTemplateColumns: "66px 92px minmax(0,1fr)", gap: "8px", alignItems: "start", padding: "7px 9px", borderBottom: "1px solid #24263a", lineHeight: "1.35" } });
+        const row = make("div", { style: { display: "grid", gridTemplateColumns: "66px 92px minmax(0,1fr)", gap: "8px", alignItems: "start", padding: "7px 9px", borderBottom: "1px solid var(--gx-edge)", lineHeight: "1.35" } });
         row.append(make("span", { text: Number.isFinite(date.getTime()) ? date.toLocaleTimeString([], { hour12: false }) : "--:--:--", style: { color: "#71758d" } }), make("span", { text: tag.label, style: { display: "inline-block", border: `1px solid ${tag.color}`, borderRadius: "10px", padding: "1px 6px", textAlign: "center", color: tag.color, fontSize: "9px", textTransform: "uppercase", letterSpacing: ".3px" } }), make("span", { text: item.message || "", style: { color, overflowWrap: "anywhere" } }));
         list.append(row);
       });
@@ -3607,7 +3639,7 @@
     content.append(body);
   }
   /** Placeholder class options window for storage/bank characters. */
-  function dashboardTitle(id) { return TRIO_PANELS[id]?.[0] || ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", "drop-calculator": "Drop Calculator", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
+  function dashboardTitle(id) { return TRIO_PANELS[id]?.[0] || ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", logistics: "Logistics", "drop-calculator": "Drop Calculator", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
   function openDashboard(id, targetName = "") {
      const charKey = /^trio-(?:warrior|priest|ranger|rogue|mage)-options$/.test(id) ? String(targetName || "") : "";
      const existing = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).find((panel) => panel.dataset.piDashboardId === id && (!charKey || (panel._targetCharacterName || "") === charKey));
@@ -3643,6 +3675,26 @@
       return input;
     }
     const input = make("input", { type: field.type === "boolean" ? "checkbox" : "number" }); if (field.type === "boolean") input.checked = Boolean(value); else { input.value = value === undefined || value === null ? "" : String(Math.round(number(value) / (field.factor || 1) * 1000) / 1000); input.min = field.min; input.max = field.max; input.step = field.step; } input.dataset.optionKey = field.key; input.addEventListener("input", () => { settingsDirty = true; }); return input; }
+  const sectionTab = {};
+  /** Shows the sections of a form one at a time, chosen by tabs at the top. All of them stay in the form, so saving still covers everything. */
+  function sectionTabs(id, form, sections) {
+    if (sections.length < 2) return;
+    const bar = make("div", { class: "sec-tabs", role: "tablist" });
+    const show = (label) => {
+      sectionTab[id] = label;
+      sections.forEach(([name, node]) => { node.hidden = name !== label; });
+      Array.from(bar.children).forEach((button) => { const on = button.textContent === label; button.classList.toggle("on", on); button.setAttribute("aria-selected", String(on)); });
+    };
+    sections.forEach(([label, node]) => {
+      const button = make("button", { type: "button", role: "tab", text: label });
+      button.addEventListener("click", () => { show(label); const scroll = form.closest(".pi-content"); if (scroll) scroll.scrollTop = 0; });
+      bar.append(button);
+      node.classList.add("sec-page");
+    });
+    form.prepend(bar);
+    form.addEventListener("invalid", (event) => { const page = sections.find(([, node]) => node.contains(event.target)); if (page) show(page[0]); }, true);
+    show(sections.some(([label]) => label === sectionTab[id]) ? sectionTab[id] : sections[0][0]);
+  }
   function renderOptionGroup(group, values) {
     const wrapper = make("section", { class: "pi-form-section" }, make("div", { class: "pi-form-title", text: group.title }));
     const grid = make("div", { class: "pi-form-grid" });
@@ -3789,7 +3841,8 @@
     const warrior = stateFor(LEADER_NAME); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
     form.addEventListener("submit", async (event) => { event.preventDefault(); try { statusNode(panel, "Sending Trio Options to Warrior..."); await sendTrioControl(panel, "options", { options: mergeTrioOptionValues(form, TRIO_SESSION_OPTION_GROUPS) }); } catch (error) { statusNode(panel, error.message, true); } });
     form.append(make("div", { class: "pi-sub", text: "Shared by all Trio characters and applied immediately. Potions, retreat, multi-target attacks, server joining and maintenance are set in each class's own window under Trio Dashboards. Cave, live events and monster hunts are on Trio Hunt." }));
-    TRIO_SESSION_OPTION_GROUPS.forEach((group) => form.append(renderOptionGroup(group, values)));
+    const pages = TRIO_SESSION_OPTION_GROUPS.map((group) => [group.tab || group.title, renderOptionGroup(group, values)]);
+    form.append(...pages.map(([, page]) => page));
     const actions = make("section", { class: "pi-form-section" }, make("div", { class: "pi-form-title", text: "Actions" }));
     const memberSelect = make("select", { "data-join-warrior-member": "" });
     TRIO.forEach((member) => memberSelect.append(make("option", { value: member.name, text: member.name })));
@@ -3800,6 +3853,7 @@
     Object.assign(actionButtons.firstChild.style, { background: "#4a3518", color: "#ffd98a", borderColor: "#ccaa22" });
     actions.append(actionButtons, make("div", { class: "pi-muted", text: "Reset Auto Tier clears learned kill results and recalculates from the Trio's current strength." }));
     form.append(actions);
+    sectionTabs("trio-options", form, [...pages, ["Actions", actions]]);
     footer(panel, themedButton("APPLY", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"), themedButton("RESET DEFAULTS", () => sendTrioControl(panel, "options", { options: trioSubsetDefaults(TRIO_SESSION_OPTION_GROUPS) })), make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" }));
     content.append(form);
   }
@@ -3824,8 +3878,9 @@
     });
     if (targetChar) form.append(make("div", { class: "pi-sub", text: "Only for " + targetChar + ". What you leave as it is follows the " + roleLabel + " settings." }));
     if (!targetChar) form.append(make("div", { class: "pi-sub", text: description }));
-    groups.forEach((group) => form.append(renderOptionGroup(group, values)));
-    classGroups.forEach((group) => form.append(renderOptionGroup(group, trioClassValues(warrior, ctype, targetChar))));
+    const pages = [...groups.map((group) => [group.tab || group.title, renderOptionGroup(group, values)]), ...classGroups.map((group) => [group.tab || group.title, renderOptionGroup(group, trioClassValues(warrior, ctype, targetChar))])];
+    form.append(...pages.map(([, page]) => page));
+    sectionTabs("class-" + ctype, form, pages);
     footer(panel,
       themedButton("APPLY", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"),
       targetChar ? themedButton("USE " + roleLabel.toUpperCase() + " SETTINGS", () => sendTrioControl(panel, "options", { options: { ...trioSharedValues(), characterOptions: { [targetChar]: {} } } }))
@@ -3972,21 +4027,21 @@
       const monster = monstersByType.get(type);
       const label = boss.types ? boss.label : (boss.label || monster?.name || type);
       const checkbox = make("input", { type: "checkbox", checked: !!selectedBosses[type], "data-boss-type": type });
-      checkbox.style.cssText = "width:11px;height:11px;flex-shrink:0;accent-color:#51d2e1;margin:0";
+      checkbox.style.cssText = "width:11px;height:11px;flex-shrink:0;accent-color:var(--gx-lime);margin:0";
       const chip = make("label", { class: "pi-trio-boss-chip", title: label + " (" + type + ")" },
         checkbox,
         gameIcon(monster?.skin || type, "pi-trio-boss-avatar"),
         make("span", { text: label }));
       Object.assign(chip.style, {
-        background: checkbox.checked ? "#4a3518" : "#173d46",
-        color: checkbox.checked ? "#ffd98a" : "#8ef1ff",
-        border: "1px solid " + (checkbox.checked ? "#ccaa22" : "#51d2e1"),
+        background: checkbox.checked ? "#4a3518" : "var(--gx-tint)",
+        color: checkbox.checked ? "#ffd98a" : "var(--gx-lime)",
+        border: "1px solid " + (checkbox.checked ? "#ccaa22" : "var(--gx-lime)"),
       });
       checkbox.addEventListener("change", () => {
         Object.assign(chip.style, {
-          background: checkbox.checked ? "#4a3518" : "#173d46",
-          color: checkbox.checked ? "#ffd98a" : "#8ef1ff",
-          borderColor: checkbox.checked ? "#ccaa22" : "#51d2e1",
+          background: checkbox.checked ? "#4a3518" : "var(--gx-tint)",
+          color: checkbox.checked ? "#ffd98a" : "var(--gx-lime)",
+          borderColor: checkbox.checked ? "#ccaa22" : "var(--gx-lime)",
         });
       });
       return chip;
@@ -4013,7 +4068,7 @@
     const makeActivityChip = (fieldKey, label, title, iconGlyph) => {
       const checked = Boolean(values[fieldKey]);
       const checkbox = make("input", { type: "checkbox", checked, "data-option-key": fieldKey });
-      checkbox.style.cssText = "width:11px;height:11px;flex-shrink:0;accent-color:#51d2e1;margin:0";
+      checkbox.style.cssText = "width:11px;height:11px;flex-shrink:0;accent-color:var(--gx-lime);margin:0";
       const iconBox = make("span", { text: iconGlyph });
       Object.assign(iconBox.style, {
         width: "24px",
@@ -4030,9 +4085,9 @@
         make("span", { text: label }));
       const paintChip = () => {
         Object.assign(chip.style, {
-          background: checkbox.checked ? "#4a3518" : "#173d46",
-          color: checkbox.checked ? "#ffd98a" : "#8ef1ff",
-          border: "1px solid " + (checkbox.checked ? "#ccaa22" : "#51d2e1"),
+          background: checkbox.checked ? "#4a3518" : "var(--gx-tint)",
+          color: checkbox.checked ? "#ffd98a" : "var(--gx-lime)",
+          border: "1px solid " + (checkbox.checked ? "#ccaa22" : "var(--gx-lime)"),
         });
       };
       paintChip();
@@ -4065,7 +4120,7 @@
           padding: "1px 7px",
           borderRadius: "999px",
           lineHeight: "1.3",
-          color: badgeOn ? "#bbf7d0" : "#94a3b8",
+          color: badgeOn ? "#bbf7d0" : "var(--gx-dim)",
           border: badgeOn ? "1px solid rgba(74, 222, 128, 0.55)" : "1px solid rgba(148, 163, 184, 0.3)",
           background: badgeOn ? "rgba(22, 101, 52, 0.35)" : "rgba(15, 23, 42, 0.45)",
         },
@@ -4110,7 +4165,7 @@
         const on = !!ev.target.checked;
         caveEntry.statusBadge.textContent = on ? "ON" : "OFF";
         Object.assign(caveEntry.statusBadge.style, {
-          color: on ? "#bbf7d0" : "#94a3b8",
+          color: on ? "#bbf7d0" : "var(--gx-dim)",
           border: on ? "1px solid rgba(74, 222, 128, 0.55)" : "1px solid rgba(148, 163, 184, 0.3)",
           background: on ? "rgba(22, 101, 52, 0.35)" : "rgba(15, 23, 42, 0.45)",
         });
@@ -4128,9 +4183,9 @@
         width: "52px",
         padding: "2px 4px",
         fontSize: "11px",
-        background: "#0d0d1a",
+        background: "var(--gx-bg)",
         color: "#ffd98a",
-        border: "1px solid rgba(81, 210, 225, 0.55)",
+        border: "1px solid color-mix(in srgb,var(--gx-lime) 55%,transparent)",
         borderRadius: "4px",
       });
       const maxHuntWrap = make("label", {
@@ -4142,7 +4197,7 @@
           padding: "4px 8px",
           borderRadius: "6px",
           background: "rgba(17, 17, 51, 0.55)",
-          border: "1px solid rgba(81, 210, 225, 0.35)",
+          border: "1px solid color-mix(in srgb,var(--gx-lime) 35%,transparent)",
           color: "#b7e9f0",
           fontSize: "11px",
         },
@@ -4165,7 +4220,7 @@
         const mins = Math.round(Number(maxHuntInput.value || 22));
         daisyEntry.statusBadge.textContent = daisyBadgeText(on, mins);
         Object.assign(daisyEntry.statusBadge.style, {
-          color: on ? "#bbf7d0" : "#94a3b8",
+          color: on ? "#bbf7d0" : "var(--gx-dim)",
           border: on ? "1px solid rgba(74, 222, 128, 0.55)" : "1px solid rgba(148, 163, 184, 0.3)",
           background: on ? "rgba(22, 101, 52, 0.35)" : "rgba(15, 23, 42, 0.45)",
         });
@@ -4278,7 +4333,7 @@
               badgeStyle = { color: "#fde68a", border: "1px solid rgba(251, 191, 36, 0.5)", background: "rgba(120, 53, 15, 0.35)" };
             } else {
               titleText = "Missing " + keyMeta.label + " (" + keyMeta.keyItem + ") · Enter from " + keyMeta.entryMap;
-              badgeStyle = { color: "#94a3b8", border: "1px solid rgba(148, 163, 184, 0.3)", background: "rgba(15, 23, 42, 0.45)" };
+              badgeStyle = { color: "var(--gx-dim)", border: "1px solid rgba(148, 163, 184, 0.3)", background: "rgba(15, 23, 42, 0.45)" };
             }
             const keyBadge = make("span", {
               title: titleText,
@@ -4390,7 +4445,7 @@
     trioAchievementStats(Array.from(dataByType.values()), scores, (id) => choosable.has(id) && !!spawns[id]).forEach((row) => {
       const active = hunting && chosen === row.stat, button = themedButton(active ? "HUNTING" : "HUNT", () => void choose(active ? "any" : row.stat), active ? "primary" : "normal");
       button.disabled = !row.left.length; if (button.disabled) button.style.opacity = ".35"; button.title = active ? "Back to any stat" : "Hunt the milestones for " + trioStatLabel(row.stat);
-      body.append(make("div", { style: { display: "grid", gridTemplateColumns: "140px 92px 1fr auto", gap: "10px", alignItems: "center", padding: "6px 2px", borderBottom: "1px solid #24263d" } },
+      body.append(make("div", { style: { display: "grid", gridTemplateColumns: "140px 92px 1fr auto", gap: "10px", alignItems: "center", padding: "6px 2px", borderBottom: "1px solid var(--gx-edge)" } },
         make("span", { style: { fontWeight: "bold" }, text: trioStatLabel(row.stat) }), make("span", { style: { color: row.have ? "#f0c766" : "#888" }, text: Number(row.have.toFixed(2)) + " / " + Number(row.max.toFixed(2)) }),
         make("span", { class: "pi-muted", text: row.left.slice(0, 3).map((next) => next.name + " " + formatNumber(next.kills) + " more: +" + next.amount).join(" \u00b7 ") || "Only from bosses, events or dungeons" }), button));
     });
@@ -4588,9 +4643,9 @@
     const runtimeButton = (label, title, handler, color) => {
       const button = themedButton(label, handler, color === "danger" ? "danger" : "primary");
       button.title = title;
-      Object.assign(button.style, { padding: "4px 5px", font: "9px 'Courier New',monospace" });
+      Object.assign(button.style, { padding: "4px 5px", font: "9px var(--gx-font)" });
       if (color === "purple") Object.assign(button.style, { background: "#292342", color: "#d4b9ff", borderColor: "#8b6dcc" });
-      else if (color === "blue") Object.assign(button.style, { background: "#193047", color: "#8fdfff", borderColor: "#4599bb" });
+      else if (color === "blue") Object.assign(button.style, { background: "var(--gx-tint)", color: "var(--gx-lime)", borderColor: "var(--gx-tint-edge)" });
       else if (color === "success") Object.assign(button.style, { background: "#1a2f1a", color: "#8eff8e", borderColor: "#44bb44" });
       return button;
     };
@@ -4608,7 +4663,7 @@
       const disengaged = mode === "headless" && runnerState === "active";
       const starting = mode === "headless" && ["starting", "loading"].includes(runnerState);
       const status = active ? "RUNNING" : standby ? "STANDBY" : explicitlyStopped ? "STOPPED" : disengaged ? "DISENGAGED" : starting ? "STARTING" : "OFFLINE";
-      const statusColor = active ? "#66dd66" : disengaged ? "#ffb454" : starting ? "#8fdfff" : "#898ca3";
+      const statusColor = active ? "#66dd66" : disengaged ? "#ffb454" : starting ? "var(--gx-lime)" : "var(--gx-dim)";
       const lastWatchdog = log.slice().reverse().find((item) => item?.name === member.name);
       const card = make("article", { class: "pi-runtime-card" });
       const title = make("div", { style: { display: "flex", justifyContent: "space-between", gap: "6px", alignItems: "center" } },
@@ -4630,7 +4685,7 @@
   }
 
   const MERCHANT_CONFIG_FIELDS = [
-    { title: "COURIER", fields: [
+    { title: "COURIER", tab: "Courier", fields: [
       { path: "courier.enabled", label: "Enable courier service", type: "boolean", defaultValue: true },
       { path: "courier.autoJoinTrioServer", label: "Join Warrior server", type: "boolean", defaultValue: true },
       { path: "courier.serviceRange", label: "Service range", type: "number", min: 50, max: 1000, step: 10, defaultValue: 350 },
@@ -4641,7 +4696,7 @@
       { path: "courier.personalHpStock", label: "Personal HP stock", type: "number", min: 0, max: 9999, step: 1, defaultValue: 5000 },
       { path: "courier.personalMpStock", label: "Personal MP stock", type: "number", min: 0, max: 9999, step: 1, defaultValue: 5000 },
     ]},
-    { title: "INVENTORY AND PRODUCTION", help: "Opening boxes: he takes them from the bank to Xyn between his other jobs. What comes out is sold, banked or kept by its rule in the Loot window. Plain Fire weapons (+0, rule Bank) are turned into Essence of Fire, 10,000 gold each; anything upgraded is never touched. Better paying players: before he sells something with the rule Sell to a vendor, he looks at the stands in town and sells it to players whose buy orders pay more.", fields: [
+    { title: "INVENTORY AND PRODUCTION", tab: "Inventory", help: "Opening boxes: he takes them from the bank to Xyn between his other jobs. What comes out is sold, banked or kept by its rule in the Loot window. Plain Fire weapons (+0, rule Bank) are turned into Essence of Fire, 10,000 gold each; anything upgraded is never touched. Better paying players: before he sells something with the rule Sell to a vendor, he looks at the stands in town and sells it to players whose buy orders pay more.", fields: [
       { path: "bank.enabled", label: "Enable banking", type: "boolean", defaultValue: true },
       { path: "overflow.enabled", label: "Enable overflow cleanup", type: "boolean", defaultValue: true },
       { path: "production.enabled", label: "Enable production", type: "boolean", defaultValue: true },
@@ -4656,7 +4711,7 @@
       { path: "production.minimumGold", label: "Production minimum gold", type: "number", min: 0, max: 100000000000, step: 1000, defaultValue: 100000 },
       { path: "production.reserveGold", label: "Production reserve gold", type: "number", min: 0, max: 100000000000, step: 1000, defaultValue: 500000 },
     ]},
-    { title: "GATHERING AND OPTIONAL WORK", fields: [
+    { title: "GATHERING AND OPTIONAL WORK", tab: "Jobs", fields: [
       { path: "gathering.enabled", label: "Enable gathering", type: "boolean", defaultValue: true },
       { path: "idle.returnAfterTasks", label: "Return after finite jobs", type: "boolean", defaultValue: true },
       { path: "idle.townAfterCourier", label: "Town after courier delivery", type: "boolean", defaultValue: true },
@@ -4668,7 +4723,7 @@
       { path: "ponty.enabled", label: "Enable Ponty flipping", type: "boolean", defaultValue: false },
       { path: "gathering.preferredSkill", label: "Preferred gathering", type: "select", options: [["auto", "Auto"], ["fishing", "Fishing"], ["mining", "Mining"]], defaultValue: "auto" },
     ]},
-    { title: "GOLDEN DART GUN", ledger: "boss", help: "Uses a gun you already carry. Choose bosses below. Each encounter uses its own gold limit or the default when set to 0. With both limits at 0 the merchant stays home. Shots spend gold and can earn loot, not combat XP.", fields: [
+    { title: "GOLDEN DART GUN", tab: "Dart gun", ledger: "boss", help: "Uses a gun you already carry. Choose bosses below. Each encounter uses its own gold limit or the default when set to 0. With both limits at 0 the merchant stays home. Shots spend gold and can earn loot, not combat XP.", fields: [
       { path: "bossHunt.enabled", label: "Join selected bosses", type: "boolean", defaultValue: false },
       { path: "bossHunt.goldPerBoss", label: "Default gold per encounter", type: "number", min: 0, max: 1000000000, step: 1, defaultValue: 0 },
       { path: "bossHunt.reserveGold", label: "Gold to keep on hand", type: "number", min: 0, max: 100000000000, step: 1, defaultValue: 500000 },
@@ -4678,7 +4733,7 @@
         { path: "bossHunt.limits." + id, label: name + " gold limit", type: "number", min: 0, max: 1000000000, step: 1, defaultValue: 0 },
       ]),
     ]},
-    { title: "MERCHANT LEVELING", ledger: "donation", help: "Donations spend in-game gold. Set a cumulative budget and target level. The merchant checks the current server’s rate and can donate the whole remaining amount at once. Increase the total budget to authorize more. Daily limits reset at midnight UTC.", fields: [
+    { title: "MERCHANT LEVELING", tab: "Leveling", ledger: "donation", help: "Donations spend in-game gold. Set a cumulative budget and target level. The merchant checks the current server’s rate and can donate the whole remaining amount at once. Increase the total budget to authorize more. Daily limits reset at midnight UTC.", fields: [
       { path: "donation.enabled", label: "Donate for XP", type: "boolean", defaultValue: false },
       { path: "donation.targetLevel", label: "Stop at level", type: "number", min: 1, max: 100, step: 1, defaultValue: 60 },
       { path: "donation.goldBudget", label: "Total gold budget (0 disables)", type: "number", min: 0, max: 100000000000, step: 1, defaultValue: 0 },
@@ -5210,7 +5265,7 @@
     return level === -1 || level >= Number(rule?.maxLevel) ? null : [level, row[level]];
   }
   function upgradeCountLine(id, counts, rare = false) {
-    const line = make("div", { style: { fontSize: "9px", color: rare ? "#fbbf24" : "#8ef1ff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } });
+    const line = make("div", { style: { fontSize: "9px", color: rare ? "#fbbf24" : "var(--gx-lime)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } });
     line.dataset.upgradeItem = id;
     line.updateCount = current => {
       const owned = current.get(id);
@@ -5442,14 +5497,14 @@
   }
   function upgradeGoalRender(body, panel, settings) {
     const state = upgradeGoalState, banked = state.source === "bank", choices = banked ? upgradeGoalBanked() : upgradeGoalChoices();
-    const field = { padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" };
+    const field = { padding: "5px 7px", background: "var(--gx-bg)", color: "var(--gx-text)", border: "1px solid var(--gx-edge)", borderRadius: "4px", font: "11px var(--gx-font)" };
     const status = entry(UPGRADE_GOAL_STATUS_KEY)?.value, request = entry(UPGRADE_GOAL_REQUEST_KEY)?.value;
     const running = isObject(status) && !status.finishedAt;
     const waiting = isObject(request) && request.op === "start" && request.id !== status?.id && Date.now() - Number(request.requestedAt) < 600000;
     if (running || waiting || isObject(status)) {
-      const box = make("div", { style: { flexShrink: "0", marginBottom: "10px", padding: "8px 10px", borderRadius: "6px", border: "1px solid " + (running || waiting ? "#51d2e1" : "#343752"), background: "#111326", fontSize: "11px" } });
-      box.append(make("div", { text: waiting && !running ? "Waiting for the Merchant to pick this up..." : running ? status.step || "Working..." : (status.message || "Finished.") + " (" + new Date(Number(status.finishedAt)).toLocaleTimeString() + ")", style: { color: "#8ef1ff", fontWeight: "700" } }));
-      if (running) box.append(make("div", { style: { marginTop: "4px", color: "#e2e8f0" },
+      const box = make("div", { style: { flexShrink: "0", marginBottom: "10px", padding: "8px 10px", borderRadius: "6px", border: "1px solid " + (running || waiting ? "var(--gx-lime)" : "var(--gx-edge)"), background: "var(--gx-card)", fontSize: "11px" } });
+      box.append(make("div", { text: waiting && !running ? "Waiting for the Merchant to pick this up..." : running ? status.step || "Working..." : (status.message || "Finished.") + " (" + new Date(Number(status.finishedAt)).toLocaleTimeString() + ")", style: { color: "var(--gx-lime)", fontWeight: "700" } }));
+      if (running) box.append(make("div", { style: { marginTop: "4px", color: "var(--gx-text)" },
         text: merchantLootItemLabel(status.name) + " +" + status.level + " · done " + status.done + "/" + status.count + " · best so far +" + status.best + " · " + status.bought + (status.banked ? " taken, " : " bought, ") + status.lost + " lost · " + formatNumber(status.spent) + (status.maxGold ? " of " + formatNumber(status.maxGold) : "") + " gold" }));
       body.append(box);
     }
@@ -5468,7 +5523,7 @@
       const query = state.search.trim().toLowerCase();
       grid.replaceChildren(...choices.filter((choice) => !query || (choice.id + " " + choice.label).toLowerCase().includes(query)).map((choice) => {
         const on = choice.id === state.name;
-        const card = make("button", { type: "button", style: { display: "flex", alignItems: "center", gap: "8px", padding: "6px 8px", borderRadius: "5px", cursor: "pointer", textAlign: "left", color: "#e2e8f0", background: on ? "#173d46" : "#111326", border: "1px solid " + (on ? "#51d2e1" : "#343752") } },
+        const card = make("button", { type: "button", style: { display: "flex", alignItems: "center", gap: "8px", padding: "6px 8px", borderRadius: "5px", cursor: "pointer", textAlign: "left", color: "var(--gx-text)", background: on ? "var(--gx-tint)" : "var(--gx-card)", border: "1px solid " + (on ? "var(--gx-lime)" : "var(--gx-edge)") } },
           merchantUpgradeSmallIcon(merchantItemMeta(choice.name || choice.id)?.skin || choice.name || choice.id, 26),
           make("span", {}, make("div", { text: choice.label, style: { fontSize: "11px", fontWeight: "600" } }), make("div", { text: banked ? choice.stock + " in the bank" : formatNumber(choice.price) + " gold", style: { fontSize: "10px", color: "#ffd98a" } })));
         card.addEventListener("click", () => { state.name = choice.id; state.maxGold = null; if (banked) { state.count = 1; state.level = Math.min(choice.top, choice.from + 1); } fill(); show(); });
@@ -5488,7 +5543,7 @@
       count.addEventListener("change", () => { state.count = Math.max(1, Math.min(most, Math.floor(Number(count.value)) || 1)); state.maxGold = null; show(); });
       const limit = make("input", { type: "number", min: "0", step: "10000", value: cap || "", placeholder: "no limit", style: { ...field, width: "120px" } });
       limit.addEventListener("change", () => { state.maxGold = Math.max(0, Math.floor(Number(limit.value)) || 0); });
-      const label = (text, control) => make("label", { style: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "#f0f1fa" } }, make("span", { text }), control);
+      const label = (text, control) => make("label", { style: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--gx-text)" } }, make("span", { text }), control);
       const high = banked ? -1 : estimate.used.findIndex((step) => step.name === "High"), rule = (settings.production?.upgradeRules || []).find((entry) => entry?.name === (choice.name || choice.id));
       const percent = (chance) => (chance >= 0.1 ? Math.round(chance * 100) : Math.round(chance * 1000) / 10) + "%";
       const lines = banked ? ["Chance for a piece to arrive at +" + state.level + ": " + percent(estimate.arrive) + ". A piece that fails is destroyed." + (state.count > 1 ? " On average " + (Math.round(estimate.arrive * state.count * 10) / 10) + " of " + state.count + " make it." : ""),
@@ -5498,7 +5553,7 @@
       form.replaceChildren(
         make("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 16px", marginBottom: "8px" } },
           make("strong", { text: choice.label, style: { color: "#ffd98a" } }), label("Goal", level), label("How many", count), label("Stop after spending", limit)),
-        ...lines.map((text, index) => make("div", { text, style: { fontSize: "11px", color: index === 2 ? "#fbbf24" : "#9aa3b2", marginBottom: "3px" } })),
+        ...lines.map((text, index) => make("div", { text, style: { fontSize: "11px", color: index === 2 ? "#fbbf24" : "var(--gx-dim)", marginBottom: "3px" } })),
         make("div", { style: { display: "flex", gap: "8px", marginTop: "8px" } },
           ...(running ? [themedButton("STOP", () => void upgradeGoalSend(panel, { op: "stop" }), "danger")] : []),
           ...(running ? [] : [themedButton("🔨 START", () => void upgradeGoalSend(panel, { op: "start", name: choice.name || choice.id, ...(banked ? { banked: true, from: choice.from } : {}), level: state.level, count: state.count, maxGold: Math.max(0, Math.floor(Number(limit.value)) || 0) }), "primary")])));
@@ -5660,7 +5715,7 @@
       statScrollRender(body, panel, context.settings);
     } else if (merchantUpgradeTab === "rules") {
       const presetBar = make("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", marginBottom: "10px" } });
-      presetBar.append(make("span", { text: "Quick Add:", style: { color: "#898ca3", fontSize: "10px" } }));
+      presetBar.append(make("span", { text: "Quick Add:", style: { color: "var(--gx-dim)", fontSize: "10px" } }));
       const addPreset = (label, itemsMap) => {
         let added = 0;
         Object.entries(itemsMap).forEach(([id, maxLv]) => {
@@ -5693,8 +5748,8 @@
       smart.addEventListener("change", () => { draft.smart = smart.checked; settingsDirty = true; });
       body.append(presetBar, make("label", { style: { display: "flex", alignItems: "center", gap: "8px", flexShrink: "0", marginBottom: "10px", cursor: "pointer" },
         title: "A piece is handed over once it reaches its target or the Merchant cannot take it further. The replaced piece comes back on the next pickup." },
-        smart, make("span", { text: "Smart upgrades: bring finished pieces to the character wearing a lower level of the same item", style: { fontSize: "11px", color: "#f0f1fa" } })));
-      const allowRow = make("div", { class: "m3-upgrade-allow", style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 10px", flexShrink: "0", marginBottom: "10px", fontSize: "11px", color: "#f0f1fa" } });
+        smart, make("span", { text: "Smart upgrades: bring finished pieces to the character wearing a lower level of the same item", style: { fontSize: "11px", color: "var(--gx-text)" } })));
+      const allowRow = make("div", { class: "m3-upgrade-allow", style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 10px", flexShrink: "0", marginBottom: "10px", fontSize: "11px", color: "var(--gx-text)" } });
       const allow = (label, title, holder, key) => {
         const box = make("input", { type: "checkbox", checked: Boolean(holder[key]) });
         box.addEventListener("change", () => { holder[key] = box.checked; settingsDirty = true; renderActive(panel); });
@@ -5703,7 +5758,7 @@
       allow("Rare Upgrade Scrolls", "Allow Rare Upgrade Scrolls where the item needs one, or where a High one is under Min % and a Rare one is not. Missing ones are bought for 1.6M each, with gold from the bank. Legendary and Ultimate scrolls are never used.", draft.policy, "allowRareScroll");
       allow("Rare Compound Scrolls", "Allow compounds that need a Rare Compound Scroll. Missing ones are bought for 9.2M each, with gold from the bank. Legendary scrolls are never used.", draft.policy, "allowRareCompoundScroll");
       MERCHANT_OFFERINGS.forEach(([id, label]) => allow(label, label + ": may be used on upgrades and compounds. Taken from the bag or bank" + (id === "offeringp" ? "; a few are bought from Ponty for rare gear on the list." : ", never bought."), draft.policy.offerings, id));
-      allowRow.prepend(make("span", { text: "Allow:", style: { color: "#898ca3" } }));
+      allowRow.prepend(make("span", { text: "Allow:", style: { color: "var(--gx-dim)" } }));
       body.append(allowRow);
       const rulesScroll = make("div", { class: "m3-upgrade-rules", style: { flex: "0 1 auto", maxHeight: "48%", overflowY: "auto", paddingRight: "4px", marginBottom: "8px" } });
       rulesScroll.append(
@@ -5713,8 +5768,8 @@
       body.append(rulesScroll);
 
       const addSection = make("div", { class: "m3-upgrade-section", style: { flex: "1", minHeight: "140px", display: "flex", flexDirection: "column", marginTop: "0", paddingTop: "8px" } }, make("div", { class: "m3-upgrade-title", text: "Add Item" }));
-      const searchInput = make("input", { type: "text", value: merchantUpgradeAddSearch, placeholder: "Search all upgradeable / compoundable items...", style: { width: "100%", flexShrink: "0", padding: "6px 8px", marginBottom: "6px", background: "#141628", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" } });
-      const resultsBox = make("div", { class: "m3-upgrade-results", style: { flex: "1", minHeight: "100px", overflowY: "auto", border: "1px solid #2d3048", borderRadius: "4px", background: "#0d0f1d", padding: "4px" } });
+      const searchInput = make("input", { type: "text", value: merchantUpgradeAddSearch, placeholder: "Search all upgradeable / compoundable items...", style: { width: "100%", flexShrink: "0", padding: "6px 8px", marginBottom: "6px", background: "var(--gx-card)", color: "var(--gx-text)", border: "1px solid var(--gx-edge)", borderRadius: "4px", font: "11px var(--gx-font)" } });
+      const resultsBox = make("div", { class: "m3-upgrade-results", style: { flex: "1", minHeight: "100px", overflowY: "auto", border: "1px solid var(--gx-edge)", borderRadius: "4px", background: "var(--gx-bg)", padding: "4px" } });
       const existingIds = new Set([...draft.upgrade, ...draft.compound].map((r) => String(r?.name || "")));
       const allEligible = (Array.isArray(trioGameData.items) ? trioGameData.items : [])
         .map((item) => merchantItemMeta(item?.id))
@@ -5725,16 +5780,16 @@
         const q = merchantUpgradeAddSearch.trim().toLowerCase();
         const matches = allEligible.filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)).slice(0, 120);
         if (!matches.length) {
-          resultsBox.append(make("div", { text: q ? ([...existingIds].some((id) => id.includes(q) || merchantLootItemLabel(id).toLowerCase().includes(q)) ? "Already in the list above." : "No matching items found.") : "All eligible items are already listed.", style: { color: "#777b93", padding: "6px", fontSize: "10px" } }));
+          resultsBox.append(make("div", { text: q ? ([...existingIds].some((id) => id.includes(q) || merchantLootItemLabel(id).toLowerCase().includes(q)) ? "Already in the list above." : "No matching items found.") : "All eligible items are already listed.", style: { color: "var(--gx-dim)", padding: "6px", fontSize: "10px" } }));
           return;
         }
         matches.forEach((m) => {
-          const itemRow = make("div", { style: { display: "flex", alignItems: "center", gap: "8px", padding: "3px 6px", borderBottom: "1px solid #1d2033" } });
+          const itemRow = make("div", { style: { display: "flex", alignItems: "center", gap: "8px", padding: "3px 6px", borderBottom: "1px solid var(--gx-edge)" } });
           itemRow.append(merchantUpgradeSmallIcon(m.skin, 20));
           const info = make("div", { style: { flex: "1", minWidth: "0" } });
-          info.append(make("div", { text: m.name + (m.gradeAtZero >= 2 ? "  ⚠ Rare@+0" : ""), style: { fontSize: "11px", color: m.gradeAtZero >= 2 ? "#fbbf24" : "#e2e8f0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }, title: m.id }));
+          info.append(make("div", { text: m.name + (m.gradeAtZero >= 2 ? "  ⚠ Rare@+0" : ""), style: { fontSize: "11px", color: m.gradeAtZero >= 2 ? "#fbbf24" : "var(--gx-text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }, title: m.id }));
           info.append(upgradeCountLine(m.id, ownedCounts));
-          const kindTag = make("span", { text: m.kind === "compound" ? "C" : "U", style: { fontSize: "10px", padding: "1px 5px", borderRadius: "3px", border: "1px solid " + (m.kind === "compound" ? "#b991ff" : "#51d2e1"), color: m.kind === "compound" ? "#d8b4fe" : "#8ef1ff" } });
+          const kindTag = make("span", { text: m.kind === "compound" ? "C" : "U", style: { fontSize: "10px", padding: "1px 5px", borderRadius: "3px", border: "1px solid " + (m.kind === "compound" ? "#b991ff" : "var(--gx-lime)"), color: m.kind === "compound" ? "#d8b4fe" : "var(--gx-lime)" } });
           const addBtn = make("button", { type: "button", class: "m3-production-add", text: "+ Add" });
           Object.assign(addBtn.style, { margin: "0", padding: "2px 8px", fontSize: "10px" });
           addBtn.addEventListener("click", () => {
@@ -5752,20 +5807,20 @@
       const p = draft.policy;
       const grid = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" } });
       const fieldCard = (title, help, input) => {
-        const card = make("label", { style: { display: "flex", flexDirection: "column", gap: "4px", padding: "8px 10px", border: "1px solid #2d3048", borderRadius: "6px", background: "#111326" } });
-        card.append(make("span", { text: title, style: { color: "#8ef1ff", fontSize: "11px", fontWeight: "700" } }), input, make("span", { text: help, style: { color: "#898ca3", fontSize: "9px", lineHeight: "1.35" } }));
+        const card = make("label", { style: { display: "flex", flexDirection: "column", gap: "4px", padding: "8px 10px", border: "1px solid var(--gx-edge)", borderRadius: "6px", background: "var(--gx-card)" } });
+        card.append(make("span", { text: title, style: { color: "var(--gx-lime)", fontSize: "11px", fontWeight: "700" } }), input, make("span", { text: help, style: { color: "var(--gx-dim)", fontSize: "9px", lineHeight: "1.35" } }));
         return card;
       };
       const mkNum = (val, min, max, onChange) => {
-        const inp = make("input", { type: "number", min: String(min), max: String(max), value: String(val), style: { width: "100%", padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" } });
+        const inp = make("input", { type: "number", min: String(min), max: String(max), value: String(val), style: { width: "100%", padding: "5px 7px", background: "var(--gx-bg)", color: "var(--gx-text)", border: "1px solid var(--gx-edge)", borderRadius: "4px", font: "11px var(--gx-font)" } });
         inp.addEventListener("input", () => { onChange(inp.value); settingsDirty = true; });
         return inp;
       };
-      const upgMinInp = make("input", { type: "text", value: merchantUpgradeScrollMapToText(p.upgradeMinScroll), placeholder: "e.g. 5:2", style: { width: "100%", padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" } });
+      const upgMinInp = make("input", { type: "text", value: merchantUpgradeScrollMapToText(p.upgradeMinScroll), placeholder: "e.g. 5:2", style: { width: "100%", padding: "5px 7px", background: "var(--gx-bg)", color: "var(--gx-text)", border: "1px solid var(--gx-edge)", borderRadius: "4px", font: "11px var(--gx-font)" } });
       upgMinInp.addEventListener("input", () => { p.upgradeMinScroll = merchantUpgradeTextToScrollMap(upgMinInp.value); settingsDirty = true; });
-      const cmpMinInp = make("input", { type: "text", value: merchantUpgradeScrollMapToText(p.compoundMinScroll), placeholder: "e.g. 2:1", style: { width: "100%", padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" } });
+      const cmpMinInp = make("input", { type: "text", value: merchantUpgradeScrollMapToText(p.compoundMinScroll), placeholder: "e.g. 2:1", style: { width: "100%", padding: "5px 7px", background: "var(--gx-bg)", color: "var(--gx-text)", border: "1px solid var(--gx-edge)", borderRadius: "4px", font: "11px var(--gx-font)" } });
       cmpMinInp.addEventListener("input", () => { p.compoundMinScroll = merchantUpgradeTextToScrollMap(cmpMinInp.value); settingsDirty = true; });
-      const slotSel = make("select", { style: { width: "100%", padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" } });
+      const slotSel = make("select", { style: { width: "100%", padding: "5px 7px", background: "var(--gx-bg)", color: "var(--gx-text)", border: "1px solid var(--gx-edge)", borderRadius: "4px", font: "11px var(--gx-font)" } });
       [["calibration", "Use the lucky slot"], ["off", "Off: upgrade items where they lie"]].forEach(([v, l]) => slotSel.append(make("option", { value: v, text: l })));
       slotSel.value = p.slotMode === "off" ? "off" : "calibration";
       slotSel.addEventListener("change", () => { p.slotMode = slotSel.value; settingsDirty = true; });
@@ -5798,17 +5853,17 @@
         const rate = att > 0 ? ((100 * suc) / att).toFixed(1) + "%" : "-";
         return `${dt} ${statusMark} · ${suc}/${att} (${rate}) · ${formatNumber(r.goldSpent || 0)} gold`;
       };
-      const metricRow = (label, value, color = "#e2e8f0") => make("div", {
+      const metricRow = (label, value, color = "var(--gx-text)") => make("div", {
         style: {
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
           gap: "8px",
           padding: "3px 0",
-          borderBottom: "1px solid #1e2133",
+          borderBottom: "1px solid var(--gx-edge)",
           fontSize: "11px",
         },
-      }, make("span", { text: label, style: { color: "#9aa3b2" } }), make("span", { text: String(value), style: { color, fontWeight: "600" } }));
+      }, make("span", { text: label, style: { color: "var(--gx-dim)" } }), make("span", { text: String(value), style: { color, fontWeight: "600" } }));
 
       const runsSec = make("div", { class: "m3-upgrade-section" }, make("div", { class: "m3-upgrade-title", text: `Saved Runs (${runStore.runs.length + (runStore.active ? 1 : 0)})` }));
       const validSelection = merchantUpgradeSelectedRunId === "__all__" || allRunEntries.some((x) => x.id === merchantUpgradeSelectedRunId);
@@ -5821,9 +5876,9 @@
             width: "100%",
             padding: "5px 8px",
             borderRadius: "4px",
-            border: "1px solid #3c425f",
-            background: "#0d0f1d",
-            color: "#e2e8f0",
+            border: "1px solid var(--gx-edge)",
+            background: "var(--gx-bg)",
+            color: "var(--gx-text)",
             fontSize: "11px",
           },
         });
@@ -5872,7 +5927,7 @@
       [
         ["success", vSuccess, "#4ade80", "#142619", "#245432"],
         ["failed", vFail, "#f87171", "#2b1616", "#5c2626"],
-        ["rate", fmtPct(vSuccess, vAttempts), "#cbd5e1", "#1a1d2b", "#343752"],
+        ["rate", fmtPct(vSuccess, vAttempts), "#cbd5e1", "var(--gx-card)", "var(--gx-edge)"],
       ].forEach(([lbl, val, col, bg, bd]) => {
         kpi.append(make("div", { style: { padding: "8px 6px", border: `1px solid ${bd}`, borderRadius: "6px", background: bg, textAlign: "center" } },
           make("div", { text: String(val), style: { fontSize: "18px", fontWeight: "700", color: col, lineHeight: "1.1" } }),
@@ -5880,7 +5935,7 @@
       });
       sSec.append(
         kpi,
-        metricRow("Last 20 rate", last20Rate, last20.length ? "#8ef1ff" : "#777b93"),
+        metricRow("Last 20 rate", last20Rate, last20.length ? "var(--gx-lime)" : "var(--gx-dim)"),
         isCumulative ? metricRow("Current streak", st?.streak || 0, (st?.streak || 0) > 0 ? "#4ade80" : (st?.streak || 0) < 0 ? "#f87171" : "#cbd5e1") : null,
         isCumulative ? metricRow("Best win / worst fail streak", `${st?.bestStreak || 0} / ${st?.worstStreak || 0}`) : null,
         isCumulative ? metricRow("Items reached max", st?.maxed || 0, "#fbbf24") : null,
@@ -5906,7 +5961,7 @@
         isCumulative ? metricRow("Gold per maxed item", (st?.maxed || 0) > 0 ? formatNumber(Math.round(vGold / st.maxed)) : "—") : null,
         isCumulative ? metricRow("Bank trips", st?.bankTrips || 0) : null,
         metricRow("Gold on hand", goldOnHand > 0 ? formatNumber(goldOnHand) : "—", "#fde68a"),
-        isCumulative ? metricRow("Materials used", scrollEntries.length ? scrollEntries.map(([id, c]) => `${merchantLootItemLabel(id)}: ${formatNumber(c)}`).join(" · ") : "—", "#8ef1ff") : null,
+        isCumulative ? metricRow("Materials used", scrollEntries.length ? scrollEntries.map(([id, c]) => `${merchantLootItemLabel(id)}: ${formatNumber(c)}`).join(" · ") : "—", "var(--gx-lime)") : null,
       );
       body.append(econSec);
 
@@ -5927,7 +5982,7 @@
       if (byLvUpg.length || byLvCmp.length) {
         const blSec = make("div", { class: "m3-upgrade-section" }, make("div", { class: "m3-upgrade-title", text: "By Level" }));
         byLvUpg.sort((a, b) => Number(a[0]) - Number(b[0])).forEach(([lv, d]) => {
-          blSec.append(metricRow(`Upgrade +${lv} → +${Number(lv) + 1}`, `${d.s || 0}/${d.a || 0} (${fmtPct(d.s || 0, d.a || 0)})`, "#8ef1ff"));
+          blSec.append(metricRow(`Upgrade +${lv} → +${Number(lv) + 1}`, `${d.s || 0}/${d.a || 0} (${fmtPct(d.s || 0, d.a || 0)})`, "var(--gx-lime)"));
         });
         byLvCmp.sort((a, b) => Number(a[0]) - Number(b[0])).forEach(([lv, d]) => {
           blSec.append(metricRow(`Compound +${lv} → +${Number(lv) + 1}`, `${d.s || 0}/${d.a || 0} (${fmtPct(d.s || 0, d.a || 0)})`, "#d4b9ff"));
@@ -5945,13 +6000,13 @@
               gridTemplateColumns: "62px 1fr auto",
               gap: "8px",
               padding: "2px 0",
-              borderBottom: "1px solid #1e2133",
+              borderBottom: "1px solid var(--gx-edge)",
               fontSize: "10px",
               alignItems: "center",
             },
           },
-          make("span", { text: ts, style: { color: "#777b93" } }),
-          make("span", { text: `${merchantLootItemLabel(h.n)} +${h.l} → +${Number(h.l) + 1} (${h.k || "upgrade"})`, style: { color: "#e2e8f0" } }),
+          make("span", { text: ts, style: { color: "var(--gx-dim)" } }),
+          make("span", { text: `${merchantLootItemLabel(h.n)} +${h.l} → +${Number(h.l) + 1} (${h.k || "upgrade"})`, style: { color: "var(--gx-text)" } }),
           make("span", { text: h.ok ? "SUCCESS" : "FAIL", style: { color: h.ok ? "#4ade80" : "#f87171", fontWeight: "700" } }));
           hSec.append(row);
         });
@@ -6240,14 +6295,14 @@
     const held = (part) => stock.get(part.name + "+" + part.level) || 0;
     const possible = (recipe) => Math.min(...recipe.parts.map((part) => (vendorPrice(part) ? 9999 : Math.floor(held(part) / part.q))));
     const costOf = (recipe, count) => recipe.parts.reduce((sum, part) => sum + vendorPrice(part) * Math.max(0, part.q * count - held(part)), recipe.cost * count);
-    const field = { padding: "5px 7px", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "11px 'Courier New', monospace" };
+    const field = { padding: "5px 7px", background: "var(--gx-bg)", color: "var(--gx-text)", border: "1px solid var(--gx-edge)", borderRadius: "4px", font: "11px var(--gx-font)" };
 
     const status = entry(LEO_CRAFT_STATUS_KEY)?.value, request = entry(LEO_CRAFT_REQUEST_KEY)?.value;
     const waiting = isObject(request) && request.op === "start" && request.id !== status?.id && Date.now() - Number(request.requestedAt) < 600000;
     const running = isObject(status) && !status.finishedAt;
     if (waiting || isObject(status)) {
-      const box = make("div", { style: { flexShrink: "0", margin: "10px 12px 0", padding: "8px 10px", borderRadius: "6px", border: "1px solid " + (waiting || running ? "#51d2e1" : "#343752"), background: "#111326", fontSize: "11px", maxHeight: "30%", overflowY: "auto" } });
-      box.append(make("div", { text: waiting ? "Waiting for the Merchant to pick this up..." : running ? status.step || "Working..." : (status.message || "Finished.") + " (" + new Date(Number(status.finishedAt)).toLocaleTimeString() + ")", style: { color: "#8ef1ff", fontWeight: "700" } }));
+      const box = make("div", { style: { flexShrink: "0", margin: "10px 12px 0", padding: "8px 10px", borderRadius: "6px", border: "1px solid " + (waiting || running ? "var(--gx-lime)" : "var(--gx-edge)"), background: "var(--gx-card)", fontSize: "11px", maxHeight: "30%", overflowY: "auto" } });
+      box.append(make("div", { text: waiting ? "Waiting for the Merchant to pick this up..." : running ? status.step || "Working..." : (status.message || "Finished.") + " (" + new Date(Number(status.finishedAt)).toLocaleTimeString() + ")", style: { color: "var(--gx-lime)", fontWeight: "700" } }));
       if (!waiting) (status.items || []).forEach((item) => box.append(make("div", { style: { display: "flex", justifyContent: "space-between", gap: "10px", padding: "2px 0" } },
         make("span", { text: merchantLootItemLabel(item.name) }),
         make("span", { text: [item.note, item.count ? item.done + "/" + item.count : item.done + " made"].filter(Boolean).join(" · "), style: { color: item.note ? "#fbbf24" : "#8eff8e", textAlign: "right" } }))));
@@ -6257,10 +6312,10 @@
     const search = make("input", { type: "text", value: state.search, placeholder: "Search items or materials...", style: { ...field, flex: "1", minWidth: "0" } });
     const ready = make("input", { type: "checkbox", checked: state.ready });
     content.append(make("div", { style: { display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px 8px", flexShrink: "0" } }, search,
-      make("label", { style: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "#f0f1fa", cursor: "pointer", whiteSpace: "nowrap" } }, ready, make("span", { text: "Only what I have materials for" }))));
+      make("label", { style: { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--gx-text)", cursor: "pointer", whiteSpace: "nowrap" } }, ready, make("span", { text: "Only what I have materials for" }))));
 
-    const list = make("div", { style: { flex: "1 1 auto", minHeight: "80px", overflowY: "auto", margin: "0 12px", border: "1px solid #2d3048", borderRadius: "4px", background: "#0d0f1d" } });
-    const total = make("span", { style: { fontSize: "11px", color: "#9aa3b2" } });
+    const list = make("div", { style: { flex: "1 1 auto", minHeight: "80px", overflowY: "auto", margin: "0 12px", border: "1px solid var(--gx-edge)", borderRadius: "4px", background: "var(--gx-bg)" } });
+    const total = make("span", { style: { fontSize: "11px", color: "var(--gx-dim)" } });
     const go = themedButton("", () => {
       const items = [...picked].map(([name, count]) => ({ name, count: count === "max" ? 0 : Math.max(1, Math.floor(Number(count)) || 1) }));
       if (!items.length) return;
@@ -6276,7 +6331,7 @@
     };
     const row = (recipe) => {
       const can = possible(recipe), selected = picked.has(recipe.id);
-      const node = make("div", { style: { display: "grid", gridTemplateColumns: "18px 26px minmax(0,1fr) auto", alignItems: "center", gap: "8px", padding: "6px 8px", borderBottom: "1px solid #1d2033", cursor: "pointer", background: selected ? "rgba(23, 61, 70, 0.55)" : "" } });
+      const node = make("div", { style: { display: "grid", gridTemplateColumns: "18px 26px minmax(0,1fr) auto", alignItems: "center", gap: "8px", padding: "6px 8px", borderBottom: "1px solid var(--gx-edge)", cursor: "pointer", background: selected ? "rgba(23, 61, 70, 0.55)" : "" } });
       const materials = make("div", { style: { fontSize: "10px", lineHeight: "1.5" } });
       recipe.parts.forEach((part, index) => {
         const have = held(part), buys = have < part.q && vendorPrice(part);
@@ -6291,9 +6346,9 @@
         all.title = "As many as the materials allow";
         controls.append(amount, all);
         controls.addEventListener("click", (event) => event.stopPropagation());
-      } else controls.append(make("span", { text: can ? "can make " + formatNumber(can) : "missing materials", style: { fontSize: "10px", color: can ? "#8ef1ff" : "#777b93" } }));
-      node.append(make("span", { text: selected ? "☑" : "☐", style: { fontSize: "15px", color: selected ? "#8ef1ff" : "#777b93" } }), merchantUpgradeSmallIcon(merchantItemMeta(recipe.id)?.skin || recipe.id, 24),
-        make("div", { style: { minWidth: "0" } }, make("div", { style: { fontSize: "12px", fontWeight: "600", color: "#e2e8f0" } }, make("span", { text: recipe.label }),
+      } else controls.append(make("span", { text: can ? "can make " + formatNumber(can) : "missing materials", style: { fontSize: "10px", color: can ? "var(--gx-lime)" : "var(--gx-dim)" } }));
+      node.append(make("span", { text: selected ? "☑" : "☐", style: { fontSize: "15px", color: selected ? "var(--gx-lime)" : "var(--gx-dim)" } }), merchantUpgradeSmallIcon(merchantItemMeta(recipe.id)?.skin || recipe.id, 24),
+        make("div", { style: { minWidth: "0" } }, make("div", { style: { fontSize: "12px", fontWeight: "600", color: "var(--gx-text)" } }, make("span", { text: recipe.label }),
           make("span", { text: recipe.cost ? "  " + formatNumber(recipe.cost) + " gold each" : "", style: { fontSize: "10px", fontWeight: "400", color: "#ffd98a" } })), materials), controls);
       node.addEventListener("click", () => { if (picked.has(recipe.id)) picked.delete(recipe.id); else picked.set(recipe.id, 1); node.replaceWith(row(recipe)); update(); });
       return node;
@@ -6304,7 +6359,7 @@
       const shown = recipes.filter((recipe) => picked.has(recipe.id) || ((!state.ready || possible(recipe) > 0) &&
         (!query || [recipe.id, recipe.label, ...recipe.parts.flatMap((part) => [part.name, merchantLootItemLabel(part.name)])].some((text) => text.toLowerCase().includes(query))))).sort((a, b) => rank(a) - rank(b));
       list.replaceChildren(...shown.map(row));
-      if (!shown.length) list.append(make("div", { text: !recipes.length ? "Leo's recipes are not available yet. Restart the bots once, then reload this page." : "No recipes match.", style: { color: "#777b93", padding: "10px", fontSize: "11px" } }));
+      if (!shown.length) list.append(make("div", { text: !recipes.length ? "Leo's recipes are not available yet. Restart the bots once, then reload this page." : "No recipes match.", style: { color: "var(--gx-dim)", padding: "10px", fontSize: "11px" } }));
       list.scrollTop = state.scroll;
     };
     search.addEventListener("input", () => { state.search = search.value; state.scroll = 0; fill(); });
@@ -6316,7 +6371,7 @@
     limit.addEventListener("input", () => { state.maxGold = limit.value; update(); });
     const leftovers = make("input", { type: "checkbox", checked: state.returnLeftovers });
     leftovers.addEventListener("change", () => { state.returnLeftovers = leftovers.checked; });
-    const label = { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "#f0f1fa" };
+    const label = { display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--gx-text)" };
     content.append(make("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 14px", padding: "10px 24px 14px 12px", flexShrink: "0" } },
       make("label", { style: label }, make("span", { text: "Max gold" }), limit),
       make("label", { style: { ...label, cursor: "pointer" } }, leftovers, make("span", { text: "Put leftover materials back" })),
@@ -6355,8 +6410,8 @@
         gap: "6px",
         flexShrink: "0",
         padding: "8px 12px 6px",
-        borderBottom: "1px solid #2d3048",
-        background: "#111322",
+        borderBottom: "1px solid var(--gx-edge)",
+        background: "var(--gx-card)",
       },
     });
     const makeTabBtn = (id, label) => {
@@ -6370,9 +6425,9 @@
           fontSize: "11px",
           fontWeight: active ? "700" : "500",
           cursor: "pointer",
-          background: active ? "#173d46" : "#151829",
-          color: active ? "#8ef1ff" : "#9aa3b2",
-          border: "1px solid " + (active ? "#51d2e1" : "#343752"),
+          background: active ? "var(--gx-tint)" : "var(--gx-card)",
+          color: active ? "var(--gx-lime)" : "var(--gx-dim)",
+          border: "1px solid " + (active ? "var(--gx-lime)" : "var(--gx-edge)"),
         },
       });
       b.addEventListener("click", () => {
@@ -6408,8 +6463,8 @@
           gap: "8px",
           flexShrink: "0",
           padding: "8px 22px 16px 12px",
-          borderTop: "1px solid #343752",
-          background: "#0d0d1a",
+          borderTop: "1px solid var(--gx-edge)",
+          background: "var(--gx-bg)",
           boxSizing: "border-box",
           marginTop: "0",
         },
@@ -6426,14 +6481,14 @@
           padding: "8px 10px",
           marginBottom: "8px",
           borderRadius: "6px",
-          border: "1px solid #343752",
-          background: "#111326",
+          border: "1px solid var(--gx-edge)",
+          background: "var(--gx-card)",
         },
       });
       const head = make("div", {
         style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "5px" },
       },
-      make("span", { text: `${batch.targetChar} · from ${batch.source}`, style: { fontSize: "12px", fontWeight: "700", color: "#8ef1ff" } }));
+      make("span", { text: `${batch.targetChar} · from ${batch.source}`, style: { fontSize: "12px", fontWeight: "700", color: "var(--gx-lime)" } }));
       if (onRemove) {
         const rm = make("button", {
           type: "button",
@@ -6447,12 +6502,12 @@
       card.append(head);
       (batch.items || []).forEach((it) => {
         card.append(make("div", {
-          style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "2px 0", borderTop: "1px solid #1e2133", fontSize: "11px" },
+          style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "2px 0", borderTop: "1px solid var(--gx-edge)", fontSize: "11px" },
         },
-        make("span", { style: { display: "inline-flex", alignItems: "center", gap: "6px", color: "#e2e8f0" } },
+        make("span", { style: { display: "inline-flex", alignItems: "center", gap: "6px", color: "var(--gx-text)" } },
           merchantUpgradeSmallIcon(merchantItemMeta(it.name)?.skin || it.name, 20),
           make("span", { text: merchantLootItemLabel(it.name) + (it.level ? ` +${it.level}` : "") + (it.q > 1 ? ` ×${it.q}` : "") + (it.tab ? ` (${it.tab})` : "") })),
-        make("span", { text: `→ ${it.targetSlot || "bag"}`, style: { color: it.targetSlot ? "#ffd98a" : "#898ca3", fontWeight: "700", fontSize: "10px" } })));
+        make("span", { text: `→ ${it.targetSlot || "bag"}`, style: { color: it.targetSlot ? "#ffd98a" : "var(--gx-dim)", fontWeight: "700", fontSize: "10px" } })));
       });
       return card;
     };
@@ -6540,9 +6595,9 @@
           borderRadius: "999px",
           fontSize: "10px",
           fontWeight: active ? "700" : "500",
-          color: active ? "#ffd98a" : done ? "#8eff8e" : "#898ca3",
-          border: "1px solid " + (active ? "#ccaa22" : done ? "#2f6b36" : "#343752"),
-          background: active ? "rgba(74, 53, 24, 0.55)" : done ? "rgba(22, 60, 28, 0.45)" : "#111326",
+          color: active ? "#ffd98a" : done ? "#8eff8e" : "var(--gx-dim)",
+          border: "1px solid " + (active ? "#ccaa22" : done ? "#2f6b36" : "var(--gx-edge)"),
+          background: active ? "rgba(74, 53, 24, 0.55)" : done ? "rgba(22, 60, 28, 0.45)" : "var(--gx-card)",
         },
       }));
     });
@@ -6571,16 +6626,16 @@
             padding: "28px 16px",
             borderRadius: "8px",
             cursor: "pointer",
-            background: "#111326",
-            border: "2px solid #343752",
-            color: "#e2e8f0",
+            background: "var(--gx-card)",
+            border: "2px solid var(--gx-edge)",
+            color: "var(--gx-text)",
           },
         },
         make("span", { text: icon, style: { fontSize: "28px" } }),
         make("span", { text: title, style: { fontSize: "15px", fontWeight: "700" } }),
-        make("span", { text: subtitle, style: { fontSize: "10px", color: "#9aa3b2" } }));
+        make("span", { text: subtitle, style: { fontSize: "10px", color: "var(--gx-dim)" } }));
         card.addEventListener("mouseenter", () => { card.style.borderColor = "#d6a844"; card.style.background = "rgba(74, 53, 24, 0.45)"; });
-        card.addEventListener("mouseleave", () => { card.style.borderColor = "#343752"; card.style.background = "#111326"; });
+        card.addEventListener("mouseleave", () => { card.style.borderColor = "var(--gx-edge)"; card.style.background = "var(--gx-card)"; });
         card.addEventListener("click", () => {
           merchantDeliverState.source = key;
           merchantDeliverState.selectedKeys = new Set();
@@ -6610,9 +6665,9 @@
           padding: "6px 8px",
           margin: "8px 0 10px",
           borderRadius: "4px",
-          border: "1px solid #3c425f",
-          background: "#0d0f1d",
-          color: "#e2e8f0",
+          border: "1px solid var(--gx-edge)",
+          background: "var(--gx-bg)",
+          color: "var(--gx-text)",
           fontSize: "11px",
         },
       });
@@ -6626,7 +6681,7 @@
       body.append(search);
       const grid = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))", gap: "6px" } });
       if (!visible.length) {
-        grid.append(make("div", { text: "No matching items found.", style: { color: "#898ca3", padding: "12px", fontSize: "11px" } }));
+        grid.append(make("div", { text: "No matching items found.", style: { color: "var(--gx-dim)", padding: "12px", fontSize: "11px" } }));
       } else {
         visible.forEach((it) => {
           const checked = merchantDeliverState.selectedKeys.has(it.key);
@@ -6640,15 +6695,15 @@
               borderRadius: "6px",
               cursor: "pointer",
               textAlign: "left",
-              background: checked ? "rgba(74, 53, 24, 0.55)" : "#111326",
-              border: "1px solid " + (checked ? "#d6a844" : "#2d3048"),
-              color: checked ? "#ffd98a" : "#e2e8f0",
+              background: checked ? "rgba(74, 53, 24, 0.55)" : "var(--gx-card)",
+              border: "1px solid " + (checked ? "#d6a844" : "var(--gx-edge)"),
+              color: checked ? "#ffd98a" : "var(--gx-text)",
             },
           },
           merchantUpgradeSmallIcon(merchantItemMeta(it.name)?.skin || it.name, 26),
           make("span", { style: { display: "flex", flexDirection: "column", minWidth: "0", flex: "1" } },
             make("span", { text: merchantLootItemLabel(it.name) + (it.level ? ` +${it.level}` : ""), style: { fontSize: "11px", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }),
-            make("span", { text: `${it.q > 1 ? "×" + it.q + " · " : ""}${it.tab}${it.locked ? " · locked" : ""}`, style: { fontSize: "9px", color: "#898ca3" } }),
+            make("span", { text: `${it.q > 1 ? "×" + it.q + " · " : ""}${it.tab}${it.locked ? " · locked" : ""}`, style: { fontSize: "9px", color: "var(--gx-dim)" } }),
           ),
           make("span", { text: checked ? "✓" : "", style: { color: "#ffd98a", fontWeight: "800", fontSize: "12px", width: "12px" } }));
           card.addEventListener("click", () => {
@@ -6695,16 +6750,16 @@
             padding: "20px 12px",
             borderRadius: "8px",
             cursor: "pointer",
-            background: "#111326",
-            border: "2px solid #343752",
-            color: "#e2e8f0",
+            background: "var(--gx-card)",
+            border: "2px solid var(--gx-edge)",
+            color: "var(--gx-text)",
           },
         },
         make("span", { text: member.role, style: { fontSize: "10px", fontWeight: "700", color: member.color, letterSpacing: "0.5px" } }),
         make("span", { text: member.name, style: { fontSize: "14px", fontWeight: "700" } }),
-        make("span", { text: `Lv.${lvl}`, style: { fontSize: "10px", color: "#9aa3b2" } }));
+        make("span", { text: `Lv.${lvl}`, style: { fontSize: "10px", color: "var(--gx-dim)" } }));
         card.addEventListener("mouseenter", () => { card.style.borderColor = "#d6a844"; card.style.background = "rgba(74, 53, 24, 0.45)"; });
-        card.addEventListener("mouseleave", () => { card.style.borderColor = "#343752"; card.style.background = "#111326"; });
+        card.addEventListener("mouseleave", () => { card.style.borderColor = "var(--gx-edge)"; card.style.background = "var(--gx-card)"; });
         card.addEventListener("click", () => {
           merchantDeliverState.targetChar = member.name;
           merchantDeliverState.assignments = {};
@@ -6740,8 +6795,8 @@
           padding: "7px",
           margin: "8px 0 10px",
           borderRadius: "6px",
-          border: "1px dashed #4599bb",
-          background: "#0d1320",
+          border: "1px dashed var(--gx-tint-edge)",
+          background: "var(--gx-bg)",
         },
       });
       if (!unassigned.length) {
@@ -6792,7 +6847,7 @@
             justifyContent: "center",
             width: "68px",
             height: "68px",
-            border: (assignedItem ? "2px solid #d6a844" : "1px solid #3a3e58"),
+            border: (assignedItem ? "2px solid #d6a844" : "1px solid var(--gx-edge)"),
             background: assignedItem ? "rgba(74, 53, 24, 0.55)" : "rgba(0, 0, 0, 0.7)",
           },
         });
@@ -6801,7 +6856,7 @@
           const icon = merchantUpgradeSmallIcon(merchantItemMeta(shown.name)?.skin || shown.name, 42);
           icon.style.opacity = assignedItem ? "1" : "0.38";
           slotEl.append(icon);
-          if (shown.level) slotEl.append(make("span", { text: `+${shown.level}`, style: { position: "absolute", left: "4px", bottom: "2px", fontSize: "11px", fontWeight: "700", color: assignedItem ? "#ffd98a" : "#9aa3b2", textShadow: "0 1px 2px #000" } }));
+          if (shown.level) slotEl.append(make("span", { text: `+${shown.level}`, style: { position: "absolute", left: "4px", bottom: "2px", fontSize: "11px", fontWeight: "700", color: assignedItem ? "#ffd98a" : "var(--gx-dim)", textShadow: "0 1px 2px #000" } }));
         } else {
           slotEl.append(make("span", { text: slotLabel, style: { fontSize: "9px", color: "#6d7290", textAlign: "center" } }));
         }
@@ -6821,10 +6876,10 @@
         slotEl.addEventListener("dragover", (ev) => {
           ev.preventDefault();
           ev.dataTransfer.dropEffect = "move";
-          slotEl.style.borderColor = "#51d2e1";
+          slotEl.style.borderColor = "var(--gx-lime)";
         });
         slotEl.addEventListener("dragleave", () => {
-          slotEl.style.borderColor = assignedItem ? "#d6a844" : "#3a3e58";
+          slotEl.style.borderColor = assignedItem ? "#d6a844" : "var(--gx-edge)";
         });
         slotEl.addEventListener("drop", (ev) => {
           ev.preventDefault();
@@ -6854,9 +6909,9 @@
           padding: "10px",
           borderRadius: "6px",
           cursor: "pointer",
-          background: "#173d46",
-          border: "1px solid #51d2e1",
-          color: "#8ef1ff",
+          background: "var(--gx-tint)",
+          border: "1px solid var(--gx-lime)",
+          color: "var(--gx-lime)",
           fontSize: "12px",
           fontWeight: "700",
         },
@@ -7119,7 +7174,7 @@
 
     const markDirty = () => { settingsDirty = true; };
     body.querySelectorAll("input,select").forEach((input) => { input.addEventListener("input", markDirty); input.addEventListener("change", markDirty); });
-    const actions = make("div", { class: "pi-actions", style: { flexShrink: "0", padding: "8px 12px", borderTop: "1px solid #343752", background: "#0d0d1a", marginTop: "0" } });
+    const actions = make("div", { class: "pi-actions", style: { flexShrink: "0", padding: "8px 12px", borderTop: "1px solid var(--gx-edge)", background: "var(--gx-bg)", marginTop: "0" } });
     actions.append(themedButton("APPLY AND SAVE", async () => {
       try {
         const fresh = merchantAnniversaryContext();
@@ -7311,7 +7366,7 @@
     });
     body.append(list);
     const io = make("div", { class: "m3-loot-io" }); const ioArea = make("textarea", { spellcheck: false }); const ioStatus = make("div", { class: "m3-loot-help" }); const ioImport = themedButton("IMPORT TEXT", async () => { try { const parsed = merchantPontyParseImport(ioArea.value); if (parsed.error) throw new Error(parsed.error); const fresh = merchantPontyContext(); Object.assign(fresh.settings.ponty, parsed.numbers, { items: parsed.items }); if (parsed.limits) fresh.settings.ponty.limits = parsed.limits; if (parsed.scanAllServers !== null) fresh.settings.ponty.scanAllServers = parsed.scanAllServers; const ack = await merchantLootPersist(fresh.wrapper, fresh.settings, panel, "ponty"); merchantPontyDraft = null; io.classList.remove("is-open"); settingsDirty = false; renderActive(panel); if (ack?.ok) statusNode(panel, "Imported " + parsed.items.length + " Ponty items and applied them to the Merchant." + (parsed.skipped ? " " + parsed.skipped + " skipped." : "")); } catch (error) { ioStatus.textContent = error.message || "Unable to import Ponty items."; } }); const ioCancel = themedButton("CANCEL", () => io.classList.remove("is-open")); io.append(ioArea, ioStatus, ioImport, ioCancel);
-    const actions = make("div", { class: "pi-actions", style: { flexShrink: "0", padding: "8px 12px", borderTop: "1px solid #343752", background: "#0d0d1a", marginTop: "0" } }); actions.append(themedButton("APPLY AND SAVE", async () => { try { const fresh = merchantPontyContext(); Object.assign(fresh.settings.ponty, merchantPontyDraftSettings()); const ack = await merchantLootPersist(fresh.wrapper, fresh.settings, panel, "ponty"); merchantPontyDraft = null; settingsDirty = false; renderActive(panel); if (ack?.ok) statusNode(panel, "Ponty item settings saved and applied to the Merchant runtime."); } catch (error) { statusNode(panel, error.message || "Unable to save Ponty item settings.", true); } }, "primary"), themedButton("CLOSE", () => panel.remove()), themedButton("EXPORT", async () => { const text = JSON.stringify(merchantPontyExportData(), null, 2); try { await merchantLootClipboardWrite(text); statusNode(panel, "Ponty item settings copied to the clipboard."); } catch (_) { ioArea.value = text; ioStatus.textContent = "Clipboard blocked. Copy the exported JSON below."; io.classList.add("is-open"); } }), themedButton("IMPORT", async () => { try { ioArea.value = await merchantLootClipboardRead(); ioImport.click(); } catch (_) { ioArea.value = ""; ioStatus.textContent = "Clipboard read blocked. Paste the exported JSON below."; io.classList.add("is-open"); } }));
+    const actions = make("div", { class: "pi-actions", style: { flexShrink: "0", padding: "8px 12px", borderTop: "1px solid var(--gx-edge)", background: "var(--gx-bg)", marginTop: "0" } }); actions.append(themedButton("APPLY AND SAVE", async () => { try { const fresh = merchantPontyContext(); Object.assign(fresh.settings.ponty, merchantPontyDraftSettings()); const ack = await merchantLootPersist(fresh.wrapper, fresh.settings, panel, "ponty"); merchantPontyDraft = null; settingsDirty = false; renderActive(panel); if (ack?.ok) statusNode(panel, "Ponty item settings saved and applied to the Merchant runtime."); } catch (error) { statusNode(panel, error.message || "Unable to save Ponty item settings.", true); } }, "primary"), themedButton("CLOSE", () => panel.remove()), themedButton("EXPORT", async () => { const text = JSON.stringify(merchantPontyExportData(), null, 2); try { await merchantLootClipboardWrite(text); statusNode(panel, "Ponty item settings copied to the clipboard."); } catch (_) { ioArea.value = text; ioStatus.textContent = "Clipboard blocked. Copy the exported JSON below."; io.classList.add("is-open"); } }), themedButton("IMPORT", async () => { try { ioArea.value = await merchantLootClipboardRead(); ioImport.click(); } catch (_) { ioArea.value = ""; ioStatus.textContent = "Clipboard read blocked. Paste the exported JSON below."; io.classList.add("is-open"); } }));
     content.append(body, io, actions);
     merchantPontyTick(panel);
   }
@@ -7398,6 +7453,7 @@
         await save(nextSettings);
       } catch (error) { statusNode(panel, error.message || "Unable to save Merchant V3 configuration.", true); }
     });
+    const pages = [];
     MERCHANT_CONFIG_FIELDS.forEach((group) => {
       const block = make("section", { class: "m3-section" }, make("div", { class: "m3-title", text: group.title }));
       const grid = make("div", { class: "m3-grid" });
@@ -7427,7 +7483,7 @@
         const log = entry(MERCHANT_NAME + ".MerchantDonationLog.entries")?.value;
         const rates = entry(MERCHANT_NAME + ".MerchantDonationLog.rates")?.value;
         const donation = Object.fromEntries(group.fields.map((field) => [field.path.split(".")[1], merchantSettingValue(settings, field)]));
-        block.append(make("div", { style: { color: donation.enabled ? "#ffd98a" : "#d7d9e8", margin: "6px 0" },
+        block.append(make("div", { style: { color: donation.enabled ? "#ffd98a" : "var(--gx-text)", margin: "6px 0" },
           text: "Now: " + donationStatusText(donation, Number(characterStateFor(MERCHANT_NAME)?.level), log, rates, Number(settings.bank?.carryGold ?? 1000000)) }));
         const paid = Object.entries(rates?.servers || {}).sort(([, a], [, b]) => b.rate - a.rate || b.at - a.at);
         if (paid.length) block.append(make("div", { class: "m3-help", text: "XP per gold · " + paid.map(([name, row]) => name + ": " + Number(row.rate).toFixed(1)).join(" · ") +
@@ -7440,6 +7496,7 @@
         }
       }
       form.append(block);
+      pages.push([group.tab, block]);
     });
     const market = make("section", { class: "m3-section" }, make("div", { class: "m3-title", text: "MARKET DATA" }));
     const addJson = (path, label) => {
@@ -7483,6 +7540,7 @@
     }); reset.className += " m3-secondary";
     const close = themedButton("CLOSE", () => { panel.remove(); stopRefresh(panel); }); close.className += " m3-secondary";
     actions.append(apply, reset, close); form.append(actions); content.append(form);
+    sectionTabs("merchant-config", form, [...pages, ["Market data", market], ["Script storage", io]]);
   }
   function mapGeometryBounds(geom) {
     if (!geom) return null;
@@ -7551,27 +7609,27 @@
       maxHeight: "calc(100vh - 64px)",
       zIndex: "2147483647",
       background: "rgba(5, 7, 10, 0.98)",
-      border: "2px solid #51d2e1",
+      border: "2px solid var(--gx-lime)",
       borderRadius: "8px",
-      boxShadow: "0 18px 48px rgba(0, 0, 0, 0.7), 0 0 24px rgba(81, 210, 225, 0.25)",
-      fontFamily: "'Courier New', monospace",
-      color: "#f0f1fa",
+      boxShadow: "0 18px 48px rgba(0, 0, 0, 0.7), 0 0 24px color-mix(in srgb,var(--gx-lime) 25%,transparent)",
+      fontFamily: "var(--gx-font)",
+      color: "var(--gx-text)",
       overflow: "hidden",
       resize: "both",
     });
-    const previewHead = make("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", height: "34px", padding: "0 10px", background: "linear-gradient(135deg,#111133,#0d0d1a)", borderBottom: "1px solid #343752", cursor: "move", userSelect: "none" } });
-    const previewTitleEl = make("span", { text: "Patrol Route Preview", style: { fontSize: "14px", fontWeight: "700", color: "#8ef1ff" } });
+    const previewHead = make("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", height: "34px", padding: "0 10px", background: "linear-gradient(135deg,var(--gx-card),var(--gx-bg))", borderBottom: "1px solid var(--gx-edge)", cursor: "move", userSelect: "none" } });
+    const previewTitleEl = make("span", { text: "Patrol Route Preview", style: { fontSize: "14px", fontWeight: "700", color: "var(--gx-lime)" } });
     const previewCloseBtn = themedButton("CLOSE", () => { previewOpen = false; preview.style.display = "none"; viewRoute.textContent = "VIEW ROUTE"; }, "danger");
     Object.assign(previewCloseBtn.style, { padding: "2px 9px", fontSize: "10px" });
     previewHead.append(previewTitleEl, previewCloseBtn);
-    const previewToolbar = make("div", { class: "m3-actions", style: { padding: "6px 10px", margin: "0", background: "#0d0d1a", borderBottom: "1px solid #343752", alignItems: "center" } });
+    const previewToolbar = make("div", { class: "m3-actions", style: { padding: "6px 10px", margin: "0", background: "var(--gx-bg)", borderBottom: "1px solid var(--gx-edge)", alignItems: "center" } });
     const previewMapSelect = make("select", { "aria-label": "Preview map" });
-    const previewCanvasWrap = make("div", { style: { padding: "8px 10px", overflow: "auto", background: "#0b1116" } });
+    const previewCanvasWrap = make("div", { style: { padding: "8px 10px", overflow: "auto", background: "var(--gx-bg)" } });
     const previewCanvas = make("canvas", { width: "840", height: "540", "aria-label": "Patrol route map preview" });
-    previewCanvas.style.cssText = "display:block;width:100%;height:auto;min-height:240px;background:#10191e;border:1px solid #343752;touch-action:none;cursor:grab";
+    previewCanvas.style.cssText = "display:block;width:100%;height:auto;min-height:240px;background:var(--gx-bg);border:1px solid var(--gx-edge);touch-action:none;cursor:grab";
     previewCanvasWrap.append(previewCanvas);
-    const previewStatus = make("div", { class: "m3-help", style: { margin: "0", padding: "5px 10px", background: "#0d0d1a", borderTop: "1px solid #343752", color: "#8edfff" } });
-    const previewLegend = make("div", { class: "m3-help", text: "■ TOWN   ● WAYPOINT   ◆ MAP ENTRY   - - RETURN TO TOWN   Drag markers to move · Drag map to pan · Scroll or +/- to zoom", style: { margin: "0", padding: "4px 10px 7px", background: "#0d0d1a" } });
+    const previewStatus = make("div", { class: "m3-help", style: { margin: "0", padding: "5px 10px", background: "var(--gx-bg)", borderTop: "1px solid var(--gx-edge)", color: "var(--gx-lime)" } });
+    const previewLegend = make("div", { class: "m3-help", text: "■ TOWN   ● WAYPOINT   ◆ MAP ENTRY   - - RETURN TO TOWN   Drag markers to move · Drag map to pan · Scroll or +/- to zoom", style: { margin: "0", padding: "4px 10px 7px", background: "var(--gx-bg)" } });
     let winDrag = null;
     previewHead.addEventListener("pointerdown", (event) => {
       if (event.target.closest("button")) return;
@@ -7986,14 +8044,14 @@
     for (let index = 0; index <= 4; index += 1) {
       const y = top + (bottom - top) * index / 4;
       const value = max * (4 - index) / 4;
-      svg.append(svgNode("line", { x1: left, y1: y, x2: right, y2: y, stroke: "#263541", "stroke-width": 1 }));
+      svg.append(svgNode("line", { x1: left, y1: y, x2: right, y2: y, stroke: "var(--gx-edge)", "stroke-width": 1 }));
       svg.append(svgNode("text", { x: left - 9, y: y + 4, fill: "#9aa8b3", "font-size": 11, "font-family": "Arial, sans-serif", "text-anchor": "end" }, formatNumber(value)));
     }
     const coordinateList = coords.map((point) => point.map((value) => value.toFixed(1)).join(",")).join(" ");
     svg.append(svgNode("polygon", { points: `${left},${bottom} ${coordinateList} ${right},${bottom}`, fill: color, "fill-opacity": .13 }));
     svg.append(svgNode("polyline", { points: coordinateList, fill: "none", stroke: color, "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
     const last = coords[coords.length - 1];
-    svg.append(svgNode("circle", { cx: last[0], cy: last[1], r: 4, fill: color, stroke: "#081018", "stroke-width": 2 }));
+    svg.append(svgNode("circle", { cx: last[0], cy: last[1], r: 4, fill: color, stroke: "var(--gx-edge)", "stroke-width": 2 }));
     const timeLabel = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     svg.append(svgNode("text", { x: left, y: 274, fill: "#9aa8b3", "font-size": 11, "font-family": "Arial, sans-serif", "text-anchor": "start" }, timeLabel(firstAt)));
     svg.append(svgNode("text", { x: right, y: 274, fill: "#9aa8b3", "font-size": 11, "font-family": "Arial, sans-serif", "text-anchor": "end" }, timeLabel(lastAt)));
@@ -8021,15 +8079,15 @@
     }, { gold: 0, xp: 0 });
     const summary = make("div", { class: "pi-trio-graph-summary" });
     summary.append(trioStatsTile("Total gold looted", formatNumber(totals.gold), "current Trio session", "#8a7a2c"),
-      trioStatsTile("Total XP earned", formatNumber(totals.xp), "current Trio session", "#3b8d9b"),
+      trioStatsTile("Total XP earned", formatNumber(totals.xp), "current Trio session", "var(--gx-tint-edge)"),
       trioStatsTile("Characters reporting", live.length + " / " + members.length, "metrics in shared storage"));
     const graphs = make("div", { class: "pi-trio-graphs" });
     graphs.append(trioStatsLargeChart(trioStatsRateSeries(members, "gold"), "#e5c23c", "GOLD / HOUR", "gold per hour"),
-      trioStatsLargeChart(trioStatsRateSeries(members, "xp"), "#51d2e1", "XP / HOUR", "experience per hour"));
+      trioStatsLargeChart(trioStatsRateSeries(members, "xp"), "var(--gx-lime)", "XP / HOUR", "experience per hour"));
     body.append(summary, graphs);
     content.append(body);
   }
-  function trioStatsTile(label, value, detail = "", accent = "#343752") {
+  function trioStatsTile(label, value, detail = "", accent = "var(--gx-edge)") {
     return make("div", { class: "pi-stats-tile", style: { borderColor: accent } },
       make("div", { class: "pi-label", style: { textTransform: "uppercase", fontSize: "9px" }, text: label }),
       make("div", { class: "pi-value", style: { color: "#fff", fontSize: "14px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }, text: value }),
@@ -8102,7 +8160,7 @@
     if (live.length) {
       const tiles = make("div", { class: "pi-stats-tiles" });
       tiles.append(trioStatsTile("Gold / hour", formatNumber(goldRate), formatNumber(summary.gold) + " looted this session", "#8a7a2c"),
-        trioStatsTile("XP / hour", formatNumber(xpRate), formatNumber(summary.xp) + " earned this session", "#3b8d9b"),
+        trioStatsTile("XP / hour", formatNumber(xpRate), formatNumber(summary.xp) + " earned this session", "var(--gx-tint-edge)"),
         trioStatsTile("Time to level (Warrior)", timeToLevel === null ? "--" : merchantDuration(timeToLevel), "at the current XP rate"),
         trioStatsTile("Kills", formatNumber(summary.kills), formatNumber(killRate) + " / hour"),
         trioStatsTile("Largest gold drop", formatNumber(summary.largestGoldDrop)),
@@ -8110,7 +8168,7 @@
       body.append(tiles);
       const graphs = make("div", { class: "pi-stats-graphs" });
       const goldGraph = make("section", {}, make("div", { class: "pi-stats-caption", text: "Gold / hour (5 min window)" }), trioStatsSparkline(trioStatsRateSeries(members, "gold"), "#e5c23c"));
-      const xpGraph = make("section", {}, make("div", { class: "pi-stats-caption", text: "XP / hour (5 min window)" }), trioStatsSparkline(trioStatsRateSeries(members, "xp"), "#51d2e1"));
+      const xpGraph = make("section", {}, make("div", { class: "pi-stats-caption", text: "XP / hour (5 min window)" }), trioStatsSparkline(trioStatsRateSeries(members, "xp"), "var(--gx-lime)"));
       graphs.append(goldGraph, xpGraph); body.append(graphs);
       const damageRows = Object.keys(summary.damage).sort((a, b) => summary.damage[b].score - summary.damage[a].score).slice(0, 8);
       if (damageRows.length) {
@@ -8144,7 +8202,7 @@
     else {
       const table = make("div", { class: "pi-stats-measured" });
       ["Target", "Kills", "Avg kill", "XP/min", "Gold/min"].forEach((label) => table.append(make("span", { class: "pi-stats-table-head", text: label })));
-      measuredRows.forEach((row) => table.append(make("span", { class: "pi-stats-name", style: { color: row.type === targetType ? "#ef7a4d" : "#d7d9e8" }, text: row.name }), make("span", { class: "pi-stats-number", text: formatNumber(row.kills) }), make("span", { class: "pi-stats-number", text: row.averageSeconds ? row.averageSeconds.toFixed(1) + "s" : "--" }), make("span", { class: "pi-stats-number", text: row.xpPerMinute === null ? "--" : formatNumber(row.xpPerMinute) }), make("span", { class: "pi-stats-number", text: row.goldPerMinute === null ? "--" : formatNumber(row.goldPerMinute) })));
+      measuredRows.forEach((row) => table.append(make("span", { class: "pi-stats-name", style: { color: row.type === targetType ? "#ef7a4d" : "var(--gx-text)" }, text: row.name }), make("span", { class: "pi-stats-number", text: formatNumber(row.kills) }), make("span", { class: "pi-stats-number", text: row.averageSeconds ? row.averageSeconds.toFixed(1) + "s" : "--" }), make("span", { class: "pi-stats-number", text: row.xpPerMinute === null ? "--" : formatNumber(row.xpPerMinute) }), make("span", { class: "pi-stats-number", text: row.goldPerMinute === null ? "--" : formatNumber(row.goldPerMinute) })));
       measured.append(table);
     }
     body.append(measured); content.append(body);
@@ -8164,7 +8222,7 @@
     if (onClick) { slot.setAttribute("aria-pressed", String(picked)); slot.addEventListener("click", onClick); }
     return slot;
   }
-  const altsState = { data: null, name: "", profiles: {}, store: new Map(), fetch: new Map(), error: "" };
+  const altsState = { data: null, name: "", profiles: {}, error: "" };
   async function altsRequest(path, body) {
     const response = await fetch("/pi-account/" + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" } : { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
@@ -8177,18 +8235,99 @@
     try { altsState.profiles[name] = (await altsRequest("characters/" + encodeURIComponent(name))).profile; } catch (error) { altsState.error = error.message; }
     if (altsState.name === name && panel.isConnected) renderActive(panel);
   }
-  async function altsSend(panel, body) {
-    try {
-      altsState.data = await altsRequest("storage", body);
-      if (body.op === "order") { altsState.store.clear(); altsState.fetch.clear(); }
-      renderActive(panel);
-    } catch (error) { statusNode(panel, error.message, true); }
-  }
   function altsBankTabs() {
     const saved = (entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2"))?.value, bank = isObject(saved?.value) ? saved.value : saved;
     if (Array.isArray(bank?.tabs)) return bank.tabs.map((tab, index) => ({ pack: tab.name || "items" + (tab.index ?? index), slots: bankTabSlots(tab).map((item) => item && { ...(item.metadata || {}), ...item, l: item.l || item.locked, q: item.q ?? item.quantity }) }));
     const snapshot = entry("MerchantBankUI.BankSnapshot.v1")?.value || {};
     return Object.keys(snapshot).filter((key) => /^items\d+$/.test(key) && Array.isArray(snapshot[key])).sort((a, b) => a.slice(5) - b.slice(5)).map((pack) => ({ pack, slots: snapshot[pack] }));
+  }
+  const logistics = { fetch: new Map(), store: new Map(), target: "" };
+  const storageRecord = () => entry(MERCHANT_NAME + ".StorageAlt.bags")?.value || null;
+  /** What the storage trips are doing, or how the last one went. */
+  function storageTripLine(panel) {
+    const record = storageRecord(), order = record?.order, last = record?.last;
+    if (!order && !last) return null;
+    const count = (order?.fetch ? formatNumber(order.fetch) + " to the bank" : "") + (order?.fetch && order.store ? ", " : "") + (order?.store ? formatNumber(order.store) + " to " + order.name : "");
+    const text = order ? order.name + " \u00b7 " + count + ": " + (order.phase === "waiting" ? "waiting until the Merchant is free." : "moving items at the bank. The Merchant is offline until it is done.") + (order.auto ? " Asked for by the Merchant." : "") + (record.waiting?.length ? " " + record.waiting.length + " more trips after this." : "")
+      : "Last trip (" + last.name + ", " + formatTime(last.finishedAt) + "): " + last.message + (last.missed?.length ? " \u2014 " + last.missed.map((item) => merchantLootItemLabel(item.name) + (item.level ? " +" + item.level : "")).join(", ") : "");
+    const line = make("div", { class: "stor-line" + (order ? " on" : last.ok ? "" : " bad") }, make("span", { text }));
+    if (order?.phase === "waiting") line.append(themedButton("CANCEL", () => storageSend(panel, { op: "cancel" })));
+    return line;
+  }
+  async function storageSend(panel, ...requests) {
+    try {
+      for (const body of requests) altsState.data = await altsRequest("storage", body);
+      activeSnapshot = await readSnapshot();
+      renderActive(panel);
+    } catch (error) { statusNode(panel, error.message, true); }
+  }
+  const storagePickKey = (name, item) => name + ":" + item.slot + ":" + item.name;
+  /** One trip for each character that something is picked from, or that gets something. */
+  function storageGo(panel) {
+    const { fetch, store, target } = logistics, trips = new Map(), trip = (name) => trips.get(name) || trips.set(name, { op: "order", name, fetch: [], store: [] }).get(name);
+    fetch.forEach(({ owner, item: { name, level, q, slot } }) => trip(owner).fetch.push({ name, level, q, slot }));
+    store.forEach(({ name, level, q, pack, slot }) => trip(target).store.push({ name, level, q, pack, slot }));
+    fetch.clear();
+    store.clear();
+    return storageSend(panel, ...trips.values());
+  }
+  /** The storage characters with their names and bags. A click marks what should go to the bank. */
+  function storageShelf(panel) {
+    const record = storageRecord(), characters = record?.characters || [], shelf = make("div", { class: "stor-shelf" });
+    const known = new Set(characters.flatMap((character) => character.items.map((item) => storagePickKey(character.name, item))));
+    Array.from(logistics.fetch.keys()).filter((key) => !known.has(key)).forEach((key) => logistics.fetch.delete(key));
+    characters.forEach(({ name, size, items }) => {
+      const grid = make("div", { class: "pi-bank-grid" }), free = items.filter((item) => !item.l), all = free.length > 0 && free.slice(0, 40).every((item) => logistics.fetch.has(storagePickKey(name, item)));
+      const set = (item, on) => { const key = storagePickKey(name, item); if (!on) logistics.fetch.delete(key); else if (Array.from(logistics.fetch.values()).filter((pick) => pick.owner === name).length < 40) logistics.fetch.set(key, { owner: name, item }); };
+      const bySlot = new Map(items.map((item) => [item.slot, item]));
+      for (let index = 0; index < size; index += 1) {
+        const item = bySlot.get(index) || null, picked = Boolean(item && logistics.fetch.has(storagePickKey(name, item)));
+        grid.append(itemSlot(item, index, { picked, onClick: item && !item.l ? () => { set(item, !picked); renderActive(panel); } : null }));
+      }
+      const head = make("div", { class: "stor-head" }, make("b", { text: name }), make("span", { class: "pi-muted", text: size ? items.length + "/" + size : "bag not read yet" }));
+      if (free.length) head.append(themedButton(all ? "NONE" : "ALL", () => { free.forEach((item) => set(item, !all)); renderActive(panel); }));
+      shelf.append(make("section", { class: "stor-char" }, head, grid));
+    });
+    return shelf;
+  }
+  /** Moves items between the storage characters and the bank. */
+  function renderLogistics(content, panel) {
+    if (panel) panel._bankSignature = bankSignature().contents;
+    const record = storageRecord(), characters = record?.characters || [], body = make("div", { class: "pi-body" }), line = storageTripLine(panel);
+    if (line) body.append(line);
+    if (!characters.length) {
+      body.append(make("div", { class: "pi-sub", text: "No storage character yet. Open Characters, choose a merchant that you do not play, and tick \u201cUse only for storage\u201d. Its bag then shows up here and in the Bank window." }), themedButton("OPEN CHARACTERS", () => open("alts"), "primary"));
+      return content.append(body);
+    }
+    if (!characters.some((character) => character.name === logistics.target)) logistics.target = characters[0].name;
+    const { fetch, store, target } = logistics, home = characters.find((character) => character.name === target);
+    const room = home.size - home.items.length + Array.from(fetch.values()).filter((pick) => pick.owner === target).length;
+    const tabs = altsBankTabs(), space = tabs.reduce((sum, tab) => sum + tab.slots.filter((item) => !item).length, 0) + store.size;
+    const go = themedButton([fetch.size ? fetch.size + " TO THE BANK" : "", store.size ? store.size + " TO " + target.toUpperCase() : ""].filter(Boolean).join(" + ") || "CLICK ITEMS TO MOVE THEM", () => storageGo(panel), "primary");
+    go.disabled = !fetch.size && !store.size || store.size > room || fetch.size > space;
+    const auto = make("input", { type: "checkbox", checked: record.auto !== false });
+    auto.addEventListener("change", () => storageSend(panel, { op: "auto", on: auto.checked }));
+    const bar = make("div", { class: "stor-bar" }, go);
+    if (fetch.size || store.size) bar.append(themedButton("CLEAR", () => { fetch.clear(); store.clear(); renderActive(panel); }));
+    bar.append(make("label", {}, auto, make("span", { text: "Bring what the Merchant needs by itself" })));
+    if (store.size > room) bar.append(make("span", { class: "stor-warn", text: target + " has room for " + room + "." }));
+    if (fetch.size > space) bar.append(make("span", { class: "stor-warn", text: "The bank has room for " + space + "." }));
+    const banks = make("div", { class: "stor-banks" });
+    tabs.forEach(({ pack, slots }) => {
+      const grid = make("div", { class: "pi-bank-grid" });
+      slots.forEach((item, index) => {
+        const key = pack + ":" + index, picked = store.has(key);
+        grid.append(itemSlot(item, index, { picked, onClick: item && !item.l ? () => { if (picked) store.delete(key); else if (store.size < 40) store.set(key, { ...item, pack, slot: index }); renderActive(panel); } : null }));
+      });
+      banks.append(make("section", {}, make("div", { class: "pi-section-title", text: pack + " \u00b7 " + slots.filter(Boolean).length + "/" + slots.length }), grid));
+    });
+    const to = make("select", { "aria-label": "Storage character that gets the items" }, ...characters.map(({ name }) => make("option", { value: name, text: name })));
+    to.value = target;
+    to.addEventListener("change", () => { logistics.target = to.value; renderActive(panel); });
+    body.append(bar, make("div", { class: "pi-muted", text: "The Merchant logs off for a minute or two, the storage character moves the items at the bank, and the Merchant comes back." }),
+      make("div", { class: "stor-sides" }, make("div", { class: "stor-left" }, make("div", { class: "stor-title", text: "Storage characters" }), storageShelf(panel)),
+        make("div", { class: "stor-right" }, make("div", { class: "stor-title" }, make("span", { text: "Bank \u00b7 to " }), to), banks)));
+    content.append(body);
   }
   /** Every character of the account with gear and bag, also offline. Merchants who are not played can be tagged to store things. */
   function renderAlts(content, panel) {
@@ -8197,25 +8336,20 @@
     const tabs = make("div", { class: "pi-catalog-toolbar" });
     list.forEach((character) => {
       const button = themedButton(character.name + " \u00b7 " + (GEAR_TIER_CLASS_LABELS[character.class] || "Merchant") + " " + character.level + (character.tagged ? " \u00b7 storage" : ""), () => {
-        state.name = character.name; state.fetch.clear(); state.store.clear(); renderActive(panel);
+        state.name = character.name; renderActive(panel);
         void altsProfile(character.name, panel);
       }, character.name === state.name ? "primary" : "normal");
       tabs.append(button);
     });
     body.append(tabs);
-    const current = list.find((character) => character.name === state.name), profile = state.profiles[state.name], order = state.data?.order, last = state.data?.last;
-    if (order || last) {
-      const text = order ? "Storage trip with " + order.name + ": " + (order.phase === "waiting" ? "waiting for a quiet moment of the Merchant" : "moving items at the bank. The Merchant is offline until it is done")
-        : "Last storage trip (" + last.name + ", " + formatTime(last.finishedAt) + "): " + last.message + (last.missed?.length ? " \u2014 " + last.missed.map((item) => merchantLootItemLabel(item.name) + (item.level ? " +" + item.level : "")).join(", ") : "");
-      const line = make("div", { style: { border: "1px solid " + (order ? "#51d2e1" : last.ok ? "#245432" : "#7a5a20"), borderRadius: "6px", background: "#111326", padding: "8px 10px", marginBottom: "9px", display: "flex", justifyContent: "space-between", gap: "10px", alignItems: "center" } }, make("span", { text }));
-      if (order?.phase === "waiting") line.append(themedButton("CANCEL", () => altsSend(panel, { op: "cancel" })));
-      body.append(line);
-    }
+    const current = list.find((character) => character.name === state.name), profile = state.profiles[state.name];
+    const line = storageTripLine(panel);
+    if (line) body.append(line);
     if (current) {
       const tag = make("input", { type: "checkbox", checked: current.tagged, disabled: !current.tagged && !!current.problem });
-      tag.addEventListener("change", () => altsSend(panel, { op: tag.checked ? "tag" : "untag", name: current.name }));
+      tag.addEventListener("change", () => storageSend(panel, { op: tag.checked ? "tag" : "untag", name: current.name }));
       body.append(make("label", { style: { display: "flex", gap: "8px", alignItems: "center", margin: "2px 0 10px" } }, tag, make("span", { text: "Use " + current.name + " only for storage" }),
-        make("span", { class: "pi-muted", text: current.tagged ? "It can no longer be started to play." : current.problem ? "Not possible: " + current.problem.replace(/^./, (letter) => letter.toLowerCase()) + "." : "" })));
+        make("span", { class: "pi-muted", text: current.tagged ? "It stays offline. Its bag shows in the Bank window, and what the Merchant needs from it is brought to the bank." : current.problem ? "Not possible: " + current.problem.replace(/^./, (letter) => letter.toLowerCase()) + "." : "" })));
     }
     if (state.error) body.append(make("div", { class: "pi-muted", style: { color: "#fbbf24" }, text: state.error }));
     if (!profile) body.append(make("div", { class: "pi-muted", text: current ? "Reading " + current.name + "\u2026" : "Reading the characters\u2026" }));
@@ -8224,27 +8358,12 @@
       const worn = ["earring1", "helmet", "earring2", "amulet", "mainhand", "chest", "offhand", "cape", "ring1", "pants", "ring2", "orb", "belt", "shoes", "gloves", "elixir"];
       const gear = make("div", { class: "pi-bank-grid", style: { gridTemplateColumns: "repeat(4,42px)" } });
       worn.forEach((slot, index) => gear.append(itemSlot(profile.equipment[slot], index, { title: slot.replace(/^./, (letter) => letter.toUpperCase()) + (profile.equipment[slot] ? "" : ": empty") })));
-      const bag = make("div", { class: "pi-bank-grid" }), pick = current?.tagged && !order;
-      const toggle = (map, key, item) => { if (map.has(key)) map.delete(key); else if (map.size < 40) map.set(key, item); renderActive(panel); };
-      profile.inventory.forEach((item, index) => bag.append(itemSlot(item, index, { picked: state.fetch.has(index), onClick: pick && item && !item.l ? () => toggle(state.fetch, index, { ...item, slot: index }) : null })));
-      const used = profile.inventory.filter(Boolean).length;
+      const bag = make("div", { class: "pi-bank-grid" });
+      profile.inventory.forEach((item, index) => bag.append(itemSlot(item, index)));
       body.append(make("div", { style: { display: "flex", flexWrap: "wrap", gap: "18px" } },
         make("div", {}, make("div", { class: "pi-section-title", text: "Gear" }), gear),
-        make("div", {}, make("div", { class: "pi-section-title", text: "Bag \u00b7 " + used + "/" + profile.inventory.length + (pick ? " \u00b7 click what should go back to the bank" : "") }), bag)));
-      if (pick) {
-        const room = profile.inventory.length - used + state.fetch.size, banks = make("div", { style: { display: "flex", flexWrap: "wrap", gap: "4px 18px" } });
-        altsBankTabs().forEach(({ pack, slots }) => {
-          const grid = make("div", { class: "pi-bank-grid" });
-          slots.forEach((item, index) => { const key = pack + ":" + index; grid.append(itemSlot(item, index, { picked: state.store.has(key), onClick: item && !item.l ? () => toggle(state.store, key, { ...item, pack, slot: index }) : null })); });
-          banks.append(make("div", {}, make("div", { class: "pi-section-title", text: pack }), grid));
-        });
-        const short = (map) => Array.from(map.values(), ({ name, level, q, pack, slot }) => ({ name, level, q, pack, slot }));
-        const go = themedButton("SEND " + state.store.size + " TO " + current.name.toUpperCase() + (state.fetch.size ? ", " + state.fetch.size + " BACK TO THE BANK" : ""), () => altsSend(panel, { op: "order", name: current.name, store: short(state.store), fetch: short(state.fetch) }), "primary");
-        go.disabled = !state.store.size && !state.fetch.size || state.store.size > room;
-        body.append(make("div", { class: "pi-section-title", style: { marginTop: "14px" }, text: "Bank \u00b7 click what " + current.name + " should store" }),
-          make("div", { class: "pi-muted", text: "The Merchant logs off for about a minute while " + current.name + " moves the items. Room for " + room + " more." }),
-          make("div", { style: { margin: "8px 0" } }, go), banks);
-      }
+        make("div", {}, make("div", { class: "pi-section-title", text: "Bag \u00b7 " + profile.inventory.filter(Boolean).length + "/" + profile.inventory.length }), bag)));
+      if (current?.tagged) body.append(make("div", { style: { marginTop: "12px" } }, themedButton("MOVE ITEMS (LOGISTICS)", () => open("logistics"), "primary")));
     }
     content.append(body);
   }
@@ -8322,7 +8441,7 @@
         const found = Array.from(known, (id) => ({ id, label: merchantLootItemLabel(id) })).filter(({ id, label }) => query && (label + " " + id).toLowerCase().includes(query)).sort((a, b) => a.label.localeCompare(b.label)).slice(0, 40);
         const grid = make("div", { class: "pi-drop-grid" });
         found.forEach(({ id, label }) => {
-          const card = make("button", { type: "button", class: "pi-drop-card", style: { textAlign: "left", cursor: "pointer", color: "#e6e7ef" } }, gameIcon(gameCatalogItem(id)?.skin || id, "pi-catalog-icon"), make("div", { class: "pi-drop-name", text: label }));
+          const card = make("button", { type: "button", class: "pi-drop-card", style: { textAlign: "left", cursor: "pointer", color: "var(--gx-text)" } }, gameIcon(gameCatalogItem(id)?.skin || id, "pi-catalog-icon"), make("div", { class: "pi-drop-name", text: label }));
           card.addEventListener("click", () => { state.item = id; state.search = label; search.value = label; paint(); });
           grid.append(card);
         });
@@ -8334,7 +8453,7 @@
       const rows = monsters.filter((monster) => farmed.has(monster.id) && Number(monster.respawn) !== 0 && !monster.definition?.stationary || direct(monster) && Number(monster.xp) > 0).map((monster) => ({ monster, ...dropChance(monster, state.item, power) })).filter(({ chance }) => chance > 0).sort((a, b) => b.chance - a.chance).slice(0, 60);
       const hours = (count, respawn) => { const value = count * Math.max(1 / pace, respawn > 200 ? respawn / 3600 : 0); return value < 1 ? Math.max(1, Math.round(value * 60)) + " min" : value < 48 ? value.toFixed(1) + " h" : formatNumber(Math.round(value / 24)) + " days"; };
       const table = make("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: "12px" } });
-      const cells = (tag, values) => make("tr", {}, ...values.map((value, index) => make(tag, { style: { textAlign: index ? "right" : "left", padding: "5px 7px", borderBottom: "1px solid #262a40", color: tag === "th" ? "#8ef1ff" : "#e6e7ef", fontWeight: tag === "th" ? "700" : "400" } }, value)));
+      const cells = (tag, values) => make("tr", {}, ...values.map((value, index) => make(tag, { style: { textAlign: index ? "right" : "left", padding: "5px 7px", borderBottom: "1px solid var(--gx-edge)", color: tag === "th" ? "var(--gx-lime)" : "var(--gx-text)", fontWeight: tag === "th" ? "700" : "400" } }, value)));
       table.append(cells("th", ["Monster", "HP", "Chance per kill", "Kills, average", "Kills for 90%", "Time, average"]));
       rows.forEach(({ monster, chance, map }) => table.append(cells("td", [
         make("span", { style: { display: "flex", alignItems: "center", gap: "8px" } }, gameIcon(monster.skin, "pi-catalog-icon"), make("span", {}, monster.name, make("div", { class: "pi-muted", text: map }))),
@@ -8383,8 +8502,8 @@
     body.append(make("div", { class: "pi-sub", text: "Armor with a stat bonus gives nothing for it until a stat scroll is on it. The Merchant buys the scrolls, fetches the piece, adds the stat and brings it back." }));
     if (running || waiting || isObject(status)) {
       const failed = (status?.items || []).filter((item) => item.why);
-      const box = make("div", { style: { margin: "8px 0", padding: "8px 10px", borderRadius: "6px", border: "1px solid " + (running || waiting ? "#51d2e1" : "#343752"), background: "#111326", fontSize: "11px" } },
-        make("div", { style: { color: "#8ef1ff", fontWeight: "700" }, text: waiting && !running ? "Waiting for the Merchant to pick this up..." : running ? status.step : status.message }),
+      const box = make("div", { style: { margin: "8px 0", padding: "8px 10px", borderRadius: "6px", border: "1px solid " + (running || waiting ? "var(--gx-lime)" : "var(--gx-edge)"), background: "var(--gx-card)", fontSize: "11px" } },
+        make("div", { style: { color: "var(--gx-lime)", fontWeight: "700" }, text: waiting && !running ? "Waiting for the Merchant to pick this up..." : running ? status.step : status.message }),
         ...failed.map((item) => make("div", { style: { color: "#fbbf24", marginTop: "3px" }, text: item.member + ", " + merchantLootItemLabel(item.name) + " +" + item.level + ": " + item.why })));
       if (running) box.append(themedButton("STOP", () => void statScrollSend(panel, { op: "stop" }), "danger"));
       body.append(box);
@@ -8427,7 +8546,7 @@
         note = make("label", { style: { display: "flex", gap: "5px", alignItems: "center", cursor: "pointer" } }, final, make("span", { text: "+" + row.level + " is final" + (row.goal ? " (Gear Tiers says +" + row.goal + ")" : " (no goal set)") }));
       }
       table.append(tick, merchantUpgradeSmallIcon(merchantItemMeta(row.name)?.skin || row.name, 28), make("span", { text: merchantLootItemLabel(row.name) + " +" + row.level }), row.scrolled ? make("span", {}) : stat, note,
-        make("span", { style: { textAlign: "right", color: "#9aa3b2" }, text: "+" + row.points + (row.scrolled ? "" : " \u00b7 " + row.needed + " scroll" + (row.needed > 1 ? "s" : "")) }));
+        make("span", { style: { textAlign: "right", color: "var(--gx-dim)" }, text: "+" + row.points + (row.scrolled ? "" : " \u00b7 " + row.needed + " scroll" + (row.needed > 1 ? "s" : "")) }));
     });
     body.append(table, make("div", { style: { display: "flex", gap: "12px", alignItems: "center", marginTop: "12px" } }, start, total));
     sum();
@@ -8461,11 +8580,11 @@
     const line = (text, color = "#cbd5e1") => section.append(make("div", { text, style: { fontSize: "11px", color, marginBottom: "4px" } }));
     if (mode === "off") line("Switched off in Safety & Scrolls. Items are upgraded where they lie.", "#fbbf24");
     else if (status?.found) line("Slot " + status.best + " is your Merchant's lucky slot (" + (100 * status.chance).toFixed(1) + "% sure). Every upgrade is made there.", "#62d985");
-    else line("Not known yet. Most likely slot " + (status?.best ?? "?") + " (" + (100 * (status?.chance || 0)).toFixed(1) + "%) after " + formatNumber(status?.total || 0) + " rolls. The Merchant tries likely slots with his normal upgrades.", "#8ef1ff");
+    else line("Not known yet. Most likely slot " + (status?.best ?? "?") + " (" + (100 * (status?.chance || 0)).toFixed(1) + "%) after " + formatNumber(status?.total || 0) + " rolls. The Merchant tries likely slots with his normal upgrades.", "var(--gx-lime)");
     if (status?.odds) {
       const grid = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(14, 1fr)", gap: "3px", margin: "6px 0" } });
       status.odds.forEach((chance, slot) => grid.append(make("div", { title: "Slot " + slot + " \u00b7 " + (100 * chance).toFixed(2) + "% \u00b7 " + (status.rolls?.[slot] || 0) + " rolls", text: String(slot),
-        style: { textAlign: "center", fontSize: "9px", padding: "3px 0", borderRadius: "3px", border: "1px solid " + (slot === status.best ? "#ffd98a" : "#2d3048"), background: "rgba(98,217,133," + Math.min(0.85, chance * 3).toFixed(2) + ")" } })));
+        style: { textAlign: "center", fontSize: "9px", padding: "3px 0", borderRadius: "3px", border: "1px solid " + (slot === status.best ? "#ffd98a" : "var(--gx-edge)"), background: "rgba(98,217,133," + Math.min(0.85, chance * 3).toFixed(2) + ")" } })));
       section.append(grid);
     }
     const saved = (() => { try { return luckySlotParse(window.localStorage.getItem(LUCKY_SLOT_IMPORT_KEY) || "null"); } catch (_) { return null; } })();
@@ -8480,9 +8599,9 @@
       } catch (error) { statusNode(panel, error.message, true); }
     };
     const known = entry(LUCKY_SLOT_IMPORT_KEY)?.value;
-    const area = make("textarea", { placeholder: "Paste the text from Lucky Calibration, Options, Export Data", rows: 3, style: { width: "100%", boxSizing: "border-box", background: "#0b0d18", color: "#f0f1fa", border: "1px solid #444861", borderRadius: "4px", font: "10px 'Courier New', monospace" } });
+    const area = make("textarea", { placeholder: "Paste the text from Lucky Calibration, Options, Export Data", rows: 3, style: { width: "100%", boxSizing: "border-box", background: "var(--gx-bg)", color: "var(--gx-text)", border: "1px solid var(--gx-edge)", borderRadius: "4px", font: "10px var(--gx-font)" } });
     area.addEventListener("input", () => { settingsDirty = area.value.length > 0; });
-    const details = make("details", {}, make("summary", { style: { cursor: "pointer", fontSize: "11px", color: "#8ef1ff" }, text: isObject(known) ? "Replace the loaded calibration data" : "Load calibration data" }), area, themedButton("LOAD", () => load(area.value), "primary"));
+    const details = make("details", {}, make("summary", { style: { cursor: "pointer", fontSize: "11px", color: "var(--gx-lime)" }, text: isObject(known) ? "Replace the loaded calibration data" : "Load calibration data" }), area, themedButton("LOAD", () => load(area.value), "primary"));
     const hunt = entry(LUCKY_HUNT_KEY)?.value;
     if (isObject(hunt)) line(hunt.finishedAt ? "Last search: " + hunt.message : hunt.step + " \u00b7 " + formatNumber(hunt.spent) + " gold spent");
     if (mode !== "off" && (!status?.found || isObject(hunt) && !hunt.finishedAt)) {
@@ -9014,7 +9133,7 @@
         ),
         make("div", { class: "bs-kpi" },
           make("div", { class: "bs-stat-k", text: "Loot Table" }),
-          make("div", { class: "bs-kpi-v", style: { color: "#d4f84a" }, text: `${drops.length} drop${drops.length === 1 ? "" : "s"}${rarest ? ` · rarest ${(rarest.chance * 100).toFixed(rarest.chance < 0.001 ? 4 : 2).replace(/\.?0+$/, "")}%` : ""}` }),
+          make("div", { class: "bs-kpi-v", style: { color: "var(--gx-lime)" }, text: `${drops.length} drop${drops.length === 1 ? "" : "s"}${rarest ? ` · rarest ${(rarest.chance * 100).toFixed(rarest.chance < 0.001 ? 4 : 2).replace(/\.?0+$/, "")}%` : ""}` }),
         ),
       );
       detailPane.append(kpiStrip);
@@ -9037,13 +9156,13 @@
               make("div", { class: "bs-row-meta", text: itemName === itemId ? (item?.type || "item") : `${itemId}${item?.type ? " · " + item.type : ""}` }),
             ),
             make("div", { style: { minWidth: "0" } },
-              make("div", { class: "bs-row-meta", style: { color: "#e6eaf5" }, text: formatDropChance(chance) }),
+              make("div", { class: "bs-row-meta", style: { color: "var(--gx-text)" }, text: formatDropChance(chance) }),
               make("div", { class: "bs-drop-bar-wrap" }, make("div", { class: "bs-drop-bar", style: { width: `${barPct}%` } })),
             ),
             make("span", { class: `bs-pol is-${policy}`, text: policy }),
             make("span", { class: "bs-row-meta", text: bankCount > 0 ? `Bank: ${formatNumber(bankCount)}` : "Bank: 0" }),
           );
-          row.addEventListener("click", () => { void showGearTierItemDetails({ name: itemId }, "#d4f84a", panel); });
+          row.addEventListener("click", () => { void showGearTierItemDetails({ name: itemId }, "var(--gx-lime)", panel); });
           dropList.append(row);
         });
         dropsSection.append(dropList);
@@ -9173,7 +9292,7 @@
   function bankSignature() {
     const value = (entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2") || entry("CaracAL.Bank.v1") || entry("MerchantBankUI.BankSnapshot.v1"))?.value || {};
     const { __refresh, updatedAt, sourceObservedAt, accountGold, gold, ...bank } = isObject(value.value) ? value.value : value;
-    return { contents: JSON.stringify(bank), gold: accountGold ?? gold ?? bank.bankGold };
+    return { contents: JSON.stringify([bank, storageRecord()]), gold: accountGold ?? gold ?? bank.bankGold };
   }
   function bankUnchanged(panel) {
     const { contents, gold } = bankSignature();
@@ -9226,7 +9345,7 @@
       themedButton("DEPOSIT GOLD", () => sendMerchantAction(panel, "bank", { operation: "deposit", amount: Number(goldAmount.value) })),
       themedButton("BANK NOW", () => sendMerchantAction(panel, "bank", { operation: "now" }), "primary"));
     body.append(goldControls, make("div", { class: "pi-muted", text: "Click a populated bank slot to queue that item for retrieval. The active merchant must be at the bank." }));
-    const tabs = make("div", {});
+    const tabs = make("div", { class: "stor-banks" });
     tabsData.forEach((tab) => {
       const slots = bankTabSlots(tab);
       const used = Number.isFinite(Number(tab.used)) ? Number(tab.used) : slots.filter(Boolean).length;
@@ -9260,7 +9379,15 @@
       tabs.append(sectionNode);
     });
     if (!tabs.childElementCount) tabs.append(make("div", { class: "pi-muted", text: "No bank snapshot has been published yet." }));
-    body.append(tabs, sourceNote(bankPublisher?.key || bankSaved?.key || "CaracAL.Bank.v2", bankPublisher ? (bankPublisher.key.endsWith(".v2") ? "CaracAL.Bank.v2 publisher" : "CaracAL.Bank.v1 publisher") : "Saved MerchantBankUI bank snapshot"));
+    const line = storageTripLine(panel), shelved = Boolean(storageRecord()?.characters?.length);
+    goldControls.append(themedButton("LOGISTICS", () => open("logistics")));
+    if (line) body.append(line);
+    if (shelved) {
+      const go = themedButton("BRING " + logistics.fetch.size + " TO THE BANK", () => { logistics.store.clear(); return storageGo(panel); }, "primary");
+      go.disabled = !logistics.fetch.size;
+      body.append(make("div", { class: "stor-sides" }, make("div", { class: "stor-left" }, make("div", { class: "stor-title", text: "Storage characters" }), go, storageShelf(panel)), make("div", { class: "stor-right" }, tabs)));
+    } else body.append(tabs);
+    body.append(sourceNote(bankPublisher?.key || bankSaved?.key || "CaracAL.Bank.v2", bankPublisher ? (bankPublisher.key.endsWith(".v2") ? "CaracAL.Bank.v2 publisher" : "CaracAL.Bank.v1 publisher") : "Saved MerchantBankUI bank snapshot"));
     content.append(body);
   }
   function renderLogs(content) { renderMerchantActivity(content); }
@@ -9463,7 +9590,7 @@
       history.slice(0, 6).forEach((item) => main.append(row(gxPicture("cave_amber", 36), clockText(item.at), Object.entries(item.items || {}).filter(([name]) => name !== "cave_amber").map(([name, count]) => count + " " + itemTitle(name)).join(", ") || "no items", gxLine(gxPill(`${item.amber || 0} amber`, "gold"), gxPill(`${item.minutes} min`)))));
     } else if (tab === "route") {
       const map = inside && window.caracalCaveMap?.(inside, run.run);
-      if (map) { Object.assign(map.style, { width: "100%", borderRadius: "10px", border: "1px solid var(--gx-line)", background: "#0b0e14" }); main.append(map, make("div", { class: "gx-label", text: inside.doing || "" })); }
+      if (map) { Object.assign(map.style, { width: "100%", borderRadius: "10px", border: "1px solid var(--gx-line)", background: "var(--gx-bg)" }); main.append(map, make("div", { class: "gx-label", text: inside.doing || "" })); }
       else main.append(make("div", { class: "gx-card" }, make("div", { text: current ? `${lead.map} · Warrior at ${Math.round(number(lead.x))}, ${Math.round(number(lead.y))}` : "The Trio is not in a dungeon right now." }), make("div", { class: "gx-label", text: visit?.resets ? `The daily cave ${visit.available ? "is open" : "is done"}, it renews ${clockText(visit.resets)}.` : "" })), gxLine(gxButton("World map", () => openDashboard("trio-map"))));
     } else if (inside) {
       const rooms = inside.rooms || [], next = rooms.find((room) => !room.done && room.id !== inside.goal);
@@ -9710,7 +9837,7 @@
     const zoom = (text, title, run) => { const button = gxButton(text, run); button.title = title; button.setAttribute("aria-label", title); return button; };
     body.append(gxLine(pick("", "FOLLOW WARRIOR"), ...maps.map((map) => pick(map, map + (people.some((person) => person.map === map) ? " (" + people.filter((person) => person.map === map).length + ")" : ""))), make("span", { class: "gx-grow" }),
       zoom("−", "Zoom out", () => worldMapZoom(canvas, 1 / 1.5, null, redraw)), zoom("+", "Zoom in", () => worldMapZoom(canvas, 1.5, null, redraw)), zoom("Whole map", "Show the whole map", () => { Object.assign(worldMap, { zoom: 1, center: null }); redraw(); })));
-    const fresh = !panel._worldCanvas, canvas = panel._worldCanvas ||= make("canvas", { width: 1080, height: 720, style: { width: "100%", height: "auto", display: "block", border: "1px solid #343752" } });
+    const fresh = !panel._worldCanvas, canvas = panel._worldCanvas ||= make("canvas", { width: 1080, height: 720, style: { width: "100%", height: "auto", display: "block", border: "1px solid var(--gx-edge)" } });
     const redraw = () => { if (canvas.isConnected) drawWorldMap(canvas, worldMap.chosen || worldMapPeople()[0]?.map || "main", worldMapPeople(), redraw); };
     if (fresh) worldMapControls(canvas, redraw);
     body.append(canvas, make("div", { class: "gx-label", text: people.map((person) => `${person.name}: ${person.map} ${Math.round(person.x)}, ${Math.round(person.y)}`).join(" · ") }), make("div", { class: "gx-label", text: "Mouse wheel or double click zooms, dragging moves the map. Boxes are monster areas, yellow the one being hunted. Dashed lines show where somebody is walking." }));
@@ -9740,7 +9867,7 @@
     content.append(form);
   }
 
-  const TIMELINE_KINDS = { death: ["Deaths", "#ff7777"], hunt: ["Hunts", "#62d985"], drop: ["Valuable drops", "#ffd23f"], cave: ["Cave", "#c58cff"], restart: ["Restarts", "#8fdfff"] };
+  const TIMELINE_KINDS = { death: ["Deaths", "#ff7777"], hunt: ["Hunts", "#62d985"], drop: ["Valuable drops", "#ffd23f"], cave: ["Cave", "#c58cff"], restart: ["Restarts", "var(--gx-lime)"] };
   let timelineKind = "report";
   /** What happened, newest first, put together from what the characters already save. */
   function timelineEntries() {
@@ -9852,7 +9979,7 @@
     const only = make("input", { type: "checkbox", class: "gx-check", checked: lootFeedValuable });
     only.addEventListener("change", () => { lootFeedValuable = only.checked; renderActive(panel); });
     body.append(gxLine(make("label", { style: { display: "flex", gap: "5px", alignItems: "center" } }, only, "only valuable ones (100,000 gold or more, and keys)")));
-    events.filter((event) => !lootFeedValuable || isValuable(event.item)).slice(0, 120).forEach((event) => body.append(make("div", { style: { display: "grid", gridTemplateColumns: "26px minmax(0,1fr) auto", gap: "8px", alignItems: "center", padding: "3px 0", borderBottom: "1px solid #24263a" } },
+    events.filter((event) => !lootFeedValuable || isValuable(event.item)).slice(0, 120).forEach((event) => body.append(make("div", { style: { display: "grid", gridTemplateColumns: "26px minmax(0,1fr) auto", gap: "8px", alignItems: "center", padding: "3px 0", borderBottom: "1px solid var(--gx-edge)" } },
       gxPicture(event.item, 32), make("span", {}, make("span", { style: { color: isValuable(event.item) ? "#ffd23f" : "" }, text: (number(event.quantity, 1) > 1 ? event.quantity + " × " : "") + itemTitle(event.item) }), make("span", { class: "gx-label", text: " · " + event.characterName + (event.monster ? " · " + monsterTitle(event.monster) : "") })), make("span", { class: "gx-label", title: clockText(event.at), text: ago(event.at) }))));
     if (!events.length) body.append(make("div", { class: "gx-label", text: "No drops saved yet." }));
     content.append(body);
@@ -9947,6 +10074,7 @@
      else if (dashboardId === "trio-stats") renderTrioStats(content);
      else if (dashboardId === "trio-graphs") renderTrioGraphs(content);
      else if (dashboardId === "alts") renderAlts(content, panel);
+     else if (dashboardId === "logistics") renderLogistics(content, panel);
      else if (dashboardId === "drop-calculator") renderDropCalculator(content, panel);
      else if (dashboardId === "mail") renderMail(content, panel);
      else if (dashboardId === "catalog") renderCatalog(content);
@@ -9968,8 +10096,12 @@
     if (!dashboardTitle(dashboardId)) return;
     const panel = openDashboard(dashboardId, extra);
     if (dashboardId === "alts" && typeof extra === "string" && extra && altsState.name !== extra) {
-      Object.assign(altsState, { name: extra, store: new Map(), fetch: new Map() });
+      altsState.name = extra;
       if (altsState.data) { renderActive(panel); void altsProfile(extra, panel); }
+    }
+    if (dashboardId === "logistics" && extra && extra.item) {
+      logistics.fetch.set(storagePickKey(extra.owner, extra.item), extra);
+      if (activeSnapshot) renderActive(panel);
     }
     if (dashboardId === "bestiary" && typeof extra === "string" && extra) {
       if (panel.showMonsterDrops) panel.showMonsterDrops(extra);

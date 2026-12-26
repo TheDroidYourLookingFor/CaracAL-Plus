@@ -114,6 +114,7 @@ const PI_MONITOR_SERVER_LATENCY_LIMIT = 2880;
 const PI_MARKET_TRENDS_PATH = path.join(PI_PROJECT_ROOT, "runtime", "market-trends.json");
 let pi_market_feed = null;
 let storage_alts = null;
+let read_profile = null;
 const ACCOUNT_CODE_SYNC_PATH = path.join(PI_PROJECT_ROOT, "scripts", "sync-account-code.js");
 const ACCOUNT_CODE_SYNC_TIMEOUT_MS = 5 * 60 * 1000;
 let pi_monitor_activity_store = null;
@@ -2501,7 +2502,7 @@ function read_trio_map_details(map_id) {
       });
     }
   });
-  const read_profile = createProfileReader(fetch_remote, () => get_account_session());
+  read_profile = createProfileReader(fetch_remote, () => get_account_session());
   const account_answer = (action) => async (req, res) => {
     try {
       if (!storage_alts) throw new Error("The characters are not ready yet");
@@ -2512,7 +2513,7 @@ function read_trio_map_details(map_id) {
     }
   };
   const account_characters = () => ({
-    ...storage_alts.view(),
+    ...storage_alts.view(), storage: storage_alts.record(),
     characters: ((get_account_info() || {}).characters || []).map(({ name, type, level, online }) => ({ name, class: type, level, online: Number(online) > 0, tagged: storage_alts.isTagged(name), problem: storage_alts.problem(name) })),
   });
   wrapper.get("/pi-account/characters", account_answer(account_characters));
@@ -2521,9 +2522,10 @@ function read_trio_map_details(map_id) {
     return { profile: await read_profile(req.params.name) };
   }));
   wrapper.post("/pi-account/storage", account_answer((req) => {
-    const { op, name, store, fetch } = req.body && typeof req.body === "object" ? req.body : {};
+    const { op, name, store, fetch, on } = req.body && typeof req.body === "object" ? req.body : {};
     if (op === "tag" || op === "untag") storage_alts.tag(String(name || ""), op === "tag");
-    else if (op === "order") storage_alts.order({ name: String(name || ""), store, fetch });
+    else if (op === "order") storage_alts.order({ name: String(name || ""), store, fetch, queue: true });
+    else if (op === "auto") storage_alts.setAuto(on === true);
     else if (op === "cancel") storage_alts.cancel();
     else throw Object.assign(new Error("Unknown request"), { statusCode: 400 });
     return account_characters();
@@ -3700,6 +3702,9 @@ function read_trio_map_details(map_id) {
     account: () => my_acc.response.characters,
     team: () => { const { merchant, members } = JSON.parse(process.env.CARACAL_TEAM); return [merchant, ...members]; },
     running: playing,
+    profile: (name) => read_profile(name),
+    publish: (record) => share(team_merchant() + ".StorageAlt.bags", record),
+    needs: () => { const wants = stored_json(team_merchant() + ".StorageAlt.wants"); return Array.isArray(wants) ? wants : []; },
     merchantPlays: () => playing(team_merchant()),
     ask: (id) => share(team_merchant() + ".StorageAlt.hold", { id, at: Date.now() }),
     answered: (id) => { const ready = stored_json(team_merchant() + ".StorageAlt.ready"); return Boolean(ready && ready.id === id && Date.now() - ready.at < 10000); },
