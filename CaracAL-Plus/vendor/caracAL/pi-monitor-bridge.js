@@ -2526,7 +2526,7 @@
         height: 100%;
         background: linear-gradient(90deg, #2794ee 0%, #52beff 100%);
       }
-      html:is([data-caracal-live-theme="default"], [data-caracal-live-theme="cows"], [data-caracal-live-theme="moo"]) body.caracal-live-layout {
+      html:is([data-caracal-live-theme="default"], [data-caracal-live-theme="cows"], [data-caracal-live-theme="moo"], [data-caracal-live-theme="tavern"], [data-caracal-live-theme="cyber"], [data-caracal-live-theme="glass"], [data-caracal-live-theme="crt"]) body.caracal-live-layout {
         & .clive-party-list:not(.is-gear-mode) { max-width: min(386px, 100%); }
         & .clive-pcard-info { max-width: 320px; }
         & .clive-pcard-head, & .clive-pcard-bottom-row, & .clive-skew-bar.hp {
@@ -3218,10 +3218,6 @@
       body.caracal-live-layout .clive-view-btn.is-active {
         background: var(--clive-accent); color: var(--clive-accent-ink);
       }
-      body.caracal-live-layout .clive-theme-select {
-        flex-shrink: 0; border: 0; border-radius: 0; padding: 0 4px; cursor: pointer;
-        background: rgb(21, 24, 29); color: var(--clive-accent); font: inherit;
-      }
       body.caracal-live-layout .clive-telemetry {
         flex-shrink: 0; color: #e5e5e5; white-space: nowrap;
         &.is-dim { color: #a8acb3; }
@@ -3467,13 +3463,156 @@
           & .clive-view-btn, & .clive-view-btn + .clive-view-btn { margin: 0; padding: 0 12px; border-radius: 999px; background: #24272c; color: #fff; }
           & .clive-view-btn:hover { background: var(--zzz-orange); color: #0b0d10; }
           & .clive-view-btn.is-active { background: var(--clive-accent); color: #0b0d10; }
-          & .clive-theme-select { padding: 2px 8px; border-radius: 999px; background: #24272c; }
           & .clive-ui-settings { border: 2px solid #000; border-radius: 18px; background: var(--zzz-dots), rgba(21, 24, 29, .97); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 5px 5px 0 rgba(0, 0, 0, .45); }
           & .clive-ui-btn { border-radius: 999px; }
         }
         @media (max-width: 760px) {
           & body.caracal-live-layout .clive-party-list { flex-direction: column; }
         }
+      }
+      html[data-caracal-live-theme="tavern"] {
+        --clive-accent: #c9a14a; --clive-accent-ink: #1c1510; --clive-accent-soft: rgba(201, 161, 74, .25);
+        --clive-bg: #1c1510; --clive-panel: rgba(34, 25, 18, .97); --clive-float: rgba(34, 25, 18, .92);
+        --clive-border: rgba(201, 161, 74, .6); --clive-border-dim: rgba(201, 161, 74, .24);
+        --clive-text: #f4e8d0; --clive-muted: #b9a583; --clive-gold: #f0c75e;
+        --clive-radius: 6px; --clive-title: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+        --clive-hp: linear-gradient(90deg, #8f2118, #c8452b 60%, #e0843a); --clive-mp: linear-gradient(90deg, #2d4f7c, #5b8fc4);
+        --clive-corner: linear-gradient(var(--clive-accent), var(--clive-accent));
+        --clive-skin: var(--clive-corner) 4px 4px / 14px 1px no-repeat, var(--clive-corner) 4px 4px / 1px 14px no-repeat, var(--clive-corner) calc(100% - 4px) 4px / 14px 1px no-repeat, var(--clive-corner) calc(100% - 4px) 4px / 1px 14px no-repeat,
+          var(--clive-corner) 4px calc(100% - 4px) / 14px 1px no-repeat, var(--clive-corner) 4px calc(100% - 4px) / 1px 14px no-repeat, var(--clive-corner) calc(100% - 4px) calc(100% - 4px) / 14px 1px no-repeat, var(--clive-corner) calc(100% - 4px) calc(100% - 4px) / 1px 14px no-repeat,
+          linear-gradient(180deg, rgba(74, 52, 32, .35), transparent 40%);
+        --clive-glow: inset 0 0 26px rgba(0, 0, 0, .45), 0 6px 20px rgba(0, 0, 0, .55);
+      }
+      html[data-caracal-live-theme="cyber"] {
+        --clive-accent: #00f0ff; --clive-accent-ink: #06121a; --clive-accent-soft: rgba(0, 240, 255, .28);
+        --clive-bg: #0b0a1a; --clive-panel: rgba(19, 17, 43, .97); --clive-float: rgba(14, 12, 34, .9);
+        --clive-border: rgba(0, 240, 255, .55); --clive-border-dim: rgba(255, 42, 133, .32);
+        --clive-text: #eef0ff; --clive-muted: #a29fd0; --clive-gold: #ff5fa8;
+        --clive-radius: 3px; --clive-title: "Orbitron", "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+        --clive-hp: linear-gradient(90deg, #ff2a85, #ff5f6d 60%, #ffb347); --clive-mp: linear-gradient(90deg, #6a2cff, #00f0ff);
+        --clive-skin: linear-gradient(135deg, rgba(255, 42, 133, .16), transparent 38%, rgba(0, 240, 255, .1));
+        --clive-glow: 0 0 0 1px rgba(255, 42, 133, .28), 0 0 18px rgba(0, 240, 255, .22);
+      }
+      html[data-caracal-live-theme="glass"] {
+        --clive-accent: #7dd3fc; --clive-accent-ink: #0b1b2a; --clive-accent-soft: rgba(125, 211, 252, .24);
+        --clive-bg: #142030; --clive-panel: rgba(20, 32, 48, .86); --clive-float: rgba(20, 32, 48, .6);
+        --clive-border: rgba(186, 230, 253, .35); --clive-border-dim: rgba(186, 230, 253, .18);
+        --clive-text: #f3faff; --clive-muted: #b5cbdc; --clive-gold: #bae6fd;
+        --clive-radius: 14px; --clive-title: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+        --clive-hp: linear-gradient(90deg, #f87171, #fda4af); --clive-mp: linear-gradient(90deg, #38bdf8, #bae6fd);
+        --clive-skin: linear-gradient(160deg, rgba(255, 255, 255, .14), transparent 30%);
+        --clive-glow: 0 8px 28px rgba(3, 12, 24, .4), inset 0 1px 0 rgba(255, 255, 255, .18); --clive-blur: blur(12px);
+      }
+      html[data-caracal-live-theme="crt"] {
+        --clive-accent: #22ff88; --clive-accent-ink: #03150a; --clive-accent-soft: rgba(34, 255, 136, .24);
+        --clive-bg: #050b07; --clive-panel: rgba(5, 13, 8, .98); --clive-float: rgba(5, 13, 8, .93);
+        --clive-border: rgba(34, 255, 136, .55); --clive-border-dim: rgba(34, 255, 136, .22);
+        --clive-text: #c9ffdf; --clive-muted: #74b48f; --clive-gold: #f5b942;
+        --clive-radius: 0px; --clive-title: ui-monospace, Consolas, "Courier New", monospace;
+        --clive-hp: linear-gradient(90deg, #b67812, #f5b942); --clive-mp: linear-gradient(90deg, #0d7a42, #22ff88);
+        --clive-skin: repeating-linear-gradient(0deg, rgba(34, 255, 136, .05) 0 1px, transparent 1px 3px);
+        --clive-glow: 0 0 14px rgba(34, 255, 136, .16), inset 0 0 30px rgba(0, 0, 0, .5);
+      }
+      html:is([data-caracal-live-theme="tavern"], [data-caracal-live-theme="cyber"], [data-caracal-live-theme="glass"], [data-caracal-live-theme="crt"]) body.caracal-live-layout {
+        & .clive-right > .clive-panel:not(.is-expanded), & .clive-bottom-bar, & .clive-modal-backdrop .clive-modal, & .clive-ui-settings, & .clive-graphs.is-expanded, & .clive-tooltip {
+          background: var(--clive-skin), var(--clive-float); border: 1px solid var(--clive-border); border-radius: var(--clive-radius);
+          box-shadow: var(--clive-glow); backdrop-filter: var(--clive-blur, none);
+        }
+        & .clive-modal-backdrop .clive-modal, & .clive-ui-settings, & .clive-graphs.is-expanded, & .clive-tooltip { background: var(--clive-skin), var(--clive-panel); }
+        & .clive-graphs.is-expanded { box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .72); }
+        & .clive-graphs .clive-tabs { background: var(--clive-panel); }
+        & .clive-ui-settings { color: var(--clive-text); }
+        & :is(.clive-panel-title, .clive-section-label, .clive-tab, .clive-view-btn, .clive-ui-title, .clive-ui-head strong, .clive-guide-tab) { font-family: var(--clive-title); }
+        & .clive-view-btn { color: var(--clive-text); }
+        & .clive-view-btn:hover { color: var(--clive-accent); }
+        & .clive-view-btn.is-active { color: var(--clive-accent-ink); border-radius: calc(var(--clive-radius) / 2); }
+        & .clive-skew-fill.hp, & .clive-nearby-hpfill { background: var(--clive-hp); }
+        & .clive-skew-fill.mp, & .clive-nearby-mpfill { background: var(--clive-mp); }
+        & .clive-pcard-meta { color: var(--clive-gold); }
+        & .clive-slot { border-radius: calc(var(--clive-radius) / 2.5); }
+        & .clive-slot:not(.grade-high, .grade-rare, .grade-mythic) { border-color: var(--clive-border-dim); }
+        & :is(.clive-search, .clive-stat, .clive-range-btn, .clive-icon-btn, .clive-bar, .clive-ctrl-tile) { border-radius: calc(var(--clive-radius) / 2); }
+        & .clive-ctrl-tile { border-color: var(--clive-border-dim); color: var(--clive-text); }
+        & .clive-collapse-btn { border: 1px solid var(--clive-border); border-right: 0; }
+        & .clive-list-toggle { border-color: var(--clive-border); border-radius: calc(var(--clive-radius) / 2); }
+      }
+      html[data-caracal-live-theme="tavern"] body.caracal-live-layout { & .clive-tab.is-active { background: linear-gradient(180deg, #e2bf6b, #a97f30); clip-path: none; } & .clive-view-btn.is-active { background: linear-gradient(180deg, #e2bf6b, #a97f30); } }
+      html[data-caracal-live-theme="cyber"] body.caracal-live-layout {
+        & :is(.clive-panel-title, .clive-section-label, .clive-ui-title, .clive-ui-head strong) { text-shadow: 0 0 8px rgba(0, 240, 255, .75); }
+        & .clive-tab.is-active, & .clive-view-btn.is-active, & .clive-range-btn.is-active { background: linear-gradient(90deg, #ff2a85, #00f0ff); }
+        & .clive-panel { border-image: none; }
+        & .clive-log-name, & .clive-pcard-server { color: #ff5fa8; }
+      }
+      html[data-caracal-live-theme="glass"] body.caracal-live-layout {
+        & .clive-panel-head, & .clive-tabs { background: rgba(255, 255, 255, .06); }
+        & .clive-slot, & .clive-bar, & .clive-stat, & .clive-search { background: rgba(8, 18, 30, .42); }
+        & .clive-tab.is-active { clip-path: none; border-radius: 9px; margin: 3px; padding-block: 4px; }
+      }
+      html[data-caracal-live-theme="crt"] {
+        & body.caracal-live-layout :is(#${OPERATIONS_DASHBOARD_ID}, .clive-ui-settings, .clive-ui-settings *), & body.caracal-live-layout #${OPERATIONS_DASHBOARD_ID} * { font-family: ui-monospace, Consolas, "Courier New", monospace; }
+        & body.caracal-live-layout :is(.clive-panel-title, .clive-section-label, .clive-log-name) { text-shadow: 0 0 7px rgba(34, 255, 136, .6); }
+        & body.caracal-live-layout .clive-tab.is-active { clip-path: none; }
+      }
+      .clive-theme-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 6px; padding: 4px 0 2px; }
+      .clive-theme-pick {
+        display: grid; grid-template-columns: 1fr; gap: 5px; padding: 6px 7px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 5px; background: rgba(0, 0, 0, .28); color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+        & i { display: flex; height: 16px; border-radius: 3px; overflow: hidden; }
+        & i > b { flex: 1; }
+        &:hover { border-color: var(--clive-accent); }
+        &.is-active { border-color: var(--clive-accent); box-shadow: 0 0 0 1px var(--clive-accent); color: var(--clive-accent); font-weight: 700; }
+      }
+      body.caracal-live-layout {
+        & .clive-lg-card { padding: 10px 12px; border: 1px solid var(--clive-border-dim); border-radius: var(--clive-radius, 6px); background: rgba(0, 0, 0, .3); min-width: 0; & .clive-section-label { margin: 0 0 6px; } }
+        & :is(.clive-lg-card, .clive-lg-list, .clive-lg-strip) .in { color: #4ade80; }
+        & :is(.clive-lg-card, .clive-lg-list, .clive-lg-strip) .out { color: #f87171; }
+        & .clive-lg-card .gold { color: #facc15; }
+        & .clive-lg-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+        & .clive-lg-kpi {
+          position: relative; display: flex; flex-direction: column; gap: 2px; overflow: hidden;
+          & > span { font-size: 10px; color: var(--clive-muted); text-transform: uppercase; letter-spacing: .05em; }
+          & > strong { font-size: 21px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+          & > small { font-size: 11px; color: var(--clive-muted); min-height: 14px; }
+        }
+        & .clive-lg-spark { position: absolute; right: 8px; top: 10px; width: 42%; height: 26px; & polyline { fill: none; stroke: var(--clive-accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; } }
+        & .clive-lg-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; & .clive-section-label { flex: 1; } }
+        & .clive-lg-key { font-size: 11px; color: var(--clive-muted); &::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; background: #22c55e; } &.is-out::before { background: #ef4444; } &.is-net::before { height: 3px; vertical-align: middle; background: var(--clive-accent); } }
+        & .clive-lg-key.is-in, & .clive-lg-key.is-out { color: var(--clive-muted); }
+        & .clive-lg-flow svg {
+          display: block; width: 100%; height: 170px;
+          & .in { fill: #22c55e; } & .out { fill: #ef4444; } & .axis { stroke: rgba(255, 255, 255, .28); }
+          & .hover { fill: transparent; } & g:hover .hover { fill: rgba(255, 255, 255, .09); }
+          & .net { fill: none; stroke: var(--clive-accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+        }
+        & .clive-lg-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--clive-muted); }
+        & .clive-lg-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; align-items: start; }
+        & .clive-lg-share { display: flex; gap: 1px; height: 9px; margin-bottom: 8px; border-radius: 5px; overflow: hidden; & i { background: #22c55e; min-width: 2px; } &.out i { background: #ef4444; } }
+        & .clive-lg-bar { width: 100%; border: 0; text-align: left; cursor: pointer; & i.in { background: #22c55e; } & i.out { background: #ef4444; } &:hover { outline: 1px solid var(--clive-border); } }
+        & .clive-lg-more { width: 100%; padding: 4px; border: 0; background: none; color: var(--clive-muted); font: inherit; font-size: 11px; cursor: pointer; &:hover { color: var(--clive-accent); } }
+        & .clive-lg-job { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; padding: 5px 0; font-size: 12px; border-bottom: 1px solid rgba(255, 255, 255, .07); & small { grid-column: 1 / -1; color: var(--clive-muted); font-size: 11px; } }
+        & .clive-lg-jobbars { grid-column: 1 / -1; display: grid; gap: 2px; & i { height: 5px; min-width: 2px; border-radius: 3px; background: #22c55e; } & i.out { background: #ef4444; } }
+        & .clive-lg-badge { padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 10px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        & .clive-lg-people { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 6px 14px; font-size: 12px; & > :not(:nth-child(4n + 1)) { text-align: right; } & small { color: var(--clive-muted); } & b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+        & .clive-lg-months { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; }
+        & .clive-lg-tools {
+          display: flex; flex-wrap: wrap; gap: 5px; align-items: center;
+          & .clive-range-btn { padding: 6px 9px; border: 1px solid var(--clive-border-dim); font-size: 11px; }
+          & select, & input { padding: 5px 8px; border: 1px solid var(--clive-border-dim); border-radius: 4px; background: rgba(0, 0, 0, .5); color: var(--clive-text); font: inherit; font-size: 12px; }
+          & option { background: #14161c; color: #fff; } & input { flex: 1; min-width: 150px; }
+        }
+        & .clive-lg-gap { width: 12px; }
+        & .clive-modal .clive-tab { white-space: nowrap; }
+        & .clive-lg-strip { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 6px 10px; border-left: 3px solid var(--clive-accent); background: rgba(0, 0, 0, .3); font-size: 12px; font-variant-numeric: tabular-nums; }
+        & .clive-lg-list { flex: 1; min-height: 160px; overflow: auto; border: 1px solid var(--clive-border-dim); border-radius: var(--clive-radius, 6px); background: rgba(0, 0, 0, .3); scrollbar-width: thin; scrollbar-gutter: stable; }
+        & .clive-lg-row {
+          display: grid; grid-template-columns: 62px minmax(70px, 110px) minmax(80px, 130px) 24px minmax(0, 1fr) 96px 60px; gap: 8px; align-items: center; width: 100%; box-sizing: border-box; min-height: 28px; padding: 2px 8px;
+          border: 0; border-bottom: 1px solid rgba(255, 255, 255, .06); background: none; color: var(--clive-text); font: inherit; font-size: 12px; text-align: left;
+          & time, & small { color: var(--clive-muted); font-variant-numeric: tabular-nums; } & small, & strong { text-align: right; font-size: 12px; } & b, & .clive-lg-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          &.is-batch { cursor: pointer; &:hover { background: rgba(255, 255, 255, .06); } } &.is-inside { background: rgba(255, 255, 255, .035); }
+        }
+        & .clive-lg-heads { min-height: 0; padding-right: 20px; margin-bottom: -8px; border: 0; color: var(--clive-muted); font-size: 11px; & button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } & button:nth-of-type(2) { text-align: right; } & button:hover { color: var(--clive-accent); } & small { font-size: 11px; } }
+        & .clive-lg-icon { display: grid; place-items: center; width: 24px; height: 24px; overflow: hidden; }
+        & .clive-lg-day { position: sticky; top: 0; z-index: 1; padding: 4px 8px; background: var(--clive-panel); color: var(--clive-accent); font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+        & .clive-lg-none { padding: 10px; }
       }
       .clive-effect {
         --tone:#76e6a5; display:inline-grid; place-items:center; position:relative;
@@ -10971,6 +11110,260 @@
     }, wait);
   }
 
+  const LEDGER_SVG = "http://www.w3.org/2000/svg";
+  const ledgerUi = { character: "", open: new Set(), minor: new Set(), sort: "time", down: true, dust: opsReadStorage("caracal-ledger-dust", "") === "1", batch: opsReadStorage("caracal-ledger-batch", "1") === "1" };
+
+  function ledgerNode(name, attributes, parent) {
+    const node = document.createElementNS(LEDGER_SVG, name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    parent?.append(node);
+    return node;
+  }
+
+  /** A line of its own size for a card. Null when there is nothing to draw. */
+  function ledgerSparkline(points) {
+    if (points.length < 2) return null;
+    const svg = ledgerNode("svg", { class: "clive-lg-spark", viewBox: "0 0 100 24", preserveAspectRatio: "none", "aria-hidden": "true" }), values = points.map((point) => point.value), low = Math.min(...values), high = Math.max(...values);
+    const from = points[0].time, span = Math.max(1, points[points.length - 1].time - from), every = Math.max(1, Math.floor(points.length / 60));
+    ledgerNode("polyline", { points: points.filter((point, i) => i % every === 0 || i === points.length - 1).map((point) => `${((point.time - from) / span * 100).toFixed(1)},${(22 - (point.value - low) / (high - low || 1) * 20).toFixed(1)}`).join(" ") }, svg);
+    return svg;
+  }
+
+  /** Income above the middle line, spending below it, and the profit since the start as a line of its own scale. */
+  function ledgerFlowChart(flow) {
+    const card = operationsMake("div", "clive-lg-card clive-lg-flow"), head = operationsMake("div", "clive-lg-head");
+    head.append(operationsMake("div", "clive-section-label", "Cashflow"), operationsMake("span", "clive-lg-key is-in", "Income"), operationsMake("span", "clive-lg-key is-out", "Spending"), operationsMake("span", "clive-lg-key is-net", "Profit so far"));
+    card.append(head);
+    if (!flow?.income?.some((gold, i) => gold || flow.spending[i])) {
+      card.append(operationsMake("div", "clive-pcard-ping", "Nothing recorded in this range yet."));
+      return card;
+    }
+    const count = flow.income.length, most = Math.max(1, ...flow.income, ...flow.spending), width = 800, middle = 70, half = 60, step = width / count;
+    const svg = ledgerNode("svg", { viewBox: `0 0 ${width} 158`, role: "img", "aria-label": "Income and spending over time", preserveAspectRatio: "none" });
+    ledgerNode("line", { x1: 0, x2: width, y1: middle, y2: middle, class: "axis" }, svg);
+    const time = (index) => new Date(flow.from + index * flow.step), long = flow.step * count > 2 * 86400000;
+    const label = (date) => long ? date.toLocaleDateString([], { month: "short", day: "numeric" }) : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    let sum = 0;
+    const profit = flow.income.map((gold, i) => sum += gold - flow.spending[i]), low = Math.min(0, ...profit), high = Math.max(0, ...profit);
+    flow.income.forEach((gold, i) => {
+      const group = ledgerNode("g", {}, svg), out = flow.spending[i], x = i * step + step * 0.15, bar = step * 0.7;
+      ledgerNode("title", {}, group).textContent = `${label(time(i))}: +${operationsFormatCompact(gold)} · -${operationsFormatCompact(out)}\nProfit so far: ${operationsFormatCompact(profit[i])}`;
+      ledgerNode("rect", { x: i * step, y: 0, width: step, height: 140, class: "hover" }, group);
+      if (gold) ledgerNode("rect", { x, width: bar, y: middle - gold / most * half, height: gold / most * half, class: "in" }, group);
+      if (out) ledgerNode("rect", { x, width: bar, y: middle, height: out / most * half, class: "out" }, group);
+    });
+    ledgerNode("polyline", { class: "net", points: profit.map((gold, i) => `${((i + 0.5) * step).toFixed(1)},${(136 - (gold - low) / (high - low || 1) * 132).toFixed(1)}`).join(" ") }, svg);
+    const axis = operationsMake("div", "clive-lg-axis");
+    for (let i = 0; i <= 4; i++) axis.append(operationsMake("span", "", label(time(count * i / 4))));
+    card.append(svg, axis);
+    return card;
+  }
+
+  function ledgerCard(title, value, tone, detail, extra) {
+    const card = operationsMake("div", "clive-lg-card clive-lg-kpi"), sub = operationsMake("small", "", detail || "");
+    card.append(operationsMake("span", "", title), operationsMake("strong", tone, value), sub);
+    if (extra) card.append(extra);
+    return card;
+  }
+
+  function ledgerBreakdown(title, totals, side) {
+    const card = operationsMake("div", "clive-lg-card"), rows = Object.entries(totals).sort((a, b) => b[1] - a[1]), all = rows.reduce((sum, [, gold]) => sum + gold, 0);
+    const head = operationsMake("div", "clive-lg-head");
+    head.append(operationsMake("div", "clive-section-label", title), operationsMake("strong", side, `${side === "in" ? "+" : "-"}${operationsFormatCompact(all)}`));
+    card.append(head);
+    if (!rows.length) { card.append(operationsMake("div", "clive-pcard-ping", "No entries recorded in this range yet.")); return card; }
+    const share = operationsMake("div", `clive-lg-share ${side}`);
+    rows.slice(0, 8).forEach(([name, gold], i) => { const part = operationsMake("i"); part.style.width = `${gold / all * 100}%`; part.style.opacity = String(Math.max(0.25, 1 - i * 0.13)); part.title = `${name}: ${Math.round(gold / all * 100)}%`; share.append(part); });
+    card.append(share);
+    const small = rows.filter(([, gold]) => gold / all < 0.01), folded = small.length > 1, open = ledgerUi.minor.has(side);
+    (folded && !open ? rows.filter((row) => !small.includes(row)) : rows).forEach(([name, gold]) => {
+      const bar = operationsMake("button", "clive-bar clive-lg-bar"), fill = operationsMake("i", side), part = gold / all * 100;
+      bar.type = "button";
+      fill.style.width = `${gold / rows[0][1] * 100}%`;
+      bar.title = "Show these transactions";
+      bar.append(fill, operationsMake("span", "clive-bar-name", name), operationsMake("span", "", `${operationsFormatCompact(gold)} · ${part < 1 ? "<1" : Math.round(part)}%`));
+      bar.addEventListener("click", () => {
+        Object.assign(ledgerUi, { character: "" });
+        operationsLiveLedgerTab = "transactions";
+        operationsLiveLedgerTxFilter = side;
+        operationsLiveLedgerCategory = name;
+        operationsLiveLedgerSearch = "";
+        operationsRequestLiveRender();
+      });
+      card.append(bar);
+    });
+    if (folded) {
+      const more = operationsMake("button", "clive-lg-more", open ? "Hide the small ones ▴" : `+ ${small.length} small categories (${operationsFormatCompact(small.reduce((sum, [, gold]) => sum + gold, 0))}) ▾`);
+      more.type = "button";
+      more.addEventListener("click", () => { if (!ledgerUi.minor.delete(side)) ledgerUi.minor.add(side); operationsRequestLiveRender(); });
+      card.append(more);
+    }
+    return card;
+  }
+
+  function ledgerJobs(ledger) {
+    const card = operationsMake("div", "clive-lg-card"), jobs = (ledger?.jobs || []).filter((job) => ledger.income[job] || ledger.spending[job]);
+    card.append(operationsMake("div", "clive-section-label", "Merchant jobs"));
+    if (!jobs.length) card.append(operationsMake("div", "clive-pcard-ping", "No lucky slot searches or other jobs in this range."));
+    for (const job of jobs) {
+      const spent = ledger.spending[job] || 0, back = ledger.income[job] || 0, net = back - spent, most = Math.max(1, spent, back), row = operationsMake("div", "clive-lg-job"), bars = operationsMake("div", "clive-lg-jobbars");
+      const percent = spent ? `${net >= 0 ? "+" : ""}${Math.round(net / spent * 100)}%` : "no costs";
+      for (const [side, gold, text] of [["out", spent, "spent"], ["in", back, "back"]]) { const bar = operationsMake("i", side); bar.style.width = `${gold / most * 100}%`; bar.title = `${operationsFormatInteger(gold)} gold ${text}`; bars.append(bar); }
+      row.append(operationsMake("b", "", job), operationsMake("span", `clive-lg-badge ${net >= 0 ? "in" : "out"}`, `${net >= 0 ? "+" : "-"}${operationsFormatCompact(Math.abs(net))} · ${percent}`), bars, operationsMake("small", "", `spent ${operationsFormatCompact(spent)} · back ${operationsFormatCompact(back)}`));
+      card.append(row);
+    }
+    return card;
+  }
+
+  const LEDGER_CLASS_ICONS = { warrior: "⚔️", priest: "✨", ranger: "🏹", rogue: "🗡️", mage: "🔮", paladin: "🛡️", merchant: "🏪" };
+  const ledgerClassIcon = (name) => LEDGER_CLASS_ICONS[name === MERCHANT_NAME ? "merchant" : window.CARACAL_TEAM?.classes?.[name]] || "•";
+  const ledgerSigned = (gold) => gold ? `${gold > 0 ? "+" : "-"}${operationsFormatCompact(Math.abs(gold))}` : "—";
+
+  function ledgerCharacters(ledger, snapshots) {
+    const card = operationsMake("div", "clive-lg-card"), table = operationsMake("div", "clive-lg-people");
+    const label = operationsMake("div", "clive-section-label", "By character");
+    label.title = "Carried gold moves with courier trips, banking and purchases. The last column is everything except loot.";
+    ["Character", "Carries", "Loot", "All else"].forEach((head) => table.append(operationsMake("small", "", head)));
+    for (const snapshot of snapshots || []) {
+      const carried = Number(snapshot.goldNumber), { loot = 0, net = 0 } = ledger?.characters?.[snapshot.name] || {};
+      table.append(operationsMake("b", "", `${ledgerClassIcon(snapshot.name)} ${snapshot.name}`), operationsMake("span", "gold", Number.isFinite(carried) ? operationsFormatCompact(carried) : "—"), operationsMake("span", loot ? "in" : "", ledgerSigned(loot)), operationsMake("span", net > 0 ? "in" : net < 0 ? "out" : "", ledgerSigned(net)));
+    }
+    card.append(label, table);
+    return card;
+  }
+
+  function ledgerMonths() {
+    const months = Object.entries(operationsStoredObject(operationsStorageSnapshot?.entries, "CaracAL.LootLedger.v1")?.months || {}).sort((a, b) => b[0].localeCompare(a[0]));
+    if (!months.length) return null;
+    const card = operationsMake("div", "clive-lg-card"), line = operationsMake("div", "clive-lg-months");
+    card.append(operationsMake("div", "clive-section-label", "Looted gold by month"), line);
+    months.slice(0, 12).forEach(([month, data]) => { const item = operationsMake("span", "", `${month} `); item.append(operationsMake("b", "in", `+${operationsFormatCompact(Math.round(Number(data?.gold) || 0))}`)); line.append(item); });
+    return card;
+  }
+
+  const ledgerItemText = (row) => row.item ? `${row.q > 1 ? `${operationsFormatInteger(row.q)} × ` : ""}${window.G?.items?.[row.item]?.name || row.item}${row.level ? ` +${row.level}` : ""}${row.partner ? ` · ${row.partner}` : ""}`
+    : row.partner || (row.category === "Loot Gold" ? `${operationsFormatInteger(row.q)} chest${row.q === 1 ? "" : "s"}` : row.category);
+
+  /** The lines that pass every filter of the Transactions tab. */
+  function ledgerFiltered(rows, { side, category, character, dust, search }) {
+    const wanted = String(search || "").trim().toLowerCase();
+    return rows.filter((row) => (side === "all" || (side === "in") === !!row.income) && (!category || row.category === category) && (!character || row.name === character) && (!dust || row.gold >= 1000) &&
+      (!wanted || `${row.name} ${row.category} ${ledgerItemText(row)}`.toLowerCase().includes(wanted)));
+  }
+
+  /** Three or more sales of one character within five seconds of each other become one line that can be opened. */
+  function ledgerBatches(rows) {
+    const out = [];
+    for (let i = 0; i < rows.length;) {
+      const first = rows[i], sold = (row) => row.income && / Sold$/.test(row.category) && row.name === first.name;
+      let end = i;
+      while (sold(first) && end + 1 < rows.length && sold(rows[end + 1]) && Math.abs(rows[end].last - rows[end + 1].last) <= 5000) end++;
+      if (end - i >= 2) out.push({ batch: rows.slice(i, end + 1), key: `${first.name}|${first.last}`, name: first.name, last: first.last, income: true, category: "Vendor batch", gold: rows.slice(i, end + 1).reduce((sum, row) => sum + row.gold, 0) });
+      else for (let k = i; k <= end; k++) out.push(rows[k]);
+      i = end + 1;
+    }
+    return out;
+  }
+
+  /** The account's gold as it was last noted before a time. */
+  function ledgerBalanceAt(history, time) {
+    let low = 0, high = history.length;
+    while (low < high) { const middle = low + high >> 1; if (history[middle].time <= time) low = middle + 1; else high = middle; }
+    return low ? history[low - 1].value : null;
+  }
+
+  function ledgerCsv(rows) {
+    const cell = (value) => { const text = String(value ?? ""), safe = /^[=+@-]/.test(text) && !/^-?\d+$/.test(text) ? `'${text}` : text; return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; };
+    return ["time,character,type,category,item,level,quantity,partner,gold", ...rows.map((row) => [new Date(row.last).toISOString(), row.name, row.income ? "income" : "spending", row.category, row.item ? window.G?.items?.[row.item]?.name || row.item : "", row.level || "", row.q, row.partner, row.income ? row.gold : -row.gold].map(cell).join(","))].join("\r\n");
+  }
+
+  const ledgerFilters = () => ({ side: operationsLiveLedgerTxFilter, category: operationsLiveLedgerCategory, character: ledgerUi.character, dust: ledgerUi.dust, search: operationsLiveLedgerSearch });
+
+  /** Fills the list and the line above it from the filters as they are now. Typing calls it on the page itself, a refresh on the new parts. */
+  function ledgerFill(list, strip) {
+    const ledger = operationsLiveLedger.data, rows = ledgerFiltered(ledger?.rows || [], ledgerFilters()), sum = (income) => rows.reduce((total, row) => total + (!!row.income === income ? row.gold : 0), 0), income = sum(true), spending = sum(false);
+    const loaded = ledger?.rows?.length || 0;
+    strip.replaceChildren(operationsMake("span", "", `${operationsFormatInteger(rows.length)} entries${(ledger?.count || 0) > loaded ? ` of the newest ${operationsFormatInteger(loaded)}` : ""}`), operationsMake("span", "in", `+${operationsFormatCompact(income)}`), operationsMake("span", "out", `-${operationsFormatCompact(spending)}`), operationsMake("b", income >= spending ? "in" : "out", `Net ${ledgerSigned(income - spending)}`));
+    list.replaceChildren();
+    if (!rows.length) return void list.append(operationsMake("div", "clive-pcard-ping clive-lg-none", ledger ? "No gold transactions match this filter in the selected range." : "Reading the ledger..."));
+    const byTime = ledgerUi.sort === "time", sorted = rows.slice().sort((a, b) => (byTime ? a.last - b.last : a.gold - b.gold) * (ledgerUi.down ? -1 : 1)), shown = (byTime && ledgerUi.batch ? ledgerBatches(sorted) : sorted).slice(0, 250);
+    const history = operationsGoldBalanceHistory(operationsLiveLedger.snapshots || [], 0, "accountGold") || [], today = new Date().toDateString();
+    let day = "";
+    const line = (row, inside) => {
+      const node = operationsMake(row.batch ? "button" : "div", `clive-lg-row${inside ? " is-inside" : ""}${row.batch ? " is-batch" : ""}`), icon = operationsMake("span", "clive-lg-icon"), side = row.income ? "in" : "out", balance = inside ? null : ledgerBalanceAt(history, row.last);
+      if (row.item) operationsRenderCatalogIcon(icon, row.item);
+      else icon.textContent = row.batch ? ledgerUi.open.has(row.key) ? "▾" : "▸" : row.category === "Loot Gold" ? "🪙" : "";
+      const text = row.batch ? `${row.batch.length} sales: ${[...new Set(row.batch.map((entry) => window.G?.items?.[entry.item]?.name || entry.item))].slice(0, 4).join(", ")}` : ledgerItemText(row), what = operationsMake("span", "clive-lg-what", text);
+      what.title = text;
+      node.append(operationsMake("time", "", new Date(row.last).toLocaleTimeString([], { hour12: false })), operationsMake("b", "", inside ? "" : row.name), operationsMake("span", `clive-lg-badge ${side}`, row.category), icon, what, operationsMake("strong", side, `${row.income ? "+" : "-"}${operationsFormatInteger(row.gold)}`), operationsMake("small", "", balance === null ? "" : operationsFormatCompact(balance)));
+      if (row.batch) {
+        node.type = "button";
+        node.dataset.batch = row.key;
+      }
+      return node;
+    };
+    for (const row of shown) {
+      const date = new Date(row.last), name = date.toDateString();
+      if (byTime && name !== day) list.append(operationsMake("div", "clive-lg-day", `${name === today ? "Today — " : ""}${date.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}`));
+      day = name;
+      list.append(line(row));
+      if (row.batch && ledgerUi.open.has(row.key)) row.batch.forEach((entry) => list.append(line(entry, true)));
+    }
+    if (rows.length > 250) list.append(operationsMake("div", "clive-pcard-ping clive-lg-none", "The first 250 are shown. The export holds all that match."));
+  }
+
+  function ledgerTransactions(body, ledger) {
+    const chips = operationsMake("div", "clive-lg-tools"), tools = operationsMake("div", "clive-lg-tools"), strip = operationsMake("div", "clive-lg-strip"), list = operationsMake("div", "clive-ledger-rows clive-lg-list"), again = () => operationsRequestLiveRender();
+    const chip = (parent, label, active, pick) => { const button = operationsMake("button", `clive-range-btn${active ? " is-active" : ""}`, label); button.type = "button"; button.setAttribute("aria-pressed", String(active)); button.addEventListener("click", () => { pick(); again(); }); parent.append(button); return button; };
+    [["all", "All"], ["in", "Income"], ["out", "Spending"]].forEach(([id, label]) => chip(chips, label, operationsLiveLedgerTxFilter === id, () => { operationsLiveLedgerTxFilter = id; }));
+    chips.append(operationsMake("span", "clive-lg-gap"));
+    chip(chips, "Everybody", !ledgerUi.character, () => { ledgerUi.character = ""; });
+    Object.keys(ledger?.characters || {}).sort().forEach((name) => chip(chips, `${ledgerClassIcon(name)} ${name}`, ledgerUi.character === name, () => { ledgerUi.character = name; }));
+    const category = operationsMake("select"), search = operationsMake("input");
+    category.setAttribute("aria-label", "Category");
+    [...new Set(["", operationsLiveLedgerCategory, ...Object.keys({ ...ledger?.income, ...ledger?.spending }).sort()])].forEach((name) => { const option = Object.assign(operationsMake("option", "", name || "All categories"), { value: name }); if (name === operationsLiveLedgerCategory) option.setAttribute("selected", ""); category.append(option); });
+    category.addEventListener("change", () => { operationsLiveLedgerCategory = category.value; category.blur(); again(); });
+    Object.assign(search, { type: "search", placeholder: "Search items, players...", value: operationsLiveLedgerSearch });
+    search.addEventListener("input", () => {
+      operationsLiveLedgerSearch = search.value;
+      const page = search.closest(".clive-modal-body");
+      ledgerFill(page.querySelector(".clive-ledger-rows"), page.querySelector(".clive-lg-strip"));
+    });
+    tools.append(category, search);
+    chip(tools, "Hide under 1k", ledgerUi.dust, () => { ledgerUi.dust = !ledgerUi.dust; opsWriteStorage("caracal-ledger-dust", ledgerUi.dust ? "1" : "0"); });
+    chip(tools, "Group sales", ledgerUi.batch, () => { ledgerUi.batch = !ledgerUi.batch; opsWriteStorage("caracal-ledger-batch", ledgerUi.batch ? "1" : "0"); });
+    const save = operationsMake("button", "clive-range-btn", "Export CSV");
+    save.type = "button";
+    save.addEventListener("click", () => {
+      const link = operationsMake("a"), url = URL.createObjectURL(new Blob(["\ufeff", ledgerCsv(ledgerFiltered(operationsLiveLedger.data?.rows || [], ledgerFilters()))], { type: "text/csv" }));
+      Object.assign(link, { href: url, download: `caracal-ledger-${new Date().toISOString().slice(0, 10)}.csv` });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    });
+    tools.append(save);
+    const heads = operationsMake("div", "clive-lg-row clive-lg-heads");
+    const head = (label, key) => { const button = operationsMake("button", "", `${label}${ledgerUi.sort === key ? ledgerUi.down ? " ▾" : " ▴" : ""}`); button.type = "button"; button.title = "Sort"; button.addEventListener("click", () => { ledgerUi.down = ledgerUi.sort === key ? !ledgerUi.down : true; ledgerUi.sort = key; again(); }); return button; };
+    const balance = operationsMake("small", "", "Balance");
+    balance.title = "Gold of the whole account, as it was last noted before that moment";
+    heads.append(head("Time", "time"), operationsMake("span", "", "Who"), operationsMake("span", "", "Category"), operationsMake("span"), operationsMake("span", "", "What"), head("Gold", "gold"), balance);
+    list.addEventListener("click", (event) => { const batch = event.target.closest("[data-batch]")?.dataset.batch; if (!batch) return; if (!ledgerUi.open.delete(batch)) ledgerUi.open.add(batch); again(); });
+    ledgerFill(list, strip);
+    body.append(chips, tools, strip, heads, list);
+  }
+
+  function ledgerOverview(body, ledger, snapshots, range, history) {
+    const sum = (side) => Object.values(side || {}).reduce((total, gold) => total + gold, 0), income = sum(ledger?.income), spending = sum(ledger?.spending), account = operationsAccountGold(snapshots), first = history[0], last = history[history.length - 1];
+    const change = history.length > 1 ? last.value - first.value : null, hours = change === null ? 0 : (last.time - first.time) / 3600000, top = Object.entries(ledger?.spending || {}).sort((a, b) => b[1] - a[1])[0];
+    const cards = operationsMake("div", "clive-lg-kpis"), pair = (...children) => { const row = operationsMake("div", "clive-lg-pair"); row.append(...children); return row; };
+    cards.append(ledgerCard("Account gold", account.total === null ? "—" : operationsFormatCompact(account.total), "gold", account.total === null ? "" : `Bank ${operationsFormatCompact(account.bankGold)} · carried ${operationsFormatCompact(account.carried)}`),
+      ledgerCard(`Change (${range})`, change === null ? "—" : ledgerSigned(change), change === null ? "" : change >= 0 ? "in" : "out", hours >= 0.25 ? `${ledgerSigned(Math.round(change / hours))} per hour` : "", ledgerSparkline(history)),
+      ledgerCard("Income", `+${operationsFormatCompact(income)}`, "in", income ? `${Math.max(0, Math.round((income - spending) / income * 100))}% of it was kept` : ""),
+      ledgerCard("Spending", `-${operationsFormatCompact(spending)}`, "out", top ? `Most: ${top[0]} (${Math.round(top[1] / spending * 100)}%)` : ""));
+    body.append(cards, ledgerFlowChart(ledger?.flow), pair(ledgerBreakdown("Income", ledger?.income || {}, "in"), ledgerBreakdown("Spending", ledger?.spending || {}, "out")), pair(ledgerJobs(ledger), ledgerCharacters(ledger, snapshots)));
+    const months = ledgerMonths();
+    if (months) body.append(months);
+  }
+
   /** Asks the server for the ledger of a time range. It is the server that keeps it, so nothing scrolls away. */
   async function operationsLoadLedger(range, since) {
     const ledger = operationsLiveLedger;
@@ -11121,7 +11514,7 @@
 
     const isNight = operationsLiveTheme === "night";
     const isMoo = operationsLiveTheme === "moo";
-    const accent = isNight ? "#59c2ff" : (isMoo ? "#e6ff3c" : "#dfff4f");
+    const accent = liveAccent();
     ctx.fillStyle = isNight ? "#09111f" : "#111512";
     ctx.fillRect(0, 0, w, h);
 
@@ -11797,7 +12190,7 @@
       ctx.fillText("No saved history for this range yet", w / 2, h / 2);
       return;
     }
-    const isNight = operationsLiveTheme === "night";
+    const accent = liveAccent();
     const pad = { l: 42, r: 8, t: 8, b: 18 };
     const gw = w - pad.l - pad.r;
     const gh = h - pad.t - pad.b;
@@ -11824,9 +12217,9 @@
     ctx.textAlign = "right";
     ctx.fillText(operationsFormatCompact(maxV), pad.l - 4, pad.t + 8);
     ctx.fillText(operationsFormatCompact(minV), pad.l - 4, pad.t + gh);
-    ctx.strokeStyle = isNight ? "#59c2ff" : "#dfff4f";
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 1.6;
-    ctx.fillStyle = isNight ? "rgba(89,194,255,0.16)" : "rgba(223,255,79,0.14)";
+    ctx.fillStyle = `${accent}26`;
     const spacing = points.slice(1).map((p, i) => p.time - points[i].time);
     const isGap = (i) => spacing[i] > Math.max(5 * 60000, span / 50) && spacing[i] > 4 * Math.max(...spacing.slice(Math.max(0, i - 4), i), ...spacing.slice(i + 1, i + 5), 0);
     let first = 0;
@@ -12228,7 +12621,7 @@
         fontWeight: "700",
         letterSpacing: "0.06em",
         textTransform: "uppercase",
-        color: "#dfff4f",
+        color: "var(--clive-accent)",
       });
       const rangeBar = operationsMake("div");
       Object.assign(rangeBar.style, { display: "flex", alignItems: "center", gap: "2px", flexWrap: "wrap" });
@@ -12397,7 +12790,7 @@
     Object.assign(title.style, {
       fontSize: "16px",
       fontWeight: "700",
-      color: "#dfff4f",
+      color: "var(--clive-accent)",
       letterSpacing: "0.04em",
       textTransform: "uppercase",
     });
@@ -13209,6 +13602,37 @@
 
   window.caracalBossTimers = () => openBossTimers();
 
+  const LIVE_THEMES = [["default", "Default", "#0e1014", "#15181d", "#dfff4f"], ["cyber", "Cyberpunk", "#13112b", "#ff2a85", "#00f0ff"], ["tavern", "Tavern Brass", "#1c1510", "#4a3420", "#c9a14a"], ["glass", "Frosted Glass", "#142030", "#48657f", "#7dd3fc"],
+    ["crt", "CRT Terminal", "#050b07", "#f5b942", "#22ff88"], ["night", "Night", "#09101c", "#1b2f48", "#59c2ff"], ["zzz", "ZZZ", "#0b0d10", "#ff9d1e", "#e6ff3c"], ["moo", "Font", "#16181c", "#ff6a14", "#e6ff3c"], ["cows", "Moo", "#0e1014", "#f4f4f4", "#dfff4f"]];
+  const liveAccent = () => getComputedStyle(document.documentElement).getPropertyValue("--clive-accent").trim() || "#dfff4f";
+
+  function liveThemeSet(theme) {
+    operationsLiveTheme = theme;
+    opsWriteStorage(LIVE_THEME_KEY, theme);
+    document.documentElement.dataset.caracalLiveTheme = theme;
+    document.querySelectorAll(".clive-hub-frame, #caracal-live-clients iframe").forEach((frame) => { liveCowModelsSync(frame, frame.classList.contains("is-active")); });
+    operationsRequestLiveRender();
+  }
+
+  function liveThemePicker() {
+    const list = operationsMake("div", "clive-theme-list");
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", "Theme");
+    for (const [id, label, ...colors] of LIVE_THEMES) {
+      const button = operationsMake("button", `clive-theme-pick${id === operationsLiveTheme ? " is-active" : ""}`), strip = operationsMake("i");
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(id === operationsLiveTheme));
+      colors.forEach((color) => { const part = operationsMake("b"); part.style.background = color; strip.append(part); });
+      button.append(strip, document.createTextNode(label));
+      button.addEventListener("click", () => {
+        liveThemeSet(id);
+        list.querySelectorAll("button").forEach((other) => { other.classList.toggle("is-active", other === button); other.setAttribute("aria-pressed", String(other === button)); });
+      });
+      list.append(button);
+    }
+    return list;
+  }
+
   /** Lives outside the dashboard, so a refresh never interrupts a slider. The map stays visible beside it. */
   function liveUiSettingsOpen() {
     document.getElementById("caracal-ui-settings")?.remove();
@@ -13290,6 +13714,8 @@
 
       const body = operationsMake("div", "clive-ui-body");
       body.append(
+        title("Theme"),
+        liveThemePicker(),
         title("Battle text"),
         row("Styled text in every theme", toggle(liveBattleTextOn(), (on) => {
           operationsLiveBattleText = on ? "1" : "0";
@@ -14060,24 +14486,6 @@
       else void operationsPerformLogout(authBtn);
     });
     bottomBar.appendChild(authBtn);
-    const themeSel = operationsMake("select", "clive-theme-select");
-    themeSel.title = "Select Live theme";
-    [["default", "Default"], ["cows", "Moo"], ["moo", "Font"], ["zzz", "ZZZ"], ["night", "Night"]].forEach(([v, l]) => {
-      const opt = operationsMake("option", "", l);
-      opt.value = v;
-      if (v === operationsLiveTheme) opt.selected = true;
-      themeSel.appendChild(opt);
-    });
-    themeSel.addEventListener("change", () => {
-      operationsLiveTheme = themeSel.value;
-      opsWriteStorage(LIVE_THEME_KEY, operationsLiveTheme);
-      document.documentElement.dataset.caracalLiveTheme = operationsLiveTheme;
-      document.querySelectorAll(".clive-hub-frame, #caracal-live-clients iframe").forEach((frame) => {
-        liveCowModelsSync(frame, frame.classList.contains("is-active"));
-      });
-      operationsRequestLiveRender();
-    });
-    bottomBar.appendChild(themeSel);
     if (selected && liveClients.has(selected.name)) {
       const reload = operationsMake("button", "clive-view-btn", "Reload client");
       reload.type = "button";
@@ -14802,18 +15210,8 @@
 
       void operationsLoadLedger(range, since);
       const ledger = operationsLiveLedger.range === range ? operationsLiveLedger.data : null;
-      const allTx = (ledger?.rows || []).map((row) => ({ ts: row.last, charName: row.name, direction: row.income ? "in" : "out", category: row.category, amount: row.gold,
-        message: row.item ? `${row.q > 1 ? `${operationsFormatInteger(row.q)}x ` : ""}${window.G?.items?.[row.item]?.name || row.item}${row.level ? ` +${row.level}` : ""}${row.partner ? ` · ${row.partner}` : ""}`
-          : row.partner || (row.category === "Loot Gold" ? `${operationsFormatInteger(row.q)} chest(s)` : row.category) }));
-      const sharedState = operationsStorageSnapshot?.entries || {};
-      const incomeByCat = new Map(Object.entries(ledger?.income || {}));
-      const spendByCat = new Map(Object.entries(ledger?.spending || {}));
-      const total = (map) => [...map.values()].reduce((sum, gold) => sum + gold, 0);
-
-      const acct = operationsAccountGold(snapshots);
-      const balanceSince = ledger?.recordedFrom ? Math.max(since, ledger.recordedFrom) : since;
-      const histPts = operationsGoldBalanceHistory(snapshots, balanceSince, "accountGold") || [];
-      const netDelta = histPts.length >= 2 ? (histPts[histPts.length - 1].value - histPts[0].value) : null;
+      operationsLiveLedger.snapshots = snapshots;
+      const history = operationsGoldBalanceHistory(snapshots, ledger?.recordedFrom ? Math.max(since, ledger.recordedFrom) : since, "accountGold") || [];
 
       const tabRow = operationsMake("div");
       tabRow.style.cssText = "display:flex;gap:6px;";
@@ -14829,239 +15227,8 @@
       topBar.append(tabRow, rangeRow);
       mBody.appendChild(topBar);
 
-      const kpiGrid = operationsMake("div");
-      kpiGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;";
-      const addKpi = (title, value, color) => {
-        const card = operationsMake("div");
-        card.style.cssText = "padding:9px 11px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.85);";
-        const t = operationsMake("div", "", title);
-        t.style.cssText = "font-size:10px;opacity:0.7;text-transform:uppercase;letter-spacing:0.04em;";
-        const v = operationsMake("div", "", value);
-        v.style.cssText = `font-size:17px;font-weight:700;margin-top:2px;color:${color || "var(--clive-text)"};`;
-        card.append(t, v);
-        kpiGrid.appendChild(card);
-      };
-      addKpi(
-        "Account Gold",
-        acct.total !== null ? operationsFormatCompact(acct.total) : "—",
-        "#facc15",
-      );
-      addKpi(
-        `Net Change (${range})`,
-        netDelta !== null ? `${netDelta >= 0 ? "+" : ""}${operationsFormatCompact(netDelta)}` : "—",
-        netDelta === null ? "#94a3b8" : netDelta >= 0 ? "#4ade80" : "#f87171",
-      );
-      addKpi(
-        "Income Tracked",
-        `+${operationsFormatCompact(total(incomeByCat))}`,
-        "#4ade80",
-      );
-      addKpi(
-        "Spending Tracked",
-        `-${operationsFormatCompact(total(spendByCat))}`,
-        "#f87171",
-      );
-      mBody.appendChild(kpiGrid);
-
-      if (operationsLiveLedgerTab === "overview") {
-        const splitGrid = operationsMake("div");
-        splitGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;";
-        const buildBreakdownCard = (heading, mapObj, barColor, sign) => {
-          const card = operationsMake("div");
-          card.style.cssText = "padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.7);display:flex;flex-direction:column;gap:7px;";
-          const lbl = operationsMake("div", "clive-section-label", heading);
-          lbl.style.margin = "0 0 2px";
-          card.appendChild(lbl);
-          const entries = Array.from(mapObj.entries()).sort((a, b) => b[1] - a[1]);
-          if (!entries.length) {
-            const empty = operationsMake("div", "clive-pcard-ping", "No entries recorded in this range yet.");
-            empty.style.fontSize = "11px";
-            card.appendChild(empty);
-            return card;
-          }
-          const maxVal = Math.max(1, entries[0][1]);
-          const sumVal = entries.reduce((acc, [, v]) => acc + v, 0);
-          entries.forEach(([cat, val]) => {
-            const bar = operationsMake("div", "clive-bar");
-            const fill = operationsMake("i");
-            fill.style.width = `${(val / maxVal) * 100}%`;
-            fill.style.background = barColor;
-            const pct = Math.round((val / Math.max(1, sumVal)) * 100);
-            bar.append(
-              fill,
-              operationsMake("span", "clive-bar-name", cat),
-              operationsMake("span", "", `${sign}${operationsFormatCompact(val)} (${pct}%)`),
-            );
-            bar.style.cursor = "pointer";
-            bar.title = "Show these transactions";
-            bar.addEventListener("click", () => {
-              operationsLiveLedgerTab = "transactions";
-              operationsLiveLedgerTxFilter = sign === "+" ? "in" : "out";
-              operationsLiveLedgerCategory = cat;
-              operationsLiveLedgerSearch = "";
-              operationsRequestLiveRender();
-            });
-            card.appendChild(bar);
-          });
-          return card;
-        };
-        splitGrid.append(
-          buildBreakdownCard("Income", incomeByCat, "#22c55e", "+"),
-          buildBreakdownCard("Expense", spendByCat, "#ef4444", "-"),
-        );
-        mBody.appendChild(splitGrid);
-
-        const jobs = (ledger?.jobs || []).filter((job) => incomeByCat.has(job) || spendByCat.has(job));
-        if (jobs.length) {
-          const jobCard = operationsMake("div");
-          jobCard.style.cssText = "padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.7);";
-          const jobLbl = operationsMake("div", "clive-section-label", "Merchant Jobs");
-          jobLbl.style.margin = "0 0 6px";
-          jobCard.appendChild(jobLbl);
-          jobs.forEach((job) => {
-            const spent = spendByCat.get(job) || 0, back = incomeByCat.get(job) || 0, row = operationsMake("div");
-            row.style.cssText = "display:flex;justify-content:space-between;gap:8px;padding:3px 2px;font-size:11px;";
-            const net = operationsMake("strong", "", `${back >= spent ? "+" : "-"}${operationsFormatCompact(Math.abs(back - spent))}`);
-            net.style.color = back >= spent ? "#4ade80" : "#f87171";
-            const text = operationsMake("span", "", `spent ${operationsFormatCompact(spent)} · sold back ${operationsFormatCompact(back)} · net `);
-            text.appendChild(net);
-            row.append(operationsMake("span", "", job), text);
-            jobCard.appendChild(row);
-          });
-          mBody.appendChild(jobCard);
-        }
-
-        const charCard = operationsMake("div");
-        charCard.style.cssText = "padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.7);";
-        const charLbl = operationsMake("div", "clive-section-label", "By Character");
-        charLbl.style.margin = "0 0 2px";
-        const charNote = operationsMake("div", "clive-pcard-ping", "Carried gold shifts during courier sweeps, banking over 1M, upgrades, and Ponty buys. Logged Net is everything except loot.");
-        charNote.style.cssText = "font-size:10px;opacity:0.65;margin-bottom:6px;";
-        charCard.append(charLbl, charNote);
-        const tbl = operationsMake("table");
-        tbl.style.cssText = "width:100%;border-collapse:collapse;font-size:11px;";
-        const thead = operationsMake("tr");
-        ["Character", "Carried Gold", "Loot Gold", "Logged Net"].forEach((h, i) => {
-          const th = operationsMake("th", "", h);
-          th.style.cssText = `padding:4px 6px;border-bottom:1px solid rgba(255,255,255,0.14);opacity:0.7;text-align:${i === 0 ? "left" : "right"};`;
-          thead.appendChild(th);
-        });
-        tbl.appendChild(thead);
-        (snapshots || []).forEach((s) => {
-          const tr = operationsMake("tr");
-          const carried = Number(s.goldNumber);
-          const { loot: lootGold = 0, net: logged = 0 } = ledger?.characters?.[s.name] || {};
-          [
-            [s.name, "left", ""],
-            [Number.isFinite(carried) ? operationsFormatCompact(carried) : "—", "right", "#facc15"],
-            [Number.isFinite(lootGold) && lootGold > 0 ? `+${operationsFormatCompact(lootGold)}` : "—", "right", Number.isFinite(lootGold) && lootGold > 0 ? "#4ade80" : ""],
-            [logged === 0 ? "—" : `${logged > 0 ? "+" : ""}${operationsFormatCompact(logged)}`, "right", logged > 0 ? "#4ade80" : logged < 0 ? "#f87171" : ""],
-          ].forEach(([text, align, color]) => {
-            const td = operationsMake("td", "", String(text));
-            td.style.cssText = `padding:4px 6px;border-bottom:1px solid rgba(255,255,255,0.06);text-align:${align};${color ? `color:${color};` : ""}`;
-            tr.appendChild(td);
-          });
-          tbl.appendChild(tr);
-        });
-        charCard.appendChild(tbl);
-        mBody.appendChild(charCard);
-
-        const monthlyKey = Object.keys(sharedState).find((k) => k.endsWith(".LootLedger.v1") || k === "CaracAL.LootLedger.v1");
-        const monthly = monthlyKey ? sharedState[monthlyKey]?.value : null;
-        if (monthly && monthly.months && typeof monthly.months === "object") {
-          const monthRows = Object.entries(monthly.months).sort((a, b) => b[0].localeCompare(a[0]));
-          if (monthRows.length) {
-            const mCard = operationsMake("div");
-            mCard.style.cssText = "padding:10px 12px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(12,15,24,0.7);";
-            const mLbl = operationsMake("div", "clive-section-label", "Monthly Observed Loot Gold");
-            mLbl.style.margin = "0 0 6px";
-            mCard.appendChild(mLbl);
-            monthRows.forEach(([ym, data]) => {
-              const row = operationsMake("div");
-              row.style.cssText = "display:flex;justify-content:space-between;padding:3px 2px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:11px;";
-              row.append(
-                operationsMake("span", "", ym),
-                operationsMake("span", "", `+${operationsFormatInteger(Math.round(Number(data?.gold) || 0))} gold`),
-              );
-              row.lastChild.style.color = "#4ade80";
-              mCard.appendChild(row);
-            });
-            mBody.appendChild(mCard);
-          }
-        }
-      } else {
-        const filterBar = operationsMake("div");
-        filterBar.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;";
-        [["all", "All"], ["in", "Income"], ["out", "Spending"]].forEach(([id, label]) => {
-          const b = operationsMake("button", `clive-range-btn${operationsLiveLedgerTxFilter === id ? " is-active" : ""}`, label);
-          b.type = "button";
-          b.addEventListener("click", () => {
-            operationsLiveLedgerTxFilter = id;
-            operationsRequestLiveRender();
-          });
-          filterBar.appendChild(b);
-        });
-        const category = operationsMake("select");
-        category.setAttribute("aria-label", "Category");
-        category.style.cssText = "padding:4px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.2);background:rgba(8,10,16,0.9);color:#f8fafc;font-size:11px;";
-        [...new Set(["", operationsLiveLedgerCategory, ...[...incomeByCat.keys(), ...spendByCat.keys()].sort()])].forEach((name) => category.appendChild(Object.assign(operationsMake("option", "", name || "All categories"), { value: name })));
-        category.value = operationsLiveLedgerCategory;
-        category.addEventListener("change", () => { operationsLiveLedgerCategory = category.value; renderTxRows(category.closest(".clive-modal-body").querySelector(".clive-ledger-rows")); });
-        filterBar.appendChild(category);
-        const search = operationsMake("input");
-        search.type = "search";
-        search.placeholder = "Filter transactions...";
-        search.value = operationsLiveLedgerSearch;
-        search.style.cssText = "flex:1;min-width:160px;padding:4px 8px;border-radius:4px;border:1px solid rgba(255,255,255,0.2);background:rgba(8,10,16,0.9);color:#f8fafc;font-size:11px;";
-        filterBar.appendChild(search);
-        mBody.appendChild(filterBar);
-        const list = operationsMake("div", "clive-ledger-rows");
-        list.style.cssText = "flex:1;min-height:140px;overflow:auto;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:rgba(10,12,20,0.85);padding:4px 6px;";
-        /** After a refresh the rows live in the list that was on the page before. */
-        const renderTxRows = (list) => {
-          list.replaceChildren();
-          const q = operationsLiveLedgerSearch.trim().toLowerCase();
-          const filtered = allTx.filter((tx) => {
-            if (operationsLiveLedgerTxFilter !== "all" && tx.direction !== operationsLiveLedgerTxFilter) return false;
-            if (operationsLiveLedgerCategory && tx.category !== operationsLiveLedgerCategory) return false;
-            if (!q) return true;
-            return tx.charName.toLowerCase().includes(q) || tx.category.toLowerCase().includes(q) || tx.message.toLowerCase().includes(q);
-          });
-          if (!filtered.length) {
-            const empty = operationsMake("div", "clive-pcard-ping", "No gold transactions match this filter in the selected range.");
-            empty.style.padding = "10px";
-            list.appendChild(empty);
-            return;
-          }
-          filtered.slice(0, 250).forEach((tx) => {
-            const row = operationsMake("div");
-            row.style.cssText = "display:grid;grid-template-columns:64px 96px 124px minmax(0,1fr) 92px;gap:6px;align-items:center;padding:4px 4px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:11px;";
-            const timeText = tx.ts ? new Date(tx.ts).toLocaleTimeString([], { hour12: false }) : "—";
-            const amtText = `${tx.direction === "in" ? "+" : "-"}${operationsFormatInteger(tx.amount)}`;
-            const amtEl = operationsMake("span", "", amtText);
-            amtEl.style.cssText = `text-align:right;font-weight:700;color:${tx.direction === "in" ? "#4ade80" : "#f87171"};`;
-            const catEl = operationsMake("span", "", tx.category);
-            catEl.style.cssText = `font-size:9px;padding:1px 5px;border-radius:999px;text-align:center;border:1px solid ${tx.direction === "in" ? "rgba(74,222,128,0.45)" : "rgba(248,113,113,0.45)"};color:${tx.direction === "in" ? "#86efac" : "#fca5a5"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
-            const msgEl = operationsMake("span", "", tx.message);
-            msgEl.style.cssText = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0.9;";
-            msgEl.title = tx.message;
-            row.append(
-              operationsMake("span", "clive-pcard-ping", timeText),
-              operationsMake("strong", "", tx.charName),
-              catEl,
-              msgEl,
-              amtEl,
-            );
-            list.appendChild(row);
-          });
-        };
-        search.addEventListener("input", () => {
-          operationsLiveLedgerSearch = search.value;
-          renderTxRows(search.closest(".clive-modal-body").querySelector(".clive-ledger-rows"));
-        });
-        renderTxRows(list);
-        mBody.appendChild(list);
-      }
+      if (operationsLiveLedgerTab === "overview") ledgerOverview(mBody, ledger, snapshots, range, history);
+      else ledgerTransactions(mBody, ledger);
 
       modal.append(mHead, mBody);
       backdrop.appendChild(modal);

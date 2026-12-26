@@ -122,6 +122,17 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
     if (old.length) changed();
   }
 
+  /** Income and spending over the range in equal steps. A line that was added up over a while is spread over that while. */
+  function flow(found, since, steps = 40) {
+    const now = clock(), from = Math.max(since, found.reduce((first, row) => Math.min(first, row.at), now - 3600000)), step = Math.max(1, (now - from) / steps), income = Array(steps).fill(0), spending = Array(steps).fill(0);
+    const place = (time) => Math.max(0, Math.min(steps - 1, Math.floor((time - from) / step)));
+    for (const row of found) {
+      const first = place(row.at), last = place(row.last), side = row.income ? income : spending;
+      for (let i = first; i <= last; i++) side[i] += row.gold / (last - first + 1);
+    }
+    return { from, step, income: income.map(Math.round), spending: spending.map(Math.round) };
+  }
+
   /** Totals of everything since a time, and its newest lines. */
   function read(since = 0, limit = 1000) {
     const found = load().filter((row) => row.last >= since);
@@ -133,7 +144,7 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
       if (row.category === LOOT) own.loot += row.gold;
       else own.net += row.income ? row.gold : -row.gold;
     }
-    return { recordedFrom: rows[0]?.at || null, count: found.length, jobs: Object.values(JOBS), ...sum, rows: found.sort((a, b) => b.last - a.last).slice(0, limit) };
+    return { recordedFrom: rows[0]?.at || null, count: found.length, jobs: Object.values(JOBS), ...sum, flow: flow(found, since), rows: found.sort((a, b) => b.last - a.last).slice(0, limit) };
   }
 
   return { add, outdated, read, refine, save };
