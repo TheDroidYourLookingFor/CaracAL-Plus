@@ -691,6 +691,7 @@ function trioRaidRestTick(leader) {
 
 function maybeInterruptForBoss() {
     if (!trioLeads) return;
+    trioWitchPublish();
     if (pendingMonsterModeChange) return;
     enableRaidBossesOnce();
 
@@ -770,6 +771,25 @@ function trioWitchStock(name) {
         if (/^items\d+$/.test(pack) && Array.isArray(bank[pack])) bank[pack].forEach(function (item) { if (item && item.name === name) sum += item.q || 1; });
     });
     return sum;
+}
+
+var witchShown = { at: 0, text: "" };
+
+/** What the Witch's Cipher window shows: the round, the ingredients in stock and what the Trio is doing about them. */
+function trioWitchPublish() {
+    if (now() - witchShown.at < 3000) return;
+    witchShown.at = now();
+    var round = witchRound();
+    if (!round) return;
+    var gather = bossInterruptState && bossInterruptState.gather, day = character.witchcipher;
+    var record = { id: round.id, start: round.start, gatherEnd: round.gather_end, end: round.end, possible: round.possible, mixes: round.mixes, cracks: round.cracks, cracked: round.cracked || null, board: (round.board || []).slice(-12),
+        left: day && Number.isFinite(day.mixes_left) ? day.mixes_left : null, wanted: !!(CONFIG.joinLiveEvents && CONFIG.witchCipher), goal: WITCH_STOCK_GOAL,
+        gather: gather ? { name: gather, type: bossInterruptState.type, until: Math.min(round.gather_end, bossInterruptState.startedAt + WITCH_SPELL_MS) } : null,
+        kinds: G.events.witchcipher.ingredients.map(function (entry) { return { name: entry[0], types: entry[1], stock: trioWitchStock(entry[0]) }; }) };
+    var text = JSON.stringify(record);
+    if (text === witchShown.text) return;
+    witchShown.text = text;
+    set("droid_trio_witch_v1", Object.assign(record, { at: now() }));
 }
 
 /** The monster to get an ingredient from: one the Trio beats safely, and of those the one that loses the most HP per minute, since that is what the chance follows. */

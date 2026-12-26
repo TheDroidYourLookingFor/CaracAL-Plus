@@ -153,7 +153,7 @@ function filter_public_storage_entries(entries) {
     else if (match) project = ({ "Trio.state": withParts(state, STATE_PARTS), "MerchantEvents.stateV3": withParts(state, STATE_PARTS),
       "CaracAL.Dashboard.v2": withParts(dashboard, ["modifiers"]), "CaracAL.Metrics.v2": metrics, "TrioRuntime.status": runtimeStatus })[match[2]];
     const suffix = key.replace(/^[A-Za-z0-9_-]{1,32}\./, "");
-    const free = !project && (GAME_RECORDS.test(key) || GAME_RECORDS.test(suffix) || /^cstore_droid_trio_(?:cave|cave_visit|cave_history|grinch_trip)_v1$/.test(key));
+    const free = !project && (GAME_RECORDS.test(key) || GAME_RECORDS.test(suffix) || /^cstore_droid_(?:trio_(?:cave|cave_visit|cave_history|grinch_trip|witch)|merchant_witch)_v1$/.test(key));
     if (free) project = game;
     if (!project || typeof raw !== "string") continue;
     const before = known.get(key);

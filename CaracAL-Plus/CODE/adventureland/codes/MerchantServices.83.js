@@ -700,24 +700,49 @@ function witchStock(own) {
 
 /** Off to the Witch when gathering ends, or before when others have nearly solved her recipe: whoever cracks it gets 50 Parcels. */
 function merchantWitchDue() {
-    var round = witchRound(), day = character.witchcipher;
-    if (!round || witchDone === round.id || now() < witchLookAt || round.end - now() < 60000 || day && (day.server || day.mixes_left === 0) || !MERCHANT_CONFIG.holidayExchange.enabled ||
-        mrt.forceCourier || courierTripNeeded() || freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots + 4 || typeof brew !== "function") return false;
-    if (now() < round.gather_end - 60000 && !(round.possible <= 64)) return false;
+    var round = witchRound();
+    if (!round || witchDone === round.id || now() < witchLookAt) return false;
     witchLookAt = now() + 5000;
-    var stock = witchStock(false);
-    return witchCandidates(round.fit).some(function (recipe) { return witchAffords(recipe, stock); });
+    var day = character.witchcipher, why = typeof brew !== "function" ? "the game client cannot brew"
+        : !MERCHANT_CONFIG.holidayExchange.enabled ? "the holiday exchange is switched off in his settings"
+        : day && day.server ? "today's mixes were started on " + day.server
+        : day && day.mixes_left === 0 ? "no mixes left today"
+        : round.end - now() < 60000 ? "the round is nearly over"
+        : now() < round.gather_end - 60000 && !(round.possible <= 64) ? "gathering is still going on"
+        : freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots + 4 ? "his bag is too full"
+        : mrt.forceCourier || courierTripNeeded() ? "the Trio needs supplies first" : "";
+    if (!why) {
+        var stock = witchStock(false);
+        if (!witchCandidates(round.fit).some(function (recipe) { return witchAffords(recipe, stock); })) why = "the ingredients in stock fit no recipe that is still possible";
+    }
+    if (why) witchTell(round.id, "Waits: " + why);
+    return !why;
+}
+
+var WITCH_BREW_KEY = "droid_merchant_witch_v1";
+
+/** Notes for the Witch's Cipher window what the Merchant does in this round, and keeps the rounds before. */
+function witchTell(id, step, change) {
+    var saved = get(WITCH_BREW_KEY) || {}, brewed = saved.id === id ? saved : { id: id, mixes: [], parcels: 0, cracked: false,
+        past: (saved.id && saved.mixes.length ? [{ at: saved.at, mixes: saved.mixes.length, parcels: saved.parcels, cracked: saved.cracked }] : []).concat(saved.past || []).slice(0, 10) };
+    if (change) change(brewed);
+    else if (brewed.step === step) return;
+    brewed.step = step;
+    brewed.at = now();
+    set(WITCH_BREW_KEY, brewed);
 }
 
 async function runMerchantWitch() {
     var round = witchRound(), id = round && round.id, parcels = 0, mixes = 0, cracked = false, wanted = {};
     if (!round) return;
+    witchTell(id, "Fetching the ingredients");
     if (++witchTries >= 3) { witchDone = id; witchTries = 0; }
     witchIngredients().forEach(function (name) { wanted[name] = 15; });
     if (MERCHANT_CONFIG.bank.enabled) await merchantFetchBankItems(wanted, "banking");
     invalidateInventoryCaches();
     merchantCheckpoint();
     setMerchantStep("Going to the Witch");
+    witchTell(id, "On the way to the Witch");
     await merchantGoNpc(find_npc("witch"), "witch");
     for (;;) {
         merchantCheckpoint();
@@ -732,6 +757,11 @@ async function runMerchantWitch() {
         mixes++;
         parcels += result && result.parcels || 0;
         cracked = cracked || !!(result && result.cracked);
+        witchTell(id, "Brewing, " + Math.max(0, left - 1) + " mixes left", function (brewed) {
+            brewed.mixes.push({ mix: mix, right: result && Number.isFinite(result.right) ? result.right : null, parcels: result && result.parcels || 0 });
+            brewed.parcels += result && result.parcels || 0;
+            brewed.cracked = brewed.cracked || cracked;
+        });
         for (var until = now() + 2000; now() < until;) {
             var shown = witchRound();
             if (!shown || shown.mixes + ":" + shown.cracks !== board) break;
@@ -740,6 +770,7 @@ async function runMerchantWitch() {
     }
     witchDone = id;
     witchTries = 0;
+    witchTell(id, "Done for today");
     merchantActivity("production", "Witch's Cipher: " + mixes + " mixes, " + parcels + " Witch's Parcels" + (cracked ? ", recipe cracked" : "") + ".", "success");
 }
 

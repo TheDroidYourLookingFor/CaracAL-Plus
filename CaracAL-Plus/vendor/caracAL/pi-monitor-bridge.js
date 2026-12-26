@@ -3167,6 +3167,12 @@
       .clive-hunt-mon small { grid-column: 2 / -1; color: #9fb0c0; font-size: 12px; }
       .clive-hunt-mon .clive-hunt-stat-val { font-size: 13px; }
       .clive-cave-line { color: #c9d0d8; font-size: 13px; }
+      .clive-witch-icon { position: relative; display: grid; place-items: center; flex: none; width: 34px; height: 34px; overflow: hidden; border: 1px solid var(--clive-border-dim, #3a4150); border-radius: 4px; background: #0a0c11; color: #98a1b6; font-size: 11px; }
+      .clive-witch-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 90px 62px; gap: 10px; align-items: center; padding: 5px 7px; border-left: 3px solid transparent; }
+      .clive-witch-row.is-goal { border-left-color: var(--clive-accent); background: rgba(255, 255, 255, .05); }
+      .clive-witch-row small { display: block; color: #98a1b6; font-size: 12px; } .clive-witch-row strong { text-align: right; }
+      .clive-witch-row > i { height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .12); overflow: hidden; } .clive-witch-row > i > i { display: block; height: 100%; background: var(--clive-accent); }
+      .clive-witch-mix { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 0; } .clive-witch-mix b { margin-left: 8px; } .clive-witch-mix small { color: #98a1b6; }
       .clive-cave-line time { color: #7f8894; margin-right: 8px; }
       .caracal-scales > * { zoom: var(--window-zoom, 1); }
       .clive-ui-settings {
@@ -13435,6 +13441,103 @@
     fill();
   }
 
+  /** The Witch's Cipher in plain numbers, from what the Warrior and the Merchant report. Null before the first round. */
+  function witchGuideView(round, brew, now = Date.now()) {
+    if (!round?.id) return null;
+    const own = brew?.id === round.id ? brew : null, phase = now >= round.end ? "over" : now < round.gatherEnd ? "gathering" : "brewing", monster = (id) => window.G?.monsters?.[id]?.name || id, item = (id) => operationsCatalogLabel(id, id);
+    const kinds = (round.kinds || []).map((kind) => ({ ...kind, label: item(kind.name), from: kind.types.map(monster).join(", "), current: phase === "gathering" && round.gather?.name === kind.name, enough: kind.stock >= round.goal }));
+    const trio = phase === "over" ? "Back on its own target" : phase === "brewing" ? "Done gathering, back on its own target" : round.gather ? `Getting ${item(round.gather.name)} from ${monster(round.gather.type)}`
+      : !round.wanted ? "Stays on its target: Witch's Cipher is switched off in Trio Hunt" : kinds.every((kind) => kind.enough) ? "Has enough of everything" : "Went for each ingredient once, back on its own target";
+    return { phase, until: phase === "gathering" ? round.gatherEnd : round.end, kinds, trio, merchant: own?.step || (phase === "over" ? "Did not brew this time" : "Goes to the Witch when gathering ends"),
+      left: own && round.left !== null ? Math.min(round.left, 5 - own.mixes.length) : round.left, parcels: own?.parcels || 0, cracked: Boolean(own?.cracked), brewed: own?.mixes || [],
+      past: [...(own || !brew?.id ? [] : [{ at: brew.at, mixes: brew.mixes.length, parcels: brew.parcels, cracked: brew.cracked }]), ...(brew?.past || [])] };
+  }
+  const witchRecord = (name) => operationsStoredObject(operationsStorageSnapshot?.entries, `cstore_droid_${name}_witch_v1`);
+
+  /** Opens by itself once per round; closed by hand it stays closed until the next one. */
+  function witchGuideAutoOpen() {
+    const round = witchRecord("trio"), key = "caracal-witch-guide-shown";
+    if (!round?.id || Date.now() >= round.end || opsReadStorage(key, "") === String(round.id)) return;
+    opsWriteStorage(key, String(round.id));
+    if (!document.getElementById("caracal-witch-guide")) witchGuideOpen();
+  }
+
+  function witchGuideOpen(toggle) {
+    const open = document.getElementById("caracal-witch-guide");
+    if (open) { open.remove(); if (toggle) return; }
+    const panel = operationsMake("section", "clive-ui-settings clive-cave-guide"), head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), body = operationsMake("div", "clive-ui-body");
+    panel.id = "caracal-witch-guide";
+    close.type = "button";
+    close.title = "Close";
+    close.addEventListener("click", () => panel.remove());
+    head.append(operationsMake("strong", "", "Witch's Cipher"), close);
+    panel.append(head, body);
+    document.body.append(panel);
+    resizableWindow(panel, head, "caracal-window-witch-guide");
+    const picture = (name) => {
+      const icon = operationsMake("span", "clive-witch-icon");
+      icon.title = operationsCatalogLabel(name, name);
+      if (!operationsRenderCatalogIcon(icon, operationsCatalogDefinition(name)?.skin || name, { name })) icon.textContent = icon.title.slice(0, 2).toUpperCase();
+      return icon;
+    };
+    let shown = "", clock = null, until = 0;
+    const fill = () => {
+      if (!panel.isConnected) { clearInterval(timer); return; }
+      const round = witchRecord("trio"), brew = witchRecord("merchant"), view = witchGuideView(round, brew);
+      if (clock) clock.textContent = caveClock(until - Date.now());
+      const key = JSON.stringify([view, round?.board, round?.possible, Boolean(operationsCatalogDefinition("gloomfeather"))]);
+      if (key === shown) return;
+      shown = key;
+      const scroll = body.scrollTop, parts = [], line = (text) => parts.push(operationsMake("div", "clive-cave-line", text)), title = (text) => parts.push(operationsMake("div", "clive-ui-title", text));
+      clock = null;
+      if (!view) line("No round has been seen yet. This window opens by itself when one starts.");
+      else {
+        const facts = operationsMake("div", "clive-cave-facts"), fact = (name, value) => { const node = operationsMake("span", "", `${name} `); node.append(operationsMake("b", "", value)); facts.append(node); return node.lastChild; };
+        fact("Now", { gathering: "Gathering", brewing: "Brewing", over: "Over" }[view.phase]);
+        if (view.phase !== "over") { until = view.until; clock = fact(view.phase === "gathering" ? "Ingredients drop for" : "Brewing ends in", caveClock(until - Date.now())); }
+        fact("Trio", view.trio);
+        fact("Merchant", view.merchant);
+        if (Number.isFinite(view.left)) fact("Mixes left today", String(view.left));
+        fact("Witch's Parcels", String(view.parcels));
+        if (view.cracked) fact("Recipe", "cracked!");
+        parts.push(facts);
+        title("Ingredients");
+        view.kinds.forEach((kind) => {
+          const row = operationsMake("div", `clive-witch-row${kind.current ? " is-goal" : ""}`), text = operationsMake("div"), bar = operationsMake("i"), fillBar = operationsMake("i");
+          text.append(operationsMake("b", "", kind.label), operationsMake("small", "", `from ${kind.from}`));
+          fillBar.style.width = `${Math.min(100, kind.stock / round.goal * 100)}%`;
+          bar.append(fillBar);
+          row.append(picture(kind.name), text, bar, operationsMake("strong", "", `${kind.stock}${kind.enough ? " ✓" : ` / ${round.goal}`}`));
+          parts.push(row);
+        });
+        const mixRow = (mix, right, note = "") => {
+          const row = operationsMake("div", "clive-witch-mix");
+          row.append(...mix.map(picture), operationsMake("b", "", Number.isFinite(right) ? `${right} in the right place` : "brewed"), operationsMake("small", "", note));
+          parts.push(row);
+        };
+        title("What the Merchant brewed");
+        if (!view.brewed.length) line(view.phase === "over" ? "Nothing in this round." : "Nothing yet.");
+        view.brewed.forEach((entry) => mixRow(entry.mix, entry.right, entry.parcels ? `${entry.parcels} Parcel${entry.parcels > 1 ? "s" : ""}` : ""));
+        title(`Clues of the whole server · ${round.possible === 1 ? "1 recipe fits" : `${Number(round.possible).toLocaleString()} recipes still fit`}`);
+        if (round.cracked) line(`${round.cracked.by} cracked the last recipe; this board is for a new one.`);
+        if (!round.board?.length) line("Nobody has brewed yet.");
+        [...(round.board || [])].reverse().slice(0, 8).forEach((entry) => mixRow(entry.mix, entry.right));
+      }
+      title("How it works");
+      line("For the first 20 minutes some monsters drop four ingredients. The Trio goes there before anything else and returns to its hunt afterwards.");
+      line("Then the Merchant brews at the Witch. A mix has five ingredients, and she only says how many are in the right place. Every one in the right place pays a Witch's Parcel; cracking the recipe pays 50.");
+      if (view?.past.length) {
+        title("Earlier rounds");
+        view.past.slice(0, 5).forEach((entry) => line(`${new Date(entry.at).toLocaleDateString([], { month: "short", day: "numeric" })}: ${entry.mixes} mixes, ${entry.parcels} Witch's Parcels${entry.cracked ? ", recipe cracked" : ""}`));
+      }
+      body.replaceChildren(...parts);
+      body.scrollTop = scroll;
+    };
+    const timer = setInterval(fill, 1000);
+    fill();
+    void Promise.allSettled([operationsLoadCatalog(), ensureSpriteRenderer()]).then(() => { shown = ""; fill(); });
+  }
+
   function caveGuideOpen() {
     const open = document.getElementById("caracal-cave-guide");
     if (open) { open.remove(); return; }
@@ -14519,6 +14622,7 @@
     });
     bottomBar.appendChild(ctrlBtn);
     caveGuideAutoOpen(caveRunNow());
+    witchGuideAutoOpen();
     const authBtn = operationsMake("button", "clive-view-btn", operationsViewOnly ? "Login" : "Logout");
     authBtn.type = "button";
     authBtn.title = operationsViewOnly ? "Sign in to CaracAL+ controls" : "Sign out of CaracAL+";
@@ -15518,7 +15622,8 @@
         }
         if (groupKey === "Trio") {
           items.push({ id: "cave-guide", label: "Cave of Many Dreams guide", shortLabel: "Cave Guide", icon: "🕳️", open: () => window.caracalCaveGuide() },
-            { id: "hunt-guide", label: "Daisy's Monster Hunts guide", shortLabel: "Hunt Guide", icon: "📋", open: () => window.caracalHuntGuide() });
+            { id: "hunt-guide", label: "Daisy's Monster Hunts guide", shortLabel: "Hunt Guide", icon: "📋", open: () => window.caracalHuntGuide() },
+            { id: "witch-guide", label: "Witch's Cipher guide", shortLabel: "Witch Guide", icon: "🧙", open: () => witchGuideOpen(true) });
         }
         const rank = (d) => ["Dashboard", "Hunt"].includes(d.shortLabel) ? 0 : (d.shortLabel === "Options" || d.shortLabel === "Settings") ? 1 : 2;
         items.sort((a, b) => rank(a) - rank(b) || String(a.shortLabel || a.label).localeCompare(String(b.shortLabel || b.label)));
