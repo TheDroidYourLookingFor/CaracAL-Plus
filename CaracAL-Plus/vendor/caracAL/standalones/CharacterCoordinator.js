@@ -80,7 +80,7 @@ const { log, console, ctype_to_clid } = require("../src/LogUtils");
 
 const FileStoredKeyValues = require("../src/FileStoredKeyValues");
 const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTrendStorage");
-const { start_market_feed, fetch_merchants, fetch_reported } = require("../src/MarketFeed");
+const { start_market_feed, fetch_merchants, fetch_reported, cart_issue } = require("../src/MarketFeed");
 const { isLiveKey, isDashboardOnlyKey, storageReaders } = require("../src/live-keys");
 const { createStorageAlts } = require("../src/storage-alts");
 const { createProfileReader } = require("../src/account-characters");
@@ -2209,6 +2209,19 @@ function install_monitor_wrapper(
         Object.entries(expected).some(([key, value]) => (local_storage.get(key) ?? null) !== value)) {
       return res.status(409).json({ ok: false, error: "The cart or pending orders changed on another device. Review the latest entries and try again." });
     }
+    for (const cartKey of cartKeys) {
+      const queueKey = cartKey.slice(0, -4) + "request";
+      if (!Object.hasOwn(body.set, queueKey)) continue;
+      try {
+        const previous = new Set((JSON.parse(local_storage.get(queueKey) || "{}").jobs || []).map(job => job.id));
+        const orders = JSON.parse(body.set[queueKey]).jobs.filter(job => job.op === "buyfrom" && !previous.has(job.id));
+        const market = pi_market_feed?.response(0, false);
+        if (!orders.length || !market || Date.now() - market.updatedAt > 30000 || orders.some(job => cart_issue(job, market.playerStands)))
+          return res.status(409).json({ ok: false, error: "Market data changed or expired. Check out again to verify the listings." });
+      } catch {
+        return res.status(400).json({ ok: false, error: "Could not validate the purchase orders." });
+      }
+    }
     if (body.clear === true && typeof local_storage.entries === "function") {
       const removed_keys = Array.from(local_storage.entries(), ([key]) => key)
         .filter((key) => !PROTECTED_SYNC_KEY.test(key));
@@ -2291,6 +2304,19 @@ function install_monitor_wrapper(
         ok: false,
         error: error && error.message ? error.message : String(error),
       });
+    }
+  });
+  wrapper.post("/pi-merchant/:character/market/check", async (req, res) => {
+    if (!pi_auth.authenticated(req)) return res.status(401).json({ ok: false, error: "Log in first." });
+    const jobs = req.body?.jobs;
+    if (!Array.isArray(jobs) || !jobs.length || jobs.length > 60 || jobs.some(job => job?.op !== "buyfrom" || !Array.isArray(job.parts)))
+      return res.status(400).json({ ok: false, error: "Check between 1 and 60 purchase orders at a time." });
+    if (!pi_market_feed) return res.status(503).json({ ok: false, error: "Market feed is not ready." });
+    try {
+      const issues = await pi_market_feed.check_cart(jobs);
+      return res.json({ ok: true, issues });
+    } catch {
+      return res.status(503).json({ ok: false, error: "Could not verify the market. Try again shortly." });
     }
   });
   wrapper.get("/pi-merchant/:character/market", async (req, res) => {

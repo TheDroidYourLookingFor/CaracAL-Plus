@@ -135,10 +135,29 @@ function read_trends(file, seed) {
   return { schema: MARKET_TRENDS_KEY, version: 2, updatedAt: 0, items: {}, listings: {} };
 }
 
+/** Confirm the exact slots the Merchant will visit. A reported stand is not a live game listing. */
+function cart_issue(job, stands, now = Date.now()) {
+  const stand = stands.find(row => row.name === job.seller && row.server.region === job.region && row.server.id === job.server);
+  if (!stand) return "Seller not found on this server.";
+  if (stand.seenAt && (now - stand.seenAt > 5 * 60000 || stand.seenAt > now + 60000)) return "Unverified stand. No report in the last 5 minutes.";
+  if (stand.map !== job.map || stand.x !== job.x || stand.y !== job.y) return "Stand moved. Add it again from the market.";
+  if (!Array.isArray(job.parts) || !job.parts.length || job.parts.reduce((sum, part) => sum + part.q, 0) !== job.q) return "Invalid quantity.";
+  for (const part of job.parts) {
+    const item = stand.listings.find(entry => entry.slot === part.tradeSlot);
+    if (!item || item.side !== "SELL" || item.name !== job.name || (item.level || 0) !== job.level || (item.p || "") !== job.p)
+      return "The selected item is no longer in " + part.tradeSlot + ".";
+    if (item.price !== job.price) return "Price changed to " + item.price.toLocaleString("en-US") + " gold each.";
+    if (part.rid && item.rid !== part.rid) return "Listing replaced. Add it again from the market.";
+    if (!Number.isSafeInteger(part.q) || part.q < 1 || item.quantity < part.q)
+      return "Only " + item.quantity + " left in " + part.tradeSlot + " of " + part.q + " requested.";
+  }
+  return null;
+}
+
 function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own_names = [], log = console }) {
   const trends = read_trends(file, seed);
   let state = null;
-  let running = false;
+  let running = null;
   let saved_at = Date.now();
   let dirty = false;
 
@@ -150,9 +169,11 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
     dirty = false;
     saved_at = Date.now();
   }
-  async function refresh() {
-    if (running) return;
-    running = true;
+  function refresh() {
+    if (!running) running = update().finally(() => { running = null; });
+    return running;
+  }
+  async function update() {
     try {
       const [chars, reported] = await Promise.all([fetch_chars(), fetch_reported ? fetch_reported().catch((error) => { log.warn("ALData is not available: " + error.message); return []; }) : []]);
       const now = Date.now();
@@ -161,10 +182,10 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
       dirty = true;
       state = { live: true, source: "realm", updatedAt: now, visibleStandCount: stands.length, playerStands: stands };
       if (now - saved_at >= SAVE_MS) save();
+      return state;
     } catch (error) {
       log.warn("market feed refresh failed: " + (error && error.message ? error.message : error));
-    } finally {
-      running = false;
+      return null;
     }
   }
   refresh();
@@ -174,6 +195,11 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
   process.on("exit", on_exit);
   return {
     refresh, save,
+    async check_cart(jobs) {
+      const current = await refresh();
+      if (!current) throw new Error("Market refresh failed. Try again shortly.");
+      return jobs.map(job => cart_issue(job, current.playerStands));
+    },
     /** `since` lets an open panel poll without downloading an unchanged market. */
     response(since, with_trends) {
       if (!state) return null;
@@ -184,4 +210,4 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
   };
 }
 
-module.exports = { start_market_feed, fetch_merchants, fetch_reported, add_reported, normalize_stands, record_trends };
+module.exports = { cart_issue, start_market_feed, fetch_merchants, fetch_reported, add_reported, normalize_stands, record_trends };

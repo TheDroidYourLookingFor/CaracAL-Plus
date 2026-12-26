@@ -2993,20 +2993,48 @@
     const clear = themedButton("Clear cart", () => {
       if (!marketCheckoutBusy && window.confirm("Remove all items from the cart?")) void marketCartSave(panel);
     });
+    const problems = new Map();
+    async function check(lines) {
+      note.textContent = "Checking prices and stock with the market…";
+      const response = await fetch(MERCHANT_MARKET_ENDPOINT + "/check", {
+        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+        body: JSON.stringify({ jobs: lines.map(line => line.job) })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok || !Array.isArray(result.issues) || result.issues.length !== lines.length ||
+          result.issues.some(issue => issue !== null && (typeof issue !== "string" || !issue)))
+        throw new Error(result.error || "Could not verify the market. Try again shortly.");
+      problems.clear();
+      result.issues.forEach((issue, i) => { if (issue) problems.set(JSON.stringify(lines[i].job), issue); });
+      draw();
+      if (problems.size) {
+        note.textContent = "Nothing ordered. Review the highlighted items and check out again.";
+        const first = list.querySelector(".mk-cart-issue");
+        if (first) first.scrollIntoView({ block: "nearest" });
+        return false;
+      }
+      return true;
+    }
     const checkout = loginOnly(themedButton("Check out", async () => {
       if (signedOut() || marketCheckoutBusy || !marketCart.size) return;
       const servers = marketCartPlan(), lines = [...servers.values()].flat(), cost = marketCartTotal(lines);
-      if (!Number.isSafeInteger(cost) || !window.confirm("Place " + lines.length + " order(s) across " + servers.size + " server(s) for up to " + formatNumber(cost) +
-          " gold?\n\nThe Merchant may withdraw bank gold. Unavailable listings are skipped. Completed purchases are kept.")) return;
+      if (!Number.isSafeInteger(cost)) return;
       marketCheckoutBusy = true;
       list.inert = true;
       checkout.disabled = clear.disabled = close.disabled = true;
-      note.textContent = "Sending orders…";
+      let sending = false;
       try {
+        if (!await check(lines)) return;
+        const checkedAt = Date.now();
+        if (!window.confirm("Place " + lines.length + " order(s) across " + servers.size + " server(s) for up to " + formatNumber(cost) +
+            " gold?\n\nPrices and stock match the latest market reports. The Merchant may withdraw bank gold and will verify each slot again on arrival. Completed purchases are kept.")) return;
+        if (Date.now() - checkedAt > 15000 && !await check(lines)) return;
+        sending = true;
+        note.textContent = "Sending orders…";
         await marketCartSend(lines);
       } catch (error) {
         await readSnapshot().then(snapshot => marketCartApply(snapshot)).catch(() => {});
-        note.textContent = (error.message || "Checkout could not be confirmed.") + " Check Merchant Stand before retrying.";
+        note.textContent = (error.message || "Checkout could not be confirmed.") + (sending ? " Check Merchant Stand before retrying." : " Nothing ordered.");
         return;
       } finally {
         marketCheckoutBusy = false;
@@ -3025,20 +3053,22 @@
       for (const [server, lines] of servers) {
         list.append(make("div", { class: "mk-header-row mk-cart-server" }, make("strong", { text: server }), formatNumber(marketCartTotal(lines)) + " gold"));
         for (const { group, offer, job } of lines) {
+          const issue = problems.get(JSON.stringify(job));
           const edit = themedButton("Edit", () => marketCartEdit(panel, group, offer));
           const remove = themedButton("Remove", () => marketCartSave(panel, marketCartKey(group, offer)));
-          list.append(make("div", { class: "mk-order" },
+          list.append(make("div", { class: "mk-order", style: issue ? { borderColor: "#ff947d" } : {} },
             gameIcon(gameCatalogItem(group.name)?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level }),
             make("div", { class: "mk-name", style: { flex: "1" } }, make("strong", { text: formatNumber(job.q) + " × " + group.label }),
-              make("div", { class: "mk-dim", text: job.seller + " · " + formatNumber(job.price) + " each" })),
+              make("div", { class: "mk-dim", text: job.seller + " · " + formatNumber(job.price) + " each" }),
+              issue ? make("div", { class: "mk-cart-issue", style: { color: "#ffab91", whiteSpace: "normal" }, text: issue }) : null),
             make("strong", { class: "mk-gold", text: formatNumber(job.price * job.q) + " g" }), make("div", { class: "mk-cart-actions" }, edit, remove)));
         }
       }
       total.textContent = formatNumber(cost) + " gold · " + servers.size + (servers.size === 1 ? " server" : " servers");
       note.textContent = !marketCart.size ? "Your cart is empty. Use + Cart beside a seller to add items." :
-        !Number.isSafeInteger(cost) ? "Total too large. Remove items to continue." : "One visit per server. The Merchant checks each listing before buying.";
-      clear.disabled = !marketCart.size;
-      checkout.disabled = !marketCart.size || !Number.isSafeInteger(cost);
+        !Number.isSafeInteger(cost) ? "Total too large. Remove items to continue." : "Checkout checks prices and stock before sending the Merchant.";
+      clear.disabled = marketCheckoutBusy || !marketCart.size;
+      checkout.disabled = marketCheckoutBusy || !marketCart.size || !Number.isSafeInteger(cost);
     }
     dialog.cartDraw = draw;
     dialog.append(make("div", { class: "mk-header-row" }, make("strong", { text: "Shopping cart" }), close), list, note,
