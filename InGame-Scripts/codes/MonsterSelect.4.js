@@ -1446,6 +1446,7 @@ function urgentTeamThreat(excludeId) {
             distance(character, merchant) <= merchantRescueRange;
 
         if (!currentCombatType(candidate.mtype) && !protectsMerchant) continue;
+        if (!protectsMerchant && typeof trioOutsideField === "function" && trioOutsideField(candidate)) continue;
 
         var targetPriority = protectsMerchant ? 0 :
             (candidate.target === CONFIG.healer ? 1 :

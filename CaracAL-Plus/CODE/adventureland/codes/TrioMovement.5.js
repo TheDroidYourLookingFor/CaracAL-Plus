@@ -712,6 +712,8 @@ function mainLoop() {
     var formationCount = combatFormationStates().length;
     var trioReady = !trioLeads || formationCount >= trioQuorum("minimumCombatMembers");
 
+    if (trioLeaderEscapes()) return;
+
     var target = findCombatTarget();
     var leaderTargetChanged = false;
     if (trioLeads) {

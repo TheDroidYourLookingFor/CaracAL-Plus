@@ -979,6 +979,129 @@ function rangerEscapeStep(entity, dx, dy) {
     return best;
 }
 
+var TRIO_ESCAPE_RECOVERED = 0.6;
+var trioEscape = null;
+
+function trioMonstersOnMe() {
+    return trioVisibleEntities().filter(function (entity) {
+        return entity.type === "monster" && !entity.dead && entity.target === character.name;
+    });
+}
+
+function trioAttacksOnSight(type) {
+    var monster = G.monsters[type] || {};
+    return monster.aggro > 0 || monster.rage > 0;
+}
+
+/** Health a second that the given monsters take from this character. */
+function trioDamageTaken(monsters) {
+    return monsters.reduce(function (total, monster) {
+        var base = G.monsters[monster.mtype] || {};
+        var magical = (monster.damage_type || base.damage_type) === "magical";
+        var defense = magical ? (character.resistance || 0) - (monster.rpiercing || base.rpiercing || 0) : (character.armor || 0) - (monster.apiercing || base.apiercing || 0);
+        return total + (monster.attack || base.attack || 0) * (monster.frequency || base.frequency || 1) * defenseMultiplier(defense);
+    }, 0);
+}
+
+/**
+ * Where to run to: out of the areas of monsters that attack on sight, away from what follows, not through others, not into a dead end and
+ * in reach of the Priest. A door close by counts as a place too. Null when nothing can be reached in a straight line.
+ */
+function trioEscapeSpot() {
+    var hostile = trioVisibleEntities().filter(function (entity) {
+        return entity.type === "monster" && !entity.dead && (entity.target === character.name || trioAttacksOnSight(entity.mtype));
+    });
+    var areas = ((G.maps[character.map] || {}).monsters || []).filter(function (pack) { return pack.boundary && trioAttacksOnSight(pack.type); });
+    var healer = role !== "priest" && isTeammate(CONFIG.healer) ? trioVisiblePlayer(CONFIG.healer) : null;
+    if (healer && (healer.rip || !(healer.hp > 0))) healer = null;
+    var reach = ((G.skills.heal || {}).range || healer && healer.range || 200) * 0.9;
+    var spots = [];
+    for (var step of [120, 200, 300, 420]) {
+        for (var turn = 0; turn < 16; turn++) {
+            spots.push({ x: character.x + Math.cos(turn * Math.PI / 8) * step, y: character.y + Math.sin(turn * Math.PI / 8) * step, away: step });
+        }
+    }
+    ((G.maps[character.map] || {}).doors || []).forEach(function (door) {
+        var away = Math.hypot(door[0] - character.x, door[1] - character.y);
+        var target = G.maps[door[4]], arrival = target && !target.pvp && !target.instance && (target.spawns || [])[door[5]];
+        var here = ((G.maps[character.map] || {}).spawns || [])[door[6]];
+        if (arrival && here && away <= 450 && !door[7]) spots.push({ x: here[0], y: here[1], away: away, door: { map: door[4], x: arrival[0], y: arrival[1] } });
+    });
+    var best = null;
+    spots.forEach(function (spot) {
+        if (!can_move_to(spot.x, spot.y)) return;
+        var cost = spot.away * 0.3, clear = 300;
+        if (!spot.door && areas.some(function (pack) {
+            return spot.x > pack.boundary[0] - 40 && spot.x < pack.boundary[2] + 40 && spot.y > pack.boundary[1] - 40 && spot.y < pack.boundary[3] + 40;
+        })) cost += 250;
+        var crossed = 0;
+        hostile.forEach(function (monster) {
+            var dx = spot.x - character.x, dy = spot.y - character.y;
+            var along = ((monster.x - character.x) * dx + (monster.y - character.y) * dy) / (dx * dx + dy * dy || 1);
+            if (along > 0.05 && Math.hypot(character.x + dx * Math.min(1, along) - monster.x, character.y + dy * Math.min(1, along) - monster.y) < 50) crossed++;
+            clear = Math.min(clear, Math.hypot(spot.x - monster.x, spot.y - monster.y));
+        });
+        cost += Math.min(4, crossed) * 60 - (spot.door ? 300 : clear) * 0.8;
+        if (healer) cost += Math.max(0, Math.hypot(spot.x - healer.x, spot.y - healer.y) - reach);
+        if (!spot.door) {
+            for (var side = 0; side < 8; side++) {
+                if (!can_move({ map: character.map, x: spot.x, y: spot.y, going_x: spot.x + Math.cos(side * Math.PI / 4) * 100,
+                    going_y: spot.y + Math.sin(side * Math.PI / 4) * 100, base: character.base })) cost += 45;
+            }
+        }
+        if (!best || cost < best.cost) best = Object.assign(spot, { cost: cost });
+    });
+    return best;
+}
+
+/**
+ * The Warrior breaks off before he dies: when he is low, or when what holds him would kill him within seconds in spite of the healing. The
+ * Jack-o' orb makes everything let go of him at once. He runs to a clear place and stays out until he has recovered; the others come along.
+ */
+function trioLeaderEscapes() {
+    var hopper = trioHopperInSight();
+    if (!trioLeads || hopper || bossInterruptState || character.rip) { trioEscape = null; return false; }
+    var life = ratio(character.hp, character.max_hp), attackers = trioMonstersOnMe();
+    if (!trioEscape) {
+        if (!attackers.length) return false;
+        var healer = isTeammate(CONFIG.healer) ? trioVisiblePlayer(CONFIG.healer) : null, state = teamState[CONFIG.healer];
+        var healing = healer && !healer.rip && state && distance(character, healer) <= ((G.skills.heal || {}).range || healer.range || 0) ?
+            (state.heal || 0) * (state.frequency || 1) * 0.6 : 0;
+        if (!(life < CONFIG.retreatBelow || life < 0.5 && (trioDamageTaken(attackers) - healing) * 4 > character.hp)) return false;
+        trioEscape = { since: now(), map: character.map, spot: null, at: 0 };
+        trioActivity("survival", "The Warrior breaks off at " + Math.round(life * 100) + "% health with " + attackers.length + " on him.", "warning");
+    } else if (life >= TRIO_ESCAPE_RECOVERED || now() - trioEscape.since > 90000) {
+        trioEscape = null;
+        trioActivity("survival", "The Warrior has recovered and goes on.", "success");
+        return false;
+    }
+    var orb = character.slots && character.slots.orb;
+    if (attackers.length && orb && orb.name === "jacko" && skillReady("scare")) castCombatSkill("scare");
+    var nearest = attackers.sort(function (a, b) { return distance(character, a) - distance(character, b); })[0] || null;
+    var previous = leaderTargetId;
+    leaderTargetId = nearest ? nearest.id : null;
+    publishMovingWarriorTarget(previous !== leaderTargetId, nearest);
+    set_message("Retreating");
+    if (trioEscape.map !== character.map) {
+        if (!attackers.length) return true;
+        trioEscape.map = character.map;
+        trioEscape.spot = null;
+    }
+    var spot = trioEscape.spot;
+    if (spot && spot.door && smart.moving) return true;
+    var there = spot && Math.hypot(character.x - spot.x, character.y - spot.y) < 30;
+    if (there && !attackers.length) return true;
+    if (!spot || there || now() - trioEscape.at > 1500) {
+        spot = trioEscape.spot = trioEscapeSpot();
+        trioEscape.at = now();
+        if (!spot) { if (nearest) retreatFrom(nearest); return true; }
+        setCoordinatedHuntDestination(spot.door || { map: character.map, x: spot.x, y: spot.y });
+        if (spot.door) { startSmartTravel(spot.door, true); return true; }
+    }
+    trySmartMove(spot.x, spot.y, 40);
+    return true;
+}
+
 function retreatFrom(entity) {
     if (!entity) return;
     if (role === "ranger" && (smart.moving || travelPromise || scriptPaused || character.rip || alIsStopped() ||
@@ -987,6 +1110,12 @@ function retreatFrom(entity) {
     if (smart.moving || travelPromise) cancelSmartTravel();
 
     if (movementIsBusy()) return;
+
+    var better = role === "ranger" ? null : trioEscapeSpot();
+    if (better && !better.door) {
+        trySmartMove(better.x, better.y, 40);
+        return;
+    }
 
     var dx = character.x - entity.x;
     var dy = character.y - entity.y;
@@ -1407,10 +1536,12 @@ function trioQuickField(monsterType, locations) {
     return spot;
 }
 
-/** True for a monster of another field, which is left alone unless it is after one of ours. */
+/** True for a monster of another field. It is left alone until it has come close to the one of ours it is after. */
 function trioOutsideField(monster) {
     var field = trioFields[selectedMonster];
-    if (!trioLeads || !field || monster.mtype !== selectedMonster || field.map !== character.map || monster.target && isCurrentPartyMember(monster.target)) return false;
+    if (!trioLeads || !field || monster.mtype !== selectedMonster || field.map !== character.map) return false;
+    var prey = monster.target && isCurrentPartyMember(monster.target) && trioVisiblePlayer(monster.target);
+    if (prey && distance(prey, monster) <= Math.max(100, (Number(monster.range) || 0) + 40)) return false;
     return field.packs.every(function (pack) {
         var edge = pack.boundary;
         return monster.x < edge[0] - 60 || monster.x > edge[2] + 60 || monster.y < edge[1] - 60 || monster.y > edge[3] + 60;
