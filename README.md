@@ -19,7 +19,7 @@ CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.j
 
 ## Features
 
-**Live view.** Your characters on the real game map, with health, gear, bags, bank, combat text, and charts for gold, XP, damage and kills.
+**Live view.** The camera stays centered on the selected character across maps and floors. Your characters on the real game map, with health, gear, bags, bank, combat text, and charts for gold, XP, damage and kills.
 
 ![Combat text over a fight](CaracAL-Plus/docs/combat.gif)
 

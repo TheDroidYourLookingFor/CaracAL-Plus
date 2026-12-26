@@ -367,63 +367,17 @@ function installHubZoneMap() {
   });
 }
 
-/**
- * Steers the camera of a watched character. It rests while he moves about near the middle, as in a
- * fight. Once he leaves, it speeds up gently, travels along with him, and slows down where he stays.
- * The spots the server reports are not used for the camera: they run ahead of the drawn character
- * and would tug it back and forth. The view is only for watching, so scrolling and dragging never move it.
- */
+/** Center each spectator frame on the drawn character. Keep the game's arrival coordinates while the new entity loads. */
 function installHubFollow() {
-  let camera = null;
-  let previous = 0;
-
   function steer() {
-    const time = performance.now();
-    const elapsed = Math.min(250, time - previous) / 1000;
-    previous = time;
     const map = window.map;
-    if (window.character || !window.observing || !map) { camera = null; return; }
-    const name = window.observing.name;
-    const place = window.current_map + "|" + window.current_in;
-    const target = (window.entities || {})[name];
-    const changed = !camera || camera.name !== name || camera.place !== place || camera.map !== map;
-    if (changed) {
-      camera = { name, place, map, x: map.real_x, y: map.real_y, arriving: true };
-    }
-    if (target && !target.dead && Number.isFinite(target.real_x) && Number.isFinite(target.real_y)) {
-      const { real_x: x, real_y: y } = target;
-      if (camera.arriving || Math.hypot(x - camera.x, y - camera.y) > 500) {
-        Object.assign(camera, { x, y, vx: 0, vy: 0, aimX: x, aimY: y, slowX: x, slowY: y, following: false, arriving: false });
-      } else if (camera.aimX === undefined) {
-        Object.assign(camera, { vx: 0, vy: 0, aimX: camera.x, aimY: camera.y, slowX: x, slowY: y, following: false });
-      }
-      const blend = 1 - Math.exp(-elapsed / 1.5);
-      camera.slowX += (x - camera.slowX) * blend;
-      camera.slowY += (y - camera.slowY) * blend;
-      const mark = () => Object.assign(camera, { markX: camera.slowX, markY: camera.slowY, markedAt: time });
-      const scale = window.scale || 1;
-      if (!camera.following && (Math.abs(x - camera.aimX) > 0.2 * window.width / scale || Math.abs(y - camera.aimY) > 0.2 * window.height / scale)) {
-        camera.following = true;
-        mark();
-      } else if (camera.following && Math.hypot(camera.slowX - camera.markX, camera.slowY - camera.markY) > 70) {
-        mark();
-      } else if (camera.following && time - camera.markedAt > 2500) {
-        camera.following = false;
-        camera.aimX = camera.slowX;
-        camera.aimY = camera.slowY;
-      }
-      if (camera.following) { camera.aimX = x; camera.aimY = y; }
-      const stiffness = 3;
-      const decay = Math.exp(-stiffness * elapsed);
-      for (const [axis, speed, aim] of [["x", "vx", camera.aimX], ["y", "vy", camera.aimY]]) {
-        const gap = camera[axis] - aim;
-        const push = (camera[speed] + stiffness * gap) * elapsed;
-        camera[axis] = aim + (gap + push) * decay;
-        camera[speed] = (camera[speed] - stiffness * push) * decay;
-      }
-    }
-    map.real_x = camera.x;
-    map.real_y = camera.y;
+    if (window.character || !map || !window.observing) return;
+    const target = window.entities?.[window.observing.name];
+    if (!target || target.dead || !Number.isFinite(target.real_x) || !Number.isFinite(target.real_y)) return;
+    if (target.map != null && target.map !== window.current_map) return;
+    if (target.in != null && target.in !== window.current_in) return;
+    map.real_x = target.real_x;
+    map.real_y = target.real_y;
   }
 
   const timer = setInterval(() => {
