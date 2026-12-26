@@ -505,6 +505,7 @@ var GRINCH_FIGHT_MS = 6 * 60000;
 var GRINCH_WAIT_MS = 19 * 60000;
 var GRINCH_WAY_MS = 90000;
 var GRINCH_STAY_MS = 6 * 60000;
+var GRINCH_TOWN_MS = 90000;
 var GRINCH_FATIGUE_MS = 30 * 60000;
 var grinchList = { askedAt: 0, rows: [] };
 var grinchPace = {};
@@ -540,7 +541,7 @@ function grinchMsLeft(realm, hp, at) {
 /** What a visit to a server is worth, 0 when he cannot be reached: as many kills as possible, so the one that is dead soonest comes first. */
 function grinchWorth(row, place) {
     var realm = row.region + row.id, here = realm === place.here, starts = row.hp ? 0 : row.spawn - now();
-    if (row.id === "PVP" || !row.hp && !(row.spawn > now() - 60000 && starts <= GRINCH_WAIT_MS) || row.hp && now() - row.seen > 150000) return 0;
+    if (row.id === "PVP" || !row.hp && !(row.spawn > now() - 60000 && starts <= (place.away ? GRINCH_FATIGUE_MS : GRINCH_WAIT_MS)) || row.hp && now() - row.seen > 150000) return 0;
     var left = row.hp ? grinchMsLeft(realm, row.hp, row.seen) : Math.max(0, starts) + GRINCH_FIGHT_MS;
     if (left < (here ? 0 : GRINCH_WAY_MS + 30000)) return 0;
     return 1 / Math.max(180000, left) * (here ? 1.5 : 1);
@@ -564,14 +565,16 @@ function grinchMayTravel() {
 }
 
 /**
- * On a server the Trio hopped to for the Grinch it does nothing but him: until he appears it stands in town, without hunts, gathering or
- * other bosses. A server is never left while he lives there or is due within six minutes. True while they wait.
+ * On a server the Trio hopped to for the Grinch it does nothing but him. It comes early so that Hop Sickness wears off, and farms its own
+ * target until 90 seconds before he appears, without hunts, gathering or other bosses; then it stands in town. A server is never left while he lives there or is due within six minutes. True while they wait in town.
  */
 function trioGrinchWait() {
     var trip = trioGrinchTrip();
     if (!trip || trip.region !== server.region || trip.id !== server.id) return false;
     if (trioLiveEvent("grinch") || trioNearbyMonster("grinch")) return false;
     if (trioLeads && bossInterruptState) resumeFromBossInterrupt(true);
+    var status = parent.S && parent.S.grinch, left = status && status.spawn ? new Date(status.spawn).getTime() - now() : Infinity;
+    if (left > GRINCH_TOWN_MS || left < -60000) return false;
     leaderTargetId = null;
     var spawn = G.maps.main.spawns[0], town = { map: "main", x: spawn[0], y: spawn[1] };
     set_message("Waiting for the Grinch");
@@ -606,7 +609,7 @@ function trioGrinchTick() {
     if (status && status.live) { delete known[here]; grinchNoteHp(here, status.hp, now()); }
     var rows = grinchList.rows.filter(function (row) { return row.region + row.id !== here && homeServerSyncServerForKey(row.region + row.id); });
     if (status) rows.push({ region: server.region, id: server.id, hp: status.live ? status.hp || 1 : 0, spawn: spawn, seen: now() });
-    var best = wanted ? grinchChoice(rows, known, { here: here }) : null;
+    var best = wanted ? grinchChoice(rows, known, { here: here, away: away }) : null;
     var soon = wanted && rows.some(function (row) { return row.id !== "PVP" && !row.hp && row.spawn > now() && row.spawn < now() + GRINCH_FATIGUE_MS; });
     if (wanted && status && (status.live || away && spawn > now() - 60000 && spawn - now() <= GRINCH_STAY_MS)) best = { region: server.region, id: server.id, hp: status.live ? status.hp || 1 : 0, spawn: spawn };
     var target = best || (away && !soon ? { region: home.region, id: home.id } : null);

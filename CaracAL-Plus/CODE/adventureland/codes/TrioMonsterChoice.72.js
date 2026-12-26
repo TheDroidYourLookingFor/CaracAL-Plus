@@ -681,6 +681,27 @@ function trioNearbyMonster(monsterType) {
 
 var TRIO_EASY_EVENT_TYPES = ["snowman", "wabbit", "pinkgoo", "rudolph"];
 
+var hoppingSpot = null;
+
+/**
+ * Where the Grinch is, only once he has stayed there: three seconds, and eight for a place nobody can fight him at. He often jumps to somebody
+ * for a moment and straight back, and a Town cast for that costs the Trio half a minute of the fight.
+ */
+function trioSettledSpot(type, spot, reachable) {
+    var time = now(), known = hoppingSpot && hoppingSpot.type === type && time - hoppingSpot.seenAt < 20000 ? hoppingSpot : null;
+    var near = function (a, b) { return !!a && !!b && a.map === b.map && Math.hypot(a.x - b.x, a.y - b.y) < 400; };
+    if (!known || reachable && near(known.spot, spot)) {
+        hoppingSpot = { type: type, spot: spot, seenAt: time, next: null, since: 0 };
+        return spot;
+    }
+    known.seenAt = time;
+    if (!near(known.next, spot)) known.since = time;
+    known.next = spot;
+    if (time - known.since < (reachable ? 3000 : 8000)) return known.spot;
+    known.spot = spot;
+    return spot;
+}
+
 /**
  * Where a live event boss is on this server, or null. The Grinch jumps to another random player about every 20 seconds, so while
  * he is where nobody can fight him, the place to wait is the town: most players are on that map, and every way starts there.
@@ -690,9 +711,10 @@ function trioLiveEvent(monsterType) {
     if (!status || !status.live || !status.map || !Number.isFinite(status.x) || !Number.isFinite(status.y)) return null;
     var map = G.maps && G.maps[status.map], hopping = TRIO_HOPPING_EVENT_TYPES.indexOf(monsterType) !== -1;
     if (!map || map.instance || map.pvp || map.event || (hopping && map.safe)) {
-        return hopping ? { map: "main", x: G.maps.main.spawns[0][0], y: G.maps.main.spawns[0][1] } : null;
+        return hopping ? trioSettledSpot(monsterType, { map: "main", x: G.maps.main.spawns[0][0], y: G.maps.main.spawns[0][1] }, false) : null;
     }
-    return { map: status.map, x: status.x, y: status.y };
+    var spot = { map: status.map, x: status.x, y: status.y };
+    return hopping ? trioSettledSpot(monsterType, spot, true) : spot;
 }
 
 /** True while the Trio is after the Grinch, who is hunted all over the world until he is dead. */

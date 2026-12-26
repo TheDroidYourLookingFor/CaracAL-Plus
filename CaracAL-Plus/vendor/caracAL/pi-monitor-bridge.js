@@ -8094,6 +8094,19 @@
     return hours ? hours + " h" + (minutes % 60 ? " " + (minutes % 60) + " min" : "") : minutes + " min";
   }
 
+  /** Servers none of our characters is on, from what other players' scripts report (boss radar): only their bosses are known, not the events. */
+  function reportedRealms(bosses, known, now) {
+    const realms = new Map();
+    for (const boss of bosses || []) {
+      const realm = boss.region + boss.id;
+      if (known.includes(realm)) continue;
+      if (!realms.has(realm)) realms.set(realm, { realm, clock: now, reported: true, calendar: [], repeats: [], bosses: [] });
+      realms.get(realm).bosses.push({ id: boss.type, name: window.G?.monsters?.[boss.type]?.name || operationsCatalogLabel(boss.type), live: boss.live, next: boss.live ? null : boss.respawn, respawn: !boss.live,
+        start: null, end: null, map: boss.map, hp: boss.hp, maxHp: boss.level === 1 ? window.G?.monsters?.[boss.type]?.hp || null : null });
+    }
+    return [...realms.values()];
+  }
+
   function openBossTimers() {
     const existing = document.getElementById("caracal-boss-timers");
     if (existing) return existing.focus();
@@ -8141,7 +8154,7 @@
     document.body.appendChild(panel);
     panel.focus();
 
-    let data = [], received = 0, clocks = [], loading = false;
+    let data = [], received = 0, clocks = [], loading = false, reported = [], reportedAt = 0, reportedOffset = 0;
     scaleWithWidth(panel);
     const fit = floatingWindow(panel, header, "caracal-window-timers");
 
@@ -8170,7 +8183,7 @@
         foot.textContent = "Waiting for a connected realm…";
         return;
       }
-      const cave = caveVisitNow(), { active, upcoming, rest } = timerRows(source, cave, caveGuideOpen);
+      const cave = source.reported ? null : caveVisitNow(), shownRows = timerRows(source, cave, caveGuideOpen), { active, upcoming } = shownRows, rest = source.reported ? [] : shownRows.rest;
       function row(boss, detail, at, live) {
         const line = make("button", "bt-row"), icon = make("span", "bt-icon"), main = make("div","bt-main");
         line.type = "button";
@@ -8213,7 +8226,7 @@
         previous = b.next;
       }
       for (const b of rest) row(b, b.daily ? "Not checked yet" : "No published start", null, false);
-      foot.textContent = "+ shows the gap between starts. End times can extend.";
+      foot.textContent = source.reported ? "Reported by other players' scripts. Events are known only for servers your characters are on." : "+ shows the gap between starts. End times can extend.";
       update();
       list.scrollTop = scroll;
       fit();
@@ -8225,8 +8238,16 @@
         const {response, payload} = await operationsFetchJsonDeadline("/pi-monitor/spectator/snapshot?timers=1", {cache:"no-store"}, 4500);
         if (!panel.isConnected) return;
         if (!response.ok || !Array.isArray(payload.realms)) throw Error();
+        if (Date.now() - reportedAt > 60000) {
+          reportedAt = Date.now();
+          await operationsFetchJsonDeadline("/pi-monitor/spectator/snapshot?bosses=1", {cache:"no-store"}, 4500).then((radar) => {
+            if (radar.response.ok && Array.isArray(radar.payload.bosses)) reported = radar.payload.bosses;
+          }).catch(() => {});
+          if (!panel.isConnected) return;
+          if (payload.realms.length) reportedOffset = payload.realms[0].clock - Date.now();
+        }
         received = performance.now();
-        data = payload.realms;
+        data = payload.realms.concat(reportedRealms(reported, payload.realms.map(r => r.realm), Date.now() + reportedOffset));
         const selected = realms.value;
         const names = data.map(r => r.realm).sort();
         if (names.join() !== Array.from(realms.options, o => o.value).join()) {

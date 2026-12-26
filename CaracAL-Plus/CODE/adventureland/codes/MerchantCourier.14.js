@@ -951,10 +951,11 @@ function courierPostCleanupBankNeeded() {
     return !bankItemStorageBlocked() && hasBankableItems(false);
 }
 
+/** Keeps the Merchant on the Trio's server, also on its trips for the Grinch: he empties their bags and brings potions. */
 function ensureCourierServer() {
     if (!MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer) return false;
 
-    if (merchantServerSwitchRequest() || trioGrinchTrip()) return false;
+    if (merchantServerSwitchRequest()) return false;
     var warrior = get(MERCHANT_CONFIG.courier.warriorStateKey);
     if (!warrior || !warrior.updatedAt || now() - warrior.updatedAt > MERCHANT_CONFIG.courier.requestFreshMs ||
         !warrior.serverRegion || !warrior.serverId) return false;

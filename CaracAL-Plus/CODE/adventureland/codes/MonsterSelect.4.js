@@ -756,7 +756,7 @@ function maybeInterruptForBoss() {
     if (isTrioListedBossType(monsterMode)) return;
 
     var grinchFirst = trioGrinchFirst();
-    if (grinchFirst && !trioLiveEvent("grinch")) return;
+    if ((grinchFirst || trioGrinchTrip()) && !trioLiveEvent("grinch")) return;
     var watchList = grinchFirst ? [] : enabledInterruptBossTypes();
     for (var i = 0; i < watchList.length; i++) {
         var bossType = watchList[i];

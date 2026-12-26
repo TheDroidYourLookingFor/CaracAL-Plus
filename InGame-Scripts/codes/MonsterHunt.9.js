@@ -208,7 +208,7 @@ function monsterHuntMaybeEvaluate() {
     runtime.heldSeen = held;
     if (timestamp < runtime.nextEvalAt) return;
     runtime.nextEvalAt = timestamp + 10000;
-    if (bossInterruptState || !setupComplete || maintenanceActive || scriptPaused || character.rip ||
+    if (bossInterruptState || trioGrinchTrip() || !setupComplete || maintenanceActive || scriptPaused || character.rip ||
         monsterMode === "auto" && !autoSelectionInitialized) return;
     var choice = monsterHuntChoose();
     if (choice.transient || choice.blocked) return;
@@ -296,7 +296,7 @@ function monsterHuntFollowerStep() {
 /** On the way past Daisy a finished hunt is turned in and a new one asked for, without stopping: she only has to be in reach. */
 function monsterHuntPassDaisy() {
     var runtime = monsterHuntRuntime;
-    if (runtime.visit || runtime.tripStartedAt || bossInterruptState || !setupComplete || scriptPaused || maintenanceActive || !monsterHuntAtDaisy()) return;
+    if (runtime.visit || runtime.tripStartedAt || bossInterruptState || trioGrinchTrip() || !setupComplete || scriptPaused || maintenanceActive || !monsterHuntAtDaisy()) return;
     var want = monsterHuntOwnWant(true);
     if (want) monsterHuntInteract(want);
 }
