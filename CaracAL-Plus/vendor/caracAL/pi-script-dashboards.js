@@ -1626,7 +1626,7 @@
         #${WINDOW_ID} .mk-offer:first-of-type{border-top:0}
         #${WINDOW_ID} .mk-more{width:100%;margin-top:0;padding:8px;background:var(--gx-card);color:#b8c0dc;border:0;border-top:1px solid var(--gx-edge);cursor:pointer;font:600 12px system-ui,"Segoe UI",sans-serif}
         #${WINDOW_ID} .mk-more:hover{background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card));color:#fff}
-        #${WINDOW_ID} .mk-split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(330px,1fr);gap:10px;align-items:stretch;flex:1 1 auto;min-height:0}
+        #${WINDOW_ID} .mk-split{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px;align-items:stretch;flex:1 1 auto;min-height:0}
         #${WINDOW_ID} .mk-detail{display:flex;flex-direction:column;gap:10px;background:var(--gx-bg);border:1px solid var(--gx-edge);border-radius:8px;padding:12px 14px;min-width:0;min-height:0;overflow-y:auto;scrollbar-width:thin}
         #${WINDOW_ID} .mk-detail-head{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--gx-edge)}
         #${WINDOW_ID} .mk-detail-head .m-listing-icon{width:48px;height:48px;flex:none;border-color:#3a4a68;background:var(--gx-bg);border-radius:6px}
@@ -1679,12 +1679,51 @@
         #${WINDOW_ID} .mk-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;background:var(--gx-card);border-bottom:1px solid var(--gx-edge)}
         #${WINDOW_ID} .mk-modal-title{color:var(--gx-lime);font-size:14px;font-weight:700;letter-spacing:.02em}
         #${WINDOW_ID} .mk-modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 14px;scrollbar-width:thin}
-        @media (max-width:780px){#${WINDOW_ID} .mk-split{grid-template-columns:1fr;overflow-y:auto}#${WINDOW_ID} .mk-detail{overflow:visible}#${WINDOW_ID} .mk-list-shell{max-height:360px}}
-        @media (max-width:640px){#${WINDOW_ID} .mk-facts{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID} .mk-list-head,#${WINDOW_ID} .mk-item{grid-template-columns:36px minmax(0,1fr) 68px}#${WINDOW_ID} .mk-list-head .mk-col-spark,#${WINDOW_ID} .mk-item .mk-chart{display:none}#${WINDOW_ID} .mk-both{padding-left:10px}#${WINDOW_ID} .mk-offer-head,#${WINDOW_ID} .mk-offer{grid-template-columns:60px 70px 1fr}}
+        #${WINDOW_ID} .mk{container:market / inline-size}
+        #${WINDOW_ID} .mk-player{grid-template-columns:minmax(0,58fr) minmax(0,42fr)}
+        #${WINDOW_ID} .mk-item.mk-choice{grid-template-columns:36px minmax(0,1fr) auto;padding:10px;box-sizing:border-box}
+        #${WINDOW_ID} .mk-choice .mk-figure{max-width:112px;white-space:normal}
+        #${WINDOW_ID} .mk-line,#${WINDOW_ID} .mk-toggle{display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px}
+        #${WINDOW_ID} .mk-toggle{accent-color:var(--gx-lime);font-size:12px;cursor:pointer;padding:5px 7px;border-radius:5px}
+        #${WINDOW_ID} .mk-toggle:has(:checked){color:var(--gx-lime);background:var(--gx-tint)}
+        #${WINDOW_ID} .mk-tabs{flex-wrap:wrap;align-self:flex-start}
+        #${WINDOW_ID} .mk-chart-top,#${WINDOW_ID} .mk-key,#${WINDOW_ID} .mk-detail-head{flex-wrap:wrap}
+        #${WINDOW_ID} .mk-detail>*{flex-shrink:0}
+        #${WINDOW_ID} .mk-detail[hidden]{display:none}
+        #${WINDOW_ID} .mk-detail-title,#${WINDOW_ID} .mk-fact-val{overflow-wrap:anywhere}
+        #${WINDOW_ID} .mk-fact,#${WINDOW_ID} .mk-order{background:var(--gx-card)}
+        #${WINDOW_ID} .mk-kpis .mk-fact{padding:10px 12px;justify-content:space-between}
+        #${WINDOW_ID} .mk-kpis .mk-fact:first-child{background:rgba(57,204,138,.09);border-color:rgba(57,204,138,.38)}
+        #${WINDOW_ID} .mk-kpis .mk-fact:first-child *{color:#67e4a7}
+        #${WINDOW_ID} .mk-orders{display:grid;gap:6px;min-width:0}
+        #${WINDOW_ID} .mk-order,#${WINDOW_ID} .mk-warning{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border:1px solid var(--gx-edge);border-radius:7px;overflow-wrap:anywhere}
+        #${WINDOW_ID} .mk-order button,#${WINDOW_ID} .mk-warning button{flex:none;white-space:nowrap}
+        #${WINDOW_ID} .mk-order button:disabled{opacity:.55;cursor:not-allowed!important}
+        #${WINDOW_ID} .mk-order .mk-ask{color:#ff7db9}
+        #${WINDOW_ID} .mk-order .mk-dim{margin-top:3px}
+        #${WINDOW_ID} .mk-summary .mk-chart{width:min(40%,150px);height:28px;min-width:32px}
+        #${WINDOW_ID} .mk-clean,#${WINDOW_ID} .mk-warning{color:#ffd36a;background:#ffa30013;border:1px solid #ffa30052;font-size:11.5px}
+        #${WINDOW_ID} .mk-clean{border-radius:10px;font:600 10px system-ui;padding:1px 5px}
+        #${WINDOW_ID} .mk-foot{margin-top:auto;border-top:1px solid var(--gx-edge);padding-top:10px}
+        #${WINDOW_ID} .mk :focus-visible{outline:2px solid var(--gx-lime);outline-offset:-2px}
+        @container market (max-width:820px){
+          #${WINDOW_ID} .mk-split{grid-template-columns:minmax(0,1fr);grid-template-rows:clamp(140px,30vh,320px) auto;overflow-y:auto;flex:1 0 280px}
+          #${WINDOW_ID} .mk-detail{overflow:visible}
+          #${WINDOW_ID} .mk-fact-val{font-size:13px}
+        }
+        @container market (max-width:440px){
+          #${WINDOW_ID} .mk-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+          #${WINDOW_ID} .mk-kpis .mk-fact:first-child{grid-column:1/-1}
+          #${WINDOW_ID} .mk-list-head,#${WINDOW_ID} .mk-item{grid-template-columns:30px minmax(0,1fr) 60px;gap:5px;padding:6px}
+          #${WINDOW_ID} .mk-list-head .mk-col-spark,#${WINDOW_ID} .mk-item .mk-chart{display:none}
+          #${WINDOW_ID} .mk-detail{padding:9px}
+          #${WINDOW_ID} .mk-tabs button{padding:5px 7px}
+          #${WINDOW_ID} .mk-control{max-width:100%}
+        }
         #${WINDOW_ID} .m-market-tabs{display:flex;gap:6px;margin:0 0 10px}
         #${WINDOW_ID} .m-market-tab{background:var(--gx-card);color:var(--gx-text);border:1px solid var(--gx-edge);border-radius:4px;padding:5px 10px;cursor:pointer;font:11px var(--gx-font)}
         #${WINDOW_ID} .m-market-tab.is-active{background:var(--gx-tint);color:var(--gx-lime);border-color:var(--gx-lime);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gx-lime) 16%,transparent)}
-        #${WINDOW_ID}[data-pi-dashboard-id="merchant-market-trends"] .m-body{font:13px/1.45 system-ui,"Segoe UI",sans-serif;padding:10px 12px;height:100%;box-sizing:border-box;overflow:hidden}
+        #${WINDOW_ID}:is([data-pi-dashboard-id="merchant-market-trends"],[data-pi-dashboard-id="merchant-market"]) .m-body.mk{font:13px/1.45 system-ui,"Segoe UI",sans-serif;padding:10px 12px;height:100%;box-sizing:border-box;overflow:auto}
         @media(max-width:620px){#${WINDOW_ID} .m-trend-grid{grid-template-columns:1fr}#${WINDOW_ID} .m-trend-prices{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID} .m-trend-chart-large{height:84px}#${WINDOW_ID} .m-trend-activity-chart{height:112px}}
         #${WINDOW_ID} .m-stand-empty{background:var(--gx-card);border:1px dashed var(--gx-edge);border-radius:6px;padding:12px;color:var(--gx-dim)}
         #${WINDOW_ID} .pi-catalog-toolbar{display:flex;gap:7px;align-items:center;margin-bottom:9px;flex-wrap:wrap}
@@ -2084,8 +2123,8 @@
       merchantConfig ? "min(720px, calc(100vw - 30px))" : merchantLoot ? "min(430px, calc(100vw - 30px))" :
       merchantPonty ? "min(680px, calc(100vw - 30px))" : dashboardId === "merchant-route" ? "min(640px, calc(100vw - 30px))" : merchantUpgrade ? "min(760px, calc(100vw - 30px))" :
       merchantAnniversary ? "min(740px, calc(100vw - 30px))" : merchantDeliver ? "min(680px, calc(100vw - 30px))" : merchantLog ? "min(650px, calc(100vw - 30px))" :
-      marketTrendWindow ? "min(1200px, calc(100vw - 30px))" : playerMarketWindow ? "min(680px, calc(100vw - 30px))" : merchant ? "min(500px, calc(100vw - 30px))" : native ? (wide ? "min(900px, calc(100vw - 30px))" : "min(500px, calc(100vw - 30px))") : "min(900px, calc(100vw - 24px))";
-    const height = gearTiers ? "min(80vh, calc(100vh - 24px))" : dashboardId === "bestiary" ? "min(84vh, calc(100vh - 60px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : playerMarketWindow ? "min(76vh, calc(100vh - 60px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || TRIO_PANELS[dashboardId] ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
+      marketTrendWindow ? "min(1200px, calc(100vw - 30px))" : playerMarketWindow ? "min(980px, calc(100vw - 30px))" : merchant ? "min(500px, calc(100vw - 30px))" : native ? (wide ? "min(900px, calc(100vw - 30px))" : "min(500px, calc(100vw - 30px))") : "min(900px, calc(100vw - 24px))";
+    const height = gearTiers ? "min(80vh, calc(100vh - 24px))" : dashboardId === "bestiary" ? "min(84vh, calc(100vh - 60px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : playerMarketWindow ? "min(88vh, calc(100vh - 60px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || TRIO_PANELS[dashboardId] ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
       merchantConfig || merchantAnniversary || merchantDeliver || dashboardId === "merchant-route" ? "min(82vh, calc(100vh - 110px))" :
       merchantLoot || merchantPonty || merchantUpgrade ? "min(78vh, calc(100vh - 110px))" :
       merchantLog ? "min(480px, calc(100vh - 110px))" : merchant ? "min(820px, calc(100vh - 110px))" :
@@ -2093,7 +2132,7 @@
     const panel = make("div", { id: panelId, class: WINDOW_CLASS + " " + windowClass, "data-pi-dashboard-id": dashboardId });
     Object.assign(panel.style, { position: "fixed", left: native ? "35px" : "clamp(12px, 18vw, 260px)", top: native ? "95px" : "70px", width, height,
       maxHeight: gearTiers || trioLog ? "calc(100vh - 16px)" : marketTrendWindow ? "calc(100vh - 30px)" : merchantPonty ? "calc(100vh - 30px)" : trioRuntime ? "min(70vh, calc(100vh - 40px))" : trioGraphs ? "calc(100vh - 50px)" : (trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioStats || TRIO_PANELS[dashboardId]) ? "min(82vh, calc(100vh - 30px))" : "",
-      maxWidth: gearTiers ? "calc(100vw - 16px)" : merchantPonty || trioInventory || trioLog ? "calc(100vw - 30px)" : "", minWidth: gearTiers || trioLog ? "0" : trioOptions ? "min(360px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt || trioHuntMenu ? "min(460px, calc(100vw - 30px))" : trioInventory ? "min(830px, calc(100vw - 30px))" : marketTrendWindow || merchantPonty ? "min(390px, calc(100vw - 30px))" : "390px",
+      maxWidth: gearTiers ? "calc(100vw - 16px)" : merchantPonty || trioInventory || trioLog ? "calc(100vw - 30px)" : "", minWidth: gearTiers || trioLog ? "0" : trioOptions ? "min(360px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt || trioHuntMenu ? "min(460px, calc(100vw - 30px))" : trioInventory ? "min(830px, calc(100vw - 30px))" : marketTrendWindow || playerMarketWindow || merchantPonty ? "min(390px, calc(100vw - 30px))" : "390px",
       minHeight: gearTiers || trioLog || trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || TRIO_PANELS[dashboardId] ? "0" : trioGraphs ? "min(360px, calc(100vh - 50px))" : merchantPonty ? "min(300px, calc(100vh - 30px))" : "320px", resize: "both", overflow: "hidden", zIndex: String(dashboardWindowZIndex) });
     if (trioOptions) { panel.style.left = "40px"; panel.style.top = "95px"; }
     if (trioHunt) { panel.style.left = "auto"; panel.style.right = "40px"; panel.style.top = "95px"; }
@@ -2101,7 +2140,7 @@
     if (trioInventory) { panel.style.left = "auto"; panel.style.right = "20px"; panel.style.top = "120px"; }
     if (trioRuntime) { panel.style.left = "auto"; panel.style.right = "25%"; panel.style.top = "20px"; }
     if (trioStats) { panel.style.left = "auto"; panel.style.right = "70px"; panel.style.top = "120px"; }
-    if (marketTrendWindow) { const width = Math.min(1200, Math.max(0, window.innerWidth - 30)); panel.style.left = Math.max(15, (window.innerWidth - width) / 2) + "px"; panel.style.top = "15px"; }
+    if (marketTrendWindow || playerMarketWindow) { const width = Math.min(playerMarketWindow ? 980 : 1200, Math.max(0, window.innerWidth - 30)); panel.style.left = Math.max(15, (window.innerWidth - width) / 2) + "px"; panel.style.top = "15px"; }
     panel._layoutName = layoutName + (GX_WINDOWS[dashboardId] ? ":gx" : "");
     const saved = parseJson(window.localStorage.getItem(layoutKeyOf(panel)) || "null");
     if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) { panel.style.right = "auto"; panel.style.bottom = "auto"; panel.style.left = Math.max(0, Math.min(saved.left, window.innerWidth - 80)) + "px"; panel.style.top = Math.max(0, Math.min(saved.top, window.innerHeight - 60)) + "px"; }
@@ -2192,7 +2231,7 @@
     }
     panel.style.zIndex = String(dashboardWindowZIndex);
   }
-  function layoutKeyOf(panel) { const id = panel.dataset.piDashboardId; return LAYOUT_KEY + ":" + (panel._layoutName || id) + (id === "merchant-market-trends" ? ":v2" : ""); }
+  function layoutKeyOf(panel) { const id = panel.dataset.piDashboardId; return LAYOUT_KEY + ":" + (panel._layoutName || id) + (id === "merchant-market-trends" || id === "merchant-market" ? ":v3" : ""); }
   /** Where the window is and how big. A size that follows the content is left out. */
   function persistLayout(panel) {
     if (!panel?.isConnected) return;
@@ -2626,8 +2665,8 @@
   }
   let marketTab = "mine";
   let marketSort = "best";
-  const marketOpen = new Set();
-  const marketTrendView = { range: "7d", filter: "all", sort: "deal", query: "", selected: "" };
+  let marketSelectedKey = "";
+  const marketTrendView = { hideOutliers: true, side: "asks", range: "7d", filter: "all", sort: "deal", query: "", selected: "" };
   const MARKET_RANGES = [["24h", "24 hours", 864e5], ["7d", "7 days", 7 * 864e5], ["30d", "30 days", 30 * 864e5], ["all", "All", Infinity]];
   function marketGold(value) {
     const amount = Number(value);
@@ -2669,7 +2708,7 @@
   function marketOwned() {
     const owned = new Map();
     const add = (item) => {
-      if (!item?.name || item.l || item.b || item.locked) return;
+      if (!item?.name || item.l || item.b || item.locked || item.bound) return;
       owned.set(marketKey(item), (owned.get(marketKey(item)) || 0) + (Number(item.q ?? item.quantity) || 1));
     };
     const bank = (entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2"))?.value;
@@ -2708,8 +2747,22 @@
     Object.defineProperty(trends, "_index", { value: index, configurable: true });
     return index;
   }
-  function marketSeries(key, side, since = 0) {
-    const spans = (marketHistoryIndex().get(key)?.[side] || []).filter((span) => span.to >= since);
+  /** Use distinct positive asks so one stand repeating a stack cannot dominate the reference price. */
+  function marketOutliers(group, spans, since = 0) {
+    const current = group.asks.map(offer => offer.price).filter(price => price > 0);
+    const historical = spans.filter(span => span.to >= since && span.price > 0);
+    const distinct = new Set(current);
+    if (distinct.size < 3) for (const span of historical) distinct.add(span.price);
+    const prices = Array.from(distinct).sort((a,b) => a-b);
+    if (!prices.length) return null;
+    const typical = prices[(prices.length - 1) >> 1];
+    const limit = Math.min(typical * 10, prices[0] < 50e9 ? 50e9 : Infinity);
+    const slots = group.asks.filter(offer => offer.price >= limit).length;
+    const past = historical.filter(span => span.price >= limit).length;
+    return slots || past ? { limit, slots, past } : null;
+  }
+  function marketSeries(key, side, since = 0, limit = Infinity) {
+    const spans = (marketHistoryIndex().get(key)?.[side] || []).filter((span) => span.to >= since && span.price < limit);
     const times = Array.from(new Set(spans.flatMap((span) => [Math.max(span.from, since), span.to]))).sort((a, b) => a - b);
     const series = [];
     times.forEach((at) => {
@@ -2720,8 +2773,8 @@
     return series;
   }
   /** The price it had for half of the time. */
-  function marketUsual(key, side = "SELL", since = 0) {
-    const series = marketSeries(key, side, since);
+  function marketUsual(key, side = "SELL", since = 0, limit = Infinity) {
+    const series = marketSeries(key, side, since, limit);
     const spans = series.slice(0, -1).map((point, i) => ({ price: point.price, ms: series[i + 1].at - point.at })).filter((span) => span.price !== null).sort((a, b) => a.price - b.price);
     const total = spans.reduce((sum, span) => sum + span.ms, 0);
     let passed = 0;
@@ -2735,7 +2788,8 @@
     if (ask.price < group.vendor) deals.push({ profit: (group.vendor - ask.price) * ask.quantity, text: "Vendor pays " + marketGold(group.vendor), kind: "profit" });
     const bid = group.bids.find((candidate) => candidate.seller !== ask.seller);
     if (bid && bid.price > ask.price) deals.push({ profit: (bid.price - ask.price) * Math.min(ask.quantity, bid.quantity), text: bid.seller + " (" + bid.server + ") pays " + marketGold(bid.price), kind: "profit" });
-    const usual = marketUsual(group.key);
+    const limit = marketOutliers(group, marketHistoryIndex().get(group.key)?.SELL || [])?.limit;
+    const usual = marketUsual(group.key, "SELL", 0, limit);
     if (usual.price && usual.ms > 6 * 36e5 && ask.price <= usual.price * 0.75) deals.push({ profit: 0, saving: 1 - ask.price / usual.price, text: Math.round((1 - ask.price / usual.price) * 100) + "% below usual", kind: "cheap" });
     return deals.sort((a, b) => b.profit - a.profit);
   }
@@ -2745,29 +2799,64 @@
     const quantity = Math.min(most, Math.floor(Number(answer) || 0));
     if (quantity > 0) void standSend(panel, { op: "sellto", name: group.name, level: group.level, p: group.p, q: quantity, price: offer.price, buyer: offer.seller, region: offer.region, server: offer.realm, map: offer.map, x: offer.x, y: offer.y });
   }
-  function marketOffers(panel, group, side, count) {
-    const table = make("div", { class: "mk-offers" });
-    table.append(make("div", { class: "mk-offer-head" }, make("span", { text: "Price" }), make("span", { text: "Qty" }), make("span", { text: side === "bids" ? "Buyer" : "Seller" }), make("span", { text: "Location" }), make("span", { text: "" })));
-    const held = side === "bids" && count > 0 ? standStock().get(group.key) : null, stock = held ? held.bag + held.bank : 0;
-    group[side].forEach((offer) => {
-      const line = make("div", { class: "mk-offer" }, marketPrice(offer.price), make("span", { class: "mk-dim", text: formatNumber(offer.quantity) }),
-        make("strong", { text: offer.seller }), make("span", { class: "mk-dim", text: offer.server + " · " + offer.place + (offer.seenAt ? " · seen " + Math.max(1, Math.round((Date.now() - offer.seenAt) / 60000)) + " min ago" : "") }));
-      if (side === "asks" && merchantMarketState?.nearby?.has(offer.seller)) line.append(themedButton("BUY", () => {
-        const quantity = Math.floor(Number(window.prompt("Quantity to buy", "1")) || 0);
-        if (quantity > 0) sendMerchantAction(panel, "market", { operation: "buy", owner: offer.seller, ownerId: merchantMarketState.nearby.get(offer.seller), tradeSlot: offer.slot, rid: offer.rid, quantity });
-      }, "primary"));
-      else if (side === "bids" && stock > 0 && offer.realm && offer.realm !== "PVP") {
-        const open = standOrders().open.some((job) => job.op === "sellto" && job.buyer === offer.seller && job.name === group.name);
-        const button = themedButton(open ? "ORDERED" : "SELL", () => marketSellTo(panel, group, offer, stock), "primary");
-        button.disabled = open;
-        line.append(button);
+  /** Combine display quantities only. Buying still targets one real slot and its original listing ID. */
+  function marketBook(offers) {
+    const rows = new Map();
+    for (const offer of offers) {
+      const key = JSON.stringify([offer.seller, offer.server, offer.price]);
+      const row = rows.get(key);
+      if (!row) rows.set(key, { ...offer, slots: 1, slotOffer: offer });
+      else {
+        row.quantity += offer.quantity;
+        row.slots++;
+        if (offer.quantity > row.slotOffer.quantity) row.slotOffer = offer;
       }
-      else line.append(make("span", {}));
+    }
+    return Array.from(rows.values());
+  }
+  function marketOffers(panel, group, side, count, orders = marketBook(group[side])) {
+    const bids = side === "bids";
+    const held = bids && count ? standStock().get(group.key) : null;
+    const stock = held ? Math.min(count, held.bag + held.bank) : 0;
+    const table = make("div", { class: "mk-orders" });
+    const open = stock ? standOrders().open : [];
+    for (const offer of orders) {
+      const slot = offer.slotOffer;
+      const age = offer.seenAt ? Math.max(0, Math.floor((Date.now() - offer.seenAt) / 60000)) : null;
+      const info = make("div", { class: "mk-name" },
+        make("div", { class: "mk-line" }, make("strong", { text: offer.seller }), make("span", { class: "mk-chip", text: offer.server })),
+        make("div", { class: "mk-dim" }, marketPrice(offer.price, bids ? "" : "mk-ask"), " each · " + (bids ? "Wants " : "Stock ") +
+          formatNumber(offer.quantity) + (offer.slots > 1 ? " (" + offer.slots + " slots)" : "") + " · " + offer.place +
+          (age === null ? "" : age ? " · " + age + "m ago" : " · just seen")));
+      const line = make("div", { class: "mk-order" }, info);
+      const nearby = merchantMarketState?.nearby;
+      const local = nearby?.has(offer.seller) && (!merchantMarketState.server || marketServer(merchantMarketState) === offer.server);
+      let button;
+      if (!bids) {
+        button = themedButton("Buy", () => {
+          if (signedOut() || !local) return;
+          const quantity = Math.floor(Number(window.prompt("Buy " + group.label + " from " + offer.seller + " at " +
+            formatNumber(offer.price) + " gold each. Quantity from this slot (1–" + slot.quantity + ")", "1")));
+          if (quantity > 0 && quantity <= slot.quantity) sendMerchantAction(panel, "market", { operation: "buy", owner: slot.seller,
+            ownerId: nearby.get(slot.seller), tradeSlot: slot.slot, rid: slot.rid, quantity });
+        });
+        if (!local) { button.disabled = true; button.title = "The Merchant must be near this stand to buy."; }
+      } else {
+        const ordered = open.some(job => job.op === "sellto" && job.buyer === offer.seller && job.name === group.name);
+        const amount = Math.min(stock, offer.quantity);
+        button = themedButton(ordered ? "Ordered" : amount ? "Sell " + formatNumber(amount) : "Sell", () => {
+          if (!signedOut() && !button.disabled) marketSellTo(panel, group, offer, stock);
+        }, "primary");
+        if (ordered || !amount || !offer.realm || offer.realm === "PVP") {
+          button.disabled = true;
+          button.title = ordered ? "Order already queued" : !amount ? "No tradable stock in the bank or Merchant bag" : "Unavailable on this server";
+        }
+      }
+      line.append(loginOnly(button));
       table.append(line);
-    });
-    if (table.childNodes.length <= 1) return null;
-    const title = make("div", { class: "mk-book-title" }, make("span", { text: (side === "bids" ? "Buyers" : "Sellers") + (side === "bids" && count ? " · You have " + formatNumber(count) : "") }), make("span", { text: formatNumber(group[side].length) }));
-    return make("div", { class: "mk-book-box" }, title, table);
+    }
+    if (!orders.length) table.append(make("div", { class: "mk-dim", text: bids ? "No active buyers" : "No active sellers" }));
+    return table;
   }
   function marketInput(className, value, placeholder, onInput) {
     const input = make("input", { class: "mk-control " + className, type: "search", placeholder, "aria-label": placeholder });
@@ -2826,6 +2915,7 @@
   function marketTradeRow({ stand, offer, owned, gain }) {
     const side = (item, amount) => [gameIcon(gameCatalogItem(item.name)?.skin || item.name, "m-listing-icon", { name: item.name, level: item.level }), make("strong", { text: (amount > 1 ? formatNumber(amount) + " × " : "") + marketLabel(item) })];
     return make("div", { class: "mk-row" }, make("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 10px", padding: "8px 10px" } }, make("span", { class: "mk-dim", text: "You get" }), ...side(offer, offer.quantity), make("span", { class: "mk-dim", text: "for" }), ...side(offer.want, offer.want.q),
+      make("span", { class: "mk-chip " + (owned >= offer.want.q ? "is-deal" : "is-high"), text: owned >= offer.want.q ? "Can fill" : "Missing item" }),
       standLevels(offer.want.name) && offer.want.level > 0 ? make("span", { class: "mk-dim", text: "or higher" }) : null, make("div", { class: "mk-figure", style: { marginLeft: "auto" } }, make("div", { class: gain > 0 ? "mk-up" : "mk-dim", text: gain > 0 ? "about +" + marketGold(gain) + " for you" : gain < 0 ? "about −" + marketGold(-gain) + " for you" : "about even", title: "Compares the usual or lowest prices of both" })),
       make("div", { class: "mk-dim", style: { flexBasis: "100%" }, text: `${stand.name} · ${marketServer(stand)} · ${stand.map || "?"} ${stand.x}, ${stand.y}${stand.seenAt ? " · seen " + merchantDuration(Date.now() - stand.seenAt) + " ago" : ""} · ${owned >= offer.want.q ? "You have " + formatNumber(owned) : owned ? "You have only " + formatNumber(owned) : "You do not have it"}` })));
   }
@@ -2833,13 +2923,13 @@
     const state = isObject(merchantMarketState) ? merchantMarketState : {};
     const stands = Array.isArray(state.playerStands) ? state.playerStands : [];
     const redraw = () => marketRedraw(content, () => renderRealmMarket(content, panel, options));
-    const groups = Array.from(marketGroups(state).values());
     const owned = marketOwned();
     const { server } = merchantMarketFilter;
-    const here = (offers) => (server ? offers.filter((offer) => offer.server === server) : offers);
+    const here = offers => server ? offers.filter(offer => offer.server === server) : offers;
+    const groups = Array.from(marketGroups(state).values(), group => server ? { ...group, asks: here(group.asks), bids: here(group.bids) } : group);
     const query = merchantMarketFilter.query.trim().toLowerCase();
-    const mine = groups.filter((group) => owned.has(group.key)).map((group) => ({ group, count: owned.get(group.key), sale: marketSale(group, owned.get(group.key), here(group.bids)) })).filter(({ sale }) => sale.count);
-    const bargains = groups.filter((group) => !server || group.asks[0]?.server === server).map((group) => ({ group, deals: marketDeals(group) })).filter(({ deals }) => deals.length);
+    const mine = groups.filter((group) => owned.has(group.key)).map((group) => ({ group, count: owned.get(group.key), sale: marketSale(group, owned.get(group.key)) })).filter(({ sale }) => sale.count);
+    const bargains = groups.map((group) => ({ group, deals: marketDeals(group) })).filter(({ deals }) => deals.length);
     const trades = marketTrades(stands, owned, server, query);
     const tabs = [["mine", "Sell mine", mine.length], ["deals", "Bargains", bargains.length], ["asks", "For sale", groups.filter((group) => here(group.asks).length).length], ["bids", "Wanted", groups.filter((group) => here(group.bids).length).length], ["trades", "Trades", trades.length]];
     const rows = marketTab === "mine" ? mine : marketTab === "deals" ? bargains : marketTab === "trades" ? [] : groups.filter((group) => here(group[marketTab]).length).map((group) => ({ group }));
@@ -2848,43 +2938,96 @@
       .sort((a, b) => (marketSort === "name" ? 0 : marketSort === "low" ? value(a) - value(b) : value(b) - value(a)) || a.group.label.localeCompare(b.group.label) || a.group.level - b.group.level);
     const body = make("div", { class: options.embedded ? "mk" : "m-body mk" });
     const total = mine.reduce((sum, { sale }) => sum + sale.total, 0);
-    body.append(make("div", { class: "mk-hero" }, make("div", {}, make("strong", { text: marketGold(total) + " gold" }), " on offer for things you own"),
-      make("div", { class: "mk-dim", text: stands.length + " stands on " + new Set(stands.map(marketServer)).size + " servers · updated " + merchantMarketTrendTime(state.updatedAt) })));
+    const history = (key) => {
+      if (key) Object.assign(marketTrendView, { selected: key, filter: "all", query: "", side: "asks" });
+      const target = openDashboard("merchant-market-trends");
+      if (target?.querySelector(".mk-split")) {
+        renderActive(target);
+        target.querySelector(".mk-item.is-active")?.scrollIntoView({ block: "nearest" });
+      }
+    };
+    const summary = make("div", { class: "mk-facts mk-kpis" });
+    const listings = groups.reduce((sum, group) => sum + group.asks.length + group.bids.length, 0);
+    for (const [label, value] of [["On offer for your items", marketGold(total) + " gold"], ["Underpriced bargains", bargains.length + " deals"], ["Live trade volume", formatNumber(listings) + " listings"]]) {
+      summary.append(make("div", { class: "mk-fact" }, make("span", { class: "mk-fact-label", text: label }), make("strong", { class: "mk-fact-val", text: value })));
+    }
+    body.append(make("div", { class: "mk-header-row" },
+      make("div", { class: "mk-subtitle", text: stands.length + " stands on " + new Set(stands.map(marketServer)).size + " servers · updated " + merchantMarketTrendTime(state.updatedAt) }),
+      options.embedded ? null : themedButton("Price history ↗", () => history(marketSelectedKey))), summary);
     const tabBar = make("div", { class: "mk-tabs", role: "tablist" });
     tabs.forEach(([id, text, amount]) => {
       const tab = make("button", { type: "button", role: "tab", class: marketTab === id ? "is-active" : "", "aria-selected": String(marketTab === id) }, text + " ", make("small", { text: String(amount) }));
-      tab.addEventListener("click", () => { marketTab = id; merchantMarketLimit = 60; redraw(); content.scrollTop = 0; });
+      tab.addEventListener("click", () => { marketTab = id; merchantMarketLimit = 60; redraw(); content.scrollTop = 0; content.querySelectorAll(".mk-list,.mk-detail").forEach(node => node.scrollTop = 0); });
       tabBar.append(tab);
     });
     const bar = make("div", { class: "mk-bar" }, marketInput("m-market-search", merchantMarketFilter.query, "Search item or player", (text) => { merchantMarketFilter.query = text; merchantMarketLimit = 60; redraw(); }),
       marketSelect("Server", [["", "All servers"], ...Array.from(new Set(stands.map(marketServer))).sort().map((name) => [name, name])], server, (next) => { merchantMarketFilter.server = next; redraw(); }),
       marketSelect("Sort", [["best", marketTab === "mine" ? "Most gold" : marketTab === "deals" ? "Best deal" : "Highest price"], ["low", marketTab === "mine" ? "Least gold" : marketTab === "deals" ? "Smallest deal" : "Lowest price"], ["name", "Name"]], marketSort, (next) => { marketSort = next; redraw(); }));
-    if (!options.embedded) bar.append(themedButton("PRICE HISTORY", () => openDashboard("merchant-market-trends")));
     body.append(tabBar, bar);
-    body.append(make("div", { class: "mk-dim", text: { mine: "Players buying what is in your bank and bags, for more than a vendor pays. Open a row and press SELL: the Merchant brings it to them, also on other servers. Not every buyer has the gold, he sells as many as they can pay.", deals: "Cheaper than a vendor or another player pays, or well below the usual price.", asks: "The cheapest offer for each item. Open a row for every seller.", bids: "The highest bid for each item. Open a row for every buyer.", trades: "Players who want an item instead of gold. What you can fill comes first. Your own trades go up in the Merchant Stand window." }[marketTab] }));
-    if (marketTab === "trades") body.append(...trades.map(marketTradeRow));
-    if (!found.length && !(marketTab === "trades" && trades.length)) body.append(make("div", { class: "m-stand-empty", text: query || server ? "Nothing matches this search." : "Nothing here right now." }));
-    found.slice(0, merchantMarketLimit).forEach(({ group, count, sale, deals }) => {
-      const offers = here(group[marketTab === "mine" || marketTab === "bids" ? "bids" : "asks"]);
+    const list = make("div", { class: "mk-list" });
+    const detail = make("section", { class: "mk-detail", "aria-label": "Order inspector" });
+    if (marketTab === "trades") {
+      list.append(...trades.map(marketTradeRow));
+      body.append(list);
+    } else {
+      body.append(make("div", { class: "mk-split mk-player" }, make("div", { class: "mk-list-shell" }, list), detail));
+    }
+    if (!found.length && !(marketTab === "trades" && trades.length)) {
+      list.append(make("div", { class: "m-stand-empty", text: query || server ? "Nothing matches this search." : "Nothing here right now." }));
+      detail.hidden = true;
+      marketSelectedKey = "";
+    }
+    const visible = found.slice(0, merchantMarketLimit);
+    if (!visible.some(row => row.group.key === marketSelectedKey)) marketSelectedKey = visible[0]?.group.key || "";
+    visible.forEach(({ group, count, sale, deals }) => {
+      const offers = group[marketTab === "mine" || marketTab === "bids" ? "bids" : "asks"];
+      const offerCount = sale || deals ? 0 : marketBook(offers).length;
+      const best = offers[0];
       const have = owned.get(group.key) || 0;
-      const detail = sale ? "You have " + formatNumber(count) + (sale.count < count ? ", buyers want " + formatNumber(sale.count) : "") + " · best " + marketGold(sale.fills[0].price) + " each · vendor " + marketGold(group.vendor)
-        : deals ? deals.map((deal) => deal.text).join(" · ")
-        : offers.length + (marketTab === "asks" ? " seller" : " buyer") + (offers.length === 1 ? "" : "s") + " · vendor " + marketGold(group.vendor) + (have ? " · you have " + formatNumber(have) : "");
-      const figure = sale ? [marketPrice(sale.total), "total"] : deals ? [marketPrice(group.asks[0].price), deals[0].profit ? "+" + marketGold(deals[0].profit) + " profit" : deals[0].text] : [marketPrice(offers[0].price), "each"];
-      const catalog = gameCatalogItem(group.name);
-      const row = make("details", { class: "mk-row" }, make("summary", {}, gameIcon(catalog?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level }),
-        make("div", { class: "mk-name" }, make("strong", { text: group.label }), make("div", { class: "mk-dim", text: detail })),
-        make("div", { class: "mk-figure" }, figure[0], make("div", { class: deals?.[0].profit ? "mk-up" : "mk-dim", text: figure[1] }))));
-      row.open = marketOpen.has(group.key);
-      const fill = () => { if (row.childNodes.length === 1) row.append(make("div", { class: "mk-both" }, ...[marketOffers(panel, group, "asks"), marketOffers(panel, group, "bids", have)].filter(Boolean))); };
-      if (row.open) fill();
-      row.addEventListener("toggle", () => { if (row.open) { marketOpen.add(group.key); fill(); } else marketOpen.delete(group.key); });
-      body.append(row);
+      const hint = sale ? "Have " + formatNumber(count) + " · Best " + marketGold(best.price) + " each" + (sale.count < count ? " · Can sell " + sale.count : "")
+        : deals ? deals.map(deal => deal.text).join(" · ") : offerCount + (marketTab === "asks" ? " sell" : " buy") + (offerCount === 1 ? " offer" : " offers") + (have ? " · Have " + have : "");
+      const caption = sale ? "total" : deals ? deals[0].profit ? "+" + marketGold(deals[0].profit) + " profit" : deals[0].text : "each";
+      const icon = () => gameIcon(gameCatalogItem(group.name)?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level });
+      const row = make("button", { type: "button", class: "mk-item mk-choice" }, icon(),
+        make("div", { class: "mk-name" }, make("div", { class: "mk-line" },
+          make("strong", { text: group.label }), make("span", { class: "mk-chip", text: best.server }),
+          sale && group.vendor > 0 && best.price >= group.vendor * 2 ? make("span", { class: "mk-chip is-deal", text: Number((best.price / group.vendor).toFixed(1)) + "× vendor" }) : null),
+          make("div", { class: "mk-dim", text: hint + " · Vendor " + marketGold(group.vendor) })),
+        make("div", { class: "mk-figure" }, marketPrice(sale ? sale.total : best.price), make("div", { class: deals ? "mk-up" : "mk-dim", text: caption })));
+      const select = () => {
+        const previous = list.querySelector(".is-active");
+        previous?.classList.remove("is-active");
+        previous?.setAttribute("aria-pressed", "false");
+        marketSelectedKey = group.key;
+        row.classList.add("is-active");
+        row.setAttribute("aria-pressed", "true");
+        const until = marketTrendTimestamp(state.updatedAt) || Date.now(), since = until - 7 * 864e5;
+        const limit = marketOutliers(group, marketHistoryIndex().get(group.key)?.SELL || [], since)?.limit;
+        const series = marketSeries(group.key, "SELL", since, limit);
+        const bid = marketSeries(group.key, "BUY", since);
+        const trend = series.some(p => p.price != null) ? { series, color: "#ff5fa8" } : { series: bid, color: "#4cc3ff" };
+        detail.replaceChildren(make("div", { class: "mk-detail-head" }, icon(),
+          make("div", { class: "mk-name", style: { flex: "1" } }, make("div", { class: "mk-detail-title", text: group.label }),
+            make("div", { class: "mk-dim", text: "You own " + formatNumber(have) + " · Best server " + best.server })),
+          themedButton("Full History ↗", () => history(group.key))),
+          make("div", { class: "mk-order mk-summary" }, make("span", { class: "mk-dim", text: "7d trend" }),
+            trend.series.some(p => p.price != null) ? marketChart([trend], since, until, 120, 26, false) : make("span", { class: "mk-dim", text: "No history" }),
+            make("strong", { class: deals ? "mk-up" : "mk-gold", text: sale ? marketGold(sale.total) + " est." : deals ? caption : marketGold(best.price) + " each" })));
+        for (const side of ["bids", "asks"]) {
+          detail.append(make("div", { class: "mk-fact-label", text: side === "bids" ? "Active buyers · Sell to them" : "Active sellers · Buy from them" }),
+            marketOffers(panel, group, side, have));
+        }
+        detail.append(make("div", { class: "mk-foot mk-dim", text: "The Merchant travels to buyers and sells up to their available gold. Buying requires a nearby stand." }));
+        detail.scrollTop = 0;
+      };
+      row.addEventListener("click", select);
+      list.append(row);
+      if (marketSelectedKey === group.key) select();
     });
     if (found.length > merchantMarketLimit) {
       const more = make("button", { type: "button", class: "mk-more", text: "Show " + Math.min(120, found.length - merchantMarketLimit) + " more" });
       more.addEventListener("click", () => { merchantMarketLimit += 120; redraw(); });
-      body.append(more);
+      list.append(more);
     }
     content.append(body);
     panel._marketView = marketViewKey();
@@ -3020,8 +3163,10 @@
     const owned = marketOwned();
     const index = marketHistoryIndex();
     const until = marketTrendTimestamp(state.updatedAt) || Date.now();
-    const allStarts = Array.from(index.values()).flatMap((sides) => sides.SELL.concat(sides.BUY).map((span) => span.from));
-    const started = allStarts.length ? Math.min(until, ...allStarts) : until;
+    let started = until;
+    for (const sides of index.values()) {
+      for (const side of [sides.SELL, sides.BUY]) for (const span of side) started = Math.min(started, span.from);
+    }
     const since = Math.max(started, until - MARKET_RANGES.find(([id]) => id === view.range)[2]);
     const query = view.query.trim().toLowerCase();
     const keySet = new Set([...index.keys(), ...live.keys()]);
@@ -3055,9 +3200,11 @@
       if (!query) return true;
       return [group.label, group.name, catalog?.type, catalog?.slot].some((text) => String(text || "").toLowerCase().includes(query));
     }).map((item) => {
-      const usual = item.hasHistory ? marketUsual(item.key, "SELL", since) : { price: null, ms: 0 };
+      const hidden = view.hideOutliers && marketOutliers(item.group, index.get(item.key)?.SELL || [], since);
+      if (hidden?.slots) item.group = { ...item.group, asks: item.group.asks.filter(offer => offer.price < hidden.limit) };
+      const usual = item.hasHistory ? marketUsual(item.key, "SELL", since, hidden?.limit) : { price: null, ms: 0 };
       const ask = item.group.asks[0]?.price;
-      return { ...item, usual, change: ask && usual.price ? ask / usual.price - 1 : null };
+      return { ...item, usual, hidden, change: ask && usual.price ? ask / usual.price - 1 : null };
     });
     const rank = {
       deal: (item) => (item.change !== null ? item.change : item.isLive ? 1e6 : item.hasHistory ? 2e6 : 3e6),
@@ -3084,13 +3231,15 @@
     marketBtn.title = `Open Player Market popup (${popupCounts.stands} stands · ${popupCounts.mine} sellable · ${popupCounts.bargains} bargains)`;
     marketBtn.addEventListener("click", () => openPlayerMarketModal(panel));
     const headerRow = make("div", { class: "mk-header-row" },
-      make("div", { class: "mk-subtitle", text: (allStarts.length ? "Tracking all servers since " + merchantMarketTrendTime(started) + " · " : "") + formatNumber(items.length) + " shown of " + formatNumber(keySet.size) + " items" }),
+      make("div", { class: "mk-subtitle", text: (index.size ? "Tracking " + new Set((state.playerStands || []).map(marketServer)).size + " active servers since " + merchantMarketTrendTime(started) + " · " : "") + formatNumber(items.length) + " shown of " + formatNumber(keySet.size) + " items" }),
       marketBtn);
+    const toggle = make("input", { type: "checkbox", checked: view.hideOutliers });
+    toggle.addEventListener("change", () => { view.hideOutliers = toggle.checked; redraw(); });
     const bar = make("div", { class: "mk-bar" },
       marketInput("m-market-search", view.query, "Search any item, type, or slot…", (text) => { view.query = text; redraw(); }),
       marketSelect("Show", [["all", "All items"], ["live", "Listed now"], ["history", "Has history"], ["mine", "Things I own"]], view.filter, (next) => { view.filter = next; redraw(); }),
       marketSelect("Sort", [["deal", "Furthest below usual"], ["rise", "Furthest above usual"], ["bid", "Highest bid"], ["offers", "Most offers"], ["vendor", "Vendor value"], ["name", "Name (A–Z)"]], view.sort, (next) => { view.sort = next; redraw(); }),
-      ranges);
+      make("label", { class: "mk-toggle" }, toggle, "Hide outliers"), ranges);
     body.append(headerRow, bar);
     if (!items.length) {
       body.append(make("div", { class: "m-stand-empty", text: "Nothing matches this filter." }));
@@ -3098,8 +3247,8 @@
       return;
     }
     const chosen = items.find((item) => item.key === view.selected) || items[0];
-    const lines = (key) => [
-      { series: marketSeries(key, "SELL", since), color: "#ff5fa8", label: "Cheapest ask" },
+    const lines = ({ key, hidden }) => [
+      { series: marketSeries(key, "SELL", since, hidden?.limit), color: "#ff5fa8", label: "Cheapest ask" },
       { series: marketSeries(key, "BUY", since), color: "#4cc3ff", label: "Best buyer" },
     ];
     const changeText = (item) => (item.change === null ? "" : Math.abs(item.change) < 0.005 ? "at usual price" : Math.round(Math.abs(item.change) * 100) + "% " + (item.change < 0 ? "below" : "above") + " usual");
@@ -3107,19 +3256,21 @@
     const listShell = make("div", { class: "mk-list-shell" });
     listShell.append(make("div", { class: "mk-list-head" }, make("span", {}), make("span", { text: "Item" }), make("span", { class: "mk-col-spark", text: "Trend" }), make("span", { text: "Ask / Bid" })));
     const list = make("div", { class: "mk-list" });
-    items.slice(0, merchantMarketTrendItemLimit).forEach((item) => {
+    const page = items.slice(0, merchantMarketTrendItemLimit);
+    if (!page.includes(chosen)) page.unshift(chosen);
+    page.forEach((item) => {
       const noData = !item.hasHistory && !item.isLive;
       const statusText = changeText(item) || (item.group.asks.length ? item.group.asks.length + " listed" : item.group.bids.length ? "buyers only" : item.hasHistory ? "no live listings" : "no market data");
       const statusClass = item.change < -0.005 ? "mk-up" : item.change > 0.005 ? "mk-down" : "mk-dim";
-      const spark = item.hasHistory ? marketChart(lines(item.key), since, until, 74, 24, false) : make("span", { class: "mk-dim", style: { textAlign: "center", fontSize: "10px" }, text: "—" });
+      const spark = item.hasHistory ? marketChart(lines(item), since, until, 74, 24, false) : make("span", { class: "mk-dim", style: { textAlign: "center", fontSize: "10px" }, text: "—" });
       const button = make("button", { type: "button", class: "mk-item" + (item.key === chosen.key ? " is-active" : "") + (noData ? " is-empty" : "") },
         icon(item.group),
-        make("div", { class: "mk-name" }, make("strong", { text: item.group.label }), make("div", { class: statusClass, text: statusText })),
+        make("div", { class: "mk-name" }, make("strong", { text: item.group.label }), make("div", { class: "mk-line " + statusClass }, statusText, item.hidden ? make("span", { class: "mk-clean", text: "clean", title: "Extreme asking prices excluded" }) : null)),
         spark,
         make("div", { class: "mk-figure" },
           item.group.asks[0] ? marketPrice(item.group.asks[0].price) : make("span", { class: "mk-dim", text: "—" }),
           item.group.bids[0] ? marketPrice(item.group.bids[0].price, "mk-bid") : make("div", { class: "mk-dim", style: { fontSize: "10.5px" }, text: noData ? "no data" : "no bid" })));
-      button.addEventListener("click", () => { view.selected = item.key; redraw(); });
+      button.addEventListener("click", () => { view.selected = item.key; view.side = item.group.asks.length ? "asks" : "bids"; redraw(); content.querySelector(".mk-detail").scrollTop = 0; });
       list.append(button);
     });
     if (items.length > merchantMarketTrendItemLimit) {
@@ -3129,7 +3280,11 @@
     }
     listShell.append(list);
     const { group, have, usual, catalog, hasHistory } = chosen;
-    const asked = hasHistory ? marketSeries(group.key, "SELL", since).map((point) => point.price).filter((price) => price !== null) : [];
+    const chartLines = lines(chosen);
+    const asked = chartLines[0].series.map(point => point.price).filter(price => price !== null);
+    if (group.asks.length) asked.push(group.asks[0].price);
+    const ask = group.asks[0]?.price, bid = group.bids[0]?.price;
+    const labelRange = view.range;
     const chips = make("div", { class: "mk-chips" });
     if (catalog?.type) chips.append(make("span", { class: "mk-chip", text: String(catalog.type).replace(/_/g, " ") }));
     if (catalog?.slot && catalog.slot !== catalog.type) chips.append(make("span", { class: "mk-chip", text: String(catalog.slot).replace(/_/g, " ") }));
@@ -3141,26 +3296,27 @@
     [
       ["Cheapest ask", group.asks[0]?.price, "is-ask"],
       ["Best buyer", group.bids[0]?.price, "is-bid"],
-      ["Usual price", usual.price, "is-gold"],
-      ["Range low", asked.length ? Math.min(...asked) : null, ""],
-      ["Range high", asked.length ? Math.max(...asked) : null, ""],
+      ["Usual (" + labelRange + ")", usual.price, "is-gold"],
+      ["Range low / high", asked.length ? marketGold(Math.min(...asked)) + " – " + marketGold(Math.max(...asked)) : null, ""],
+      ["Spread", bid == null ? "No bids" : ask == null ? "No asks" : ask - bid, ""],
       ["Vendor pays", group.vendor, "is-gold"],
     ].forEach(([label, price, tone]) => {
       const val = price === null || price === undefined ? make("span", { class: "mk-fact-val mk-dim", text: "—" })
+        : typeof price === "string" ? make("span", { class: "mk-fact-val", text: price })
         : make("span", { class: "mk-fact-val " + tone, title: formatNumber(Math.round(price)) + " gold", text: marketGold(price) });
       facts.append(make("div", { class: "mk-fact" }, make("span", { class: "mk-fact-label", text: label }), val));
     });
     const chartWrap = make("div", { class: "mk-chart-wrap" });
     const tooltip = make("div", { class: "mk-tooltip" });
     const chartTop = make("div", { class: "mk-chart-top" },
-      make("span", { text: "Price history" }),
+      make("span", { text: "Price history (" + labelRange + ")" }),
       make("div", { class: "mk-key" }, make("span", {}, make("i", { style: { background: "#ff5fa8" } }), "Cheapest ask"), make("span", {}, make("i", { style: { background: "#4cc3ff" } }), "Best buyer")));
-    if (hasHistory) {
-      chartWrap.append(chartTop, marketChart(lines(group.key), since, until, 640, 210, true, tooltip), tooltip);
+    if (chartLines.some(line => line.series.some(point => point.price != null))) {
+      chartWrap.append(chartTop, marketChart(chartLines, since, until, 640, 210, true, tooltip), tooltip);
     } else {
       chartWrap.append(chartTop, make("div", { class: "mk-chart-empty" },
-        make("strong", { text: "No price history yet" }),
-        make("span", { text: group.vendor > 0 ? "This item hasn't been seen on any player stand yet. Vendor pays " + formatNumber(Math.round(group.vendor)) + " gold." : "This item hasn't been seen on any player stand yet." })));
+        make("strong", { text: "No prices in this view" }),
+        make("span", { text: hasHistory ? "Try a longer range or show raw listings." : "No stand prices recorded yet." })));
     }
     const sale = marketSale(group, have);
     const levelMax = Math.max(maxLevelFor(catalog), group.level);
@@ -3179,6 +3335,8 @@
         });
         btn.addEventListener("click", () => {
           view.selected = lvlKey;
+          view.query = "";
+          if (view.filter === "mine" && !owned.get(lvlKey)) view.filter = "all";
           if (view.filter === "live" && !lvlLive) view.filter = "all";
           if (view.filter === "history" && !lvlHasHistory) view.filter = "all";
           redraw();
@@ -3186,16 +3344,42 @@
         levelBar.append(btn);
       }
     }
+    const stands = new Set(group.asks.map(o => o.server + "|" + o.seller)).size;
+    const books = { asks: marketBook(group.asks), bids: marketBook(group.bids) };
+    const ownedChip = have ? make("span", { class: "mk-chip", text: "You own " + formatNumber(have),
+      title: sale.count ? "Buyers pay " + marketGold(sale.total) + " for " + formatNumber(sale.count) : "No buyers above vendor" }) : null;
     const detail = make("section", { class: "mk-detail" },
-      make("div", { class: "mk-detail-head" }, icon(group), make("div", { class: "mk-name", style: { flex: "1" } }, make("div", { class: "mk-detail-title", text: group.label }), chips)),
-      levelBar,
-      facts,
-      chartWrap);
-    if (have) detail.append(make("div", { class: "mk-hero" }, make("div", {}, "You own ", make("strong", { text: formatNumber(have) }), sale.count ? " · Buyers pay " + marketGold(sale.total) + "g for " + formatNumber(sale.count) : " · No buyers above vendor")));
-    const books = [marketOffers(panel, group, "bids", have), marketOffers(panel, group, "asks")].filter(Boolean);
-    if (books.length) detail.append(make("div", { class: "mk-book" }, ...books));
-    else if (hasHistory || chosen.isLive) detail.append(make("div", { class: "mk-dim", style: { textAlign: "center", padding: "6px 0" }, text: "No live stands currently buying or selling this item." }));
-    body.append(make("div", { class: "mk-split" }, detail, listShell));
+      make("div", { class: "mk-detail-head" }, icon(group), make("div", { class: "mk-name", style: { flex: "1" } },
+        make("div", { class: "mk-line" }, make("div", { class: "mk-detail-title", text: group.label }), chips),
+        make("div", { class: "mk-dim", text: stands + (stands === 1 ? " selling stand · " : " selling stands · ") +
+          formatNumber(group.asks.reduce((sum, o) => sum + o.quantity, 0)) + " available" })), ownedChip), levelBar);
+    if (chosen.hidden) {
+      const { slots, past } = chosen.hidden;
+      const show = themedButton("Show raw", () => { view.hideOutliers = false; redraw(); });
+      detail.append(make("div", { class: "mk-warning" },
+        make("span", { text: "Filtered " + (slots ? slots + " outlier slot" + (slots === 1 ? "" : "s") : past + " historical outlier" + (past === 1 ? "" : "s")) +
+          " from usual price and chart scale." }), show));
+    }
+    detail.append(facts, chartWrap);
+    const tabs = make("div", { class: "mk-tabs" });
+    const orderList = make("div");
+    const side = books[view.side].length ? view.side : books.bids.length ? "bids" : "asks";
+    const chooseSide = next => {
+      for (const button of tabs.children) {
+        button.classList.toggle("is-active", button.dataset.side === next);
+        button.setAttribute("aria-pressed", String(button.dataset.side === next));
+      }
+      orderList.replaceChildren(marketOffers(panel, group, next, have, books[next]));
+    };
+    for (const id of ["asks", "bids"]) {
+      const tab = make("button", { type: "button", "data-side": id, text: (id === "asks" ? "Sellers" : "Buyers") + " (" + books[id].length + ")" });
+      tab.addEventListener("click", () => { view.side = id; chooseSide(id); });
+      tabs.append(tab);
+    }
+    chooseSide(side);
+    detail.append(make("div", { class: "mk-book" }, make("div", { class: "mk-header-row" }, tabs,
+      make("span", { class: "mk-dim", text: "Same-price slots grouped per stand" })), orderList));
+    body.append(make("div", { class: "mk-split" }, listShell, detail));
     content.append(body);
     panel._marketView = marketViewKey();
   }

@@ -155,6 +155,12 @@ Fork and submit pull requests for additions. [Create issues](https://github.com/
 
 GNU General Public License v3.0, see [LICENSE](LICENSE). The files taken from caracAL stay under the MIT licence in `vendor/caracAL/LICENSE`.
 
+### Player Market and Market Trends
+
+Select an item in Player Market to compare grouped offers by trader, server and price. Full History opens that item in Market Trends. Buying requires a nearby stand and uses one listing at a time. When selling, the Merchant can travel to a buyer on another server.
+
+Market Trends hides extreme asking prices from the chart and usual price by default. Select Show raw to include those prices in the chart, calculations and order book. Use the level and time filters to compare equivalent items.
+
 ### Merchant boss fights and leveling
 
 In **Merchant Configuration**, open **Golden Dart Gun** or **Merchant Leveling** and choose **Apply and Save**. Both features start off with zero spending authority.
