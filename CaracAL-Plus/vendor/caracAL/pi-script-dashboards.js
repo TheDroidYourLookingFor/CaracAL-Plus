@@ -652,7 +652,7 @@
   function merchantStorageEntry(primary, suffix, legacyMatcher) {
     return merchantStorageEntries(primary, suffix, legacyMatcher)[0] || null;
   }
-  function entry(key) { return visibleEntries(activeSnapshot).find((item) => item.key === key) || null; }
+  function entry(key) { const entries = activeSnapshot?.entries; return entries && Object.hasOwn(entries, key) ? visibleEntries({ entries: { [key]: entries[key] } })[0] || null : null; }
   function entrySuffix(suffix) { const entries = visibleEntries(activeSnapshot).filter((item) => item.key.endsWith(suffix)); return entries.find((item) => item.key.startsWith(MERCHANT_NAME)) || entries[0] || null; }
   function publisherEntry(name, record, fallback = []) { return entry(name + ".CaracAL." + record) || fallback.map((key) => entry(key)).find(Boolean) || null; }
   function stateFor(name) { const item = entry(name === MERCHANT_NAME ? MERCHANT_STATE_KEY : name + ".Trio.state"); return isObject(item?.value) ? item.value : {}; }
@@ -1909,6 +1909,7 @@
       
        #${WINDOW_ID}.gx-window{--gx-lime:var(--clive-accent,#d4f84a);--gx-ink:var(--clive-accent-ink,#12150a);--gx-bg:var(--clive-window,#10131b);--gx-card:var(--clive-window-2,#181c28);--gx-line:rgba(148,163,196,.2);--gx-text:#eef1f8;--gx-dim:#98a1b6;
          display:flex;flex-direction:column;background:var(--gx-bg);color:var(--gx-text);border:1px solid rgba(148,163,196,.32);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.62);font:14px/1.4 Inter,system-ui,"Segoe UI",sans-serif}
+       #${WINDOW_ID}.gx-window>*{zoom:var(--gx-zoom,1)}
        #${WINDOW_ID}.gx-window .pi-title .gx-tip{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border:1px solid var(--gx-dim);border-radius:50%;color:var(--gx-dim);font-size:12px;vertical-align:middle}
        #${WINDOW_ID}.gx-window .pi-head{flex-shrink:0;display:flex;align-items:center;gap:10px;padding:14px 18px;background:none;border-bottom:1px solid var(--gx-line)}
        #${WINDOW_ID}.gx-window .pi-title{flex:1;min-width:0;color:var(--gx-text);font:700 19px/1.2 Inter,system-ui,"Segoe UI",sans-serif;letter-spacing:0;text-shadow:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -4573,6 +4574,11 @@
   function merchantLootDisplayExcessAction(settings, name) { return merchantLootDraft[name]?.excessAction || merchantLootExcessAction(settings, name); }
   function merchantLootBankLimit(settings, name) { return merchantLootRule(settings, name)?.bankLimit || null; }
   function merchantLootDisplayBankLimit(settings, name) { return merchantLootDraft[name] ? merchantLootDraft[name].bankLimit || null : merchantLootBankLimit(settings, name); }
+  function merchantLootBankCount(name) {
+    const bank = entry("MerchantBankUI.BankSnapshot.v1")?.value || entry(MERCHANT_NAME + ".MerchantBankUI.bankSnapshot")?.value || {};
+    return Object.keys(bank).filter((key) => /^items\d+$/.test(key) && Array.isArray(bank[key]))
+      .reduce((total, key) => total + bank[key].reduce((sum, item) => sum + (item?.name === name ? Number(item.q) || 1 : 0), 0), 0);
+  }
   function merchantLootSetRule(settings, name, action, excessAction, bankLimit) {
     action = merchantLootNormalizeAction(action);
     delete settings.bank.keepItems[name];
@@ -9069,7 +9075,7 @@
     "trio-map": ["🗺️", "World Map", 940], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session Replay", 640, "min(80vh,720px)"],
     "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600],
   };
-  /** Gives a window the look of the new design: its icon and title, a place for pills, and its size. */
+  /** Gives a window the look of the new design: its icon and title, a place for pills, its size, and contents that grow and shrink with its width. */
   function gxDress(panel, id) {
     const [icon, title, width, height] = GX_WINDOWS[id], head = panel.querySelector(".pi-head"), saved = parseJson(window.localStorage.getItem(layoutKeyOf(panel)) || "null");
     panel.classList.add("gx-window");
@@ -9079,6 +9085,8 @@
     if (!Number.isFinite(saved?.height)) panel.style.height = height || "auto";
     Object.assign(panel.style, { maxHeight: "calc(100vh - max(12px, 7vh) - 12px)", minHeight: "0", minWidth: "min(390px, calc(100vw - 30px))" });
     if (!Number.isFinite(saved?.left)) Object.assign(panel.style, { right: "auto", left: Math.max(12, (window.innerWidth - Math.min(width, window.innerWidth - 30)) / 2) + "px", top: "max(12px, 7vh)" });
+    const scale = () => panel.style.setProperty("--gx-zoom", String(Math.round(Math.max(0.65, Math.min(2.5, panel.offsetWidth / Math.min(width, window.innerWidth - 30))) * 100) / 100));
+    new ResizeObserver(scale).observe(panel);
   }
 
   const savedRecord = (key) => parseJson(activeSnapshot?.entries?.[key]) || null;
@@ -9287,7 +9295,7 @@
     content.append(body);
   }
 
-  const worldMap = { chosen: "", data: new Map(), tiles: new Map(), scene: null, sceneKey: "" };
+  const worldMap = { chosen: "", data: new Map(), tiles: new Map(), scene: null, sceneKey: "", zoom: 1, center: null, shown: "", frame: null, sceneFrame: null, settle: 0 };
   function readWorldMap(name, redraw) {
     if (worldMap.data.has(name)) return worldMap.data.get(name);
     worldMap.data.set(name, null);
@@ -9309,7 +9317,7 @@
   /** The ground of a map on a canvas of its own, drawn once and again when another tile picture has arrived. */
   function worldMapScene(name, data, info, project, scale, width, height, redraw) {
     const sheets = Object.fromEntries([...new Set(info.tiles.map((tile) => tile?.[0]).filter(Boolean))].map((set) => [set, data.tilesets?.[set]?.file ? worldMapTiles(data.tilesets[set].file, redraw) : null]));
-    const key = [name, width, height, Object.values(sheets).filter(Boolean).length].join();
+    const key = [name, width, height, scale, ...project(0, 0), Object.values(sheets).filter(Boolean).length].join();
     if (worldMap.sceneKey === key) return worldMap.scene;
     const scene = document.createElement("canvas"), pen = scene.getContext("2d");
     Object.assign(scene, { width, height });
@@ -9318,7 +9326,7 @@
     pen.fillRect(...project(info.minX, info.minY), (info.maxX - info.minX) * scale, (info.maxY - info.minY) * scale);
     const put = (index, x, y) => {
       const tile = info.tiles[index], sheet = tile && sheets[tile[0]], [left, top] = project(x, y);
-      if (sheet) pen.drawImage(sheet, tile[1], tile[2], tile[3], tile[4] || tile[3], left, top, tile[3] * scale + 0.6, (tile[4] || tile[3]) * scale + 0.6);
+      if (sheet && left < width && top < height && left + tile[3] * scale > 0 && top + (tile[4] || tile[3]) * scale > 0) pen.drawImage(sheet, tile[1], tile[2], tile[3], tile[4] || tile[3], left, top, tile[3] * scale + 0.6, (tile[4] || tile[3]) * scale + 0.6);
     };
     const ground = info.tiles[info.defaultTile];
     if (ground && sheets[ground[0]]) for (let x = info.minX; x < info.maxX; x += ground[3]) for (let y = info.minY; y < info.maxY; y += ground[4] || ground[3]) put(info.defaultTile, x, y);
@@ -9330,6 +9338,47 @@
     worldMap.sceneKey = key;
     return worldMap.scene = scene;
   }
+  const WORLD_MAP_CLOSEST = 4;
+  /** How large the map is drawn and which spot is in the middle, kept so that no more than needed lies outside the map. */
+  function worldMapFrame(info, width, height, zoom, center) {
+    const fit = Math.min(width / (info.maxX - info.minX), height / (info.maxY - info.minY)), scale = Math.max(fit, Math.min(Math.max(fit, WORLD_MAP_CLOSEST), fit * zoom));
+    const keep = (value, low, high, half) => high - low <= half * 2 ? (low + high) / 2 : Math.max(low + half, Math.min(high - half, value ?? (low + high) / 2));
+    return { fit, scale, x: keep(center?.x, info.minX, info.maxX, width / scale / 2), y: keep(center?.y, info.minY, info.maxY, height / scale / 2) };
+  }
+  /** While the map moves, the last picture is only shifted and stretched; the ground is drawn sharp again once it rests. */
+  function worldMapMove(redraw) {
+    window.clearTimeout(worldMap.settle);
+    worldMap.settle = window.setTimeout(() => { worldMap.settle = 0; redraw(); }, 140);
+    redraw();
+  }
+  /** Zooms by a factor. The spot under the pointer stays where it is; without one, or while the Warrior is followed, the middle does. */
+  function worldMapZoom(canvas, factor, pointer, redraw) {
+    const before = worldMap.frame;
+    if (!before) return;
+    const scale = Math.max(before.fit, Math.min(Math.max(before.fit, WORLD_MAP_CLOSEST), before.scale * factor));
+    worldMap.zoom = scale / before.fit;
+    if (pointer && (worldMap.center || worldMap.chosen)) worldMap.center = { x: before.x + (pointer.x - canvas.width / 2) * (1 / before.scale - 1 / scale), y: before.y + (pointer.y - canvas.height / 2) * (1 / before.scale - 1 / scale) };
+    if (worldMap.zoom === 1) worldMap.center = null;
+    worldMapMove(redraw);
+  }
+  /** Mouse wheel and dragging. The window puts the canvas in again every few seconds, so a drag listens on the page. */
+  function worldMapControls(canvas, redraw) {
+    const spot = (event) => { const box = canvas.getBoundingClientRect(); return { x: (event.clientX - box.left) / box.width * canvas.width, y: (event.clientY - box.top) / box.height * canvas.height }; };
+    Object.assign(canvas.style, { cursor: "grab", touchAction: "none" });
+    canvas.addEventListener("wheel", (event) => { event.preventDefault(); worldMapZoom(canvas, Math.exp(-Math.max(-150, Math.min(150, event.deltaY * (event.deltaMode ? 30 : 1))) * 0.002), spot(event), redraw); }, { passive: false });
+    canvas.addEventListener("dblclick", (event) => worldMapZoom(canvas, 2, spot(event), redraw));
+    canvas.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !worldMap.frame || worldMap.zoom === 1) return;
+      event.preventDefault();
+      const from = spot(event), start = worldMap.frame;
+      const move = (next) => { const to = spot(next); worldMap.center = { x: start.x - (to.x - from.x) / start.scale, y: start.y - (to.y - from.y) / start.scale }; worldMapMove(redraw); };
+      const end = () => { window.removeEventListener("pointermove", move); canvas.style.cursor = "grab"; };
+      canvas.style.cursor = "grabbing";
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", end, { once: true });
+      window.addEventListener("pointercancel", end, { once: true });
+    });
+  }
   const WORLD_MAP_COLORS = ["#ff6b6b", "#ff7ac6", "#4ade80", "#ffd23f", "#c58cff"];
   function drawWorldMap(canvas, name, people, redraw) {
     const pen = canvas.getContext("2d"), data = readWorldMap(name, redraw), info = mapGeometryBounds(data?.geometry);
@@ -9337,9 +9386,16 @@
     pen.fillRect(0, 0, canvas.width, canvas.height);
     pen.font = "13px sans-serif";
     if (!info) { pen.fillStyle = "#8b90a8"; pen.fillText(data ? "No drawing for " + name + ". Inside the daily cave, open the Cave Guide." : "Loading " + name + "...", 16, 28); return; }
-    const scale = Math.min(canvas.width / (info.maxX - info.minX), canvas.height / (info.maxY - info.minY));
-    const left = (canvas.width - (info.maxX - info.minX) * scale) / 2, top = (canvas.height - (info.maxY - info.minY) * scale) / 2, project = (x, y) => [left + (x - info.minX) * scale, top + (y - info.minY) * scale];
-    pen.drawImage(worldMapScene(name, data, info, project, scale, canvas.width, canvas.height, redraw), 0, 0);
+    if (worldMap.shown !== name) Object.assign(worldMap, { shown: name, center: null });
+    const { scale, x: middleX, y: middleY } = worldMap.frame = worldMapFrame(info, canvas.width, canvas.height, worldMap.zoom, worldMap.center || (worldMap.chosen ? null : people[0]?.map === name ? people[0] : null));
+    const left = canvas.width / 2 - (middleX - info.minX) * scale, top = canvas.height / 2 - (middleY - info.minY) * scale, project = (x, y) => [left + (x - info.minX) * scale, top + (y - info.minY) * scale];
+    const last = worldMap.sceneFrame, ratio = last ? scale / last.scale : 1;
+    pen.imageSmoothingEnabled = false;
+    if (worldMap.settle && last?.name === name) pen.drawImage(worldMap.scene, left - last.left * ratio, top - last.top * ratio, canvas.width * ratio, canvas.height * ratio);
+    else {
+      pen.drawImage(worldMapScene(name, data, info, project, scale, canvas.width, canvas.height, redraw), 0, 0);
+      worldMap.sceneFrame = { name, scale, left, top };
+    }
     pen.lineWidth = 1;
     pen.font = "11px sans-serif";
     const target = stateFor(LEADER_NAME).monsterMode, label = (text, x, y, color) => { pen.strokeStyle = "#000"; pen.lineWidth = 3; pen.strokeText(text, x, y); pen.fillStyle = color; pen.fillText(text, x, y); };
@@ -9380,11 +9436,14 @@
   function renderMapPanel(content, panel) {
     const people = worldMapPeople(), maps = [...new Set([...people.map((person) => person.map), "main", ...(worldMap.chosen ? [worldMap.chosen] : [])])];
     const name = worldMap.chosen || people[0]?.map || "main", body = make("div", { class: "gx-main" });
-    const pick = (map, text) => { const button = panelButton(text, () => { worldMap.chosen = map; renderActive(panel); }, (worldMap.chosen || "") === map ? "primary" : "normal"); return button; };
-    body.append(gxLine(pick("", "FOLLOW WARRIOR"), ...maps.map((map) => pick(map, map + (people.some((person) => person.map === map) ? " (" + people.filter((person) => person.map === map).length + ")" : "")))));
-    const canvas = panel._worldCanvas ||= make("canvas", { width: 1080, height: 720, style: { width: "100%", height: "auto", display: "block", border: "1px solid #343752" } });
+    const pick = (map, text) => { const button = panelButton(text, () => { Object.assign(worldMap, { chosen: map, center: null, zoom: map ? 1 : worldMap.zoom }); renderActive(panel); }, (worldMap.chosen || "") === map ? "primary" : "normal"); return button; };
+    const zoom = (text, title, run) => { const button = gxButton(text, run); button.title = title; button.setAttribute("aria-label", title); return button; };
+    body.append(gxLine(pick("", "FOLLOW WARRIOR"), ...maps.map((map) => pick(map, map + (people.some((person) => person.map === map) ? " (" + people.filter((person) => person.map === map).length + ")" : ""))), make("span", { class: "gx-grow" }),
+      zoom("−", "Zoom out", () => worldMapZoom(canvas, 1 / 1.5, null, redraw)), zoom("+", "Zoom in", () => worldMapZoom(canvas, 1.5, null, redraw)), zoom("Whole map", "Show the whole map", () => { Object.assign(worldMap, { zoom: 1, center: null }); redraw(); })));
+    const fresh = !panel._worldCanvas, canvas = panel._worldCanvas ||= make("canvas", { width: 1080, height: 720, style: { width: "100%", height: "auto", display: "block", border: "1px solid #343752" } });
     const redraw = () => { if (canvas.isConnected) drawWorldMap(canvas, worldMap.chosen || worldMapPeople()[0]?.map || "main", worldMapPeople(), redraw); };
-    body.append(canvas, make("div", { class: "gx-label", text: people.map((person) => `${person.name}: ${person.map} ${Math.round(person.x)}, ${Math.round(person.y)}`).join(" · ") }), make("div", { class: "gx-label", text: "Boxes are monster areas, yellow the one being hunted. Dashed lines show where somebody is walking." }));
+    if (fresh) worldMapControls(canvas, redraw);
+    body.append(canvas, make("div", { class: "gx-label", text: people.map((person) => `${person.name}: ${person.map} ${Math.round(person.x)}, ${Math.round(person.y)}`).join(" · ") }), make("div", { class: "gx-label", text: "Mouse wheel or double click zooms, dragging moves the map. Boxes are monster areas, yellow the one being hunted. Dashed lines show where somebody is walking." }));
     content.append(body);
     drawWorldMap(canvas, name, people, redraw);
   }
