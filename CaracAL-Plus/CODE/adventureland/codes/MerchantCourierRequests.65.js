@@ -13,11 +13,11 @@ function courierEmergencyRequest(request) {
     return Number(courier.pickupCount) > 0 || Number(courier.freeSlots) <= 0;
 }
 
-/** No deliveries into a raid boss fight; the merchant would not survive it. */
+/** No deliveries into a raid boss fight; the merchant would not survive it. The Grinch is harmless to him. */
 function courierTrioAtRaidBoss() {
     if (typeof TRIO_RAID_BOSS_TYPES === "undefined") return false;
     var warrior = readCourierRequest(MERCHANT_CONFIG.leader);
-    return !!warrior && TRIO_RAID_BOSS_TYPES.concat(TRIO_HOPPING_EVENT_TYPES).indexOf(warrior.bossInterruptActive) !== -1;
+    return !!warrior && TRIO_RAID_BOSS_TYPES.indexOf(warrior.bossInterruptActive) !== -1;
 }
 
 function courierServiceableRequest(request) {

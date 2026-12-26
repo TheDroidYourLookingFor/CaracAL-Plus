@@ -951,6 +951,20 @@ function courierPostCleanupBankNeeded() {
     return !bankItemStorageBlocked() && hasBankableItems(false);
 }
 
+var grinchCourierDone = false;
+
+/** On each server the Trio hops to for the Grinch the Merchant empties their bags once, as soon as they have something for him. */
+function grinchCourierRun() {
+    if (grinchCourierDone || !trioGrinchTrip() || !freshCourierRequests(server.region, server.id).some(function (request) {
+        return Number(request.courier && request.courier.pickupCount) > 0 && courierServiceableRequest(request);
+    })) return;
+    grinchCourierDone = true;
+    mrt.nextCourierAt = 0;
+    mrt.courierCapacityBlocked = null;
+    mrt.forceCourier = true;
+    merchantActivity("courier", "The Trio is here for the Grinch: emptying their bags.", "info");
+}
+
 /** Keeps the Merchant on the Trio's server, also on its trips for the Grinch: he empties their bags and brings potions. */
 function ensureCourierServer() {
     if (!MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer) return false;
@@ -959,7 +973,10 @@ function ensureCourierServer() {
     var warrior = get(MERCHANT_CONFIG.courier.warriorStateKey);
     if (!warrior || !warrior.updatedAt || now() - warrior.updatedAt > MERCHANT_CONFIG.courier.requestFreshMs ||
         !warrior.serverRegion || !warrior.serverId) return false;
-    if (server.region === warrior.serverRegion && server.id === warrior.serverId) return false;
+    if (server.region === warrior.serverRegion && server.id === warrior.serverId) {
+        grinchCourierRun();
+        return false;
+    }
     if (now() - mrt.lastServerJoinAt < 15000) return true;
 
     mrt.lastServerJoinAt = now();
