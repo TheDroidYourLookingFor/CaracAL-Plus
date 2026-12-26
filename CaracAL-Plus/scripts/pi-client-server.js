@@ -367,6 +367,74 @@ function installHubNameplates() {
   });
 }
 
+/**
+ * Runs inside a Live Hub view. The game draws every ground tile by itself on every frame, about 9,000 of them on a large
+ * window. Here the tiles around the camera are drawn once into one picture per water frame, which stays until the game lays
+ * its tiles again. Order, places and textures remain the game's own.
+ */
+function installHubGround() {
+  const frames = [];
+  let ground, picture, shown = null, tiles = null, tried = null, left = 0, top = 0, wide = 0, high = 0;
+  /** Gives the tiles back before the game takes them out of the map or puts them in again. */
+  function release() {
+    if (ground?.children.length) ground.removeChildren();
+    if (picture?.parent) picture.parent.removeChild(picture);
+    shown = tiles = tried = null;
+  }
+  /** Takes the tiles the game has just laid out of the map and puts the picture in their place. */
+  function collect() {
+    const laid = tried = window.map_tiles;
+    const start = laid.length ? window.map.children.indexOf(laid[0]) : -1;
+    if (start < 0 || laid.some((tile, i) => tile.tilePosition || window.map.children[start + i] !== tile)) return;
+    const border = window.mdraw_border * window.scale;
+    left = Math.floor(window.map.last_max_x - window.width / window.scale - 2 * border);
+    top = Math.floor(window.map.last_max_y - window.height / window.scale - 2 * border);
+    wide = Math.ceil(window.map.last_max_x) - left + 1;
+    high = Math.ceil(window.map.last_max_y) - top + 1;
+    if (!(wide > 0 && high > 0 && wide <= 4096 && high <= 4096)) return;
+    ground = ground || new PIXI.Container();
+    for (const tile of window.map.removeChildren(start, start + laid.length)) ground.addChild(tile);
+    ground.position.set(-left, -top);
+    if (!picture || picture._destroyed) picture = new PIXI.Sprite();
+    picture.position.set(left, top);
+    window.map.addChildAt(picture, start);
+    for (const frame of frames) if (frame) frame.fresh = false;
+    shown = null;
+    tiles = laid;
+  }
+  /** Shows the picture of the current water frame and draws it if the ground has changed since. */
+  function show() {
+    const index = window.water_tiles.length ? window.last_water_frame : 0;
+    let frame = frames[index];
+    if (frame?.fresh && shown === index) return;
+    if (!frame) frame = frames[index] = { texture: PIXI.RenderTexture.create(wide, high, PIXI.SCALE_MODES.NEAREST, 1), fresh: false };
+    if (!frame.fresh) {
+      if (frame.texture.width !== wide || frame.texture.height !== high) frame.texture.resize(wide, high);
+      window.renderer.render(ground, frame.texture, true);
+      frame.fresh = true;
+    }
+    picture.texture = frame.texture;
+    shown = index;
+  }
+  const timer = setInterval(() => {
+    if (typeof window.retile_the_map !== "function" || typeof window.detach_map_tiles !== "function" || !window.renderer) return;
+    clearInterval(timer);
+    if (window.renderer.type !== PIXI.RENDERER_TYPE.WEBGL || window.mdraw_mode !== "redraw") return;
+    const detach = window.detach_map_tiles, retile = window.retile_the_map;
+    window.detach_map_tiles = function () {
+      release();
+      return detach.apply(this, arguments);
+    };
+    window.retile_the_map = function () {
+      const result = retile.apply(this, arguments);
+      if (window.map.cached || !window.map_tiles.length) return result;
+      if (window.map_tiles !== tried) collect();
+      if (tiles && !window.__piViewPaused) show();
+      return result;
+    };
+  }, 100);
+}
+
 /** Runs inside every Hub view: hands the dashboard the drawing of a cave floor, which only a game client receives. */
 function installHubZoneMap() {
   window.addEventListener("message", (event) => {
@@ -646,7 +714,7 @@ function injectHubMinimapStyle(html, remotePath) {
     fullview = params.get("pi_fullview") === "1";
   } catch (_) {}
   if (!minimap || html.includes('id="pi-hub-minimap-mode"')) return html;
-  if (fullview) html = html.replace("</head>", `<script>(${installHubNameplates.toString()})();</script></head>`);
+  if (fullview) html = html.replace("</head>", () => `<script>(${installHubNameplates.toString()})();(${installHubGround.toString()})();</script></head>`);
   html = html.replace("</head>", `<script>(${installHubFollow.toString()})();(${installHubZoneMap.toString()})();</script></head>`);
   if (!fullview) {
     html = html.replace(/(\bscale\s*=\s*['"])(\d+)(['"])/, (_match, prefix, value, quote) =>
