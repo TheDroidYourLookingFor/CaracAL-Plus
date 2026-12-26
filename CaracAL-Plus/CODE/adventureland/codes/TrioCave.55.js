@@ -1290,6 +1290,7 @@ function siegeHunt() {
         var leader = freshWarriorState();
         return leader && !leader.bossInterruptActive && leader.monsterHunt && leader.monsterHunt.siege || null;
     }
+    if (typeof monsterHuntState === "undefined") return null;
     var tracked = monsterHuntState.handled;
     if (bossInterruptState) return siegeLast = null;
     if (tracked && tracked.siege && tracked.modeOwned && monsterMode === tracked.type) return siegeLast = Object.assign({ type: tracked.type, leaving: false }, tracked.siege);
