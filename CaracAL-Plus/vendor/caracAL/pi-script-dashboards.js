@@ -9363,6 +9363,11 @@
     gxSide(panel, gxDot(bossRadar.error ? "Auto-Scan: no answer" : "Auto-Scan: ON", bossRadar.error ? "red" : "green"));
     const main = gxFrame(content, gxPanelTabs(panel, "trio-bosses", [["live", "Live Bosses"], ["timers", "Spawn Timers"], ["rules", "Hop Rules"]]));
     if (bossRadar.error) main.append(make("div", { class: "gx-strip t-red", text: bossRadar.error }));
+    const trip = savedRecord("cstore_droid_trio_grinch_trip_v1"), hops = trioValues(leader).grinchHop && ticked.grinch, grinches = bossRadar.bosses.filter((boss) => boss.type === "grinch" && boss.id !== "PVP");
+    if (grinches.length && (hops || trip?.region)) {
+      const there = trip?.region && trip.until > Date.now() && SERVER_NAME(trip.region, trip.id), next = grinches.filter((boss) => !boss.live && boss.respawn > Date.now()).sort((a, b) => a.respawn - b.respawn)[0];
+      main.append(make("div", { class: "gx-strip" }, "Grinch: ", make("b", { text: there ? there === here ? "the Trio is on " + there + " for him" : "the Trio is on its way to " + there : "the Trio hops by itself" }), next ? ` · next on ${SERVER_NAME(next.region, next.id)} at ${clockText(next.respawn)}` : ""));
+    }
     const players = (boss) => (Array.isArray(merchantLiveState?.servers) ? merchantLiveState.servers : []).find((server) => server.region === boss.region && server.id === boss.id)?.players;
     const shown = bossRadar.bosses.filter((boss) => (!rules.mine || ticked[boss.type]) && (!rules.pvp || boss.id !== "PVP") && (!rules.fresh || !boss.engaged) && (!boss.live || share(boss) === null || share(boss) >= rules.least)), rank = (boss) => SERVER_NAME(boss.region, boss.id) === here ? 0 : 1;
     const card = (boss) => {
@@ -9385,8 +9390,8 @@
     else if (tab === "timers") main.append(...(coming.length ? coming.slice(0, 30).map(card) : [make("div", { class: "gx-label", text: "No respawn times known." })]), gxLine(gxButton("Timers & calendar", () => window.caracalBossTimers?.())));
     else {
       const rule = (label, note, control) => make("div", { class: "gx-item", style: { gridTemplateColumns: "minmax(0,1fr) auto" } }, make("div", {}, make("div", { class: "name", text: label }), make("small", { text: note })), control), toggle = (key, label, note) => rule(label, note, gxSwitch(rules[key], (on) => setRules({ [key]: on }), "", label));
-      main.append(toggle("mine", "Only my bosses", "Shows the ones ticked in Trio Hunt"), toggle("pvp", "Hide PvP servers", "The Trio never hops there anyway"), toggle("fresh", "Hide bosses in a fight", "Others are already on them"),
-        rule("Least health", "Hides bosses that are nearly dead when you would arrive", gxSelect([[0, "any"], [25, "25%"], [50, "50%"], [75, "75%"]], rules.least, (least) => setRules({ least: Number(least) }), true)), make("div", { class: "gx-label", text: "A hop always needs your click. Reports come from other players' scripts through ALData; bosses nobody saw are missing." }));
+      main.append(rule("Hop for the Grinch by itself", "The Trio goes wherever he is alive and comes home afterwards. Needs Grinch ticked in Trio Hunt.", gxSwitch(Boolean(trioValues(leader).grinchHop), (on) => void sendTrioControl(panel, "options", { options: { ...trioSharedValues(), grinchHop: on } }), "", "Hop for the Grinch by itself")), toggle("mine", "Only my bosses", "Shows the ones ticked in Trio Hunt"), toggle("pvp", "Hide PvP servers", "The Trio never hops there anyway"), toggle("fresh", "Hide bosses in a fight", "Others are already on them"),
+        rule("Least health", "Hides bosses that are nearly dead when you would arrive", gxSelect([[0, "any"], [25, "25%"], [50, "50%"], [75, "75%"]], rules.least, (least) => setRules({ least: Number(least) }), true)), make("div", { class: "gx-label", text: "Every other hop needs your click. Reports come from other players' scripts through ALData; bosses nobody saw are missing." }));
     }
     content.append(make("div", { class: "gx-foot" }, make("span", {}, "Current Server: ", make("b", { text: here }), bossRadar.at ? " · read " + ago(bossRadar.at) : "", " · Only my bosses"), make("span", { class: "gx-grow" }), gxSwitch(rules.mine, (mine) => setRules({ mine }), "", "Only bosses ticked in Trio Hunt")));
   }

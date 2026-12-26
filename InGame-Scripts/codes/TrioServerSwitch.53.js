@@ -502,7 +502,7 @@ function maintainParty() {
 
 var GRINCH_LIST_URL = "https://aldata.earthiverse.ca/monsters/grinch";
 var GRINCH_FIGHT_MS = 6 * 60000;
-var GRINCH_WAIT_MS = 16 * 60000;
+var GRINCH_WAIT_MS = 19 * 60000;
 var GRINCH_WAY_MS = 90000;
 var GRINCH_SICK_MS = 12 * 60000;
 var GRINCH_FATIGUE_MS = 30 * 60000;
@@ -572,7 +572,7 @@ function grinchMayTravel() {
 }
 
 /**
- * The Warrior takes the Trio from server to server for the Grinch, and home again when there is none within reach. A server the user
+ * The Warrior takes the Trio from server to server for the Grinch, and home again when none is due within half an hour. A server the user
  * picked himself is left alone. The Merchant stays at home.
  */
 function trioGrinchTick() {
@@ -592,7 +592,8 @@ function trioGrinchTick() {
     var effects = character.s || {}, homeRow = rows.filter(function (row) { return row.region + row.id === home.key; })[0];
     var best = wanted ? grinchChoice(rows, known, { here: here, home: home.key, tired: away || !!effects.realmfatigue,
         sickFor: effects.hopsickness ? effects.hopsickness.ms || 0 : 0, homeSpawn: known[home.key] || homeRow && homeRow.spawn || 0 }) : null;
-    var target = best || (away ? { region: home.region, id: home.id } : null);
+    var soon = wanted && rows.some(function (row) { return row.id !== "PVP" && !row.hp && row.spawn > now() && row.spawn < now() + GRINCH_FATIGUE_MS; });
+    var target = best || (away && !soon ? { region: home.region, id: home.id } : null);
     if (!target || target.region + target.id === here) {
         var next = away ? { region: server.region, id: server.id, until: now() + 180000, left: true, hoppedAt: trip.hoppedAt, known: known } : { hoppedAt: trip.hoppedAt, known: known };
         if (away || trip.left || spawn && spawn !== trip.known?.[here]) set(TRIO_GRINCH_KEY, next);
