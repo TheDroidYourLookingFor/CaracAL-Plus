@@ -532,6 +532,12 @@ function startSmartTravel(destination, force, huntTransition) {
         var walkingTo = directRoute ? destination : waypoint;
         smart.use_town = withTown;
         attempt = walkingTo ? move(Number(walkingTo.x), Number(walkingTo.y)) : smart_move(destination);
+        if (!walkingTo && smart.flags && destination.map && destination.map !== character.map &&
+            typeof trioLeads !== "undefined" && trioLeads && typeof __caracalALPathfind === "function" &&
+            typeof trioRouteMembers === "function" && !trioCaveUnderway()) {
+            var peers = trioRouteMembers();
+            if (peers.length) smart.flags.trioPeers = peers;
+        }
         trioHurriedTrip = !walkingTo && !withTown && !trioCaveUnderway() &&
             (destination.map !== character.map || characterIsUnderAttack() || trioTownShortcut(destination)) ?
             { destination: destination, at: now(), map: character.map, attempt: attempt || true, huntTransition: huntTransition } : null;
@@ -839,6 +845,22 @@ function trioFollowHoppingEvent() {
     setCoordinatedHuntDestination(spot);
     if (spot.map !== character.map || distance(character, spot) >= 300) startSmartTravel(spot, true);
     return true;
+}
+
+/** Sample visible teammates only when starting a cross-map trip. */
+function trioRouteMembers() {
+    var peers = [];
+    for (var name of TEAM) {
+        if (name === character.name) continue;
+        var player = trioVisiblePlayer(name);
+        var state = typeof teamState !== "undefined" && teamState[name];
+        if (!player || player.rip || (state && (state.scriptPaused || state.resting)) ||
+            (player.map ?? state?.map) !== character.map || (player.in ?? state?.instance) !== character.in ||
+            !Number.isFinite(player.x) || !Number.isFinite(player.y) || !(player.speed > 0)) continue;
+        peers.push({map: character.map, in: character.in, x: player.x, y: player.y, speed: player.speed,
+            useTown: !player.targets && !(player.c && player.c.town)});
+    }
+    return peers;
 }
 
 /** Apply one leader corridor per trip. Keep the original goal and plan all steps locally. */

@@ -204,10 +204,12 @@ ${indent}\treturn;
 ${indent}}
 ${indent}if (_guard.begin() && typeof __caracalALPathfind === "function") {
 ${indent}\ttry {
+${indent}\t\tvar _trioPeers = smart.flags && smart.flags.trioPeers;
+${indent}\t\tif (_trioPeers) delete smart.flags.trioPeers;
 ${indent}\t\tvar _alpfFrom = function (x, y) { return __caracalALPathfind(
 ${indent}\t\t\t{ map: character.map, in: character.in, x: x, y: y },
 ${indent}\t\t\t{ map: smart.map, in: smart.in, x: smart.x, y: smart.y },
-${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, targets: character.targets, unlocked: _guard.unlocked, routeMaps: smart.flags && smart.flags.trioRoute, waypoint: smart.flags && smart.flags.trioWaypoint, getWithin: smart.edge, canLeave: true, canStep: typeof can_move_to === "function" ? can_move_to : null }
+${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, targets: character.targets, unlocked: _guard.unlocked, peers: _trioPeers, routeMaps: smart.flags && smart.flags.trioRoute, waypoint: smart.flags && smart.flags.trioWaypoint, getWithin: smart.edge, canLeave: true, canStep: typeof can_move_to === "function" ? can_move_to : null }
 ${indent}\t\t); };
 ${indent}\t\tvar _alpfWalks = function (x, y, step) { return step.town || step.transport || step.map !== character.map ||
 ${indent}\t\t\tcan_move({ map: character.map, x: x, y: y, going_x: step.x, going_y: step.y, base: character.base }); };
@@ -220,6 +222,8 @@ ${indent}\t\t\t}
 ${indent}\t\t\treturn true;
 ${indent}\t\t};
 ${indent}\t\tvar _alpfPlot = _alpfFrom(character.real_x, character.real_y);
+${indent}\t\tif (_trioPeers && _alpfPlot && code_settings.log_smart_move !== false) console.log("Trio route", _trioPeers.length + 1, character.map, _alpfPlot.filter(s => s.transport).map(s => s.map).join(">"));
+${indent}\t\t_trioPeers = null;
 ${indent}\t\tif (_alpfPlot && _alpfPlot.length && !_alpfValid(character.real_x, character.real_y, _alpfPlot)) {
 ${indent}\t\t\t_guard.rejected();
 ${indent}\t\t\tvar _alpfNear = [[0, 6], [0, -6], [6, 0], [-6, 0], [6, 6], [-6, 6], [6, -6], [-6, -6], [0, 14], [0, -14], [14, 0], [-14, 0]];

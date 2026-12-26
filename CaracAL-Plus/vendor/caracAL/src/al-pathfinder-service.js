@@ -192,6 +192,73 @@ function computeSmartPlot(from, to, options, G) {
   const pf = ensurePrepared(G);
   if (!pf) return null;
   refreshWalls(pf, G);
+  const maps = options?.routeMaps;
+  if (Array.isArray(maps) && validCorridor(maps, from, to, G)) {
+    const restricted = corridorSettings(options, maps, G);
+    const aligned = plotWithWaypoint(from, to, restricted, G, speed);
+    if (aligned) return aligned;
+    options = { ...options, routeMaps: undefined, waypoint: undefined };
+  }
+  const direct = plotWithWaypoint(from, to, options, G, speed);
+  if (!direct || !options?.peers?.length || from.map === to.map ||
+      (from.in && from.in !== from.map) || (to.in && to.in !== to.map)) return direct;
+  return teamPlot(from, to, options, G, speed, direct);
+}
+
+function validCorridor(maps, from, to, G) {
+  return maps.length >= 2 && maps.length <= 12 && maps[0] === from.map && maps.at(-1) === to.map &&
+    maps.every((m, i) => typeof m === "string" && G.maps[m] && !m.startsWith("zone_") && maps.indexOf(m) === i);
+}
+
+function corridorSettings(options, maps, G) {
+  const avoidMaps = Object.keys(G.maps).filter(map => !maps.includes(map));
+  if (options.avoidMaps) avoidMaps.push(...options.avoidMaps);
+  return { ...options, avoidMaps, routeMaps: maps };
+}
+
+/** Compare each member's preferred corridor by the last arrival, then by total travel time. */
+function teamPlot(from, to, options, G, speed, direct) {
+  const members = [{ from, speed, options, plot: direct }];
+  for (const peer of options.peers.slice(0, 2)) {
+    if (peer.map !== from.map || peer.in !== from.in || !Number.isFinite(peer.x) ||
+        !Number.isFinite(peer.y) || !(peer.speed > 0)) continue;
+    const settings = { speed: peer.speed, useTown: peer.useTown === true, canLeave: options.canLeave,
+      avoidMaps: options.avoidMaps, getWithin: options.getWithin };
+    const plot = fastestIndependentPlot(peer, to, settings, G, peer.speed);
+    if (!plot) return direct;
+    members.push({ from: peer, speed: peer.speed, options: settings, plot });
+  }
+  const choices = new Map();
+  for (const member of members) {
+    const maps = [from.map, ...member.plot.filter(s => s.transport).map(s => s.map)];
+    if (!validCorridor(maps, from, to, G)) return direct;
+    member.key = maps.join(">");
+    choices.set(member.key, maps);
+  }
+  if (choices.size < 2) return direct;
+  let best = direct, last = Infinity, total = Infinity;
+  for (const [key, maps] of choices) {
+    let lead, slowest = 0, sum = 0;
+    for (const member of members) {
+      const plot = member.key === key ? member.plot : fastestIndependentPlot(member.from, to,
+        corridorSettings(member.options, maps, G), G, member.speed);
+      if (!plot) { slowest = Infinity; break; }
+      const seconds = routeSeconds(plot, member.from, member.speed);
+      slowest = Math.max(slowest, seconds);
+      sum += seconds;
+      if (!lead) lead = plot;
+      if (slowest > last) break;
+    }
+    if (slowest < last || (slowest === last && sum < total)) {
+      best = lead;
+      last = slowest;
+      total = sum;
+    }
+  }
+  return best;
+}
+
+function plotWithWaypoint(from, to, options, G, speed) {
   const direct = fastestIndependentPlot(from, to, options, G, speed);
   const point = options?.waypoint;
   if (!point || point.expires < Date.now() || point.map !== from.map || point.in !== from.in || from.map === to.map ||
@@ -238,6 +305,10 @@ function computeRoute(from, to, options, G) {
   const [goal, settings] = standableGoal(to, options, G);
   const start = standableStart(from, options, G) || from;
   const plot = planSmartPlot(start, goal, settings, G) || planNearSmartPlot(start, goal, settings, G);
+  if (plot && options?.routeMaps) {
+    let i = 0;
+    if (plot.some(s => s.transport && s.map !== options.routeMaps[++i]) || i !== options.routeMaps.length - 1) return null;
+  }
   if (plot && start !== from && !plot[0].town) plot.unshift({ map: start.map, x: start.x, y: start.y });
   return plot && plot.some(step => step.transport) ? stopAtDoorReach(plot, { map: String(from.map), x: Number(from.x), y: Number(from.y) }, G) : plot;
 }
@@ -341,26 +412,7 @@ function planSmartPlot(from, to, options, G) {
     }
     lastPrepareError = null;
     const raw = pf.getPath(mapFrom, xFrom, yFrom, mapTo, xTo, yTo, opts);
-    if (raw?.length) {
-      const plot = convert(raw);
-      const maps = options?.routeMaps;
-      if (!plot || !Array.isArray(maps) || maps.length > 12 || maps[0] !== mapFrom ||
-          maps.at(-1) !== mapTo || maps.some(m => typeof m !== "string" || m.startsWith("zone_"))) return plot;
-      const matches = steps => {
-        let i = 0;
-        return steps && steps.every(step => !step.transport || step.map === maps[++i]) && i === maps.length - 1;
-      };
-      if (matches(plot)) return plot;
-      try {
-        const avoidMaps = Object.keys(G.maps).filter(m => !maps.includes(m));
-        if (opts.avoidMaps) avoidMaps.push(...opts.avoidMaps);
-        const shared = convert(pf.getPath(mapFrom, xFrom, yFrom, mapTo, xTo, yTo, { ...opts, avoidMaps }));
-        if (matches(shared)) return shared;
-      } catch (err) {
-        lastPrepareError = err;
-      }
-      return plot;
-    }
+    if (raw?.length) return convert(raw);
     if (mapFrom === mapTo || mapFrom.startsWith("zone_") || mapTo.startsWith("zone_") ||
         (from.in && from.in !== mapFrom) || (to.in && to.in !== mapTo)) return null;
     const spawn = G.maps[mapFrom]?.spawns?.[0];
