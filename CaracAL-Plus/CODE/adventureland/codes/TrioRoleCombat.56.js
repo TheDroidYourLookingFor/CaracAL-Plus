@@ -589,15 +589,17 @@ if (role === "warrior") {
     trioInterval(warriorGearTick, 125);
 }
 
-/** How far the rest of this map's route is walked: up to the next door, Town cast or the end. */
-function trioWalkLeft() {
-    var x = character.real_x, y = character.real_y, left = 0, steps = smart.plot || [];
+/** How far the rest of this map's route is walked: up to the next door, Town cast or the end. With whole, the walking on all maps to come counts too. */
+function trioWalkLeft(whole) {
+    var x = character.real_x, y = character.real_y, left = 0, steps = smart.moving && smart.plot || [];
     if (character.moving) {
         left = Math.hypot(character.going_x - x, character.going_y - y);
         x = character.going_x; y = character.going_y;
     }
-    for (var i = 0; i < steps.length && !steps[i].transport && !steps[i].town; i++) {
-        left += Math.hypot(steps[i].x - x, steps[i].y - y);
+    for (var i = 0; i < steps.length; i++) {
+        var jump = steps[i].transport || steps[i].town;
+        if (jump && !whole) break;
+        if (!jump) left += Math.hypot(steps[i].x - x, steps[i].y - y);
         x = steps[i].x; y = steps[i].y;
     }
     return left;
@@ -1200,11 +1202,14 @@ function travelBroomFindCombatWeapon() {
     return best;
 }
 
-/** True while the Priest is actively traveling outside a cave and nobody nearby needs a heal. */
+var TRAVEL_BROOM_MIN_WALK = 500;
+
+/** True while the Priest is actively traveling outside a cave and nobody nearby needs a heal. For a short way she does not take the broom out; one she holds stays until she is there. */
 function travelBroomWantsBroom() {
     if (!travelBroomSupported() || character.cave) return false;
     var traveling = Boolean((typeof smart !== "undefined" && smart.moving) || travelPromise);
     if (!traveling) return false;
+    if (!travelBroomHeld() && trioWalkLeft(true) < TRAVEL_BROOM_MIN_WALK) return false;
     if (ratio(character.hp, character.max_hp) < 0.85) return false;
     if (visibleTeammates().some(function (mate) { return !mate.rip && ratio(mate.hp, mate.max_hp) < 0.85; })) return false;
     return true;
