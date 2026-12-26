@@ -1041,7 +1041,7 @@ function trioDangerousPacks(type) {
 }
 
 /** Check the roster, since a missing heartbeat also removes a teammate from freshTeamStates. */
-function trioTogether() {
+function trioTogether(recheck) {
     var states = freshTeamStates();
     return TEAM.every(function (name) {
         if (name === character.name) return true;
@@ -1052,7 +1052,7 @@ function trioTogether() {
         var mate = trioVisiblePlayer(name) || state;
         var instance = mate.in ?? mate.instance ?? state.instance;
         return !mate.rip && mate.hp !== 0 && mate.map === character.map && instance === character.in &&
-            distance(character, mate) <= (healer ? Math.min(150, mate.range || 150) : PACK_HOLD_TOGETHER_PX);
+            (recheck && !healer || distance(character, mate) <= (healer ? Math.min(150, mate.range || 150) : PACK_HOLD_TOGETHER_PX));
     });
 }
 
@@ -1080,10 +1080,14 @@ function trioPackHold(leader) {
     });
     if (packHold.approach !== approach) {
         packHold.approach = approach;
+        packHold.entered = null;
         packHold.since = 0;
         packHold.cleared = false;
     }
-    if (!approach || packHold.cleared) return false;
+    if (!approach) return false;
+    if (packHold.entered !== approach && nearest === 0) packHold.entered = approach;
+    if (packHold.cleared && (packHold.entered === approach || trioTogether(true))) return false;
+    packHold.cleared = false;
     if (nearest === 0 || !trioLeads && leader.targetId && leader.targetLive) {
         packHold.cleared = true;
         return false;

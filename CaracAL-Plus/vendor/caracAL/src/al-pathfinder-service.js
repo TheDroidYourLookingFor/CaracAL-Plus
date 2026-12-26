@@ -360,6 +360,18 @@ function teamPlot(from, to, options, G, speed, direct, report) {
     member.key = maps.join(">");
     choices.set(member.key, maps);
   }
+  if (choices.size > 1) {
+    const center = { ...from, x: 0, y: 0 };
+    for (const member of members) {
+      center.x += member.from.x / members.length;
+      center.y += member.from.y / members.length;
+    }
+    const probe = computeRoute(center, to, { ...options, canStep: undefined, useTown: members.every(m => m.options.useTown) }, G);
+    if (probe) {
+      const maps = [from.map, ...probe.filter(s => s.transport).map(s => s.map)];
+      if (validCorridor(maps, from, to, G)) choices.set(maps.join(">"), maps);
+    }
+  }
   if (choices.size < 2 && !report) return direct;
   let best = direct, last = Infinity, total = Infinity;
   for (const [key, maps] of choices) {
@@ -382,6 +394,7 @@ function teamPlot(from, to, options, G, speed, direct, report) {
       total = sum;
       if (report) {
         report.seconds = slowest;
+        report.group = members.length > 1;
         report.slowest = slowIndex;
         report.reason = choices.size > 1 ? "fastest group arrival" : "shared route";
       }
@@ -404,6 +417,21 @@ function plotWithWaypoint(from, to, options, G, speed) {
 
 function fastestIndependentPlot(from, to, options, G, speed) {
   let best = computeRoute(from, to, options, G);
+  if (!best && G.maps[from.map] && !from.map.startsWith("zone_") && (!from.in || from.in === from.map)) {
+    const leave = options?.canLeave && LEAVE_MAPS.includes(from.map);
+    const map = leave ? "main" : from.map, spawn = G.maps[map]?.spawns?.[0];
+    if (!spawn?.every(Number.isFinite) || spawn.length < 2 || options?.avoidMaps?.includes(map) ||
+        (!leave && (!options?.useTown || !townAllowed(map, options, G) || Math.hypot(from.x-spawn[0],from.y-spawn[1]) < 1))) return null;
+    const start = { map, x: spawn[0], y: spawn[1] };
+    let routeMaps = options.routeMaps;
+    if (leave && routeMaps) {
+      if (routeMaps[1] !== map) return null;
+      routeMaps = routeMaps.slice(1);
+    }
+    const rest = map === to.map && start.x === to.x && start.y === to.y && (!routeMaps || routeMaps.length === 1) ? [] :
+      computeRoute(start, to, { ...options, routeMaps, canStep: undefined, useTown: false, canLeave: false }, G);
+    if (rest) return [{ ...start, ...(leave ? { leave: true, transport: true } : { town: true }) }, ...rest];
+  }
   if (!best) return null;
   let seconds = routeSeconds(best, from, speed, options);
   function consider(candidate) {

@@ -199,7 +199,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         const packet = data.toString();
         if (packet === "2") return viewer.send("3");
         if (packet === '42["pi:sleep"]') {
-          if (ready.delete(viewer)) asleep.set(viewer, mapName(snapshot[0]));
+          if (ready.delete(viewer) || waiting.delete(viewer)) asleep.set(viewer, mapName(snapshot[0]));
           return;
         }
         if (packet === '42["pi:wake"]') {
