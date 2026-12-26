@@ -925,12 +925,19 @@ function trioDangerousPacks(type) {
     return packHold.packs;
 }
 
-/** All members that are playing stand close together. Who is paused, resting or gone is not waited for. */
+/** Check the roster, since a missing heartbeat also removes a teammate from freshTeamStates. */
 function trioTogether() {
-    return freshTeamStates().every(function (state) {
-        if (state.name === character.name || state.scriptPaused || state.resting) return true;
-        var mate = trioVisiblePlayer(state.name) || state;
-        return !mate.rip && mate.map === character.map && distance(character, mate) <= PACK_HOLD_TOGETHER_PX;
+    var states = freshTeamStates();
+    return TEAM.every(function (name) {
+        if (name === character.name) return true;
+        var state = states.find(function (entry) { return entry.name === name; });
+        if (!state || state.rip || state.hp === 0 || (state.updatedAt && now() - state.updatedAt > 3000)) return false;
+        var healer = typeof CONFIG !== "undefined" && CONFIG.healer === name;
+        if (state.scriptPaused || state.resting) return !healer;
+        var mate = trioVisiblePlayer(name) || state;
+        var instance = mate.in ?? mate.instance ?? state.instance;
+        return !mate.rip && mate.hp !== 0 && mate.map === character.map && instance === character.in &&
+            distance(character, mate) <= (healer ? Math.min(150, mate.range || 150) : PACK_HOLD_TOGETHER_PX);
     });
 }
 
@@ -958,16 +965,22 @@ function trioPackHold(leader) {
     }
     if (characterIsUnderAttack()) return false;
     if (!trioLeads && leader.destination && leader.destination.map === leader.map && Math.hypot(leader.destination.x - leader.x, leader.destination.y - leader.y) < 60) return false;
-    var together = trioTogether();
-    if (together || packHold.since && now() - packHold.since > PACK_HOLD_MS) {
+    if (trioTogether()) {
         if (packHold.since) {
-            trioActivity("formation", together ? "The Trio is together; going in." : "The others did not come in time; going in.", together ? "success" : "warning");
+            trioActivity("formation", "The Trio is together; going in.", "success");
             lastTravelAt = 0;
             lastTravelDestination = null;
         }
         packHold.since = 0;
         packHold.cleared = true;
         return false;
+    }
+    if (trioLeads && packHold.since && now() - packHold.since > PACK_HOLD_MS &&
+        typeof monsterHuntSearchesSpawn === "function" && monsterHuntSearchesSpawn()) {
+        holdTrioPosition();
+        packHold.since = 0;
+        monsterHuntAbandon(monsterHuntState.handled, "the team could not regroup safely outside the pack", false);
+        return true;
     }
     if (!packHold.since) {
         packHold.since = now();

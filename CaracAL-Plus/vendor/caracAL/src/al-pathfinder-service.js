@@ -196,10 +196,17 @@ function computeSmartPlot(from, to, options, G) {
   if (Array.isArray(maps) && validCorridor(maps, from, to, G)) {
     const restricted = corridorSettings(options, maps, G);
     const aligned = plotWithWaypoint(from, to, restricted, G, speed);
-    if (aligned) return aligned;
-    const shortcut = viaShortcut(from, to, restricted, G, speed);
-    const free = shortcut && fastestIndependentPlot(from, to, { ...options, routeMaps: undefined, waypoint: undefined }, G, speed);
-    if (shortcut && (!free || routeSeconds(shortcut, from, speed) <= routeSeconds(free, from, speed) + SHORTCUT_PATIENCE_SECONDS)) return shortcut;
+    if (aligned && !maps.some((m, i) => i >= 2 && maps[i - 2] === m)) return aligned;
+    const shortcut = aligned || viaShortcut(from, to, restricted, G, speed);
+    options = { ...options, routeMaps: undefined, waypoint: undefined };
+    if (shortcut) {
+      const free = fastestIndependentPlot(from, to, options, G, speed);
+      if (!free) return shortcut;
+      const exit = maps[2] === from.map && shortcut.find(s => s.transport && s.map === from.map);
+      if (exit && Math.hypot(exit.x - from.x, exit.y - from.y) <= DOOR_REACH) return free;
+      return routeSeconds(shortcut, from, speed) <= routeSeconds(free, from, speed) + SHORTCUT_PATIENCE_SECONDS ? shortcut : free;
+    }
+  } else if (maps) {
     options = { ...options, routeMaps: undefined, waypoint: undefined };
   }
   const direct = plotWithWaypoint(from, to, options, G, speed);
