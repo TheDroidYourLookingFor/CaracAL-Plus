@@ -547,13 +547,13 @@ var STAND_REQUEST_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", 
 var STAND_STATUS_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "status", "droid_merchant_stand_status_v1");
 var standJobsLook = { at: 0, jobs: [] };
 
-/** What the user ordered in the Merchant Stand window and is not done yet: list (sell), buy, offer (item for item), gift, price or remove. */
+/** What the user ordered in the Merchant Stand window and is not done yet: list (sell), buy, offer (item for item), gift, sellto (bring it to a buyer), price or remove. */
 function standJobs() {
     if (now() - standJobsLook.at < 1000) return standJobsLook.jobs;
     var request = get(STAND_REQUEST_KEY), done = (get(STAND_STATUS_KEY) || {}).done || {};
     standJobsLook = { at: now(), jobs: (request && Array.isArray(request.jobs) ? request.jobs : []).filter(function (job) {
         return job && typeof job.id === "string" && !done[job.id] && now() - Number(job.at) < 24 * 3600 * 1000 && G.items[job.name] &&
-            (job.op === "remove" || (job.op === "offer" ? job.want && G.items[job.want.name] : job.op === "gift" || Number(job.price) >= 1));
+            (job.op === "remove" || (job.op === "offer" ? job.want && G.items[job.want.name] : job.op === "gift" || Number(job.price) >= 1 && (job.op !== "sellto" || job.buyer && job.region && job.server)));
     }) };
     return standJobsLook.jobs;
 }
@@ -582,7 +582,7 @@ function standJobHolds(item) {
     return standKept().some(function (piece) { return standJobMatches(piece, item); }) || standJobs().some(function (job) { return STAND_FROM_BAG[job.op] && standJobMatches(job, item); });
 }
 
-var STAND_FROM_BAG = { list: true, offer: true, gift: true };
+var STAND_FROM_BAG = { list: true, offer: true, gift: true, sellto: true };
 var STAND_WANTED_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "wanted", "droid_merchant_stand_wanted_v1");
 var standWantedLook = { at: 0, list: [] };
 
@@ -773,9 +773,103 @@ async function standJobRun(job, owner) {
     return listed + " x " + label + " listed for " + gold + " gold each.";
 }
 
+function standSaleHere(job) {
+    var here = merchantPontyServerCycleCurrentServer();
+    return !!here && here.region === job.region && here.id === job.server;
+}
+
+/** Finds the buyer of one order, at the place he was seen when he is not in sight. */
+async function standFindBuyer(job, owner) {
+    var find = function () {
+        return Object.values(parent.entities).find(function (player) { return player && player.type === "character" && player.name === job.buyer && player.map === character.map; });
+    };
+    if (!find() && job.map && job.map !== "bank") await merchantOperationAwait(merchantGo({ map: job.map, x: job.x, y: job.y }, { useTown: false }), owner);
+    for (var until = now() + 6000; !find() && now() < until;) await merchantOperationAwait(sleep(250), owner);
+    var player = find();
+    if (!player) throw new Error(job.buyer + " is not there any more");
+    if (!player.stand) throw new Error(job.buyer + " has closed the stand");
+    return player;
+}
+
+/** Sells to the buyer the user picked, never below the price of the order. When the buyer is short of gold, fewer are offered. */
+async function standSellTo(job, owner) {
+    var label = (G.items[job.name].name || job.name) + (Number(job.level) > 0 ? " +" + job.level : ""), left = Math.min(Math.max(1, Math.floor(Number(job.q) || 1)), standHeld(job)), sold = 0, earned = 0, most = Infinity;
+    if (!left) throw new Error("the item is neither in his bag nor in the bank");
+    var player = await standFindBuyer(job, owner);
+    for (var turn = 0; left > 0 && most > 0 && turn < 60; turn++) {
+        merchantOperationCheckpoint(owner);
+        var slot = Object.keys(player.slots || {}).filter(function (key) {
+            var order = player.slots[key];
+            return /^trade/.test(key) && order && order.b && order.name === job.name && itemLevel(order) === (Number(job.level) || 0) && Number(order.price) >= Number(job.price);
+        }).sort(function (a, b) { return player.slots[b].price - player.slots[a].price; })[0];
+        if (!slot) break;
+        if (distance(character, player) > 350) await merchantOperationAwait(merchantGo({ map: character.map, x: player.real_x || player.x, y: player.real_y || player.y }, { useTown: false }), owner);
+        var stack = character.items.reduce(function (best, item) { return standJobMatches(job, item) ? Math.max(best, itemQty(item)) : best; }, 0);
+        var price = Number(player.slots[slot].price), amount = Math.min(left, stack, itemQty(player.slots[slot]), most);
+        try {
+            await merchantAwait("Sale to a player", trade_sell(player, slot, amount), owner);
+            sold += amount;
+            earned += price * amount;
+            left -= amount;
+        } catch (error) {
+            merchantOperationCheckpoint(owner);
+            if (error && error.merchantInterrupted) throw error;
+            if (!error || error.reason !== "buyer_gold") { if (sold) break; throw error; }
+            most = Math.floor(amount / 2);
+        }
+        invalidateInventoryCaches();
+        await merchantOperationAwait(sleep(400), owner);
+    }
+    if (!sold) throw new Error(most === 0 ? job.buyer + " does not have the gold for even one" : job.buyer + " does not pay that price any more");
+    return "Sold " + sold + " x " + label + " to " + job.buyer + " for " + earned.toLocaleString("en-US") + " gold" + (left > 0 ? ", " + left + " were not taken" : "") + ".";
+}
+
+/** Closes sales that a trip could not finish, so that he does not set out for them again and again. */
+function standSaleGiveUp(startedAt, reason, everywhere) {
+    standJobs().filter(function (job) { return job.op === "sellto" && job.at <= startedAt && (everywhere || standSaleHere(job)); }).forEach(function (job) {
+        standJobDone(job, false, (G.items[job.name].name || job.name) + " for " + job.buyer + ": " + reason + ".");
+    });
+}
+
+/** Everything ordered for buyers on this server. What is not sold goes back into the bank. */
+async function standSaleStop(owner) {
+    for (var job of standJobs().filter(function (entry) { return entry.op === "sellto" && standSaleHere(entry); })) {
+        set(STAND_WANTED_KEY, (get(STAND_WANTED_KEY) || []).concat({ name: job.name, level: Number(job.level) || 0, gold: 0, seen: now() }));
+        standWantedLook.at = 0;
+        setMerchantStep("Selling to " + job.buyer);
+        try { standJobDone(job, true, await standSellTo(job, owner)); }
+        catch (error) {
+            merchantOperationCheckpoint(owner);
+            if (error && error.merchantInterrupted) throw error;
+            standJobDone(job, false, (G.items[job.name].name || job.name) + ": " + (error && (error.reason || error.message) || "it did not work") + ".");
+        }
+    }
+    if (typeof caracalPublishNow === "function") caracalPublishNow();
+}
+
+/** Fetches what was ordered for buyers, sells on this server and then travels to the others, by the same way as a Ponty sweep. */
+async function runStandSales(owner) {
+    var jobs = standJobs().filter(function (job) { return job.op === "sellto"; }), home = merchantPontyServerCycleHomeServer(), servers = [];
+    for (var job of jobs) {
+        try {
+            if (job.server === "PVP") throw new Error("he does not go to PVP servers with your things");
+            await standFetch(job, owner);
+            if (!standHeld(job)) throw new Error("the item is neither in his bag nor in the bank");
+            var target = { region: job.region, id: job.server };
+            if (!standSaleHere(job) && !servers.some(function (entry) { return merchantPontyServerCycleSameServer(entry, target); })) servers.push(target);
+        } catch (error) {
+            merchantOperationCheckpoint(owner);
+            if (error && error.merchantInterrupted) throw error;
+            standJobDone(job, false, (G.items[job.name].name || job.name) + ": " + (error && (error.reason || error.message) || "it did not work") + ".");
+        }
+    }
+    await standSaleStop(owner);
+    if (servers.length && home) merchantPontyServerCycleWrite({ version: MERCHANT_PONTY_SERVER_CYCLE_VERSION, phase: "switching", home: home, target: servers[0], servers: servers, index: 0, startedAt: now(), commandedAt: 0, manual: true, sale: true });
+}
+
 /** Works off the orders of the Merchant Stand window, one after the other. */
 async function runStandJobs() {
-    var owner = merchantOperationOwner(), jobs = standJobs().slice().sort(function (a, b) { return Number(a.op !== "remove") - Number(b.op !== "remove"); });
+    var owner = merchantOperationOwner(), jobs = standJobs().filter(function (job) { return job.op !== "sellto"; }).sort(function (a, b) { return Number(a.op !== "remove") - Number(b.op !== "remove"); });
     for (var job of jobs) {
         merchantOperationCheckpoint(owner);
         setMerchantStep("Merchant stand: " + (G.items[job.name].name || job.name));
@@ -786,6 +880,7 @@ async function runStandJobs() {
             standJobDone(job, false, (G.items[job.name].name || job.name) + ": " + (error && (error.reason || error.message) || "it did not work") + ".");
         }
     }
+    if (standJobs().some(function (job) { return job.op === "sellto"; })) await runStandSales(owner);
     mrt.standJobsRetryAt = now() + 1500;
     if (jobs.length && typeof caracalPublishNow === "function") caracalPublishNow();
 }

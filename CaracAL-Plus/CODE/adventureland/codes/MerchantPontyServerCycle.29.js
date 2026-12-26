@@ -204,7 +204,7 @@ async function merchantPontyServerCycleSwitch(state, target) {
     state.target = target;
     state.commandedAt = now();
     merchantPontyServerCycleWrite(state);
-    setMerchantStep("Changing to " + target.region + " " + target.id + " for Ponty");
+    setMerchantStep("Changing to " + target.region + " " + target.id + (state.sale ? " to sell to a player" : " for Ponty"));
     merchantCheckpoint();
     await closeStand();
     try {
@@ -236,6 +236,14 @@ async function runMerchantPontyServerCycle(options) {
     var current = merchantPontyServerCycleCurrentServer();
     if (state.phase === "returning") {
         if (merchantPontyServerCycleSameServer(current, state.home)) {
+            if (state.sale) {
+                merchantPontyServerCycleClear();
+                standSaleGiveUp(state.startedAt, "the trip did not get there", true);
+                mrt.forceBank = true;
+                merchantActivity("market", "Back home from the sales trip.", "success");
+                setMerchantStep("Returned home from the sales trip");
+                return false;
+            }
             var totals = typeof merchantPontyLogTotalsSince === "function" ? merchantPontyLogTotalsSince(state.startedAt) : null;
             merchantPontyServerCycleLog("Server sweep finished" + (state.reason ? " (" + state.reason + ")" : "") + ", back on the home server" +
                 (totals ? ": " + totals.servers + " server" + (totals.servers === 1 ? "" : "s") + " checked, " + totals.bought + " listing" +
@@ -271,15 +279,17 @@ async function runMerchantPontyServerCycle(options) {
         merchantPontyServerCycleWrite(state);
     }
 
-    setMerchantStep("Checking Ponty on " + current.region + " " + current.id);
+    setMerchantStep((state.sale ? "Selling on " : "Checking Ponty on ") + current.region + " " + current.id);
     try {
-        await doPonty({ force: true, source: state.manual ? "sweep (manual)" : "sweep" });
+        if (state.sale) await standSaleStop(merchantOperationOwner());
+        else await doPonty({ force: true, source: state.manual ? "sweep (manual)" : "sweep" });
     } catch (error) {
-        logError("Ponty server sweep on " + current.region + " " + current.id, error, "market");
-        merchantActivity("market", "Ponty check failed on " + current.region + " " + current.id + "; continuing the sweep.", "warning");
+        logError((state.sale ? "Sales trip on " : "Ponty server sweep on ") + current.region + " " + current.id, error, "market");
+        if (state.sale) standSaleGiveUp(state.startedAt, "the visit was broken off", false);
+        merchantActivity("market", (state.sale ? "The sale failed on " : "Ponty check failed on ") + current.region + " " + current.id + "; continuing the sweep.", "warning");
     }
 
-    if (MERCHANT_CONFIG.donation?.duringSweep && typeof merchantDonationDue === "function" && merchantDonationDue()) {
+    if (!state.sale && MERCHANT_CONFIG.donation?.duringSweep && typeof merchantDonationDue === "function" && merchantDonationDue()) {
         try {
             await runMerchantDonation(true);
         } catch (error) {

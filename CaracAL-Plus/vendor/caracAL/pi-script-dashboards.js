@@ -2414,6 +2414,7 @@
   function standJobText(job) {
     if (job.op === "buy") return "buying for " + formatNumber(job.price) + " each";
     if (job.op === "offer") return standWantText(job.want);
+    if (job.op === "sellto") return `for ${formatNumber(job.price)} each to ${job.buyer} on ${job.region} ${job.server}`;
     if (job.op === "gift") return `giveaway for ${job.minutes} minutes`;
     return formatNumber(job.price) + " each";
   }
@@ -2580,7 +2581,7 @@
     const known = Number(state.listingUpdatedAt || state.updatedAt) || 0, jobs = entry(STAND_REQUEST_KEY)?.value?.jobs;
     (Array.isArray(jobs) ? jobs : []).forEach((job) => {
       const answer = done.find((item) => item.id === job.id);
-      if (!job.slot && answer?.ok && answer.at > known) items.push({ slot: "trade?", name: job.name, level: job.level, p: job.p, q: job.q, price: job.price, side: job.op === "buy" ? "BUY" : "SELL", want: job.want, giveaway: job.op === "gift" ? job.minutes : null, fresh: true });
+      if (!job.slot && job.op !== "sellto" && answer?.ok && answer.at > known) items.push({ slot: "trade?", name: job.name, level: job.level, p: job.p, q: job.q, price: job.price, side: job.op === "buy" ? "BUY" : "SELL", want: job.want, giveaway: job.op === "gift" ? job.minutes : null, fresh: true });
     });
     const selling = items.filter((item) => item.side !== "BUY"), worth = selling.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity ?? item.q) || 1), 0), isOpen = state.stand === "Open", priced = items.some((item) => Number(item.price) > 0);
     gxSide(panel, gxPill(isOpen ? "Open" : "Closed", isOpen ? "green" : "red"), gxPill(items.length + " / " + slots + " slots"));
@@ -2588,7 +2589,7 @@
     top.append(make("div", { class: "gx-stats" }, gxStat("Asked for everything", marketGold(worth), "t-gold"), gxStat("Merrit's gift", priced ? isOpen ? "Ready" : "Stand is closed" : "Needs a priced listing", priced && isOpen ? "t-lime" : "t-red", "", true), gxStat("Place", state.map ? `${state.map} ${Math.round(state.x)}, ${Math.round(state.y)}` : "—", "", "", true)),
       gxTabs([["stand", `On the stand (${items.length})`], ["add", "Add items"]], standUi.tab, (tab) => { standUi.tab = gxTab["merchant-stand"] = tab; renderActive(panel); }));
     const news = open.filter((job) => !job.slot);
-    if (news.length) main.append(...news.map((job) => make("div", { class: "gx-item now st-item" }, gxPicture(job.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(job) + (job.q > 1 ? " × " + formatNumber(job.q) : "") }), make("small", { text: standJobText(job) + " · goes on the stand when the Merchant has fetched it and finished his job" })), gxButton("Cancel", () => void standCancel(panel, job.id), "small link"))));
+    if (news.length) main.append(...news.map((job) => make("div", { class: "gx-item now st-item" }, gxPicture(job.name, 32), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: marketLabel(job) + (job.q > 1 ? " × " + formatNumber(job.q) : "") }), make("small", { text: standJobText(job) + (job.op === "sellto" ? " · the Merchant brings it there after his current job" : " · goes on the stand when the Merchant has fetched it and finished his job") })), gxButton("Cancel", () => void standCancel(panel, job.id), "small link"))));
     if (done[0] && Date.now() - done[0].at < 600000) main.append(make("div", { class: "gx-strip" }, make("span", { class: done[0].ok ? "t-lime" : "t-red", text: done[0].ok ? "✓ " : "✕ " }), done[0].message));
     if (standUi.tab === "add") standAdd(top, main, panel);
     else standListings(main, panel, items, open);
@@ -2630,7 +2631,7 @@
       const key = marketKey(item);
       if (!groups.has(key)) groups.set(key, { key, name: item.name, level: Number(item.level) || 0, p: item.p || "", label: marketLabel(item), vendor: marketVendor(item), asks: [], bids: [] });
       groups.get(key)[item.side === "BUY" ? "bids" : "asks"].push({ price, quantity: Math.max(1, Number(item.quantity) || 1), seller: stand.name, server: marketServer(stand),
-        place: (stand.map || "?") + " " + stand.x + ", " + stand.y, slot: item.slot, rid: item.rid, seenAt: stand.seenAt || 0 });
+        place: (stand.map || "?") + " " + stand.x + ", " + stand.y, map: stand.map, x: stand.x, y: stand.y, region: stand.server?.region, realm: stand.server?.id, slot: item.slot, rid: item.rid, seenAt: stand.seenAt || 0 });
     }));
     groups.forEach((group) => {
       group.asks.sort((a, b) => a.price - b.price);
@@ -2713,9 +2714,16 @@
     if (usual.price && usual.ms > 6 * 36e5 && ask.price <= usual.price * 0.75) deals.push({ profit: 0, saving: 1 - ask.price / usual.price, text: Math.round((1 - ask.price / usual.price) * 100) + "% below usual", kind: "cheap" });
     return deals.sort((a, b) => b.profit - a.profit);
   }
+  /** Orders the Merchant to bring something to a buyer, on whatever server he is. Asks how many first. */
+  function marketSellTo(panel, group, offer, count) {
+    const most = Math.min(count, offer.quantity), answer = window.prompt(`Sell ${group.label} to ${offer.seller} on ${offer.server} for ${formatNumber(offer.price)} each.\nHow many? (up to ${formatNumber(most)}, ${marketGold(most * offer.price)} gold in all)\n\nThe Merchant takes them out of the bank, goes there, sells and comes back.`, String(most));
+    const quantity = Math.min(most, Math.floor(Number(answer) || 0));
+    if (quantity > 0) void standSend(panel, { op: "sellto", name: group.name, level: group.level, p: group.p, q: quantity, price: offer.price, buyer: offer.seller, region: offer.region, server: offer.realm, map: offer.map, x: offer.x, y: offer.y });
+  }
   function marketOffers(panel, group, side, count) {
     const table = make("div", { class: "mk-offers" });
     table.append(make("div", { class: "mk-offer-head" }, make("span", { text: "Price" }), make("span", { text: "Qty" }), make("span", { text: side === "bids" ? "Buyer" : "Seller" }), make("span", { text: "Location" }), make("span", { text: "" })));
+    const held = side === "bids" && count > 0 ? standStock().get(group.key) : null, stock = held ? held.bag + held.bank : 0;
     group[side].forEach((offer) => {
       const line = make("div", { class: "mk-offer" }, marketPrice(offer.price), make("span", { class: "mk-dim", text: formatNumber(offer.quantity) }),
         make("strong", { text: offer.seller }), make("span", { class: "mk-dim", text: offer.server + " · " + offer.place + (offer.seenAt ? " · seen " + Math.max(1, Math.round((Date.now() - offer.seenAt) / 60000)) + " min ago" : "") }));
@@ -2723,6 +2731,12 @@
         const quantity = Math.floor(Number(window.prompt("Quantity to buy", "1")) || 0);
         if (quantity > 0) sendMerchantAction(panel, "market", { operation: "buy", owner: offer.seller, ownerId: merchantMarketState.nearby.get(offer.seller), tradeSlot: offer.slot, rid: offer.rid, quantity });
       }, "primary"));
+      else if (side === "bids" && stock > 0 && offer.realm && offer.realm !== "PVP") {
+        const open = standOrders().open.some((job) => job.op === "sellto" && job.buyer === offer.seller && job.name === group.name);
+        const button = themedButton(open ? "ORDERED" : "SELL", () => marketSellTo(panel, group, offer, stock), "primary");
+        button.disabled = open;
+        line.append(button);
+      }
       else line.append(make("span", {}));
       table.append(line);
     });
@@ -2822,7 +2836,7 @@
       marketSelect("Sort", [["best", marketTab === "mine" ? "Most gold" : marketTab === "deals" ? "Best deal" : "Highest price"], ["low", marketTab === "mine" ? "Least gold" : marketTab === "deals" ? "Smallest deal" : "Lowest price"], ["name", "Name"]], marketSort, (next) => { marketSort = next; redraw(); }));
     if (!options.embedded) bar.append(themedButton("PRICE HISTORY", () => openDashboard("merchant-market-trends")));
     body.append(tabBar, bar);
-    body.append(make("div", { class: "mk-dim", text: { mine: "Players buying what is in your bank and bags, for more than a vendor pays.", deals: "Cheaper than a vendor or another player pays, or well below the usual price.", asks: "The cheapest offer for each item. Open a row for every seller.", bids: "The highest bid for each item. Open a row for every buyer.", trades: "Players who want an item instead of gold. What you can fill comes first. Your own trades go up in the Merchant Stand window." }[marketTab] }));
+    body.append(make("div", { class: "mk-dim", text: { mine: "Players buying what is in your bank and bags, for more than a vendor pays. Open a row and press SELL: the Merchant brings it to them, also on other servers. Not every buyer has the gold, he sells as many as they can pay.", deals: "Cheaper than a vendor or another player pays, or well below the usual price.", asks: "The cheapest offer for each item. Open a row for every seller.", bids: "The highest bid for each item. Open a row for every buyer.", trades: "Players who want an item instead of gold. What you can fill comes first. Your own trades go up in the Merchant Stand window." }[marketTab] }));
     if (marketTab === "trades") body.append(...trades.map(marketTradeRow));
     if (!found.length && !(marketTab === "trades" && trades.length)) body.append(make("div", { class: "m-stand-empty", text: query || server ? "Nothing matches this search." : "Nothing here right now." }));
     found.slice(0, merchantMarketLimit).forEach(({ group, count, sale, deals }) => {

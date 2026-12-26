@@ -77,10 +77,10 @@ function createPathGuard() {
   }
   return {
     stats, fail, unlocked,
-    /** The usual time of a Town cast or a door, once three were seen. */
+    /** The usual time of a Town cast or a door, once three were seen. A door also costs the moment until the next step starts. */
     seconds(kind) {
       const list = travelTimes[kind].slice().sort((a, b) => a - b);
-      return list.length < 3 ? undefined : list[list.length >> 1];
+      return list.length < 3 ? undefined : Math.max(kind === "door" ? .3 : 3, list[list.length >> 1]);
     },
     /** Keeps why the planner chose this route. The first plan of a trip is the one its time is compared with. */
     planned(report, peers) {
