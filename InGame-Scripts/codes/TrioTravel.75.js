@@ -852,7 +852,24 @@ function trioAlignRoute(leader) {
     var index = maps.indexOf(character.map);
     if (index < 0 || Math.hypot(smart.x - goal.x, smart.y - goal.y) > TRIO_FOLLOWER_RETARGET_PX) return;
     smart.flags.trioRoute = maps.slice(index);
+    var travel = leader.travelDiagnostics;
+    if (travel && travel.nativeMoving && !travel.transporting && !travel.town &&
+        leader.map === character.map && leader.instance === character.in &&
+        now() - travel.observedAt <= 3000 && typeof can_move_to === "function") {
+        for (var point of [travel.characterMoving && travel.activeMoveGoal, travel.nextWaypoint]) {
+            if (!point || point.town || point.transport || point.map !== character.map ||
+                !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+                Math.hypot(character.x - point.x, character.y - point.y) < 8 || !can_move_to(point.x, point.y)) continue;
+            smart.flags.trioWaypoint = {map: point.map, x: point.x, y: point.y, in: character.in, expires: travel.observedAt + 3000};
+            break;
+        }
+    }
     if (!smart.found || !Array.isArray(smart.plot)) return;
+    if (smart.flags.trioWaypoint && smart.plot[0] && smart.plot[0].town) {
+        smart.plot = [];
+        smart.searching = smart.found = false;
+        return;
+    }
     for (var step of smart.plot) {
         if (!step.transport || step.map === maps[++index]) continue;
         smart.plot = [];

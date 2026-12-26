@@ -207,7 +207,7 @@ ${indent}\ttry {
 ${indent}\t\tvar _alpfFrom = function (x, y) { return __caracalALPathfind(
 ${indent}\t\t\t{ map: character.map, in: character.in, x: x, y: y },
 ${indent}\t\t\t{ map: smart.map, in: smart.in, x: smart.x, y: smart.y },
-${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, targets: character.targets, unlocked: _guard.unlocked, routeMaps: smart.flags && smart.flags.trioRoute, getWithin: smart.edge, canLeave: true, canStep: typeof can_move_to === "function" ? can_move_to : null }
+${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, targets: character.targets, unlocked: _guard.unlocked, routeMaps: smart.flags && smart.flags.trioRoute, waypoint: smart.flags && smart.flags.trioWaypoint, getWithin: smart.edge, canLeave: true, canStep: typeof can_move_to === "function" ? can_move_to : null }
 ${indent}\t\t); };
 ${indent}\t\tvar _alpfWalks = function (x, y, step) { return step.town || step.transport || step.map !== character.map ||
 ${indent}\t\t\tcan_move({ map: character.map, x: x, y: y, going_x: step.x, going_y: step.y, base: character.base }); };
@@ -233,6 +233,8 @@ ${indent}\t\t\t}
 ${indent}\t\t}
 ${indent}\t\tif (_alpfPlot && _alpfPlot.length) {
 ${indent}\t\t\tsmart.plot = _alpfPlot;
+${indent}   if (_alpfPlot[0].town && smart.flags && smart.flags.trioRoute && code_settings.log_smart_move !== false)
+${indent}       console.log("Trio Town", character.map, character.real_x, character.real_y, character.speed, smart.map, smart.x, smart.y, !!smart.flags.trioWaypoint);
 ${indent}\t\t\tvar _alpfLast = _alpfPlot[_alpfPlot.length - 1];
 ${indent}\t\t\tif (_alpfLast.map === smart.map && (_alpfLast.x !== smart.x || _alpfLast.y !== smart.y) &&
 ${indent}\t\t\t\tcan_move({ map: smart.map, x: _alpfLast.x, y: _alpfLast.y, going_x: smart.x, going_y: smart.y, base: character.base })) {

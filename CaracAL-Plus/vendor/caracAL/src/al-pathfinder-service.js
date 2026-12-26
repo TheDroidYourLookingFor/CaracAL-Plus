@@ -168,6 +168,18 @@ function computeSmartPlot(from, to, options, G) {
   if (from.map !== to.map && LOCKED_MAPS.includes(to.map) && G.maps[to.map]?.mount &&
       !options?.unlocked?.[to.map]) return null;
   const speed = Number(options?.speed) > 0 ? Number(options.speed) : 50;
+  const direct = fastestIndependentPlot(from, to, options, G, speed);
+  const point = options?.waypoint;
+  if (!point || point.expires < Date.now() || point.map !== from.map || point.in !== from.in || from.map === to.map ||
+      !Number.isFinite(point.x) || !Number.isFinite(point.y) || !options.canStep?.(point.x, point.y) ||
+      (direct && !direct[0]?.town && direct[0]?.x === point.x && direct[0]?.y === point.y)) return direct;
+  const walk = computeRoute(point, to, { ...options, useTown: false, canStep: undefined }, G);
+  if (!walk?.length || walk.some(step => step.town)) return direct;
+  const shared = [{map:point.map, x:point.x, y:point.y}, ...walk];
+  return !direct || routeSeconds(shared, from, speed) <= routeSeconds(direct, from, speed) ? shared : direct;
+}
+
+function fastestIndependentPlot(from, to, options, G, speed) {
   let best = computeRoute(from, to, options, G);
   if (!best) return null;
   let seconds = routeSeconds(best, from, speed);

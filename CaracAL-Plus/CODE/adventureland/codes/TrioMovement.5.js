@@ -155,6 +155,13 @@ function trioLeaderMovementHandoff(leader) {
     var smartPathStillSearching = typeof smart !== "undefined" && smart && smart.moving &&
         !smart.found;
     var searchLimit = smartPathStillSearching && smart.map && smart.map !== character.map && !trioCaveUnderway() ? retryWindow * 2 : TRIO_PATH_SEARCH_MAX_MS;
+    if (smartPathStillSearching && searchLimit === retryWindow * 2 && smart.searching &&
+        smart.flags && typeof start === "number" && typeof queue !== "undefined" && Array.isArray(queue)) {
+        var flags = smart.flags;
+        if (start > (flags.trioCursor || 0) && start < queue.length) flags.trioAdvancedAt = timestamp;
+        flags.trioCursor = start;
+        if (timestamp - flags.trioAdvancedAt < retryWindow) searchLimit += retryWindow * 2;
+    }
     var pathSearchExpired = smartPathStillSearching && trioLeaderHandoffSearchAt > 0 &&
         timestamp - trioLeaderHandoffSearchAt >= searchLimit && timestamp - trioLeaderHandoffProgressAt >= retryWindow * 2;
     var routeBlocked = routeActive && !is_transporting(character) &&
