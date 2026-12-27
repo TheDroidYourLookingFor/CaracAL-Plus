@@ -313,13 +313,15 @@
   const MERCHANT_GATHERING_TOOL_ITEMS = new Set(["rod", "goldrod", "slimerod", "pickaxe", "goldpickaxe"]);
   const MERCHANT_OPERATIONAL_LOOT_PANEL_ITEMS = new Set(["hpot0", "hpot1", "mpot0", "mpot1", "scroll0", "scroll1", "scroll2", "cscroll0", "cscroll1", "cscroll2"]);
   let chosenPlan = "";
+  /** What the coordinator last wrote about the roles; its key has two parts, so entry() leaves it out. */
+  function rolesRecord() { const saved = parseJson(activeSnapshot?.entries?.["CaracAL.LoneWolf"]); return isObject(saved) ? saved : null; }
   /** Who has which role, as the server last said it: { name, event, trio, leader, wolf }. `name` is set while somebody plays as a Lone Wolf. */
   function teamRoles() {
-    const saved = entry("CaracAL.LoneWolf")?.value, known = isObject(saved) ? saved : {}, alone = Boolean(window.CARACAL_TEAM?.loneWolf);
+    const known = rolesRecord() || {}, alone = Boolean(window.CARACAL_TEAM?.loneWolf);
     return { name: known.name || null, event: known.event || null, trio: Array.isArray(known.trio) ? known.trio : alone ? [] : MEMBER_NAMES, leader: known.leader || (alone ? "" : LEADER_NAME), wolf: known.wolf || known.name || (alone ? LEADER_NAME : "") };
   }
   /** The role that is playing now. Settings belong to the role, so the same fighter can be a Lone Wolf and a member of the Trio. */
-  function playingPlan() { const roles = teamRoles(); return roles.name ? roles.event ? "trio" : "wolf" : isObject(entry("CaracAL.LoneWolf")?.value) || !window.CARACAL_TEAM?.loneWolf ? "trio" : "wolf"; }
+  function playingPlan() { const roles = teamRoles(); return roles.name ? roles.event ? "trio" : "wolf" : rolesRecord() || !window.CARACAL_TEAM?.loneWolf ? "trio" : "wolf"; }
   function huntPlan() { return chosenPlan || playingPlan(); }
   function planLeader() { const roles = teamRoles(); return (huntPlan() === "wolf" ? roles.wolf : roles.leader) || LEADER_NAME; }
   function planOwner() { return planLeader() + (huntPlan() === "wolf" ? ".LoneWolf" : ".Trio"); }
