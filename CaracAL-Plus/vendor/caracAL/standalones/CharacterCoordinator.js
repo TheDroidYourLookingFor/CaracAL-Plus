@@ -3497,6 +3497,11 @@ function read_trio_map_details(map_id) {
     }
   }
 
+  /** The fighters who come in for an event: those who played before Lone Wolf, or the whole team when everybody was switched off then. */
+  function wolf_crew(wolf) {
+    return wolf.running.length ? wolf.running : wolf.members.filter((name) => character_manage[name]);
+  }
+
   /** While Lone Wolf is on: with an event the team plays in the wolf's place on its home server, without one he goes on alone where he was. */
   async function swap_lone_wolf(event, home) {
     const wolf = pi_monitor_settings.lone_wolf;
@@ -3508,11 +3513,11 @@ function read_trio_map_details(map_id) {
       for (const name of fighters) await stop_character(name);
       if (event) {
         wolf.event = { kind: event, since: Date.now(), realm: (character_manage[merchant] || block).realm };
-        await start_team(merchant, wolf.members, wolf.running, home);
+        await start_team(merchant, wolf.members, wolf_crew(wolf), home);
       } else {
         const { realm } = wolf.event;
         delete wolf.event;
-        Object.assign(wolf, { members, running: fighters.length ? fighters : wolf.running });
+        Object.assign(wolf, { members, running: fighters.length && wolf.running.length ? fighters : wolf.running });
         await start_team(merchant, [wolf.name], [wolf.name], realm);
       }
     } finally {
@@ -3902,8 +3907,8 @@ function read_trio_map_details(map_id) {
   const wolf_tick = createWolfSchedule({
     wolf: () => pi_monitor_settings.lone_wolf || null,
     active: is_switched_on,
-    team: () => pi_monitor_settings.lone_wolf.running.length > 0,
-    held: () => pi_monitor_settings.lone_wolf.running.some((name) => character_manage[name]?.paused && !character_manage[name].stopped),
+    team: () => wolf_crew(pi_monitor_settings.lone_wolf).some((name) => name !== pi_monitor_settings.lone_wolf.name),
+    held: () => wolf_crew(pi_monitor_settings.lone_wolf).some((name) => character_manage[name]?.paused && !character_manage[name].stopped),
     leader: wolf_leader,
     states: () => wolf_team().map((name) => stored_json(name + ".Trio.state")),
     home: wolf_home,

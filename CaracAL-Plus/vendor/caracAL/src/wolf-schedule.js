@@ -88,7 +88,7 @@ function createWolfSchedule(ports, clock = Date.now) {
     if (wolf && !wolf.event) {
       const due = wanted.find(({ kind, at }) => at - now <= lead(kind));
       if (due && !ports.active(wolf.name)) note = `${wolf.name} is paused or stopped, so nobody is swapped`;
-      else if (due && !ports.team()) note = "No fighter of the team was playing before, so there is nobody to swap in";
+      else if (due && !ports.team()) note = "The team has nobody else to swap in";
       else if (due) swap = due.kind;
     } else if (wolf) {
       const { kind, since } = wolf.event, age = now - since;
