@@ -200,7 +200,7 @@ function rogueDamageOptions() {
     if (now() >= rogueSkillOptionsAt) {
         rogueSkillOptionsAt = now() + 3000;
         var leader = alTeam().leader;
-        var snapshot = leader && alStorageRead(alStorageKey(leader, "Trio", "sessionOptions"), null);
+        var snapshot = leader && (alStorageRead(alStorageKey(leader, alTeam().loneWolf ? "LoneWolf" : "Trio", "teamOptions"), null) || alStorageRead(alStorageKey(leader, "Trio", "sessionOptions"), null));
         rogueSkillOptions = Object.assign({}, snapshot?.classOptions?.rogue, snapshot?.characterOptions?.[character.name]);
     }
     return rogueSkillOptions;

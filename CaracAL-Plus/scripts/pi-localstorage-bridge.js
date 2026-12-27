@@ -9,7 +9,7 @@
   const POLL_INTERVAL_MS = 1500;
   const FLUSH_DELAY_MS = 120;
   const FULL_READ_MS = 120000;
-  const PROTECTED_SYNC_KEY = /^(?:[^.]+\.MerchantStand\.cart|CaracAL\.MarketTrends\.v1|[^.]+\.MerchantConfigUI\.(?:settings|lootRules)|cstore_droid_merchant_v[23]_settings_v1|cstore_droid_merchant_v3_loot_rules_v1_.+|[^.]+\.(?:Trio\.(?:sessionOptions|monsterHuntOptions)|Combat\.(?:monsterMode|autoTargetGoal|selectedMonster|interruptBossTypes|trainingStats|targetPerformance|monsterObservations|trainingGearSignature|autoPeakTarget))|cstore_droid_(?:monster_mode_v1|auto_target_goal_v1|selected_monster_v3|trio_interrupt_bosses_v1|training_stats_v3|target_performance_v1|monster_observations_v1|training_gear_signature_v1|auto_peak_target_v1))$/;
+  const PROTECTED_SYNC_KEY = /^(?:[^.]+\.(?:Trio|LoneWolf)\.(?:autoPeakTarget|autoTargetGoal|deathProtection|interruptBossTypes|monsterMode|monsterObservations|selectedMonster|targetPerformance|trainingStats|teamOptions|options|monsterHuntOptions|loneWolfSetup|tutorialProgress|trainingGearSignature)|[^.]+\.MerchantStand\.cart|CaracAL\.MarketTrends\.v1|[^.]+\.MerchantConfigUI\.(?:settings|lootRules)|cstore_droid_merchant_v[23]_settings_v1|cstore_droid_merchant_v3_loot_rules_v1_.+|[^.]+\.(?:Trio\.(?:sessionOptions|monsterHuntOptions)|Combat\.(?:monsterMode|autoTargetGoal|selectedMonster|interruptBossTypes|trainingStats|targetPerformance|monsterObservations|trainingGearSignature|autoPeakTarget))|cstore_droid_(?:monster_mode_v1|auto_target_goal_v1|selected_monster_v3|trio_interrupt_bosses_v1|training_stats_v3|target_performance_v1|monster_observations_v1|training_gear_signature_v1|auto_peak_target_v1))$/;
   const nativeStorage = {
     setItem: Storage.prototype.setItem,
     getItem: Storage.prototype.getItem,

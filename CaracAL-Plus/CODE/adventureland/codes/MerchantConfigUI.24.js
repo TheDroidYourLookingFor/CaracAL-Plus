@@ -328,7 +328,7 @@ function merchantV3StorageKeyIncluded(key) {
  * written back on import, so an old request cannot be replayed (server switch, dashboard action, gold transfer).
  */
 function merchantV3StorageKeyIsCommand(key) {
-    return /\.(dashboardControl|serverSwitch|serverSwitchAck|goldTransfer|settingsApplyRequest|controlRequest|inventoryControlRequest)$/.test(key) ||
+    return /\.(dashboardControl(?:Wolf)?|serverSwitch|serverSwitchAck|goldTransfer|settingsApplyRequest|controlRequest|inventoryControlRequest)$/.test(key) ||
         /^cstore_droid_(trio_server_switch|trio_dashboard_control|trio_server_ack|courier_gold_transfer|trio_runtime_control|trio_inventory_control|caracal_settings_apply)/.test(key);
 }
 

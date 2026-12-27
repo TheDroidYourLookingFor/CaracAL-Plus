@@ -312,7 +312,65 @@
   ]);
   const MERCHANT_GATHERING_TOOL_ITEMS = new Set(["rod", "goldrod", "slimerod", "pickaxe", "goldpickaxe"]);
   const MERCHANT_OPERATIONAL_LOOT_PANEL_ITEMS = new Set(["hpot0", "hpot1", "mpot0", "mpot1", "scroll0", "scroll1", "scroll2", "cscroll0", "cscroll1", "cscroll2"]);
-  const TRIO_CONTROL_KEY = MERCHANT_NAME + ".Trio.dashboardControl";
+  let chosenPlan = "";
+  /** Who has which role, as the server last said it: { name, event, trio, leader, wolf }. `name` is set while somebody plays as a Lone Wolf. */
+  function teamRoles() {
+    const saved = entry("CaracAL.LoneWolf")?.value, known = isObject(saved) ? saved : {}, alone = Boolean(window.CARACAL_TEAM?.loneWolf);
+    return { name: known.name || null, event: known.event || null, trio: Array.isArray(known.trio) ? known.trio : alone ? [] : MEMBER_NAMES, leader: known.leader || (alone ? "" : LEADER_NAME), wolf: known.wolf || known.name || (alone ? LEADER_NAME : "") };
+  }
+  /** The role that is playing now. Settings belong to the role, so the same fighter can be a Lone Wolf and a member of the Trio. */
+  function playingPlan() { const roles = teamRoles(); return roles.name ? roles.event ? "trio" : "wolf" : isObject(entry("CaracAL.LoneWolf")?.value) || !window.CARACAL_TEAM?.loneWolf ? "trio" : "wolf"; }
+  function huntPlan() { return chosenPlan || playingPlan(); }
+  function planLeader() { const roles = teamRoles(); return (huntPlan() === "wolf" ? roles.wolf : roles.leader) || LEADER_NAME; }
+  function planOwner() { return planLeader() + (huntPlan() === "wolf" ? ".LoneWolf" : ".Trio"); }
+  function planKey() { return MERCHANT_NAME + ".Trio.dashboardControl" + (huntPlan() === "wolf" ? "Wolf" : ""); }
+  function planIsLive() { return playingPlan() === huntPlan() && Date.now() - Number(stateFor(planLeader()).updatedAt || 0) < 60000; }
+  /** The settings of the chosen role: from its leader while it plays, else what it has saved. */
+  function planState() {
+    if (planIsLive()) return stateFor(planLeader());
+    const before = planLeader() + (huntPlan() === "wolf" ? "_LoneWolf." : "."), saved = (key, was) => (entry(planOwner() + "." + key) || entry(before + (was || "Combat." + key)))?.value, options = saved("teamOptions", "Trio.sessionOptions");
+    return { monsterMode: saved("monsterMode") || "auto", selectedMonster: saved("selectedMonster") || "", autoTargetGoal: saved("autoTargetGoal") || "exp", interruptBossTypes: saved("interruptBossTypes") || {},
+      sessionOptions: isObject(options) ? options : huntPlan() === "trio" ? stateFor(planLeader()).sessionOptions || {} : {}, updatedAt: 0 };
+  }
+  /** Saves settings for a role that is not playing. It uses them as soon as it does. */
+  async function savePlan(panel, type, payload) {
+    const owner = planOwner(), who = huntPlan() === "wolf" ? "The Lone Wolf" : "The Trio", set = {};
+    if (type === "hunt") {
+      const goal = /^auto_(.+)/.exec(payload.monsterMode || "")?.[1];
+      set[owner + ".monsterMode"] = goal ? "auto" : payload.monsterMode;
+      if (goal) set[owner + ".autoTargetGoal"] = goal; else set[owner + ".selectedMonster"] = payload.monsterMode;
+      if (payload.interruptBossTypes) set[owner + ".interruptBossTypes"] = payload.interruptBossTypes;
+    } else if (type === "options") {
+      const before = recentTrioRequest()?.options || {}, options = { ...before, ...payload.options };
+      ["classOptions", "characterOptions"].forEach((key) => { if (before[key] || payload.options[key]) options[key] = { ...before[key], ...payload.options[key] }; });
+      set[planKey()] = { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), type, options, requestedAt: Date.now(), source: "CaracAL+", waiting: true };
+    } else { statusNode(panel, who + " is not playing now.", true); return null; }
+    try {
+      await writeEntries(set);
+      statusNode(panel, "Saved. " + who + " uses this from the next time it plays.");
+      return { id: "saved" };
+    } catch (error) { statusNode(panel, error.message || "Could not save the settings.", true); return null; }
+    finally { settingsDirty = false; }
+  }
+  /** Chooses whose settings the hunt and option windows show. */
+  function planPicker(panel) {
+    const roles = teamRoles(), plan = huntPlan(), now = playingPlan(), bar = make("div", { class: "plan-bar", role: "group", "aria-label": "Whose settings" });
+    [["trio", "⚔️ Trio", roles.trio.join(", ") || "Nobody chosen"], ["wolf", "🐺 Lone Wolf", roles.wolf || "Nobody chosen"]].forEach(([id, label, names]) => {
+      const button = make("button", { type: "button", "aria-pressed": String(plan === id), disabled: id === "wolf" && !roles.wolf, "data-visitor-may": "" }, make("b", { text: label + (now === id ? " · playing" : "") }), make("small", { text: names }));
+      button.addEventListener("click", () => {
+        if (plan === id || unsavedIn(panel.dataset.piDashboardId) && !window.confirm("Show the other settings? Your unsaved changes here are lost.")) return;
+        chosenPlan = id;
+        forgetChanges(panel);
+        document.querySelectorAll("." + WINDOW_CLASS).forEach((other) => { if (other === panel || other.querySelector(".plan-bar") && !unsavedIn(other.dataset.piDashboardId)) renderActive(other); });
+        activeDashboard = panel.dataset.piDashboardId;
+      });
+      bar.append(button);
+    });
+    const edit = make("button", { type: "button", class: "plan-edit", title: "Choose who the Trio is and who the Lone Wolf is", text: "Edit team" });
+    edit.addEventListener("click", () => window.caracalTeamRoles?.(dashboardWindowZIndex));
+    bar.append(edit);
+    return bar;
+  }
   const TRIO_RUNTIME_KEY = MERCHANT_NAME + ".TrioRuntime.runtime";
   const TRIO_RUNTIME_STATUS_KEY = MERCHANT_NAME + ".TrioRuntime.status";
   const TRIO_RUNTIME_CONTROL_KEY = MERCHANT_NAME + ".TrioRuntime.controlRequest";
@@ -2085,6 +2143,7 @@
        #${WINDOW_ID} .stor-sides{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px 20px;margin-top:12px}#${WINDOW_ID} .stor-left{flex:0 0 auto;padding:11px 13px 13px;border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card)}#${WINDOW_ID} .stor-right{flex:1 1 320px;min-width:0}
        #${WINDOW_ID} .stor-title{margin-bottom:8px;font:700 14px/1.3 var(--gx-font);color:var(--gx-text)}#${WINDOW_ID} .stor-title select{font:13px var(--gx-font)}#${WINDOW_ID} .stor-banks{display:flex;flex-wrap:wrap;gap:4px 20px}#${WINDOW_ID} .stor-banks .pi-bank-tab{border-top:0}
        #${WINDOW_ID} .stor-char{margin-top:10px}#${WINDOW_ID} .stor-head{display:flex;align-items:center;gap:9px;font-size:13px}#${WINDOW_ID} .stor-head b{color:var(--gx-lime)}#${WINDOW_ID} .stor-head button{margin-left:auto}
+       #${WINDOW_ID} .plan-bar{display:flex;gap:8px;margin:0 0 12px}#${WINDOW_ID} .plan-bar>button{flex:1 1 0;min-width:0;display:grid;gap:1px;padding:8px 12px;border:1px solid var(--gx-line);border-radius:9px;background:var(--gx-card);color:var(--gx-text);font:13.5px/1.3 var(--gx-font);text-align:left;text-transform:none;letter-spacing:0;cursor:pointer}#${WINDOW_ID} .plan-bar>button[aria-pressed=true]{border-color:var(--gx-lime);background:var(--gx-tint)}#${WINDOW_ID} .plan-bar>button:disabled{opacity:.5;cursor:default}#${WINDOW_ID} .plan-bar small{overflow:hidden;color:var(--gx-dim);font-size:12px;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID} .plan-bar>.plan-edit{flex:none;align-content:center;font-weight:600}
        #${WINDOW_ID} .set-wrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:start}#${WINDOW_ID} .set-nav{position:sticky;top:0;display:grid;gap:9px;padding-right:14px;border-right:1px solid var(--gx-line);min-height:300px;align-content:start}
        #${WINDOW_ID} .set-find{box-sizing:border-box;width:100%;padding:8px 10px!important;border:1px solid var(--gx-edge);border-radius:7px;background:rgba(0,0,0,.25);color:var(--gx-text);font:13px/1.3 var(--gx-font)}#${WINDOW_ID} .set-list{display:grid;gap:2px}
        #${WINDOW_ID} .set-list>button{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--gx-text);font:500 13.5px/1.3 var(--gx-font);text-align:left;text-transform:none;letter-spacing:0;cursor:pointer}
@@ -4397,10 +4456,10 @@
     wrapper.append(grid);
     return wrapper;
   }
-  function recentTrioRequest() { const request = entry(TRIO_CONTROL_KEY)?.value; if (!isObject(request) || request.type !== "options" || !isObject(request.options)) return null; if (!Number.isFinite(Number(request.requestedAt)) || Date.now() - Number(request.requestedAt) > 10 * 60 * 1000) return null; return request; }
+  function recentTrioRequest() { const request = entry(planKey())?.value; if (!isObject(request) || request.type !== "options" || !isObject(request.options)) return null; if (!Number.isFinite(Number(request.requestedAt)) || Date.now() - Number(request.requestedAt) > 10 * 60 * 1000 && request.waiting !== true || request.handledAt && !planIsLive()) return null; return request; }
   function trioValues(state) { const values = Object.assign({}, TRIO_DEFAULTS, isObject(state?.sessionOptions) ? state.sessionOptions : {}); const request = recentTrioRequest(); if (request && Number(request.requestedAt) > Number(state?.updatedAt || 0)) Object.assign(values, request.options); return values; }
   function collectTrioValues(form, groups = TRIO_OPTION_GROUPS) { const values = {}; groups.forEach((group) => group.fields.forEach((field) => { const input = form.querySelector(`[data-option-key="${field.key}"]`); if (!input) return; if (field.type === "weapon") values[field.key] = input.value; else if (field.type === "boolean") values[field.key] = input.checked; else { const displayed = Number(input.value); values[field.key] = (Number.isFinite(displayed) ? Math.max(field.min, Math.min(field.max, displayed)) : Number(field.min)) * (field.factor || 1); if (field.integer) values[field.key] = Math.round(values[field.key]); } })); return values; }
-  function trioSharedValues() { const values = trioValues(stateFor(LEADER_NAME)); TRIO_PER_CLASS_KEYS.concat("classOptions", "characterOptions").forEach((key) => { delete values[key]; }); return values; }
+  function trioSharedValues() { const values = trioValues(planState()); TRIO_PER_CLASS_KEYS.concat("classOptions", "characterOptions").forEach((key) => { delete values[key]; }); return values; }
   /** One character's (or class's) own values: a pending request, else the character override, else the class record, else the common default. */
   function trioClassValues(state, ctype, charName = "") {
     const saved = isObject(state?.sessionOptions) ? state.sessionOptions : {}, request = recentTrioRequest();
@@ -4436,8 +4495,8 @@
     if (autoGoal) return (!state.monsterMode || state.monsterMode === "auto") && (state.autoTargetGoal || "exp") === autoGoal;
     return !mode || mode === state.monsterMode;
   }
-  function trioControlAcknowledgement(request) { const acknowledgement = entry(TRIO_CONTROL_KEY)?.value; return isObject(acknowledgement) && acknowledgement.id === request.id && Number(acknowledgement.handledAt) > 0 ? acknowledgement : null; }
-  function trioRequestApplied(request) { const acknowledgement = trioControlAcknowledgement(request); if (acknowledgement) return true; const state = stateFor(LEADER_NAME); if (!state || !state.updatedAt || Number(state.updatedAt) < Number(request.requestedAt || 0) - 2000) return false; if (request.type === "options") return trioOptionsMatch(request.options, state.sessionOptions); if (request.type === "hunt") { const expected = request.interruptBossTypes; const actual = state.interruptBossTypes || {}; return trioHuntModeMatches(request.monsterMode, state) && (expected === undefined || (Object.keys(expected).every((key) => !!actual[key] === !!expected[key]) && Object.keys(actual).every((key) => !!expected[key] === !!actual[key]))); } if (request.type === "resetAutoTier") return state.monsterMode === "auto"; return false; }
+  function trioControlAcknowledgement(request) { const acknowledgement = entry(planKey())?.value; return isObject(acknowledgement) && acknowledgement.id === request.id && Number(acknowledgement.handledAt) > 0 ? acknowledgement : null; }
+  function trioRequestApplied(request) { const acknowledgement = trioControlAcknowledgement(request); if (acknowledgement) return true; const state = planState(); if (!state || !state.updatedAt || Number(state.updatedAt) < Number(request.requestedAt || 0) - 2000) return false; if (request.type === "options") return trioOptionsMatch(request.options, state.sessionOptions); if (request.type === "hunt") { const expected = request.interruptBossTypes; const actual = state.interruptBossTypes || {}; return trioHuntModeMatches(request.monsterMode, state) && (expected === undefined || (Object.keys(expected).every((key) => !!actual[key] === !!expected[key]) && Object.keys(actual).every((key) => !!expected[key] === !!actual[key]))); } if (request.type === "resetAutoTier") return state.monsterMode === "auto"; return false; }
   function trioMonsterChoices(current) {
     const choices = [];
     const seen = new Set();
@@ -4476,7 +4535,7 @@
       return null;
     }
   }
-  async function sendTrioControl(panel, type, payload) { const request = Object.assign({}, payload, { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), type, requestedAt: Date.now(), source: "CaracAL+" }); settingsDirty = true; try { await writeEntries({ [TRIO_CONTROL_KEY]: request }); statusNode(panel, "Sent " + (type === "options" ? "session options" : type === "hunt" ? "hunt settings" : type === "regroup" ? "the regroup request" : "the auto-tier reset") + " to " + LEADER_NAME + "; waiting for its next shared heartbeat..."); const acknowledged = ["options", "hunt", "resetAutoTier", "regroup"].includes(type) ? await waitForTrioControl(request) : false; const result = trioControlAcknowledgement(request); if (result?.handlingStatus === "rejected") statusNode(panel, result.handlingMessage || LEADER_NAME + " rejected this Trio request.", true); else if (result?.handlingStatus === "queued") statusNode(panel, result.handlingMessage || LEADER_NAME + " queued this hunt change until the current target is finished."); else if (acknowledged) statusNode(panel, type === "regroup" ? result?.handlingMessage || "The Trio regroups." : type === "resetAutoTier" ? LEADER_NAME + " reset Auto Tier and published the new target state." : LEADER_NAME + " acknowledged and applied the Trio request."); else statusNode(panel, "Request remains saved, but no Warrior acknowledgment arrived within 90 seconds. Check its hunt status before retrying.", true); return request; } catch (error) { statusNode(panel, error.message || "Could not send Trio hunt settings.", true); return null; } finally { settingsDirty = false; } }
+  async function sendTrioControl(panel, type, payload) { if (!planIsLive()) return savePlan(panel, type, payload); const request = Object.assign({}, payload, { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), type, requestedAt: Date.now(), source: "CaracAL+" }); settingsDirty = true; try { await writeEntries({ [planKey()]: request }); statusNode(panel, "Sent " + (type === "options" ? "session options" : type === "hunt" ? "hunt settings" : type === "regroup" ? "the regroup request" : "the auto-tier reset") + " to " + planLeader() + "; waiting for its next shared heartbeat..."); const acknowledged = ["options", "hunt", "resetAutoTier", "regroup"].includes(type) ? await waitForTrioControl(request) : false; const result = trioControlAcknowledgement(request); if (result?.handlingStatus === "rejected") statusNode(panel, result.handlingMessage || planLeader() + " rejected this Trio request.", true); else if (result?.handlingStatus === "queued") statusNode(panel, result.handlingMessage || planLeader() + " queued this hunt change until the current target is finished."); else if (acknowledged) statusNode(panel, type === "regroup" ? result?.handlingMessage || "The Trio regroups." : type === "resetAutoTier" ? planLeader() + " reset Auto Tier and published the new target state." : planLeader() + " acknowledged and applied the Trio request."); else statusNode(panel, "Request remains saved, but no Warrior acknowledgment arrived within 90 seconds. Check its hunt status before retrying.", true); return request; } catch (error) { statusNode(panel, error.message || "Could not send Trio hunt settings.", true); return null; } finally { settingsDirty = false; } }
   async function sendTrioRuntimeControl(panel, action, name = "") {
     const request = { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), action, name, source: "CaracAL+", requestedAt: Date.now() };
     try {
@@ -4523,9 +4582,9 @@
     } catch (error) { statusNode(panel, error.message || "Could not send the Warrior server request.", true); }
   }
   function renderTrioOptions(content, panel) {
-    const warrior = stateFor(LEADER_NAME); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
+    const warrior = planState(); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
     form.addEventListener("submit", async (event) => { event.preventDefault(); try { statusNode(panel, "Sending Trio Options to Warrior..."); await sendTrioControl(panel, "options", { options: mergeTrioOptionValues(form, TRIO_SESSION_OPTION_GROUPS) }); } catch (error) { statusNode(panel, error.message, true); } });
-    form.append(make("div", { class: "pi-sub", text: "Shared by all Trio characters and applied immediately. Potions, retreat, multi-target attacks, server joining and maintenance are set in each class's own window under Hunt Dashboards. Cave, live events and monster hunts are on Trio Hunt." }));
+    form.append(planPicker(panel), make("div", { class: "pi-sub", text: "Shared by all Trio characters and applied immediately. Potions, retreat, multi-target attacks, server joining and maintenance are set in each class's own window under Hunt Dashboards. Cave, live events and monster hunts are on Trio Hunt." }));
     const pages = TRIO_SESSION_OPTION_GROUPS.map((group) => [group.tab || group.title, renderOptionGroup(group, values)]);
     form.append(...pages.map(([, page]) => page));
     const actions = make("section", { class: "pi-form-section" }, make("div", { class: "pi-form-title", text: "Actions" }));
@@ -4545,11 +4604,11 @@
   }
   function renderTrioClassOptions(content, panel, roleLabel, ctype, groups, description) {
     const targetChar = String(panel?._targetCharacterName || "").trim();
-    const warrior = stateFor(LEADER_NAME); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
+    const warrior = planState(); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
     const classGroups = trioClassGroups(ctype);
     /** A character keeps only what differs from his class, so later changes of the class still reach him. */
     const ownValues = (values) => {
-      const common = trioClassValues(stateFor(LEADER_NAME), ctype);
+      const common = trioClassValues(planState(), ctype);
       return Object.fromEntries(Object.entries(values).filter(([key, value]) => typeof value === "number" ? Math.abs(value - Number(common[key])) > 1e-6 : value !== common[key]));
     };
     const buildPayload = (classVals, groupVals) => (targetChar
@@ -4562,6 +4621,7 @@
         await sendTrioControl(panel, "options", { options: buildPayload(collectTrioValues(form, classGroups), mergeTrioOptionValues(form, groups)) });
       } catch (error) { statusNode(panel, error.message, true); }
     });
+    form.append(planPicker(panel));
     if (targetChar) form.append(make("div", { class: "pi-sub", text: "Only for " + targetChar + ". What you leave as it is follows the " + roleLabel + " settings." }));
     if (!targetChar) form.append(make("div", { class: "pi-sub", text: description }));
     const pages = [...groups.map((group) => [group.tab || group.title, renderOptionGroup(group, values)]), ...classGroups.map((group) => [group.tab || group.title, renderOptionGroup(group, trioClassValues(warrior, ctype, targetChar))])];
@@ -4631,7 +4691,7 @@
     return pill;
   }
   function renderTrioHunt(content, panel) {
-    const warrior = stateFor(LEADER_NAME), values = trioValues(warrior), current = first(warrior.monsterMode, warrior.selectedMonster, "auto"), ticked = isObject(warrior.interruptBossTypes) ? warrior.interruptBossTypes : {};
+    const warrior = planState(), values = trioValues(warrior), current = first(warrior.monsterMode, warrior.selectedMonster, "auto"), ticked = isObject(warrior.interruptBossTypes) ? warrior.interruptBossTypes : {};
     const beasts = new Map((trioGameData.bestiary || []).map((monster) => [monster.id, monster])), fighting = warrior.bossInterruptActive ? String(warrior.bossInterruptActive) : "";
     const form = make("form", { style: { display: "contents" } }), dirty = () => { settingsDirty = true; };
     form.addEventListener("input", dirty);
@@ -4669,7 +4729,7 @@
       button.addEventListener("click", () => openTrioHuntSubView(view));
       lists.append(button);
     });
-    const targetPage = make("div", { class: "ev-page" }, make("div", { class: "gx-h", text: "Grinding target" }), hero, target, make("div", { class: "gx-label", text: "The Trio farms this whenever no ticked boss is up." }), make("div", { class: "gx-h", text: "Find a target" }), lists);
+    const targetPage = make("div", { class: "ev-page" }, make("div", { class: "gx-h", text: "Grinding target" }), hero, target, make("div", { class: "gx-label", text: (huntPlan() === "wolf" ? planLeader() + " farms this alone" : "The Trio farms this") + " whenever no ticked boss is up." }), make("div", { class: "gx-h", text: "Find a target" }), lists);
 
     const check = (key, value, on) => make("input", { type: "checkbox", class: "gx-check", checked: Boolean(on), [key]: value });
     const chips = (bosses, event) => {
@@ -4692,7 +4752,7 @@
     const longest = makeInput(TRIO_HUNT_ACTIVITY_GROUPS[0].fields.find((field) => field.key === "monsterHuntMaxMs"), values.monsterHuntMaxMs), tokens = leoCraftStock(false).get("monstertoken+0") || 0;
     longest.className = "gx-input";
     longest.style.width = "70px";
-    const bossPage = make("div", { class: "ev-page" }, make("div", { class: "gx-label", text: "When a ticked boss appears, the Trio breaks off, kills it and returns to its target." }));
+    const bossPage = make("div", { class: "ev-page" }, make("div", { class: "gx-label", text: huntPlan() === "wolf" ? "When a ticked boss appears, the Lone Wolf breaks off and fights it alone. Bosses for the Trio are ticked under Trio." : "When a ticked boss appears, the Trio breaks off, kills it and returns to its target." }));
     const dungeonPage = make("div", { class: "ev-page" }, activity("Cave of Many Dreams", "dailyCave", "Run it every day", gxButton("Cave guide", () => window.caracalCaveGuide?.(dashboardWindowZIndex))),
       activity("Daisy's Monster Hunts", "monsterHuntsEnabled", "Take her hunts first", make("label", { class: "gx-line", title: "Longest hunt to take on (5 to 28 minutes)" }, "Up to", longest, "min"), gxButton("Hunt guide", () => window.caracalHuntGuide?.(dashboardWindowZIndex)), make("span", { class: "gx-label", title: "In the bank and the Merchant's bags. A Network Card costs 2,000 Monster Tokens at Daisy.", text: `Network Card: ${formatNumber(tokens)} of 2,000 tokens` })));
     const byLabel = (a, b) => String(a.label || a.type || "").localeCompare(String(b.label || b.type || "")), holiday = (tier) => Number(/holiday|seasonal/i.test(tier.label));
@@ -4707,6 +4767,7 @@
 
     const tabs = gxPages("gx-line-tabs", "trio-hunt", [["target", "Target", false, targetPage], ["bosses", "Bosses", false, bossPage], ["dungeons", "Dungeons & Hunts", false, dungeonPage]]), top = make("div", { class: "gx-top" });
     if (fighting) top.append(make("div", { class: "th-now" }, gxPicture(fighting, 34, { monster: true }), make("span", {}, "Fighting ", make("b", { text: monsterTitle(fighting) }), " now. The hunt goes on after the kill.")));
+    top.prepend(planPicker(panel));
     top.append(tabs.bar);
     form.append(top, make("div", { class: "gx-main" }, targetPage, bossPage, dungeonPage), make("div", { class: "gx-foot" }, make("span", { class: "gx-grow" }), gxButton("Close", () => panel.remove()), gxButton("Apply", () => form.requestSubmit(), "go")));
     tabs.show(gxTab["trio-hunt"] || "target");
@@ -4762,7 +4823,7 @@
     luck: "Luck %", gold: "Gold %", xp: "XP %", frequency: "Attack speed", crit: "Crit", evasion: "Evasion", reflection: "Reflection", dreturn: "Damage return", lifesteal: "Lifesteal", manasteal: "Manasteal", range: "Range", speed: "Speed", output: "Damage output", courage: "Courage",
     fzresistance: "Freeze resistance", stresistance: "Stun resistance", phresistance: "Phase resistance", pnresistance: "Poison resistance", firesistance: "Fire resistance" };
   function trioStatLabel(stat) { return TRIO_STAT_LABELS[stat] || stat; }
-  function trioTracktrixStat() { return trioValues(stateFor(LEADER_NAME)).tracktrixStat || "any"; }
+  function trioTracktrixStat() { return trioValues(planState()).tracktrixStat || "any"; }
   /** What kills have earned for good, per stat: { stat, have, max, left }. The account's best score counts for every character. Only monsters that can be hunted are listed as left. */
   function trioAchievementStats(bestiary, scores, huntable) {
     const stats = new Map();
@@ -4778,7 +4839,7 @@
   function renderTrioAchievements(body, panel, dataByType) {
     const record = entry("CaracAL.Tracktrix.v1")?.value, published = Array.isArray(record?.monsters) ? record.monsters : [], spawns = trioGameData.drops?.spawns || {};
     const scores = new Map(published.map((monster) => [monster.id, Math.max(Number(monster.score) || 0, Number(monster.maxScore) || 0)]));
-    const state = stateFor(LEADER_NAME), chosen = trioTracktrixStat(), hunting = state.monsterMode === "auto" && state.autoTargetGoal === "tracktrix";
+    const state = planState(), chosen = trioTracktrixStat(), hunting = state.monsterMode === "auto" && state.autoTargetGoal === "tracktrix";
     const choose = async (stat) => { if (await sendTrioControl(panel, "options", { options: { ...trioSharedValues(), tracktrixStat: stat } })) await sendTrioControl(panel, "hunt", { monsterMode: "auto_tracktrix" }); };
     body.append(make("div", { class: "pi-sub", text: "Kill milestones give permanent stats to every character on your account. HUNT sends the team after the safe monster that gives most of that stat for the time." }));
     if (!published.length) return void body.append(make("div", { class: "pi-muted", text: "Waiting for the Merchant to publish the kill scores (he needs a Tracktrix)." }));
@@ -4793,7 +4854,7 @@
   }
   function renderTrioHuntSub(content, panel) {
     const view = trioHuntSubView;
-    const warrior = stateFor(LEADER_NAME);
+    const warrior = planState();
     const current = first(warrior.monsterMode, warrior.selectedMonster, "auto");
     const body = make("div", { class: "pi-body" });
     const actions = make("div", { class: "pi-hunt-sub-actions" });
@@ -4898,7 +4959,7 @@
     return button;
   }
   function renderTrioHuntCatalog(content, panel) {
-    const warrior = stateFor(LEADER_NAME);
+    const warrior = planState();
     const current = first(warrior.monsterMode, warrior.selectedMonster, "auto");
     const autoGoal = warrior.autoTargetGoal || "exp";
     const isAuto = current === "auto";
@@ -7768,7 +7829,7 @@
       (/^cstore_[A-Za-z0-9_-]+$/.test(key) || /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(key));
   }
   function merchantConfigStorageKeyIsCommand(key) {
-    return /\.(dashboardControl|serverSwitch|serverSwitchAck|goldTransfer|settingsApplyRequest|controlRequest|inventoryControlRequest)$/.test(key) ||
+    return /\.(dashboardControl(?:Wolf)?|serverSwitch|serverSwitchAck|goldTransfer|settingsApplyRequest|controlRequest|inventoryControlRequest)$/.test(key) ||
       /^cstore_droid_(?:trio_server_switch|trio_dashboard_control|trio_server_ack|courier_gold_transfer|trio_runtime_control|trio_inventory_control|caracal_settings_apply)/.test(key);
   }
   function merchantConfigStorageExport() {
@@ -8568,8 +8629,8 @@
         make("section", {}, make("div", { class: "pi-stats-heading", text: "Loot" }), trioStatsTopList(summary.itemCounts, 10, itemNames)));
       body.append(lists);
     }
-    const training = entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? "_LoneWolf" : "") + ".Combat.trainingStats")?.value || {};
-    const performance = entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? "_LoneWolf" : "") + ".Combat.targetPerformance")?.value || {};
+    const training = (entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? ".LoneWolf." : ".Trio.") + "trainingStats") || entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? "_LoneWolf" : "") + ".Combat.trainingStats"))?.value || {};
+    const performance = (entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? ".LoneWolf." : ".Trio.") + "targetPerformance") || entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? "_LoneWolf" : "") + ".Combat.targetPerformance"))?.value || {};
     const warriorMode = stateFor(LEADER_NAME);
     const targetType = warriorMode.selectedMonster && warriorMode.selectedMonster !== "auto" ? warriorMode.selectedMonster : null;
     const targetName = targetType ? (trioGameData.monsters.find((monster) => monster.type === targetType)?.name || targetType) : "Auto target";
@@ -10323,12 +10384,12 @@
 
   const PARTY_AI_SHARED = ["pullPressureVeto", "allowPriestAbsorb", "enablePriestRevive", "enableWarcry", "joinLiveEvents", "grinchHop", "bossPvpServers", "witchCipher", "dailyCave", "monsterHuntsEnabled", "courierEnabled", "autoEquipCourierUpgrades", "minimumPullHpRatio", "healBelow", "minimumCombatMembers"];
   function renderPartyAiPanel(content, panel) {
-    const values = trioValues(stateFor(LEADER_NAME)), form = make("form", { class: "gx-main" }), fields = TRIO_OPTION_GROUPS.flatMap((group) => group.fields).filter((field, index, all) => PARTY_AI_SHARED.includes(field.key) && all.findIndex((other) => other.key === field.key) === index);
+    const values = trioValues(planState()), form = make("form", { class: "gx-main" }), fields = TRIO_OPTION_GROUPS.flatMap((group) => group.fields).filter((field, index, all) => PARTY_AI_SHARED.includes(field.key) && all.findIndex((other) => other.key === field.key) === index);
     const shared = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup({ title: "Whole team", fields }, values));
-    form.append(make("div", { class: "pi-sub", text: "The switches used most, in one place. Every number and the weapons are in the class windows." }), shared);
-    const classes = activeTrioTeam().map((member) => ({ name: member.name, ctype: stateFor(member.name).ctype })).filter((member) => member.ctype).map((member) => {
+    form.append(planPicker(panel), make("div", { class: "pi-sub", text: "The switches used most, in one place. Every number and the weapons are in the class windows." }), shared);
+    const classes = (huntPlan() === "wolf" ? [teamRoles().wolf] : teamRoles().trio).map((name) => ({ name, ctype: stateFor(name).ctype })).filter((member) => member.ctype).map((member) => {
       const group = { title: member.name, fields: trioClassGroups(member.ctype).flatMap((item) => item.fields).filter((field) => field.type === "boolean" && !["xpBooster", "luckBooster"].includes(field.key)) };
-      const own = trioClassValues(stateFor(LEADER_NAME), member.ctype), box = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup(group, own));
+      const own = trioClassValues(planState(), member.ctype), box = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup(group, own));
       form.append(box);
       return { ...member, group, own, box };
     });
@@ -10477,7 +10538,7 @@
     goal.addEventListener("change", () => { xpPlan.level = Math.min(120, Math.round(number(goal.value))); renderActive(panel); });
     const now = recentPerHour(trioStatsRecord(name), "xp"), time = (rate) => rate > 0 ? merchantDuration(need / rate * 3600000) : "—";
     body.append(gxLine(who, "from level " + level + " to", goal), panelTiles(panelTile("XP needed", compact(need)), panelTile("At today's pace", time(now), now === null ? "" : compact(now) + " XP/h, last 30 minutes"), panelTile("Until level " + (level + 1), now > 0 ? merchantDuration((number(state.max_xp) - number(state.xp)) / now * 3600000) : "—")));
-    const measured = Object.entries(entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? "_LoneWolf" : "") + ".Combat.targetPerformance")?.value || {}).filter(([, item]) => number(item.elapsedMs) >= 180000 && number(item.xp) > 0)
+    const measured = Object.entries((entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? ".LoneWolf." : ".Trio.") + "targetPerformance") || entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? "_LoneWolf" : "") + ".Combat.targetPerformance"))?.value || {}).filter(([, item]) => number(item.elapsedMs) >= 180000 && number(item.xp) > 0)
       .map(([type, item]) => ({ type, rate: item.xp / item.elapsedMs * 3600000, gold: item.gold / item.elapsedMs * 3600000, at: item.updatedAt })).sort((a, b) => b.rate - a.rate);
     const farm = new Set(trioGameData.monsters.map((monster) => monster.type)), table = panelCard("MEASURED BY THE WARRIOR");
     table.append(gxTable(["Monster", "XP / hour", "Time", "Gold / hour", "Measured"], measured.map((row) => [make("span", { style: { display: "flex", gap: "6px", alignItems: "center", color: farm.has(row.type) ? "" : "#c58cff" } }, gxPicture(row.type, 26, { monster: true }), monsterTitle(row.type)), compact(row.rate), time(row.rate), compact(row.gold), ago(row.at)]), "minmax(140px,1.4fr) 80px 90px 80px 110px"),

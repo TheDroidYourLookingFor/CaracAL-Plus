@@ -13703,6 +13703,52 @@
   }
   window.caracalLoneWolf = () => loneWolfOpen();
 
+  /** Chooses who the Trio is and who the Lone Wolf is. One fighter can be both. */
+  window.caracalTeamRoles = (above) => {
+    document.getElementById("caracal-team-roles")?.remove();
+    const panel = operationsMake("section", "clive-ui-settings clive-cave-guide"), head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), body = operationsMake("div", "clive-ui-body"), foot = operationsMake("div", "clive-ui-foot"), save = operationsMake("button", "clive-ui-btn", "Save team"), note = operationsMake("span");
+    panel.id = "caracal-team-roles";
+    close.type = save.type = "button";
+    close.title = "Close";
+    close.addEventListener("click", () => panel.remove());
+    head.append(operationsMake("strong", "", "Team roles"), close);
+    const state = wolfRecord() || {}, fighters = [...controlStates.values()].filter((entry) => entry.ctype && entry.ctype !== "merchant" && !entry.storage).sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+    const select = (label, chosen, empty) => {
+      const row = operationsMake("label", "clive-ui-row"), box = operationsMake("select");
+      box.style.cssText = "min-width:210px;padding:7px 9px;border:1px solid var(--clive-border-dim,#555);border-radius:7px;background:var(--clive-window,#10131b);color:inherit;font:inherit";
+      if (empty) box.append(new Option(empty, ""));
+      fighters.forEach((entry) => box.append(new Option(`${entry.name} · ${entry.ctype[0].toUpperCase()}${entry.ctype.slice(1)} · Lv.${entry.level}`, entry.name)));
+      box.value = chosen || "";
+      box.disabled = operationsViewOnly;
+      row.append(operationsMake("span", "clive-ui-label", label), box);
+      body.append(row);
+      return box;
+    };
+    body.append(operationsMake("div", "clive-ui-title", "Trio"));
+    const trio = [0, 1, 2].map((index) => select(`Fighter ${index + 1}`, state.trio?.[index], "Nobody"));
+    body.append(operationsMake("div", "clive-cave-line", "A Warrior leads. Without one, the first fighter leads."), operationsMake("div", "clive-ui-title", "Lone Wolf"));
+    const wolf = select("Plays alone", state.wolf, "Nobody");
+    body.append(operationsMake("div", "clive-cave-line", "The same fighter can be in the Trio and be the Lone Wolf. The Trio and the Lone Wolf each keep their own target, bosses and options. Start or end Lone Wolf with 🐺 in Controls."));
+    note.setAttribute("role", "status");
+    save.disabled = operationsViewOnly;
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      note.textContent = "Saving…";
+      try {
+        const response = await fetch("/pi-control/team-roles", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json; charset=utf-8" }, body: JSON.stringify({ trio: trio.map((box) => box.value).filter(Boolean), wolf: wolf.value }) });
+        const answer = await response.json().catch(() => ({}));
+        if (!response.ok || !answer.ok) throw new Error(answer.error || "The server did not accept the team");
+        note.textContent = "Saved.";
+      } catch (error) { note.textContent = error.message; }
+      save.disabled = false;
+    });
+    foot.append(note, save);
+    panel.append(head, body, foot);
+    document.body.append(panel);
+    resizableWindow(panel, head, "caracal-window-team-roles");
+    if (above) panel.style.zIndex = String(Number(above) + 1);
+  };
+
   function caveGuideOpen() {
     const open = document.getElementById("caracal-cave-guide");
     if (open) { open.remove(); return; }
@@ -14045,7 +14091,7 @@
     return [
       ["Trio Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
         dash("trio-timeline", "Session & Loot"), dash("trio-warrior-options", "Warrior Options"), dash("trio-priest-options", "Priest Options"), dash("trio-ranger-options", "Ranger Options"), dash("trio-rogue-options", "Rogue Options"),
-        dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf", "🐺", () => window.caracalLoneWolf()], dash("trio-log", "Trio Activity")]],
+        dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf", "🐺", () => window.caracalLoneWolf()], ["team-roles", "Team Roles", "👥", () => window.caracalTeamRoles()], dash("trio-log", "Trio Activity")]],
       ["Merchant Hub", "🏪", [dash("merchant-dashboard", "Overview"), dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
         dash("merchant-deliver", "Deliver"), dash("merchant-config", "Merchant Settings"), ["merchant-stand", "Merchant Stand", "🛒", null], dash("merchant-log", "Merchant Activity")]],
       ["Economy", "🪙", [["ledger", "Ledger", "📒", modal(() => { operationsLiveLedgerModalOpen = true; })], ["merchant-market", "Player Market", "🛍️", null], ["merchant-market-trends", "Market Trends", "📈", null],
@@ -14237,6 +14283,10 @@
     if (open && focus) document.querySelector("#caracal-command-drawer .cd-find input")?.focus();
   }
 
+  /** "Logging in…" and the like for the drawer. */
+  function commandMoving(state) {
+    return liveJoining(state).replace(/^./, (letter) => letter.toUpperCase());
+  }
   function commandRow(snap, state) {
     const name = snap?.name || state.name, role = String(state?.ctype || snap?.ctype || snap?.role || "").toLowerCase(), off = Boolean(state?.paused || state?.stopped), manual = liveClients.has(name);
     const row = operationsMake("div", `cd-row clive-char-ctrl-row${liveCardDragged === name ? " is-dragged" : ""}`), grip = operationsMake("span", "clive-row-grip", snap ? "⠿" : ""), text = operationsMake("div"), head = operationsMake("div", "cd-name"), keys = operationsMake("div", "cd-keys");
@@ -14246,7 +14296,7 @@
     head.append(operationsMake("strong", "", name), operationsMake("em", "", `Lv.${snap?.level || state?.level || "?"}`));
     const status = operationsMake("span", "cd-state");
     status.dataset.stateOf = name;
-    status.textContent = manual ? "You play" : snap ? String(snap.status || "Idle").split("|")[0].trim() : state.stopped ? "Stopped" : state.paused ? "Paused" : "Offline";
+    status.textContent = liveJoining(state) ? commandMoving(state) : manual ? "You play" : snap ? String(snap.status || "Idle").split("|")[0].trim() : state.stopped ? "Stopped" : state.paused ? "Paused" : "Offline";
     text.append(head, status);
     const locked = operationsViewOnly, wolf = makeLoneWolfButton(name, role), storage = Boolean(state?.storage), wolfHolds = Boolean(loneWolfName) && !wolfRecord()?.event && role !== "merchant" && name !== loneWolfName;
     const play = commandButton("", manual ? `Return ${name} to CaracAL+` : `Play ${name} yourself`, (button) => { if (manual) return void liveClientReturn(name, button); if (window.innerWidth < 1000) commandDrawer(false); void liveClientOpen(name); }, manual ? "Return" : "Manual");
@@ -14286,7 +14336,8 @@
   /** Redraws only what changed, so an open menu, the search and the scroll place stay. */
   function commandDrawerPaint(drawer, snapshots) {
     const body = drawer.querySelector(".cd-body"), panels = commandPanels(), pins = commandPins();
-    const others = [...controlStates.values()].filter((state) => !snapshots.some((snap) => snap.name === state.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const absent = [...controlStates.values()].filter((state) => !snapshots.some((snap) => snap.name === state.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const moving = absent.filter((state) => liveJoining(state)), others = absent.filter((state) => !liveJoining(state));
     if (commandHud.query.trim()) {
       const people = [...snapshots.map((snap) => ({ id: "who-" + snap.name, label: snap.name, icon: "👤", space: "Watch", run: () => { livePin(snap.name); operationsRequestLiveRender(); } }))];
       const found = commandSearch(commandHud.query, [...panels, ...people, ...commandActions(snapshots)]), key = JSON.stringify([commandHud.query, commandHud.picked, found.map((entry) => entry.id)]);
@@ -14300,10 +14351,10 @@
       return;
     }
     const key = JSON.stringify([pins, commandHud.pinning, commandHud.space, commandHud.menu, commandHud.others, liveCardDragged, operationsViewOnly, loneWolfName, wolfRecord()?.event, [...liveClients.keys()],
-      snapshots.map((snap) => [snap.name, snap.level]), [...controlStates.values()].map((state) => [state.name, state.paused, state.stopped, state.storage, state.running])]);
+      snapshots.map((snap) => [snap.name, snap.level]), moving.map((state) => commandMoving(state)), [...controlStates.values()].map((state) => [state.name, state.paused, state.stopped, state.storage, state.running])]);
     if (commandHud.keys.body === key) {
       snapshots.forEach((snap) => {
-        const node = body.querySelector(`[data-state-of="${CSS.escape(snap.name)}"]`), text = liveClients.has(snap.name) ? "You play" : String(snap.status || "Idle").split("|")[0].trim();
+        const node = body.querySelector(`[data-state-of="${CSS.escape(snap.name)}"]`), text = commandMoving(controlStates.get(snap.name)) || (liveClients.has(snap.name) ? "You play" : String(snap.status || "Idle").split("|")[0].trim());
         if (node && node.textContent !== text) node.textContent = text;
       });
       return;
@@ -14322,6 +14373,7 @@
     if (!commandHud.pinning) {
       head(`Active team (${snapshots.length})`);
       snapshots.forEach((snap) => parts.push(commandRow(snap, controlStates.get(snap.name))));
+      moving.forEach((state) => parts.push(commandRow(null, state)));
       if (others.length) {
         head("Other characters", commandButton("cd-tile", "", () => { commandHud.others = !commandHud.others; commandHudRefresh(); }, commandHud.others ? "Hide" : `Show ${others.length}`));
         if (commandHud.others) others.forEach((state) => parts.push(commandRow(null, state)));
@@ -14959,8 +15011,20 @@
     return Boolean(state && (state.stopped || (state.enabled === false && !state.paused)));
   }
 
-  /** What a character who is switched on but not in the game yet is doing, or "". */
+  const liveLeavingSince = (() => { try { return new Map(Object.entries(JSON.parse(sessionStorage.getItem("caracal-leaving") || "{}"))); } catch (_) { return new Map(); } })();
+  const isSwitchedOn = (state) => Boolean(state && !state.stopped && !state.paused && state.enabled !== false);
+  /** Notes who comes and who goes between two reports of the server. */
+  function noteLeaving(before, state) {
+    if (isSwitchedOn(state)) liveLeavingSince.delete(state.name);
+    else if (isSwitchedOn(before) && !liveClients.has(state.name) && !liveClientsStarting.has(state.name)) liveLeavingSince.set(state.name, Date.now());
+    else return;
+    try { sessionStorage.setItem("caracal-leaving", JSON.stringify(Object.fromEntries(liveLeavingSince))); } catch (_) {}
+    operationsRequestLiveRender();
+  }
+
+  /** What a character who is on the way into the game or out of it is doing, or "". */
   function liveJoining(state) {
+    if (state && !isSwitchedOn(state) && Date.now() - (liveLeavingSince.get(state.name) || 0) < 9000) return "logging out\u2026";
     if (!state || state.stopped || state.paused || state.enabled === false || state.connected !== false || liveClients.has(state.name)) return "";
     return state.switching ? "switching to " + String(state.realm || "").replace(/^(US|EU|ASIA)(?=.)/, "$1 ") + "\u2026" : "logging in\u2026";
   }
@@ -14985,6 +15049,7 @@
     document.documentElement.dataset.caracalLiveTheme = operationsLiveTheme;
     snapshots = liveListed(snapshots);
     snapshots.forEach((snap) => liveSeen.set(snap.name, { snap, at: Date.now() }));
+    snapshots = snapshots.filter((snap) => !liveSwitchedOff(snap.name) || liveJoining(controlStates.get(snap.name)) || snapshots.length === 1);
     const away = Array.from(liveSeen.values()).filter(({ snap, at }) => Date.now() - at < 60000 && !liveSwitchedOff(snap.name) && !snapshots.some((s) => s.name === snap.name));
     snapshots = snapshots.concat(away.map(({ snap }) => snap));
     snapshots.forEach((snap) => { if (!liveCardOrder.includes(snap.name)) liveCardOrder.push(snap.name); });
@@ -16322,6 +16387,7 @@
         if (groupKey === "Trio") {
           items.push({ id: "cave-guide", label: "Cave of Many Dreams guide", shortLabel: "Cave Guide", icon: "🕳️", open: () => window.caracalCaveGuide() },
             { id: "lone-wolf", label: "Lone Wolf and its events", shortLabel: "Lone Wolf", icon: "🐺", open: () => window.caracalLoneWolf() },
+            { id: "team-roles", label: "Who the Trio is and who the Lone Wolf is", shortLabel: "Team Roles", icon: "👥", open: () => window.caracalTeamRoles() },
             { id: "hunt-guide", label: "Daisy's Monster Hunts guide", shortLabel: "Hunt Guide", icon: "📋", open: () => window.caracalHuntGuide() },
             { id: "witch-guide", label: "Witch's Cipher guide", shortLabel: "Witch Guide", icon: "🧙", open: () => witchGuideOpen(true) });
         }
@@ -16737,10 +16803,14 @@
     }
   }
 
-  /** Every window is built for the team the page was opened with, so after a swap the page loads itself again, at most once in 20 seconds. */
+  let teamChangedAt = 0;
+
+  /** Every window is built for the team the page was opened with, so after a swap the page loads itself again, at most once in 20 seconds and not before everybody is in the game. */
   function reloadForNewTeam(members) {
     const own = window.CARACAL_TEAM?.members;
-    if (!Array.isArray(members) || !Array.isArray(own) || [...members].sort().join() === [...own].sort().join()) return false;
+    if (!Array.isArray(members) || !Array.isArray(own) || [...members].sort().join() === [...own].sort().join()) { teamChangedAt = 0; return false; }
+    teamChangedAt = teamChangedAt || Date.now();
+    if (Date.now() - teamChangedAt < 45000 && [...controlStates.values()].some((state) => liveJoining(state))) return false;
     try {
       if (Date.now() - Number(sessionStorage.getItem("caracal-team-reload")) < 20000) return false;
       sessionStorage.setItem("caracal-team-reload", String(Date.now()));
@@ -16794,10 +16864,13 @@
       if (!response.ok) return;
       const payload = await response.json();
       loneWolfName = payload.loneWolf || null;
-      reloadForNewTeam(payload.team);
       (payload.characters || []).forEach((state) => {
-        if (state && state.name) controlStates.set(state.name, state);
+        if (!state || !state.name) return;
+        const before = controlStates.get(state.name);
+        controlStates.set(state.name, state);
+        noteLeaving(before, state);
       });
+      reloadForNewTeam(payload.team);
       document.querySelectorAll("[" + CHARACTER_CONTROL_ATTR + "]").forEach(updateCharacterControlButton);
       document.querySelectorAll("[" + CHARACTER_STOP_ATTR + "]").forEach(updateCharacterStopButton);
       renderCharacterControls();
@@ -17877,7 +17950,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-169";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-170";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

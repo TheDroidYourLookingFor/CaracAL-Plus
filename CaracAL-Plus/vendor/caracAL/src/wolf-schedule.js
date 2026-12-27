@@ -87,7 +87,7 @@ function createWolfSchedule(ports, clock = Date.now) {
 
   function record(next, now) {
     const wolf = ports.wolf(), leader = ports.leader(), picks = ports.picks(), times = Object.fromEntries(next.map((entry) => [entry.kind, entry]));
-    return { name: wolf?.name || null, event: wolf?.event?.kind || null, note, lead: LEAD_HOME / MINUTE, grinchLead: LEAD.grinch / MINUTE,
+    return { name: wolf?.name || null, event: wolf?.event?.kind || null, ...ports.roles?.(), note, lead: LEAD_HOME / MINUTE, grinchLead: LEAD.grinch / MINUTE,
       events: Object.entries(EVENTS).filter(([kind]) => !SEASONAL.includes(kind) || times[kind]).map(([kind, name]) => ({ kind, name, on: picks.includes(kind),
         hunted: hunts(kind, leader), at: times[kind] ? times[kind].at <= now ? 0 : Math.round(times[kind].at / 10000) * 10000 : null, place: times[kind]?.place || null })) };
   }

@@ -772,10 +772,10 @@ function looseAndDying(entity, multiplier) {
 }
 
 /** A weak monster of any kind that dies in a few hits and hardly hurts. */
-function harmlessBystander(entity) {
+function harmlessBystander(entity, hits) {
     var definition = G.monsters[entity.mtype] || {};
     return !definition.cooperative && !definition.special && !hurtsItself(character, entity) && (entity.attack || definition.attack || 0) * (entity.frequency || definition.frequency || 1) < character.max_hp * 0.01 &&
-        (entity.hp || 0) <= (character.attack || 0) * 4;
+        (entity.hp || 0) <= (character.attack || 0) * (hits || 4);
 }
 
 var clearingBystander = null;
@@ -787,9 +787,9 @@ function clearBystanders(target) {
     for (var i = 0; i < entities.length; i++) {
         var entity = entities[i];
         if (!entity || entity.type !== "monster" || entity.dead || !entity.visible || trioSeasonalHold(entity) ||
-            (CONFIG.neverAttackMonsterTypes || []).indexOf(entity.mtype) !== -1 || !harmlessBystander(entity)) continue;
+            (CONFIG.neverAttackMonsterTypes || []).indexOf(entity.mtype) !== -1 || !harmlessBystander(entity, now() - trioFillAt < 1000 ? TRIO_FILL_HITS : 4)) continue;
         var bites = !!entity.target && isCurrentPartyMember(entity.target);
-        if (!bites && (target || entity.target) || !trioMayFight(entity) || !can_attack(entity)) continue;
+        if (!bites && (target || entity.target || now() - trioFillAt < 1000 && !trioSameField(entity, findTrainingDestination(selectedMonster))) || !trioMayFight(entity) || !can_attack(entity)) continue;
         var score = distance(character, entity) + (bites ? 0 : 10000);
         if (score < bestScore) { best = entity; bestScore = score; }
     }
@@ -799,6 +799,17 @@ function clearBystanders(target) {
 }
 
 var trioFillAt = 0;
+var TRIO_FILL_HITS = 20;
+
+/** Whether this kind lives in the same field as the hunted monster. Neighbours from the next field are left alone. */
+function trioSameField(entity, field) {
+    var edge = field && field.boundary, x = edge ? (edge[0] + edge[2]) / 2 : field && field.x, y = edge ? (edge[1] + edge[3]) / 2 : field && field.y;
+    return !!field && ((G.maps[field.map] || {}).monsters || []).some(function (pack) {
+        return pack.type === entity.mtype && (pack.boundaries || (pack.boundary ? [[field.map].concat(pack.boundary)] : [])).some(function (area) {
+            return area[0] === field.map && x >= area[1] && y >= area[2] && x <= area[3] && y <= area[4];
+        });
+    });
+}
 
 /**
  * A fighter who plays alone does not stand still while the hunted monster is on its way back: he walks to the nearest weak
@@ -817,7 +828,7 @@ function trioFillWait() {
     }
     trioVisibleEntities().forEach(function (entity) {
         if (!entity || entity.type !== "monster" || entity.dead || !entity.visible || trioSeasonalHold(entity) || !trioMayFight(entity) ||
-            (CONFIG.neverAttackMonsterTypes || []).indexOf(entity.mtype) !== -1 || !harmlessBystander(entity) ||
+            (CONFIG.neverAttackMonsterTypes || []).indexOf(entity.mtype) !== -1 || !harmlessBystander(entity, TRIO_FILL_HITS) || !trioSameField(entity, field) ||
             entity.x < edge[0] - 60 || entity.x > edge[2] + 60 || entity.y < edge[1] - 60 || entity.y > edge[3] + 60) return;
         var away = distance(character, entity);
         if (away < nearest) { near = entity; nearest = away; }

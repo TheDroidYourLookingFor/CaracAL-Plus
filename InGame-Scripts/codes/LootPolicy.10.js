@@ -84,7 +84,7 @@ var MERCHANT_TRIO_RUNTIME_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "TrioRunt
 
 var MERCHANT_TRIO_STATE_LEGACY_PREFIX = "droid_trio_state_v2_";
 
-var MERCHANT_TRIO_DASHBOARD_CONTROL_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "Trio", "dashboardControl", "droid_trio_dashboard_control_v1");
+var MERCHANT_TRIO_DASHBOARD_CONTROL_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "Trio", alTeam().loneWolf ? "dashboardControlWolf" : "dashboardControl", "droid_trio_dashboard_control_v1");
 
 var MERCHANT_TRIO_METRICS_STATE_LEGACY_PREFIX = "droid_trio_metrics_state_v1_";
 

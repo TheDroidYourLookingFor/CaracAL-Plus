@@ -996,14 +996,14 @@ function applyMerchantDashboardControl() {
     var timestamp = now();
     if (typeof request.requestedAt !== "number" || !Number.isFinite(request.requestedAt) ||
         request.requestedAt <= 0 || request.requestedAt > timestamp ||
-        timestamp - request.requestedAt > 10 * 60 * 1000) return;
+        timestamp - request.requestedAt > 10 * 60 * 1000 && request.waiting !== true) return;
     if (["options", "hunt", "resetAutoTier", "metrics", "regroup"].indexOf(request.type) === -1) return;
     if (request.type === "options" && request.options !== undefined &&
         (!request.options || typeof request.options !== "object" || Array.isArray(request.options))) return;
     if (request.type === "hunt" && request.monsterMode !== undefined &&
         (typeof request.monsterMode !== "string" || !request.monsterMode)) return;
     if ((request.handlingStatus === "applied" || request.handlingStatus === "rejected") &&
-        request.handledBy === character.name && typeof request.handledAt === "number" &&
+        request.handledBy && typeof request.handledAt === "number" &&
         Number.isFinite(request.handledAt) && request.handledAt >= request.requestedAt &&
         request.handledAt <= timestamp) {
         lastMerchantDashboardControlId = request.id;

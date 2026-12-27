@@ -139,9 +139,9 @@ function merchantTrioDashboardTarget(warriorState) {
     };
 }
 
-var MERCHANT_TRIO_TRAINING_STATS_KEY = alStorageKey(MERCHANT_TEAM[0], "Combat", "trainingStats", "droid_training_stats_v3");
+var MERCHANT_TRIO_TRAINING_STATS_KEY = alStorageKey(MERCHANT_TEAM[0], alTeam().loneWolf ? "LoneWolf" : "Trio", "trainingStats", [MERCHANT_TEAM[0] + ".Combat." + "trainingStats", "droid_training_stats_v3"]);
 
-var MERCHANT_TRIO_TARGET_PERFORMANCE_KEY = alStorageKey(MERCHANT_TEAM[0], "Combat", "targetPerformance", "droid_target_performance_v1");
+var MERCHANT_TRIO_TARGET_PERFORMANCE_KEY = alStorageKey(MERCHANT_TEAM[0], alTeam().loneWolf ? "LoneWolf" : "Trio", "targetPerformance", [MERCHANT_TEAM[0] + ".Combat." + "targetPerformance", "droid_target_performance_v1"]);
 
 function merchantTrioOptionFields(callback) {
     MERCHANT_TRIO_OPTION_GROUPS.forEach(function (group) {
