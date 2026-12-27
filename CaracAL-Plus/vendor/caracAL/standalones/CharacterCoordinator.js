@@ -114,12 +114,6 @@ const PI_MONITOR_SERVER_LATENCY_LIMIT = 2880;
 const PI_MARKET_TRENDS_PATH = path.join(PI_PROJECT_ROOT, "runtime", "market-trends.json");
 let pi_market_feed = null;
 let storage_alts = null;
-const bossRadar = createBossRadar({ fetch_list: async (url) => {
-  const { default: fetch } = await import("node-fetch");
-  const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error("ALData answered HTTP " + response.status);
-  return response.json();
-} });
 let read_profile = null;
 const ACCOUNT_CODE_SYNC_PATH = path.join(PI_PROJECT_ROOT, "scripts", "sync-account-code.js");
 const ACCOUNT_CODE_SYNC_TIMEOUT_MS = 5 * 60 * 1000;
@@ -133,6 +127,12 @@ const { timerSnapshot } = require("../src/boss-timers");
 const { createBossRadar } = require("../src/boss-radar");
 const { createWolfSchedule, EVENTS: WOLF_EVENTS } = require("../src/wolf-schedule");
 const bossReports = new Map();
+const bossRadar = createBossRadar({ fetch_list: async (url) => {
+  const { default: fetch } = await import("node-fetch");
+  const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error("ALData answered HTTP " + response.status);
+  return response.json();
+} });
 const latencyReports = new Map();
 const { latencyRows, recordLatency, disconnectLatency } = require("../src/character-latency");
 const spectatorFeed = require("./spectator-feed")();
