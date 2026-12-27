@@ -797,6 +797,11 @@ function trioFillWait() {
     if (!field || field.map !== character.map) return false;
     var edge = field.boundary || [field.x - 250, field.y - 250, field.x + 250, field.y + 250];
     if (character.x < edge[0] - 150 || character.x > edge[2] + 150 || character.y < edge[1] - 150 || character.y > edge[3] + 150) return false;
+    var started = trioVisibleEntities().filter(trioHalfDone)[0];
+    if (started) {
+        moveToward(started, Math.max(10, character.range * 0.8));
+        return true;
+    }
     trioVisibleEntities().forEach(function (entity) {
         if (!entity || entity.type !== "monster" || entity.dead || !entity.visible || trioSeasonalHold(entity) || !trioMayFight(entity) ||
             (CONFIG.neverAttackMonsterTypes || []).indexOf(entity.mtype) !== -1 || !harmlessBystander(entity) ||

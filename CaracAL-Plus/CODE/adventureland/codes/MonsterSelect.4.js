@@ -1349,6 +1349,12 @@ function leaderCanReach(monster) {
     return reached;
 }
 
+/** The hunted monster that a fighter who plays alone has already hurt and that comes after him. He finishes it before anything else. */
+function trioHalfDone(monster) {
+    return !!monster && trioLeads && TEAM.length === 1 && monster.type === "monster" && !monster.dead && !!monster.visible && monster.mtype === selectedMonster &&
+        monster.target === character.name && monster.hp > 0 && monster.hp < monster.max_hp && distance(character, monster) <= (character.range || 0) + 200;
+}
+
 function monsterIsSafeToClaim(monster, expectedType) {
     if (!monsterIsAttackable(monster, false)) return false;
     expectedType = expectedType || selectedMonster;
@@ -1368,6 +1374,7 @@ function monsterIsSafeToClaim(monster, expectedType) {
     var membersRequired = trioQuorum("minimumCombatMembers");
 
     if (states.length < membersRequired) return false;
+    if (typeof trioHalfDone === "function" && trioHalfDone(monster)) return true;
     if (typeof leaderCanReach === "function" && !leaderCanReach(monster)) return false;
     if (monster.target && isCurrentPartyMember(monster.target)) return true;
 
