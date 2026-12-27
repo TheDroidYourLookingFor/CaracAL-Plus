@@ -190,3 +190,55 @@ async function runMerchantBoss() {
         }
     }
 }
+
+var MERCHANT_SNOWBALLS = 15;
+var merchantSnow = { seen: false, since: 0, done: 0 };
+
+/**
+ * The Snowman loses one HP a hit, whoever hits him, and everybody with a small share gets the kill and the full roll for his drops. Snowballs are
+ * the one thing a Merchant can throw for free. He leaves when the shield, which lets nothing through, is nearly gone.
+ */
+function merchantSnowballDue() {
+    var event = parent.S && parent.S.snowman, config = MERCHANT_CONFIG.bossHunt || {};
+    if (!event || !event.live) { merchantSnow.seen = !!event; merchantSnow.since = 0; return false; }
+    var shield = G.monsters.snowman && G.monsters.snowman.s && G.monsters.snowman.s.fullguardx ? G.monsters.snowman.s.fullguardx.ms : 0;
+    if (!merchantSnow.since) merchantSnow.since = merchantSnow.seen ? now() : now() - shield;
+    if (config.snowballs === false || merchantSnow.done === merchantSnow.since || trioGrinchTrip()) return false;
+    if (!(event.hp < event.max_hp) && now() < merchantSnow.since + shield - 100000) return false;
+    return !!merchantBossEvent("snowman") && !character.targets && character.hp * 100 >= character.max_hp * (config.minHpPercent || 80) &&
+        !mrt.forceCourier && !courierTripNeeded() && holidayExchangeStock("snowball") >= 5;
+}
+
+async function runMerchantSnowballs() {
+    var owner = merchantOperationOwner(), thrown = 0, failed = 0, event;
+    merchantSnow.done = merchantSnow.since;
+    if (merchantTotalItemQuantity("snowball") < MERCHANT_SNOWBALLS && MERCHANT_CONFIG.bank.enabled) await merchantFetchBankItems({ snowball: 50 }, "banking");
+    function inReach(range) {
+        var target = get_nearest_monster({ type: "snowman" });
+        return target && distance(character, target) < range ? target : null;
+    }
+    for (var until = now() + 5 * 60 * 1000; now() < until && thrown < MERCHANT_SNOWBALLS && failed < 5;) {
+        merchantOperationCheckpoint(owner);
+        event = merchantBossEvent("snowman");
+        if (!event || character.rip) break;
+        var target = inReach(680);
+        if (!target) {
+            setMerchantStep("Going to the Snowman with snowballs");
+            await merchantGo({ map: event.map, x: event.x, y: event.y }, { arrivalCheck: function () { return !merchantBossEvent("snowman") || !!inReach(550); } });
+            await sleep(300);
+            continue;
+        }
+        if (!merchantBossSafe("snowman", target) || merchantTotalItemQuantity("snowball") < 1) break;
+        if (target.s && target.s.fullguardx || character.mp < G.skills.snowball.mp || is_on_cooldown("snowball")) { await sleep(150); continue; }
+        setMerchantStep("Throwing snowballs at the Snowman (" + thrown + " of " + MERCHANT_SNOWBALLS + ")");
+        try {
+            await merchantAwait("Snowball", use_skill("snowball", target), owner);
+            thrown++;
+        } catch (error) {
+            if (error && error.merchantInterrupted) throw error;
+            failed++;
+        }
+        await sleep(200);
+    }
+    if (thrown) merchantActivity("system", "Threw " + thrown + " snowballs at the Snowman for a share of his drops.", "success");
+}

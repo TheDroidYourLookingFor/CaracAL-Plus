@@ -421,6 +421,11 @@ function mainLoop() {
         return;
     }
 
+    if (typeof merchantSnowballDue === "function" && merchantSnowballDue()) {
+        startAction("Snowballs", function () { return runFiniteTask(runMerchantSnowballs); });
+        return;
+    }
+
     if (typeof merchantDonationDue === "function" && merchantDonationDue()) {
         startAction("Donating", function () { return runFiniteTask(runMerchantDonation); });
         return;
@@ -428,6 +433,11 @@ function mainLoop() {
 
     if (typeof merchantWitchDue === "function" && merchantWitchDue()) {
         startAction("Witch's Cipher", function () { return runFiniteTask(runMerchantWitch); });
+        return;
+    }
+
+    if (typeof witchTripDue === "function" && witchTripDue()) {
+        startAction("Witch's Cipher trip", function () { return runFiniteTask(runWitchTrip); });
         return;
     }
 

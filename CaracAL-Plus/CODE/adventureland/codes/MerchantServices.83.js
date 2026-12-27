@@ -525,8 +525,8 @@ function holidayExchangeStock(itemName) {
     return stock;
 }
 
-var HOLIDAY_BOXES = { xbox: "exchange", witchparcel: "witch" };
-var HOLIDAY_BOX_BATCH = { witchparcel: 10 };
+var HOLIDAY_BOXES = { xbox: "exchange" };
+var HOLIDAY_BOX_BATCH = {};
 
 var GEAR_BOXES = { weaponbox: "exchange", armorbox: "exchange" };
 
@@ -687,14 +687,22 @@ function witchCandidates(fit) {
     return list;
 }
 
+var WITCH_STOCK_AMPLE = 12;
+
 function witchAffords(recipe, stock) {
     return recipe.every(function (name) { return recipe.filter(function (other) { return other === name; }).length <= (stock[name] || 0); });
 }
 
-/** Clues first, Parcels last: each mix but the last is the one that leaves the fewest recipes on average, the last the one with the most in place. */
+/**
+ * Clues first, Parcels last: each mix but the last is the one that leaves the fewest recipes on average, the last the one with the most in place.
+ * When an ingredient is short, mixes that cannot be the recipe themselves are weighed too, since they save it for the crack.
+ */
 function witchPick(recipes, stock, mixesLeft, cracked) {
-    var affordable = recipes.filter(function (recipe) { return witchAffords(recipe, stock); });
-    var best = null, bestScore = -Infinity, every = Math.max(1, Math.floor(affordable.length / 150));
+    var affords = function (recipe) { return witchAffords(recipe, stock); }, affordable = recipes.filter(affords), fits = {};
+    var probing = mixesLeft > 1 && !cracked && witchIngredients().some(function (name) { return (stock[name] || 0) < WITCH_STOCK_AMPLE; });
+    if (probing || !affordable.length) affordable = witchCandidates(null).filter(affords);
+    if (probing) recipes.forEach(function (recipe) { fits[recipe.join()] = true; });
+    var best = null, bestScore = -Infinity, every = probing ? 1 : Math.max(1, Math.floor(affordable.length / 150));
     for (var i = 0; i < affordable.length; i += every) {
         var counts = [0, 0, 0, 0, 0, 0, 0, 0], places = 0;
         recipes.forEach(function (recipe) {
@@ -703,7 +711,8 @@ function witchPick(recipes, stock, mixesLeft, cracked) {
             places += right;
         });
         var left = counts.reduce(function (sum, count) { return sum + count * count; }, 0) / recipes.length;
-        var score = mixesLeft > 1 && !cracked ? -left + places / recipes.length : places / recipes.length;
+        var score = probing ? -left + places / recipes.length * 0.3 + (fits[affordable[i].join()] ? 1.2 : 0)
+            : mixesLeft > 1 && !cracked ? -left + places / recipes.length : places / recipes.length;
         if (score > bestScore) { bestScore = score; best = affordable[i]; }
     }
     return best;
@@ -718,6 +727,123 @@ function witchStock(own) {
 var WITCH_COLLECT_BEFORE_MS = 120000;
 var WITCH_CLUES_ENOUGH = 128;
 var WITCH_LAST_CALL_MS = 240000;
+var WITCH_LAST_CALL_NEAR_MS = 75000;
+var WITCH_STOCK_TRIP = 6;
+var WITCH_ROUNDS_KEY = "droid_witch_rounds_v1";
+var WITCH_DAY_KEY = "droid_merchant_witch_day_v1";
+var witchNotedAt = 0;
+
+/** Remembers when the Witch's rounds of this server are: every server publishes its events a week ahead. */
+function witchNoteRounds(force) {
+    if (!force && now() - witchNotedAt < 60000) return;
+    var schedule = parent.S && parent.S.schedule;
+    if (!schedule || !Array.isArray(schedule.events) || !server.region || !server.id) return;
+    witchNotedAt = now();
+    var saved = get(WITCH_ROUNDS_KEY) || {};
+    saved[server.region + server.id] = { region: server.region, id: server.id, seen: now(), at: schedule.events.filter(function (event) {
+        return event && event.event === "witchcipher" && Number(event.at) > 0 && (event.status === "scheduled" || event.status === "live");
+    }).map(function (event) { return Number(event.at); }) };
+    set(WITCH_ROUNDS_KEY, saved);
+}
+
+function witchDayOf(at) { return new Date(at).toISOString().slice(0, 10); }
+
+/** Keeps what the server says about today's mixes: they count for the whole account, on the server of the first one. */
+function witchNoteDay(round) {
+    var day = character.witchcipher;
+    if (!round || !day || !Number.isFinite(day.mixes_left) || !day.server && !(day.mixes > 0)) return;
+    set(WITCH_DAY_KEY, { day: witchDayOf(round.start), realm: day.server ? String(day.server) : server.region + server.id, left: day.server ? 0 : day.mixes_left });
+}
+
+/** True while mixes are left for a round that starts at this time on this server. */
+function witchDayOpen(at, realm) {
+    var saved = get(WITCH_DAY_KEY);
+    return !saved || saved.day !== witchDayOf(at) || saved.left > 0 && saved.realm === realm;
+}
+
+/** The rounds on other servers that he may go to, the next one first. PvP servers are left out. */
+function witchRoundsElsewhere() {
+    var saved = get(WITCH_ROUNDS_KEY) || {}, list = [];
+    Object.keys(saved).forEach(function (realm) {
+        var place = saved[realm];
+        if (!place || !Array.isArray(place.at) || realm === server.region + server.id || /PVP/i.test(place.id)) return;
+        place.at.forEach(function (at) { if (witchDayOpen(at, realm)) list.push({ region: place.region, id: place.id, at: at }); });
+    });
+    return list.sort(function (a, b) { return a.at - b.at; });
+}
+
+/** Another round later on the same day, for when nobody else plays here: without clues of others his mixes are worth half. */
+function witchLaterRound(round) {
+    return witchRoundsElsewhere().filter(function (other) {
+        return other.at > now() && other.at - now() > 600000 && witchDayOf(other.at) === witchDayOf(round.start);
+    })[0] || null;
+}
+
+/** The Merchant has to be with the Trio for every Grinch: no trip while one is near or due before he is back. */
+function witchGrinchNear() {
+    if (trioGrinchSoon(35 * 60000)) return true;
+    var trip = get(TRIO_GRINCH_KEY), known = trip && trip.known || {};
+    return Object.keys(known).some(function (realm) { return known[realm] > now() - 12 * 60000 && known[realm] < now() + 35 * 60000; });
+}
+
+/** The round on another server to leave for now, or within the given time. He arrives when gathering there is nearly over. */
+function witchTripTarget(ahead) {
+    if (!MERCHANT_CONFIG.holidayExchange.enabled || typeof brew !== "function" || witchRound()) return null;
+    var rules = G.events.witchcipher;
+    return witchRoundsElsewhere().filter(function (round) {
+        return now() + (ahead || 0) > round.at + rules.gathering * 1000 - 300000 && now() < round.at + rules.duration * 1000 - 360000;
+    })[0] || null;
+}
+
+function witchTripDue() {
+    witchNoteRounds();
+    if (now() < (mrt.witchTripAt || 0) || !witchTripTarget()) return false;
+    mrt.witchTripAt = now() + 5000;
+    if (merchantPontyServerCycleActive() || !merchantPontyHomeIdleTown() || witchGrinchNear() || mrt.forceCourier || courierTripNeeded() ||
+        freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots + 4) return false;
+    var stock = witchStock(false);
+    return witchIngredients().every(function (name) { return stock[name] >= WITCH_STOCK_TRIP; });
+}
+
+/** Takes the ingredients along and sets out for the Witch of another server, by the same way as a sales trip. */
+async function runWitchTrip() {
+    var target = witchTripTarget(), home = merchantPontyServerCycleHomeServer(), wanted = {};
+    if (!target || !home) return;
+    mrt.witchTripAt = now() + 600000;
+    witchIngredients().forEach(function (name) { wanted[name] = 15; });
+    if (MERCHANT_CONFIG.bank.enabled) await merchantFetchBankItems(wanted, "banking");
+    invalidateInventoryCaches();
+    merchantCheckpoint();
+    var place = { region: target.region, id: target.id };
+    merchantActivity("production", "Witch's Cipher: going to " + target.region + " " + target.id + " for the round there.", "info");
+    merchantPontyServerCycleWrite({ version: MERCHANT_PONTY_SERVER_CYCLE_VERSION, phase: "switching", home: home, target: place, servers: [place], index: 0, startedAt: now(), commandedAt: 0, manual: true, sale: true, witch: true });
+}
+
+/** On the other server: waits at the Witch until others have left clues, then brews. With no clues by the end he keeps his mixes if there is a later round today. */
+async function witchVisit() {
+    for (var until = now() + 20000; !witchRound() && now() < until;) { merchantCheckpoint(); await sleep(500); }
+    var round = witchRound(), id = round && round.id;
+    if (!round) { merchantActivity("production", "Witch's Cipher: no round is running here.", "warning"); return; }
+    await merchantGoNpc(find_npc("witch"), "witch");
+    for (;;) {
+        merchantCheckpoint();
+        witchNoteDay(round);
+        var day = character.witchcipher;
+        if (day && (day.server || day.mixes_left === 0)) { witchTell(id, "Done for today"); return; }
+        if (round.possible <= WITCH_CLUES_ENOUGH || round.end - now() <= WITCH_LAST_CALL_NEAR_MS) break;
+        setMerchantStep("Waiting at the Witch for clues of others");
+        witchTell(id, "Waits at the Witch on " + server.region + " " + server.id + " for clues of others");
+        await sleep(1000);
+        round = witchRound();
+        if (!round || round.id !== id) return;
+    }
+    var later = round.possible > WITCH_CLUES_ENOUGH && witchLaterRound(round);
+    if (later) {
+        witchTell(id, "Nobody left clues here, he tries " + later.region + " " + later.id + " later today");
+        return;
+    }
+    await witchBrew(id);
+}
 var witchCollected = { id: null, at: 0 };
 
 /** True while the Merchant fetches the ingredients out of the Trio's bags: one trip a round, given up after 150 seconds so that he still gets to brew. */
@@ -745,8 +871,10 @@ function witchCollects(round) {
  * with two clues on her board his five mixes nearly always do, without any about one time in three.
  */
 function merchantWitchDue() {
+    witchNoteRounds();
     var round = witchRound();
     if (!round || witchDone === round.id || now() < witchLookAt) return false;
+    witchNoteDay(round);
     witchLookAt = now() + 5000;
     var day = character.witchcipher, why = typeof brew !== "function" ? "the game client cannot brew"
         : !MERCHANT_CONFIG.holidayExchange.enabled ? "the holiday exchange is switched off in his settings"
@@ -757,6 +885,7 @@ function merchantWitchDue() {
         : witchCollects(round) ? "he first collects what the Trio gathered"
         : now() < round.gather_end - 60000 && !(round.possible <= 64) ? "gathering is still going on"
         : round.possible > WITCH_CLUES_ENOUGH && round.end - now() > WITCH_LAST_CALL_MS ? "others may still leave clues on her board"
+        : round.possible > WITCH_CLUES_ENOUGH && !(day && day.mixes > 0) && witchLaterRound(round) ? "nobody left clues, he tries " + witchLaterRound(round).region + " " + witchLaterRound(round).id + " later today"
         : freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots + 4 ? "his bag is too full"
         : mrt.forceCourier || courierTripNeeded() ? "the Trio needs supplies first" : "";
     if (!why) {
@@ -781,7 +910,7 @@ function witchTell(id, step, change) {
 }
 
 async function runMerchantWitch() {
-    var round = witchRound(), id = round && round.id, parcels = 0, mixes = 0, cracked = false, wanted = {};
+    var round = witchRound(), id = round && round.id, wanted = {};
     if (!round) return;
     witchTell(id, "Fetching the ingredients");
     if (++witchTries >= 3) { witchDone = id; witchTries = 0; }
@@ -792,6 +921,12 @@ async function runMerchantWitch() {
     setMerchantStep("Going to the Witch");
     witchTell(id, "On the way to the Witch");
     await merchantGoNpc(find_npc("witch"), "witch");
+    await witchBrew(id);
+}
+
+/** Uses up today's mixes, standing at the Witch. */
+async function witchBrew(id) {
+    var round, parcels = 0, mixes = 0, cracked = false;
     for (;;) {
         merchantCheckpoint();
         round = witchRound();
@@ -815,6 +950,7 @@ async function runMerchantWitch() {
             if (!shown || shown.mixes + ":" + shown.cracks !== board) break;
             await sleep(50);
         }
+        witchNoteDay(round);
     }
     witchDone = id;
     witchTries = 0;

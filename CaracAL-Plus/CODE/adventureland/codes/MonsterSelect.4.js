@@ -773,6 +773,7 @@ function maybeInterruptForBoss() {
 
 var WITCH_STOCK_KEY = alSharedStorageKey("MerchantBankUI", "BankSnapshot", "v1");
 var WITCH_STOCK_GOAL = 12;
+var WITCH_STOCK_PLENTY = 40;
 var WITCH_SPELL_MS = 6 * 60000;
 var witchVisited = { round: null, kinds: {} };
 var witchLookAt = 0;
@@ -797,7 +798,7 @@ function trioWitchPublish() {
     if (!round) return;
     var gather = bossInterruptState && bossInterruptState.gather, day = character.witchcipher;
     var record = { id: round.id, start: round.start, gatherEnd: round.gather_end, end: round.end, possible: round.possible, mixes: round.mixes, cracks: round.cracks, cracked: round.cracked || null, board: (round.board || []).slice(-12),
-        left: day && Number.isFinite(day.mixes_left) ? day.mixes_left : null, wanted: !!(CONFIG.joinLiveEvents && CONFIG.witchCipher), goal: WITCH_STOCK_GOAL,
+        left: day && Number.isFinite(day.mixes_left) ? day.mixes_left : null, wanted: !!(CONFIG.joinLiveEvents && CONFIG.witchCipher), goal: WITCH_STOCK_PLENTY,
         gather: gather ? { name: gather, type: bossInterruptState.type, until: Math.min(round.gather_end, bossInterruptState.startedAt + WITCH_SPELL_MS) } : null,
         kinds: G.events.witchcipher.ingredients.map(function (entry) { return { name: entry[0], types: entry[1], stock: trioWitchStock(entry[0]) }; }) };
     var text = JSON.stringify(record);
@@ -821,24 +822,29 @@ function trioWitchPrey(types, states) {
     return best;
 }
 
-/** While the Witch's ingredients drop, the Trio farms whichever is short, each once per round, and then goes back to its target. It comes before Monster Hunts; the hunt in hand goes on afterwards. */
+/**
+ * While the Witch's ingredients drop, the Trio farms whichever is short, each once per round, and then goes back to its target. With the time left it goes
+ * round once more for a supply, since the Merchant needs some for the rounds on other servers. It comes before Monster Hunts; the hunt in hand goes on afterwards.
+ */
 function trioWitchGather() {
     var round = witchRound();
     if (!round || !(round.gather_end - now() > 120000) || !CONFIG.joinLiveEvents || !CONFIG.witchCipher || now() < witchLookAt || typeof monsterHuntEstimate !== "function") return;
     witchLookAt = now() + 5000;
     if (witchVisited.round !== round.id) witchVisited = { round: round.id, kinds: {} };
-    var short = G.events.witchcipher.ingredients.map(function (entry) { return { name: entry[0], types: entry[1], stock: trioWitchStock(entry[0]) }; })
-        .filter(function (kind) { return kind.stock < WITCH_STOCK_GOAL && !witchVisited.kinds[kind.name]; })
-        .sort(function (a, b) { return a.stock - b.stock; });
+    var all = G.events.witchcipher.ingredients.map(function (entry) { return { name: entry[0], types: entry[1], stock: trioWitchStock(entry[0]) }; }), goal = WITCH_STOCK_GOAL, mark = "";
+    var wanted = function (kind) { return kind.stock < goal && !witchVisited.kinds[kind.name + mark]; };
+    if (!all.some(wanted)) { goal = WITCH_STOCK_PLENTY; mark = "+"; }
+    var short = all.filter(wanted).sort(function (a, b) { return a.stock - b.stock; });
     var ideal = short.length ? monsterHuntIdealStates() : {};
     if (!ideal.states) return;
     for (var i = 0; i < short.length; i++) {
-        witchVisited.kinds[short[i].name] = true;
+        witchVisited.kinds[short[i].name + mark] = true;
         var type = trioWitchPrey(short[i].types, ideal.states);
         if (!type) continue;
         startBossInterrupt(type, false, "Witch's Cipher event: gathering " + ((G.items[short[i].name] || {}).name || short[i].name) + " from " + G.monsters[type].name + " for up to " + Math.round(WITCH_SPELL_MS / 60000) + " minutes.");
         if (!bossInterruptState) return;
         bossInterruptState.gather = short[i].name;
+        bossInterruptState.gatherGoal = goal;
         trioActivity("targeting", "Witch's Cipher: getting " + (G.items[short[i].name] || {}).name + " (" + short[i].stock + " so far) from " + G.monsters[type].name + ".", "info");
         return;
     }
@@ -847,7 +853,7 @@ function trioWitchGather() {
 function trioWitchGatherTick() {
     var round = witchRound();
     if (!round || now() >= round.gather_end || !CONFIG.joinLiveEvents || !CONFIG.witchCipher || now() - bossInterruptState.startedAt > WITCH_SPELL_MS ||
-        trioWitchStock(bossInterruptState.gather) >= WITCH_STOCK_GOAL || nextTrioLiveEvent()) {
+        trioWitchStock(bossInterruptState.gather) >= (bossInterruptState.gatherGoal || WITCH_STOCK_GOAL) || nextTrioLiveEvent()) {
         resumeFromBossInterrupt();
         witchLookAt = 0;
     }

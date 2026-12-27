@@ -264,6 +264,7 @@ var MERCHANT_CONFIG = {
     },
 
     bossHunt: {
+        snowballs: true,
         enabled: false,
         goldPerBoss: 0,
         reserveGold: 500000,

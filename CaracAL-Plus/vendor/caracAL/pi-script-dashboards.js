@@ -5291,6 +5291,7 @@
       { path: "gathering.preferredSkill", label: "Preferred gathering", type: "select", options: [["auto", "Auto"], ["fishing", "Fishing"], ["mining", "Mining"]], defaultValue: "auto" },
     ]},
     { title: "GOLDEN DART GUN", tab: "Dart gun", ledger: "boss", help: "Uses a gun you already carry. Choose bosses below. Each encounter uses its own gold limit or the default when set to 0. With both limits at 0 the merchant stays home. Shots spend gold and can earn loot, not combat XP.", fields: [
+      { path: "bossHunt.snowballs", label: "Throw snowballs at the Snowman (free)", type: "boolean", defaultValue: true },
       { path: "bossHunt.enabled", label: "Join selected bosses", type: "boolean", defaultValue: false },
       { path: "bossHunt.goldPerBoss", label: "Default gold per encounter", type: "number", min: 0, max: 1000000000, step: 1, defaultValue: 0 },
       { path: "bossHunt.reserveGold", label: "Gold to keep on hand", type: "number", min: 0, max: 100000000000, step: 1, defaultValue: 500000 },

@@ -177,6 +177,7 @@ function merchantPontyServerCycleActive() {
 function merchantPontyServerCycleDue() {
     var config = MERCHANT_CONFIG.ponty || {};
     if (merchantPontyServerCycleActive()) return false;
+    if (typeof witchTripTarget === "function" && witchTripTarget(600000)) return false;
     if (!config.enabled || !config.scanAllServers || !merchantPontyHomeIdleTown()) return false;
     if (!Array.isArray(config.items) || !config.items.length) return false;
     if (!merchantPontyServerCycleServers().length) return false;
@@ -204,7 +205,7 @@ async function merchantPontyServerCycleSwitch(state, target) {
     state.target = target;
     state.commandedAt = now();
     merchantPontyServerCycleWrite(state);
-    setMerchantStep("Changing to " + target.region + " " + target.id + (state.sale ? " to sell to a player" : " for Ponty"));
+    setMerchantStep("Changing to " + target.region + " " + target.id + (state.witch ? " for the Witch's Cipher" : state.sale ? " to sell to a player" : " for Ponty"));
     merchantCheckpoint();
     await closeStand();
     try {
@@ -236,6 +237,12 @@ async function runMerchantPontyServerCycle(options) {
     var current = merchantPontyServerCycleCurrentServer();
     if (state.phase === "returning") {
         if (merchantPontyServerCycleSameServer(current, state.home)) {
+            if (state.witch) {
+                merchantPontyServerCycleClear();
+                mrt.forceBank = true;
+                setMerchantStep("Returned home from the Witch");
+                return false;
+            }
             if (state.sale) {
                 merchantPontyServerCycleClear();
                 standSaleGiveUp(state.startedAt, "the trip did not get there", true);
@@ -279,14 +286,16 @@ async function runMerchantPontyServerCycle(options) {
         merchantPontyServerCycleWrite(state);
     }
 
-    setMerchantStep((state.sale ? "Selling on " : "Checking Ponty on ") + current.region + " " + current.id);
+    setMerchantStep((state.witch ? "Witch's Cipher on " : state.sale ? "Selling on " : "Checking Ponty on ") + current.region + " " + current.id);
+    if (typeof witchNoteRounds === "function") witchNoteRounds(true);
     try {
-        if (state.sale) await standSaleStop(merchantOperationOwner());
+        if (state.witch) await witchVisit();
+        else if (state.sale) await standSaleStop(merchantOperationOwner());
         else await doPonty({ force: true, source: state.manual ? "sweep (manual)" : "sweep" });
     } catch (error) {
-        logError((state.sale ? "Sales trip on " : "Ponty server sweep on ") + current.region + " " + current.id, error, "market");
-        if (state.sale) standSaleGiveUp(state.startedAt, "the visit was broken off", false);
-        merchantActivity("market", (state.sale ? "The sale failed on " : "Ponty check failed on ") + current.region + " " + current.id + "; continuing the sweep.", "warning");
+        logError((state.witch ? "Witch's Cipher on " : state.sale ? "Sales trip on " : "Ponty server sweep on ") + current.region + " " + current.id, error, "market");
+        if (state.sale && !state.witch) standSaleGiveUp(state.startedAt, "the visit was broken off", false);
+        merchantActivity("market", (state.witch ? "The Witch's Cipher failed on " : state.sale ? "The sale failed on " : "Ponty check failed on ") + current.region + " " + current.id + "; going on.", "warning");
     }
 
     if (!state.sale && MERCHANT_CONFIG.donation?.duringSweep && typeof merchantDonationDue === "function" && merchantDonationDue()) {
