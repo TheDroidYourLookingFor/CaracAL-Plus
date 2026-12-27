@@ -53,7 +53,7 @@ var MERCHANT_CONFIG = {
             stand0: true, stand1: true,
             computer: true, supercomputer: true,
             tracker: true,
-            rod: true, pickaxe: true, dartgun: true,
+            rod: true, pickaxe: true, dartgun: true, froststaff: true,
         }
     },
 

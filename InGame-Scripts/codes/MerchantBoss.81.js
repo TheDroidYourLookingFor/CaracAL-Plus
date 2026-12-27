@@ -244,3 +244,87 @@ async function runMerchantSnowballs() {
     if (thrown) merchantActivity("system", "Threw " + thrown + " snowballs at the Snowman for a share of his drops.", "success");
     if (character.map === "winterland" && !character.rip) await merchantGo("town", { useTown: true });
 }
+
+var merchantGrinchSnow = { thrown: 0, retryAt: 0, misses: 0, away: false };
+
+/**
+ * True while the Grinch is up on this server and there are snowballs to throw at him. A plain snowball takes 1 HP of his 24 million, so it seldom
+ * earns the 0.25% share a drop needs. A Frost Staff in the hand adds 160 damage and more to each. The Grinch himself is harmless.
+ */
+function merchantGrinchSnowDue() {
+    var event = parent.S && parent.S.grinch, state = merchantGrinchSnow;
+    if (!event || !event.live) {
+        if (state.thrown) merchantActivity("system", "Threw " + state.thrown + " snowballs at the Grinch.", "success");
+        state.thrown = state.misses = state.retryAt = 0;
+        return state.away && !trioGrinchTrip();
+    }
+    return (MERCHANT_CONFIG.bossHunt || {}).snowballs !== false && now() >= state.retryAt && !!merchantGrinchEvent() && character.hp * 100 >= character.max_hp * 80 &&
+        !mrt.forceCourier && !courierTripNeeded() && holidayExchangeStock("snowball") >= 5;
+}
+
+function merchantGrinchEvent() {
+    var event = parent.S && parent.S.grinch, map = event && G.maps[event.map];
+    return event && event.live && map && !map.pvp && !map.instance && Number.isFinite(event.x) && Number.isFinite(event.y) ? event : null;
+}
+
+/** The best Frost Staff goes into the hand for the throws. The broom comes back before the next walk. */
+async function merchantWearFrostStaff(owner) {
+    if (character.slots.mainhand && character.slots.mainhand.name === "froststaff") return;
+    var best = -1;
+    character.items.forEach(function (item, index) {
+        if (item && item.name === "froststaff" && !item.b && (best < 0 || itemLevel(item) > itemLevel(character.items[best]))) best = index;
+    });
+    if (best >= 0) await merchantAwait("Frost Staff", equip(best, "mainhand"), owner);
+}
+
+/** Follows the Grinch and throws for up to 45 seconds, then lets the courier and the server hops have their turn before he goes on. */
+async function runMerchantGrinchSnowballs() {
+    var owner = merchantOperationOwner(), state = merchantGrinchSnow, failed = 0;
+    if (!merchantGrinchEvent()) {
+        state.away = false;
+        await returnToIdleAfterTask(false, null);
+        return;
+    }
+    state.retryAt = now() + 20000;
+    if (merchantTotalItemQuantity("snowball") < 5 && MERCHANT_CONFIG.bank.enabled) {
+        var needs = { snowball: Math.min(400, holidayExchangeStock("snowball")) };
+        if (holidayExchangeStock("froststaff") > 0) needs.froststaff = 1;
+        await merchantFetchBankItems(needs, "banking");
+    }
+    function inReach() {
+        var target = get_nearest_monster({ type: "grinch" });
+        return target && !target.dead && distance(character, target) < 690 ? target : null;
+    }
+    state.away = true;
+    for (var until = now() + 45000; now() < until && failed < 5;) {
+        merchantOperationCheckpoint(owner);
+        var event = merchantGrinchEvent(), target = inReach();
+        if (!event || character.rip || mrt.forceCourier || courierTripNeeded() || merchantTotalItemQuantity("snowball") < 1) break;
+        if (character.hp < character.max_hp * 0.5) {
+            merchantActivity("safety", "Too much damage near the Grinch: going home.", "warning");
+            state.retryAt = now() + 60000;
+            await returnToIdleAfterTask(false, null);
+            return;
+        }
+        if (!target) {
+            if (++state.misses > 4) { state.misses = 0; return; }
+            setMerchantStep("Following the Grinch with snowballs");
+            await merchantGo({ map: event.map, x: event.x, y: event.y }, { stopInReach: true, arrivalCheck: function () { return !merchantGrinchEvent() || !!inReach(); } });
+            continue;
+        }
+        state.misses = 0;
+        await merchantWearFrostStaff(owner);
+        if (character.mp < G.skills.snowball.mp || is_on_cooldown("snowball")) { await sleep(60); continue; }
+        setMerchantStep("Throwing snowballs at the Grinch");
+        try {
+            await merchantAwait("Snowball", use_skill("snowball", target), owner);
+            state.thrown++;
+            failed = 0;
+        } catch (error) {
+            if (error && error.merchantInterrupted) throw error;
+            failed++;
+            await sleep(200);
+        }
+    }
+    if (failed < 5) state.retryAt = 0;
+}

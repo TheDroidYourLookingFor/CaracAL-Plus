@@ -363,6 +363,11 @@ function mainLoop() {
 
     if (ensureCourierServer()) return;
 
+    if (typeof merchantGrinchSnowDue === "function" && merchantGrinchSnowDue()) {
+        startAction("Grinch snowballs", runMerchantGrinchSnowballs);
+        return;
+    }
+
     if (typeof luckySlotWatch === "function") luckySlotWatch();
     if (typeof storageTripWaiting === "function" && storageTripWaiting()) return;
     if (typeof statScrollNeeded === "function" && statScrollNeeded()) {
