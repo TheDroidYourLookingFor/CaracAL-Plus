@@ -233,6 +233,12 @@ function trioPersistPositionSnapshot(force) {
         updatedAt: timestamp
     };
 
+    var flags = typeof smart !== "undefined" && smart.moving && smart.flags;
+    if (flags && flags.trioTownAt && timestamp - flags.trioTownAt <= 5000 &&
+        (smart.plot?.[0] === flags.trioTownStep || smart.town || character.c?.town)) {
+        snapshot.townReadyAt = flags.trioTownAt;
+        snapshot.townGoal = smart.map;
+    }
     var previous = trioPositionLastSnapshot;
     var mapChanged = !!(previous && (
         previous.map !== snapshot.map ||

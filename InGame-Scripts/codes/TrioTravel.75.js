@@ -598,6 +598,41 @@ function trioJoinWalkingLeg(leader, plot) {
     if (join >= 0) plot.splice(0, join, {map: character.map, x: turn.x, y: turn.y});
 }
 
+/** Rendezvous only at a Town step already chosen by the planner. Use the existing position channel and runner tick. */
+function trioWaitForTown(step, flags, time) {
+    if (!flags.trioPace || scriptPaused || characterIsUnderAttack() || !smart.use_town ||
+        typeof trioPersistPositionSnapshot !== "function") return false;
+    if (flags.trioTownStep !== step) {
+        flags.trioTownStep = step;
+        flags.trioTownAt = time;
+        trioPersistPositionSnapshot(true);
+    }
+    var ready = flags.trioTownAt;
+    if (time - ready >= 4500) return false;
+    var together = false;
+    for (var name of TEAM) {
+        if (name === character.name) continue;
+        var state = teamState[name];
+        if (state && (state.rip || state.scriptPaused || state.resting || state.setupComplete === false ||
+            (time - state.updatedAt < 2500 && (state.town || state.targets > 0)))) continue;
+        var peer = alStorageRead(trioPositionStorageKey(name), null);
+        if (!peer || peer.serverRegion !== server.region || peer.serverId !== server.id ||
+            !(Math.abs(time - peer.updatedAt) <= 16000)) continue;
+        if (peer.map !== character.map) {
+            if (peer.map === flags.lastMap && time - peer.updatedAt < 5000) return true;
+            continue;
+        }
+        if (peer.instance !== character.in) continue;
+        if (peer.townReadyAt && time - peer.townReadyAt < 5000) {
+            if (peer.townGoal !== smart.map) continue;
+            ready = Math.max(ready, peer.townReadyAt);
+            together = true;
+        } else if (Math.hypot(peer.x - character.x, peer.y - character.y) <= 400 &&
+            (!state?.destination || state.destination.map === smart.map)) return true;
+    }
+    return together && time < ready + 200;
+}
+
 /** Pause only at a leg boundary, with a fixed deadline even if a teammate stops responding. */
 function trioWaitAtTurn(step, flags) {
     if (!step || character.targets || character.cave || character.rip ||
@@ -632,7 +667,11 @@ function trioWaitAtTurn(step, flags) {
             if (!smart.found) return true;
         }
     }
-    if (step.town) return false;
+    if (step.town) {
+        if (!trioWaitForTown(step, flags, time)) return false;
+        flags.trioDoorHoldAt = time;
+        return true;
+    }
     var key = crossing ? step : step.id ?? step;
     if (flags.waitStep !== key) {
         flags.waitStep = key;
