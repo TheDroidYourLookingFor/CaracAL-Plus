@@ -36,6 +36,7 @@ function merchantPontyLogWrite(entries) {
 function merchantPontyLogItems(list) {
     return (Array.isArray(list) ? list : []).slice(0, MERCHANT_PONTY_LOG_MAX_ITEMS).map(function (item) {
         var out = { name: String(item && item.name || "?") };
+        if (item && item.p) out.p = String(item.p).slice(0, 24);
         if (item && Number(item.level) > 0) out.level = Number(item.level);
         if (item && Number(item.q) > 1) out.q = Number(item.q);
         if (item && Number(item.price) > 0) out.price = Math.round(Number(item.price));
@@ -45,7 +46,7 @@ function merchantPontyLogItems(list) {
 }
 
 function merchantPontyLogItemKey(item) {
-    return (item.name || "") + "|" + (item.level || 0) + "|" + (item.q || 1) + "|" + (item.price || 0);
+    return (item.name || "") + "|" + (item.p || "") + "|" + (item.level || 0) + "|" + (item.q || 1) + "|" + (item.price || 0);
 }
 
 function merchantPontyLogNormalizeRun(run) {

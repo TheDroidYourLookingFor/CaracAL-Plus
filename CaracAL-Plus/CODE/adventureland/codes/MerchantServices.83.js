@@ -29,6 +29,7 @@ function merchantPontyLogWrite(entries) {
 function merchantPontyLogItems(list) {
     return (Array.isArray(list) ? list : []).slice(0, MERCHANT_PONTY_LOG_MAX_ITEMS).map(function (item) {
         var out = { name: String(item && item.name || "?") };
+        if (item && item.p) out.p = String(item.p).slice(0, 24);
         if (item && Number(item.level) > 0) out.level = Number(item.level);
         if (item && Number(item.q) > 1) out.q = Number(item.q);
         if (item && Number(item.price) > 0) out.price = Math.round(Number(item.price));
@@ -38,7 +39,7 @@ function merchantPontyLogItems(list) {
 }
 
 function merchantPontyLogItemKey(item) {
-    return (item.name || "") + "|" + (item.level || 0) + "|" + (item.q || 1) + "|" + (item.price || 0);
+    return (item.name || "") + "|" + (item.p || "") + "|" + (item.level || 0) + "|" + (item.q || 1) + "|" + (item.price || 0);
 }
 
 function merchantPontyLogNormalizeRun(run) {
@@ -184,9 +185,24 @@ function merchantPontySpentAdd(gold) {
     alStorageWrite(MERCHANT_PONTY_SPENT_KEY, { version: 1, entries: entries });
 }
 
-/** Bag plus bank as last seen, every level counted. */
-function merchantPontyOwned(name) {
-    return merchantTotalItemQuantity(name) + (typeof courierVitalityBankStock === "function" ? Number(courierVitalityBankStock(name)) || 0 : 0);
+/** The name of a listing on the buy list: titled ones such as shiny are items of their own. */
+function merchantPontyKey(listing) {
+    return typeof alItemKey === "function" ? alItemKey(listing) : listing.name;
+}
+
+/** Bag plus bank as last seen, every level counted. Pieces with a rare title count only for their own entry on the buy list. */
+function merchantPontyOwned(key) {
+    var name = key.split("@")[0], titled = 0;
+    var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null) || {};
+    [character.items].concat(Object.keys(bank).filter(function (pack) { return /^items\d+$/.test(pack); }).map(function (pack) { return bank[pack]; })).forEach(function (items) {
+        (Array.isArray(items) ? items : []).forEach(function (item) {
+            if (!item || item.name !== name || item.l || item.b) return;
+            var own = merchantPontyKey(item);
+            if (name === key ? own !== name : own === key) titled += Number(item.q) || 1;
+        });
+    });
+    if (name !== key) return titled;
+    return Math.max(0, merchantTotalItemQuantity(name) + (typeof courierVitalityBankStock === "function" ? Number(courierVitalityBankStock(name)) || 0 : 0) - titled);
 }
 
 /**
@@ -199,10 +215,10 @@ function merchantPontyPlan(found) {
     var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null);
     var bankGold = bank ? Number(bank.gold) : NaN, bankKnown = Number.isFinite(bankGold);
     var purse = Number(config.keepGold) > 0 ? character.gold + (bankKnown ? bankGold : 0) - Number(config.keepGold) : Infinity;
-    found.map(function (entry) { return { entry: entry, limit: merchantPontyLimit(entry.listing.name) }; }).sort(function (left, right) {
+    found.map(function (entry) { return { entry: entry, limit: merchantPontyLimit(merchantPontyKey(entry.listing)) }; }).sort(function (left, right) {
         return Number(!!right.limit.always) - Number(!!left.limit.always) || left.entry.price - right.entry.price;
     }).forEach(function (row) {
-        var name = row.entry.listing.name, quantity = Number(row.entry.listing.q) || 1, price = row.entry.price, reason = "";
+        var name = merchantPontyKey(row.entry.listing), quantity = Number(row.entry.listing.q) || 1, price = row.entry.price, reason = "";
         if (owned[name] === undefined) owned[name] = merchantPontyOwned(name);
         if (!row.limit.always) {
             if (Number(row.limit.keep) > 0 && owned[name] + quantity > Number(row.limit.keep)) reason = "have " + owned[name] + " of " + row.limit.keep;
@@ -229,7 +245,7 @@ async function merchantPontyReadStock() {
     var listings = stock && (stock.items || stock);
     if (!Array.isArray(listings)) return null;
     var wanted = listings.filter(function (listing) {
-        return listing && listing.name && listing.rid && merchantPontyItemSelected(listing.name);
+        return listing && listing.name && listing.rid && merchantPontyItemSelected(merchantPontyKey(listing));
     }).map(function (listing) {
         return { listing: listing, price: merchantPontyListingPrice(listing) };
     });
@@ -242,6 +258,7 @@ var MERCHANT_PONTY_GOLD_RETRY_MS = 10 * 60 * 1000;
 /** One item of a Ponty log entry (see MerchantPontyLog.97.js). */
 function merchantPontyRunItem(listing, price, error) {
     var item = { name: listing.name, level: itemLevel(listing), q: listing.q || 1, price: price || 0 };
+    if (listing.p) item.p = String(listing.p);
     if (error) item.error = String(error);
     return item;
 }
@@ -415,9 +432,9 @@ async function merchantPontyRun(run, overlapQuote) {
             bought++;
             var paid = Math.max(0, goldBefore - character.gold) || price;
             spent += paid;
-            if (!merchantPontyLimit(listing.name).always) merchantPontySpentAdd(paid);
+            if (!merchantPontyLimit(merchantPontyKey(listing)).always) merchantPontySpentAdd(paid);
             run.bought.push(merchantPontyRunItem(listing, paid));
-            merchantActivity("market", "Bought " + (listing.q > 1 ? listing.q + "x " : "") + listing.name +
+            merchantActivity("market", "Bought " + (listing.q > 1 ? listing.q + "x " : "") + (listing.p ? listing.p + " " : "") + listing.name +
                 (level ? " +" + level : "") + " from Ponty for " + paid.toLocaleString() + " gold.", "success");
         } catch (e) {
             if (e && e.merchantInterrupted) throw e;
@@ -699,6 +716,8 @@ function witchStock(own) {
 }
 
 var WITCH_COLLECT_BEFORE_MS = 120000;
+var WITCH_CLUES_ENOUGH = 128;
+var WITCH_LAST_CALL_MS = 240000;
 var witchCollected = { id: null, at: 0 };
 
 /** True while the Merchant fetches the ingredients out of the Trio's bags: one trip a round, given up after 150 seconds so that he still gets to brew. */
@@ -721,7 +740,10 @@ function witchCollects(round) {
     return true;
 }
 
-/** Off to the Witch when gathering ends, or before when others have nearly solved her recipe: whoever cracks it gets 50 Parcels. */
+/**
+ * Off to the Witch when the clues of others have narrowed her recipe, at the latest four minutes before the end. Whoever cracks it gets 50 Parcels:
+ * with two clues on her board his five mixes nearly always do, without any about one time in three.
+ */
 function merchantWitchDue() {
     var round = witchRound();
     if (!round || witchDone === round.id || now() < witchLookAt) return false;
@@ -734,6 +756,7 @@ function merchantWitchDue() {
         : now() < round.gather_end - WITCH_COLLECT_BEFORE_MS && !(round.possible <= 64) ? "gathering is still going on"
         : witchCollects(round) ? "he first collects what the Trio gathered"
         : now() < round.gather_end - 60000 && !(round.possible <= 64) ? "gathering is still going on"
+        : round.possible > WITCH_CLUES_ENOUGH && round.end - now() > WITCH_LAST_CALL_MS ? "others may still leave clues on her board"
         : freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots + 4 ? "his bag is too full"
         : mrt.forceCourier || courierTripNeeded() ? "the Trio needs supplies first" : "";
     if (!why) {

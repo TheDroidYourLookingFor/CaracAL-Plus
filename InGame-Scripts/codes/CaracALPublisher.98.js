@@ -454,6 +454,7 @@ function caracalV2Item(item, slot) {
         locked: locked,
         bound: bound,
         price: price,
+        property: typeof item.p === "string" ? caracalText(item.p) : null,
         metadata: metadata
     };
 }
@@ -1289,7 +1290,7 @@ function caracalV2BankItem(item, slot) {
     var normalized = item ? caracalV2Item(item, slot) : null;
     if (!normalized) return null;
     return { slot: normalized.slot, name: normalized.name, skin: normalized.skin,
-        quantity: normalized.quantity, q: normalized.q, level: normalized.level,
+        quantity: normalized.quantity, q: normalized.q, level: normalized.level, property: normalized.property,
         locked: normalized.locked, bound: normalized.bound, metadata: normalized.metadata };
 }
 

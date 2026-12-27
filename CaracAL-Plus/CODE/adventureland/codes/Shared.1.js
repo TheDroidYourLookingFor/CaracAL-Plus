@@ -801,9 +801,19 @@ function alHolidayTree() {
         destination: { map: "main", x: nearSpawn ? spawn[0] : pos[0], y: nearSpawn ? spawn[1] : pos[1] } };
 }
 
-/** True for an item with a rare title such as Shiny or Lucky, worn now or saved. Cave finds are marked too but are nothing special. */
+/** The rare title of an item, such as shiny or lucky, active or saved, or "". Cave finds are marked too but are nothing special. */
+function alItemTitle(item) {
+    return item && typeof item === "object" && [item.p].concat(item.ps || []).filter(function (title) { return typeof title === "string" && title && title !== "cavefound"; })[0] || "";
+}
+
 function alRareItem(item) {
-    return !!item && typeof item === "object" && [item.p].concat(item.ps || []).some(function (title) { return typeof title === "string" && title && title !== "cavefound"; });
+    return !!alItemTitle(item);
+}
+
+/** The name settings use for an item: "coat", or "coat@shiny" for one with a rare title, which counts as an item of its own. */
+function alItemKey(item) {
+    var title = alItemTitle(item);
+    return item.name + (title ? "@" + title : "");
 }
 
 async function alClaimHolidaySpirit() {

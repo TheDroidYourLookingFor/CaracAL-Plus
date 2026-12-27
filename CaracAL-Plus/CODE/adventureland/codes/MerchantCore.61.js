@@ -669,7 +669,7 @@ function isProtectedMerchantItem(item, allowUpgradeExcessSale) {
     if (item && typeof upgradeGoalHolds === "function" && upgradeGoalHolds(item)) return true;
     if (item && typeof standJobHolds === "function" && standJobHolds(item)) return true;
     if (item && merchantNeverSellItem(item)) return true;
-    var rule = item && MERCHANT_CONFIG.lootRules && MERCHANT_CONFIG.lootRules[item.name];
+    var rule = item && MERCHANT_CONFIG.lootRules && (typeof alItemKey === "function" && MERCHANT_CONFIG.lootRules[alItemKey(item)] || MERCHANT_CONFIG.lootRules[item.name]);
     var ruleAction = merchantLootRuleAction(item);
     var hasUpgradePolicy = merchantProductionPolicyActive(item);
     var activeUpgradeExcessSale = allowUpgradeExcessSale && hasUpgradePolicy &&

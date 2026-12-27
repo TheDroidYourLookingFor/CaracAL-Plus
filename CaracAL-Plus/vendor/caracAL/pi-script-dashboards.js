@@ -1338,8 +1338,28 @@
     children.flat().forEach((child) => { if (child !== undefined && child !== null) node.append(child.nodeType ? child : document.createTextNode(String(child))); }); return node;
   }
   let gameCatalogIndex = { items: null, byKey: new Map() };
+  const ITEM_TITLES = { shiny: ["Shiny"], lucky: ["Lucky"], glitched: ["Glitched"], legacy: ["Legacy"], superfast: ["Super Fast", "weapon"], fast: ["Fast", "weapon"], sniper: ["Sniper's", "weapon"], firehazard: ["Hazardous", "weapon"], critmonger: ["Monger's", "weapon"],
+    festive: ["Festive", "cape"], stomped: ["Stomped", "helmet"], gooped: ["Gooped", "pants"], abtesting: ["Tester's", "orb"] };
+  /** Settings name of an item. One with a bonus title is an item of its own: "coat@shiny". */
+  function itemKey(item) {
+    const title = [item?.property, item?.p, ...(item?.ps || item?.metadata?.ps || [])].find((id) => typeof id === "string" && id && id !== "cavefound");
+    return item?.name ? item.name + (title ? "@" + title : "") : "";
+  }
+  /** Titled items that fit a search such as "shiny bow". Only words that start like a title bring them up. */
+  function titledItemNames(text) {
+    const wanted = String(text).trim().toLowerCase(), items = Array.isArray(trioGameData.items) ? trioGameData.items : [];
+    return Object.entries(ITEM_TITLES).flatMap(([title, [label, kind]]) => {
+      const name = label.toLowerCase(), word = wanted.split(/\s+/).find((part) => part.length > 2 && name.startsWith(part));
+      if (!wanted.includes(name) && !word) return [];
+      const rest = wanted.replace(wanted.includes(name) ? name : word, "").trim();
+      return items.filter((item) => {
+        const definition = isObject(item?.definition) ? item.definition : item || {};
+        return (definition.upgrade || definition.compound) && (!kind || (kind === "weapon" ? definition.wtype : definition.type === kind)) && (merchantLootItemLabel(item.id) + " " + item.id).toLowerCase().includes(rest);
+      }).map((item) => item.id + "@" + title);
+    });
+  }
   function gameCatalogItem(name) {
-    const key = String(name || "");
+    const key = String(name || "").split("@")[0];
     if (!key) return null;
     const items = Array.isArray(trioGameData.items) ? trioGameData.items : [];
     if (gameCatalogIndex.items !== items) {
@@ -5360,11 +5380,11 @@
   function merchantLootInventoryNames() {
     const state = characterStateFor(MERCHANT_NAME) || {};
     const slots = Array.isArray(state.inventory?.slots) ? state.inventory.slots : [];
-    return slots.map((item) => item && item.name).filter(Boolean);
+    return slots.map(itemKey).filter(Boolean);
   }
   function merchantLootObservedNames() {
     const names = new Set();
-    const addItem = (item) => { if (item?.name) names.add(String(item.name)); };
+    const addItem = (item) => { if (item?.name) names.add(itemKey(item)); };
     const loot = entry("CaracAL.Loot.v2")?.value || entry(MERCHANT_NAME + ".CaracAL.Loot.v2")?.value || {};
     Object.keys(loot?.totals?.items || {}).forEach((name) => names.add(name));
     const bankEntry = entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2") || entry("CaracAL.Bank.v1") || entry(MERCHANT_NAME + ".CaracAL.Bank.v1") || entrySuffix(".CaracAL.Bank.v1");
@@ -5383,6 +5403,8 @@
     return isObject(item?.definition) ? item.definition : (item || {});
   }
   function merchantLootItemLabel(name) {
+    const [base, title] = String(name).split("@");
+    if (title) return (ITEM_TITLES[title]?.[0] || title[0].toUpperCase() + title.slice(1)) + " " + merchantLootItemLabel(base);
     const item = gameCatalogItem(name);
     const match = /^(cscroll|scroll)(\d+)$/.exec(String(name));
     if (match && (!item?.name || item.name === name || item.name === "Scroll" || item.name === "Compound Scroll")) {
@@ -5391,6 +5413,7 @@
     return item?.name || String(name).replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
   }
   function merchantNeverSellName(settings, name) {
+    name = String(name).split("@")[0];
     const seasonal = settings.seasonal;
     const marketParcelProtected = name === "marketparcel" && (!seasonal || seasonal.preserveMarketParcels !== false);
     const seasonalProtected = seasonal?.enabled && seasonal.preserveMarketParcels && Array.isArray(seasonal.merrit?.exchangeItems) && seasonal.merrit.exchangeItems.includes(name);
@@ -5404,7 +5427,7 @@
     if (weaponType === "rod" || weaponType === "pickaxe") return "tools";
     if (["helmet", "chest", "pants", "shoes", "gloves", "amulet", "belt", "ring", "armor"].includes(type)) return "armor";
     if (definition.wtype || type === "weapon" || ["wblade", "staff", "bow", "crossbow", "dagger", "claw", "fist", "stars"].includes(type)) return "weapons";
-    const item = merchantLootInventoryNames().map((itemName) => itemName === name ? characterStateFor(MERCHANT_NAME)?.inventory?.slots?.find((slot) => slot?.name === itemName) : null).find(Boolean);
+    const item = merchantLootInventoryNames().map((itemName) => itemName === name ? characterStateFor(MERCHANT_NAME)?.inventory?.slots?.find((slot) => itemKey(slot) === itemName) : null).find(Boolean);
     if (definition.s || definition.stackable || Number(item?.q ?? item?.quantity) > 1) return "stackable";
     return "misc";
   }
@@ -5452,7 +5475,7 @@
   function merchantLootBankCount(name) {
     const bank = entry("MerchantBankUI.BankSnapshot.v1")?.value || entry(MERCHANT_NAME + ".MerchantBankUI.bankSnapshot")?.value || {};
     return Object.keys(bank).filter((key) => /^items\d+$/.test(key) && Array.isArray(bank[key]))
-      .reduce((total, key) => total + bank[key].reduce((sum, item) => sum + (item?.name === name ? Number(item.q) || 1 : 0), 0), 0);
+      .reduce((total, key) => total + bank[key].reduce((sum, item) => sum + (itemKey(item) === name ? Number(item.q) || 1 : 0), 0), 0);
   }
   function merchantLootSetRule(settings, name, action, excessAction, bankLimit) {
     action = merchantLootNormalizeAction(action);
@@ -5506,8 +5529,7 @@
   /** A search looks through the whole game catalog; without one, only found or classified items are listed. */
   function merchantLootSearchNames(settings) {
     const wanted = merchantLootSearch.trim().toLowerCase();
-    return Array.from(new Set([...merchantPontyAllNames(), ...merchantLootNames(settings, "all")]))
-      .filter((name) => name.toLowerCase().includes(wanted) || merchantLootItemLabel(name).toLowerCase().includes(wanted))
+    return Array.from(new Set([...merchantPontyAllNames(), ...merchantLootNames(settings, "all")].filter((name) => name.toLowerCase().includes(wanted) || merchantLootItemLabel(name).toLowerCase().includes(wanted)).concat(titledItemNames(wanted))))
       .sort((left, right) => merchantLootItemLabel(left).localeCompare(merchantLootItemLabel(right)) || left.localeCompare(right));
   }
   const LOOT_POLICIES = ["auto", "keep", "bank", "sell", "upgrade"], LOOT_REVIEWED_KEY = "caracal-loot-reviewed";
@@ -5525,7 +5547,7 @@
   }
   /** Pieces of every item in the bank and in the bags of the team. */
   function lootStock() {
-    const stock = new Map(), add = (item, place) => { if (!item?.name) return; const own = stock.get(item.name) || { bank: 0, bag: 0 }; own[place] += Number(item.q ?? item.quantity) || 1; stock.set(item.name, own); };
+    const stock = new Map(), add = (item, place) => { if (!item?.name) return; const key = itemKey(item), own = stock.get(key) || { bank: 0, bag: 0 }; own[place] += Number(item.q ?? item.quantity) || 1; stock.set(key, own); };
     const bank = (entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2"))?.value;
     (Array.isArray(bank?.tabs) ? bank.tabs : []).forEach((tab) => bankTabSlots(tab).forEach((item) => add(item, "bank")));
     [...new Set([MERCHANT_NAME, ...TEAM.map((member) => member.name)])].forEach((name) => (characterStateFor(name)?.inventory?.slots || []).forEach((item) => add(item, "bag")));
@@ -5564,7 +5586,7 @@
     const count = () => LOOT_POLICIES.reduce((sum, policy) => ({ ...sum, [policy]: all.filter((name) => action(name) === policy).length }), {});
     const fresh = all.filter(isNew);
 
-    const actions = (name) => make("div", { class: "lp-acts" }, ...LOOT_POLICIES.map((policy) => {
+    const actions = (name) => make("div", { class: "lp-acts" }, ...LOOT_POLICIES.filter((policy) => policy !== "upgrade" || !name.includes("@")).map((policy) => {
       const on = action(name) === policy, button = loginOnly(make("button", { type: "button", class: "lp-act " + policy + (on && !(policy === "auto" && fresh.includes(name) && !merchantLootDraft[name]) ? " on" : ""), text: policy[0].toUpperCase() + policy.slice(1) }));
       button.setAttribute("aria-pressed", String(on));
       button.addEventListener("click", () => { if (policy === "auto" && isNew(name)) { lootReview([name]); lootChange(settings, name, { action: "auto" }); renderActive(panel); return; } lootChange(settings, name, { action: policy }); redraw(name); });
@@ -5574,6 +5596,7 @@
       const policy = action(name);
       if (merchantNeverSellName(settings, name)) return gxPill("Protected", "sq green");
       if (policy === "upgrade") return gxSelect([["sell", "Excess: Sell"], ["bank", "Excess: Bank"], ["keep", "Excess: Keep"]], merchantLootDisplayExcessAction(settings, name), (excessAction) => { lootChange(settings, name, { excessAction }); redraw(name); }, true);
+      if (policy === "auto" && name.includes("@")) return make("span", { class: "t-dim", text: "Like the plain one, never sold", title: "Without a policy of its own it follows the plain item, but goes to the bank where that one is sold" });
       if (policy !== "bank") return make("span", { class: "t-dim", text: "—" });
       const limit = merchantLootDisplayBankLimit(settings, name), toggle = gxSwitch(Boolean(limit), (on) => { lootChange(settings, name, { bankLimit: on ? Math.max(1, held(name).bank) : null }); redraw(name); }, limit ? "" : make("span", { class: "t-dim", text: "No limit" }), "Most the bank may hold. New finds over it are sold, what is already banked stays.");
       if (!limit) return toggle;
@@ -5596,7 +5619,7 @@
       gxSide(panel, gxPill(formatNumber(all.length - sum.auto) + " Rules"), gxPill(sum.bank + " Bank", "gold"), gxPill(sum.sell + " Sell", "red"), gxPill(sum.upgrade + " Upgrade", "blue"));
     };
     const tools = () => {
-      const picked = [...lootUi.picked], set = (policy) => { picked.forEach((name) => lootChange(settings, name, { action: policy })); lootUi.picked.clear(); fill(); numbers(); bottom(); };
+      const picked = [...lootUi.picked], set = (policy) => { picked.filter((name) => policy !== "upgrade" || !name.includes("@")).forEach((name) => lootChange(settings, name, { action: policy })); lootUi.picked.clear(); fill(); numbers(); bottom(); };
       const button = (label, run) => { const node = gxButton(label, run, "small"); node.disabled = !picked.length; return node; };
       bulk.replaceChildren(make("span", { class: "t-dim", text: picked.length + " selected" }), button("Set Keep", () => set("keep")), button("Set Bank", () => set("bank")), button("Set Sell", () => set("sell")), button("Set Upgrade", () => set("upgrade")), button("Clear", () => { lootUi.picked.clear(); fill(); }), make("span", { class: "gx-grow" }),
         gxSelect([["name", "Sort: Name A–Z"], ["stock", "Sort: Bank stock"], ["value", "Sort: Value"], ["policy", "Sort: Policy"]], lootUi.sort, (sort) => { lootUi.sort = sort; fill(); }, true));
@@ -5626,7 +5649,7 @@
       } else old?.remove();
       tools();
     };
-    const search = make("input", { type: "search", class: "gx-input", placeholder: "🔍  Search every item in the game...", value: merchantLootSearch, "data-loot-search": "", style: { flex: "1", minWidth: "200px" } });
+    const search = make("input", { type: "search", class: "gx-input", placeholder: "🔍  Search every item in the game, also titled ones: shiny bow", value: merchantLootSearch, "data-loot-search": "", style: { flex: "1", minWidth: "200px" } });
     search.addEventListener("input", () => { merchantLootSearch = search.value; const caret = search.selectionStart; renderActive(panel); const next = panel.querySelector("[data-loot-search]"); next?.focus(); next?.setSelectionRange(caret, caret); });
     const title = panel.querySelector(".pi-title");
     title.title = "Only items set to Bank, or Upgrade with Excess: Bank, are ever banked. Auto keeps the Merchant's careful built-in behavior. A limit beside Bank sells new finds over it; what is already banked stays.";
@@ -5645,7 +5668,7 @@
     context.settings.ponty.limits = Array.isArray(context.settings.ponty.limits) ? context.settings.ponty.limits.filter((limit) => isObject(limit) && limit.name) : MERCHANT_PONTY_ALWAYS.map((name) => ({ name, always: true }));
     return context;
   }
-  function merchantPontyKnownName(name) { return !!(name && gameCatalogItem(name)); }
+  function merchantPontyKnownName(name) { const title = String(name || "").split("@")[1]; return !!(name && gameCatalogItem(name) && (title === undefined || ITEM_TITLES[title])); }
   function merchantPontyAllNames() {
     const names = new Set((Array.isArray(trioGameData.items) ? trioGameData.items : []).map((item) => item?.id || item?.name).filter(Boolean));
     return Array.from(names).sort((left, right) => merchantLootItemLabel(left).localeCompare(merchantLootItemLabel(right)) || left.localeCompare(right));
@@ -7708,7 +7731,7 @@
   }
   /** Bag of the Merchant plus bank, every level counted: the number the Merchant himself goes by. */
   function merchantPontyOwned() {
-    const counts = {}, bump = (item) => { if (item?.name) counts[item.name] = (counts[item.name] || 0) + Math.max(1, Number(item.q ?? item.quantity) || 1); };
+    const counts = {}, bump = (item) => { const key = itemKey(item); if (key) counts[key] = (counts[key] || 0) + Math.max(1, Number(item.q ?? item.quantity) || 1); };
     const saved = entry("MerchantBankUI.BankSnapshot.v1")?.value || {};
     Object.keys(saved).filter((key) => /^items\d+$/.test(key) && Array.isArray(saved[key])).forEach((key) => saved[key].forEach(bump));
     (characterStateFor(MERCHANT_NAME)?.inventory?.slots || []).forEach(bump);
@@ -7727,7 +7750,7 @@
     const runs = merchantPontyLogEntries().filter((record) => record.kind === "run"), last = runs.filter((record) => record.bought?.length).at(-1);
     if (!last) return null;
     const checks = runs.reduce((sum, record) => sum + (Number(record.count) || 1), 0), bought = runs.reduce((sum, record) => sum + (record.bought?.length || 0), 0);
-    return { text: last.bought.map((item) => merchantLootItemLabel(item.name) + (item.level ? " +" + item.level : "") + (Number(item.q) > 1 ? " ×" + item.q : "") + " for " + merchantPontyLogNumber(item.price) + " g").join(", ") + (last.server ? " on " + last.server : "") + " (" + clockText(Number(last.at)) + ")",
+    return { text: last.bought.map((item) => merchantLootItemLabel(itemKey(item)) + (item.level ? " +" + item.level : "") + (Number(item.q) > 1 ? " ×" + item.q : "") + " for " + merchantPontyLogNumber(item.price) + " g").join(", ") + (last.server ? " on " + last.server : "") + " (" + clockText(Number(last.at)) + ")",
       note: bought + " bought across " + formatNumber(checks) + " checks" };
   }
   /** Numbers that move by themselves. The rest of the buy list stays as it is, so scrolling and typing are never undone. */
@@ -7760,7 +7783,7 @@
     return Array.isArray(record?.value?.entries) ? record.value.entries.filter((item) => isObject(item)) : [];
   }
   function merchantPontyLogNumber(value) { const result = Number(value); return Number.isFinite(result) ? Math.round(result).toLocaleString("en-US") : "?"; }
-  function merchantPontyLogItemText(item) { const name = item?.name || "?"; return merchantLootItemLabel(name) + (item?.level ? " +" + item.level : "") + (Number(item?.q) > 1 ? " x" + item.q : "") + (item?.price ? " (" + merchantPontyLogNumber(item.price) + " g)" : "") + (item?.error ? " - " + item.error : ""); }
+  function merchantPontyLogItemText(item) { return merchantLootItemLabel(itemKey(item) || "?") + (item?.level ? " +" + item.level : "") + (Number(item?.q) > 1 ? " x" + item.q : "") + (item?.price ? " (" + merchantPontyLogNumber(item.price) + " g)" : "") + (item?.error ? " - " + item.error : ""); }
   function merchantPontyLogItemsText(items, total) { const list = (Array.isArray(items) ? items : []).map(merchantPontyLogItemText).join(", "); return total > (items || []).length ? list + ", +" + (total - items.length) + " more" : list; }
   function merchantPontyLogClass(record) {
     if (record.kind === "event") return record.level === "warning" ? "warn" : "event";
@@ -7880,7 +7903,7 @@
     const strip = make("div", { class: "pt-last", hidden: true }, make("span")), log = make("button", { type: "button", text: "View Log →" });
     log.addEventListener("click", () => { gxTab["merchant-ponty"] = "log"; renderActive(panel); });
     strip.append(log);
-    const search = make("input", { type: "search", placeholder: "Search or add any item to buy list...", value: merchantPontySearch }), more = make("div", { class: "pt-more", hidden: true }), list = make("div", { class: "pt-list" });
+    const search = make("input", { type: "search", placeholder: "Search or add any item, also titled ones: shiny bow", value: merchantPontySearch }), more = make("div", { class: "pt-more", hidden: true }), list = make("div", { class: "pt-list" });
     const banked = new Set(names.filter((name) => merchantLootBankCount(name) > 0)), all = merchantPontyAllNames().filter((name) => !merchantPontyDraft[name]);
     const add = (name) => { merchantPontyDraft[name] = { keep: 0, maxPrice: 0, always: MERCHANT_PONTY_ALWAYS.includes(name) }; panel.pontyShow = name; merchantPontySearch = ""; merchantPontyShow = "all"; redraw(); };
     const filter = (open) => {
@@ -7889,7 +7912,7 @@
       empty.hidden = Boolean(list.querySelector("[data-ponty-row]:not([hidden])"));
       more.hidden = !needle && !open;
       if (more.hidden) return more.replaceChildren();
-      const found = all.filter(fits);
+      const found = all.filter(fits).concat(needle ? titledItemNames(needle).filter((name) => !merchantPontyDraft[name]) : []);
       more.replaceChildren(...found.map((name) => { const button = make("button", { type: "button" }, make("i", { text: "＋" }), merchantLootItemLabel(name), make("small", { text: name })); button.addEventListener("click", () => add(name)); return button; }));
       if (!found.length) more.append(make("div", { class: "gx-label", style: { padding: "9px 12px" }, text: "Everything that fits is on the list already." }));
     };
@@ -7898,7 +7921,7 @@
     main.append(strip, make("div", { class: "pt-find" }, field("", search), gxButton("＋ Add Item", () => { search.focus(); filter(more.hidden || Boolean(merchantPontySearch.trim())); }),
       gxChips([["all", "All", names.length], ["always", "Always Buy", names.filter((name) => merchantPontyDraft[name].always).length], ["bank", "In Bank", banked.size]], merchantPontyShow, (id) => { merchantPontyShow = id; renderActive(panel); })), more);
     names.forEach((name) => {
-      const draft = merchantPontyDraft[name], definition = gameCatalogItem(name)?.definition || gameCatalogItem(name) || {}, price = (Number(definition.g) || 0) * (definition.cash ? 3 : 2);
+      const draft = merchantPontyDraft[name], definition = gameCatalogItem(name)?.definition || gameCatalogItem(name) || {}, price = name.includes("@") ? 0 : (Number(definition.g) || 0) * (definition.cash ? 3 : 2);
       const row = make("div", { class: "pt-row" + (draft.always ? " is-always" : ""), "data-ponty-row": name });
       const keep = make("input", { type: "number", min: "0", step: "1", value: draft.keep ? String(draft.keep) : "", placeholder: "Any", title: "Buy only while you own fewer than this, bag and bank together", disabled: draft.always });
       keep.addEventListener("input", () => { draft.keep = Math.max(0, Math.floor(Number(keep.value)) || 0); changed(); });
@@ -7912,7 +7935,7 @@
       list.append(row);
     });
     list.append(empty);
-    main.append(list, make("div", { class: "gx-label", text: "He keeps what he buys. An empty box means no limit; 500k, 25m and 1b work. Ponty sells a stack only whole, so one that goes over a limit is left. Missing gold is fetched from the bank." }));
+    main.append(list, make("div", { class: "gx-label", text: "He keeps what he buys. Titled items such as Shiny or Lucky are entries of their own; the plain entry does not buy them. An empty box means no limit; 500k, 25m and 1b work. Ponty sells a stack only whole, so one that goes over a limit is left. Missing gold is fetched from the bank." }));
     const io = make("div", { class: "m3-loot-io", style: { padding: "0 18px 10px" } }), ioArea = make("textarea", { spellcheck: false }), ioStatus = make("div", { class: "m3-loot-help" });
     const ioImport = themedButton("IMPORT TEXT", async () => {
       try {

@@ -485,10 +485,16 @@ function merchantLootRule(name) {
     };
 }
 
+/** The rule set for exactly this titled item, or null for one without a rare title or without a rule of its own. */
+function merchantLootTitleRule(item) {
+    return item && typeof item === "object" && typeof alRareItem === "function" && alRareItem(item) ? merchantLootRule(alItemKey(item)) : null;
+}
+
+/** A titled item follows its own rule. Without one it follows the plain item's, but is banked where that one is sold. */
 function merchantLootRuleAction(item) {
-    var name = typeof item === "string" ? item : item && item.name;
-    var rule = merchantLootRule(name), action = rule ? rule.action : "auto";
-    if (action === "sell" && typeof alRareItem === "function" && alRareItem(item)) return "bank";
+    var name = typeof item === "string" ? item : item && item.name, own = merchantLootTitleRule(item);
+    var rule = own || merchantLootRule(name), action = rule ? rule.action : "auto";
+    if (action === "sell" && !own && typeof alRareItem === "function" && alRareItem(item)) return "bank";
     return (action === "sell" || action === "auto") && item && item.name && typeof standAskedFor === "function" && standAskedFor(item) ? "bank" : action;
 }
 
@@ -548,7 +554,8 @@ function merchantBankCountsRefresh() {
     Object.keys(bank).forEach(function (pack) {
         if (!/^items\d+$/.test(pack) || !Array.isArray(bank[pack])) return;
         bank[pack].forEach(function (item) {
-            if (item && item.name) counts[item.name] = (counts[item.name] || 0) + (item.q || 1);
+            var key = item && item.name && (typeof alItemKey === "function" ? alItemKey(item) : item.name);
+            if (key) counts[key] = (counts[key] || 0) + (item.q || 1);
         });
     });
     merchantBankCounts = counts;
@@ -559,15 +566,16 @@ function merchantBankCountsRefresh() {
  * Nothing counts as over the limit while the bank's contents are unknown.
  */
 function merchantBankLimitExcess(item) {
-    var rule = item && merchantLootRule(item.name);
-    if (!rule || !rule.bankLimit || item.l || item.b || typeof alRareItem === "function" && alRareItem(item)) return 0;
+    var own = merchantLootTitleRule(item), rule = own || item && merchantLootRule(item.name);
+    if (!rule || !rule.bankLimit || item.l || item.b || !own && typeof alRareItem === "function" && alRareItem(item)) return 0;
+    var keyOf = typeof alItemKey === "function" ? alItemKey : function (entry) { return entry.name; }, key = keyOf(item);
     if (character.bank) merchantBankCountsRefresh();
     if (!merchantBankCounts) return 0;
     var type = String((merchantItemDefinition(item) || {}).type || "").toLowerCase();
     var scrolls = (type === "uscroll" || type === "cscroll") ? (merchantBankScrollPlan() || {}) : null;
-    var room = Math.max(0, rule.bankLimit - (merchantBankCounts[item.name] || 0));
+    var room = Math.max(0, rule.bankLimit - (merchantBankCounts[key] || 0));
     var stacks = character.items.map(function (entry, index) { return { item: entry, index: index }; }).filter(function (entry) {
-        return entry.item && entry.item.name === item.name && !entry.item.l && !entry.item.b && (!scrolls || scrolls[entry.index]);
+        return entry.item && keyOf(entry.item) === key && !entry.item.l && !entry.item.b && (!scrolls || scrolls[entry.index]);
     }).sort(function (a, b) { return itemLevel(b.item) - itemLevel(a.item) || a.index - b.index; });
     for (var i = 0; i < stacks.length; i++) {
         var quantity = stacks[i].item.q || 1;
