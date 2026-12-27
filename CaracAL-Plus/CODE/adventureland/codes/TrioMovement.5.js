@@ -627,6 +627,7 @@ function mainLoop() {
 
     loot();
     usePotions();
+    trioSwiftness();
     trioGrinchTick();
     if (trioLeads) updateFightObservation();
     if (trioKaneTick(leader)) return;

@@ -384,6 +384,19 @@ function rogueFan(target) {
     return pack.length >= 2 && castRoleCombatSkill("fanofknives", pack, character.mp_cost || 0);
 }
 
+var trioSwiftAt = 0;
+
+/** Rogue Swiftness lasts 45 minutes and makes attacks and steps faster. The Rogue keeps it on himself first, then on the team and the Merchant beside him. */
+function trioSwiftness() {
+    if (role !== "rogue" || now() < trioSwiftAt || trioTownCasting() || is_transporting(character) || !skillReady("rspeed", character.max_mp * 0.3)) return false;
+    trioSwiftAt = now() + 2000;
+    var needs = [character.name].concat(TEAM, CONFIG.merchant || []).filter(function (name, index, names) {
+        var mate = trioVisiblePlayer(name), left = mate && mate.s && mate.s.rspeed ? Number(mate.s.rspeed.ms) : 0;
+        return names.indexOf(name) === index && mate && !mate.rip && left < 60000 && distance(character, mate) < G.skills.rspeed.range;
+    })[0];
+    return !!needs && castCombatSkill("rspeed", trioVisiblePlayer(needs));
+}
+
 /** Use independent Rogue cooldowns between swings. Fan replaces a swing only on a safe pack. */
 function rogueDamage(target) {
     if (!followerCanAttackWarriorTarget(target)) return false;
