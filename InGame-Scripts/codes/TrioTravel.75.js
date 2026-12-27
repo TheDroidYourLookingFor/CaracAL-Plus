@@ -90,6 +90,28 @@ function findCombatTarget() {
     return result;
 }
 
+var growPackSeen = {};
+
+/**
+ * The next monster of a growing pack for a fighter who plays alone. When the last one of such a pack dies and it is one of the regular ones,
+ * the server brings him back at once together with two extras, who never come back themselves; otherwise he takes his full respawn time.
+ * So the extras go first and the regular one last. The three get consecutive ids, the regular one the lowest.
+ */
+function trioGrowPackTarget() {
+    if (TEAM.length > 1 || !trioLeads || isTrioListedBossType(selectedMonster) ||
+        !((G.maps[character.map] || {}).monsters || []).some(function (pack) { return pack.type === selectedMonster && pack.grow && pack.count > 0; })) return null;
+    var pack = trioVisibleEntities().filter(function (entity) { return entity && entity.type === "monster" && entity.mtype === selectedMonster && !entity.dead; });
+    if (Object.keys(growPackSeen).length > 300) growPackSeen = {};
+    pack.forEach(function (entity) { growPackSeen[entity.id] = true; });
+    var best = null, bestScore = Infinity;
+    pack.forEach(function (entity) {
+        if (!monsterIsSafeToClaim(entity, selectedMonster) || !monsterIsAttackable(entity, true)) return;
+        var id = Number(entity.id), score = distance(character, entity) + (growPackSeen[id - 1] || growPackSeen[id - 2] ? 0 : 100000);
+        if (score < bestScore) { best = entity; bestScore = score; }
+    });
+    return best;
+}
+
 function findCombatTargetUncached() {
     var target = null;
     var bestScore = Infinity;
@@ -114,7 +136,7 @@ function findCombatTargetUncached() {
         if (target && monsterIsSafeToClaim(target, target.mtype)) return target;
     }
 
-    target = urgentTeamThreat();
+    target = trioGrowPackTarget() || urgentTeamThreat();
     if (target) return target;
 
     if (typeof get_nearest_monster === "function") {
