@@ -164,10 +164,10 @@
 
   /**
    * The slanted HP and MP bars of one party member as an SVG text. The top edge climbs to the right, the bottom is level, the MP bar is fused underneath
-   * and level and XP sit in the corner beside it. It has the outline of the classic bars: 320 by 34 pixels, 256 wide when the member is not selected.
+   * and level and XP stand on the map beside it. It has the outline of the classic bars: 320 by 34 pixels, 256 wide when the member is not selected.
    */
   function partyBarsSvg({ id, style, role, hp, mp, xp, level, hpText, mpText, selected, low, dead, manual, trail, trailAge }) {
-    const wide = selected ? 319 : 255, mpEnd = selected ? 207 : 165, dock = mpEnd + 79, gilded = style === "gilded", glass = style === "glass", crest = style === "crest", cells = style === "cells", blade = style === "blade";
+    const wide = selected ? 319 : 255, mpEnd = selected ? 207 : 165, gilded = style === "gilded", glass = style === "glass", crest = style === "crest", cells = style === "cells", blade = style === "blade";
     const n = (value) => Math.round(value * 100) / 100, top = (x) => 8.6 - 7.4 * x / wide, seam = () => 18.8, bottom = (x) => 27.6 + 5.4 * Math.min(1, x / mpEnd), lean = (x, y, base) => x + (base - y) * 0.36, poly = (points, attributes) => `<path d="M${points.map(([x, y]) => n(x) + " " + n(y)).join("L")}Z" ${attributes}/>`;
     const clamp = (value) => Math.max(0, Math.min(1, value)), start = gilded ? 16 : blade ? 8 : crest ? 3 : 4, parts = [];
     /** One slanted piece of a bar between two heights, inset by a little on every side. */
@@ -189,11 +189,11 @@
         if (gilded) parts.push(poly(piece(a, a + (b - a) * full, (x) => high(x) + (deep(x) - high(x)) * 0.72, deep, inset), `fill="#000" opacity=".26"`));
       }
     };
-    const left = -53, dockIn = !blade;
+    const left = -53;
     const outline = [
       ...(crest ? [[-43, -7], [5, -9], [1, top(1)]] : gilded ? [[11, top(11)]] : [[blade ? 5 : 2.5, top(3)]]),
       [wide, top(wide)], [wide - 6, seam(wide)],
-      ...(dockIn ? [[dock + 3, seam(dock)], [dock - 3, bottom(dock)], [mpEnd, bottom(mpEnd)]] : [[mpEnd + 5, seam(mpEnd)], [mpEnd - 1, bottom(mpEnd)]]),
+      [mpEnd + 5, seam(mpEnd)], [mpEnd - 1, bottom(mpEnd)],
       ...(crest ? [[-3, bottom(0)], [-6, 37], [left, 37]] : gilded ? [[11, bottom(11)]] : [[1, bottom(0)]]),
     ];
     const rim = low ? "#ff4d55" : selected ? "var(--clive-accent)" : gilded ? "#a7774a" : cells || crest ? "#56616e" : glass ? "#ffffff59" : "#0b0d10", metal = gilded && !low;
@@ -207,8 +207,6 @@
     bar("m", mp, cells ? 5 : gilded ? 7 : glass ? 1 : 5, start - (blade ? 2 : 1), mpStop, (x) => seam(x) + .6, (x) => bottom(x) - 1.3, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
     if (gilded) parts.push(`<g transform="translate(7 ${n((top(0) + bottom(0)) / 2 + .5)}) scale(.86)"><path d="M0-15 15 0 0 15-15 0Z" fill="#07090b"/><path d="M0-13 13 0 0 13-13 0Z" fill="url(#${id}-g)"/><path d="M0-10 10 0 0 10-10 0Z" fill="#1a1512"/><path d="M0-10 10 0 0 10-10 0Z" fill="var(--unit)" opacity=".42"/><path d="${PARTY_BAR_SIGNS[role] || PARTY_BAR_SIGNS.warrior}" fill="#ffe6a8" fill-rule="evenodd" transform="scale(.82)"/></g>`);
     const text = (x, y, value, size, attributes = "") => `<text x="${n(x)}" y="${n(y)}" font-size="${size}" ${attributes}>${String(value).replace(/[<&]/g, "")}</text>`;
-    if (dockIn) parts.push(poly([[mpEnd + 6, seam(mpEnd) + 1], [dock, seam(dock) + 1], [dock - 4, bottom(dock) - 1.2], [mpEnd + 1, bottom(mpEnd) - 1.2]], `fill="${glass ? "#0f172ab0" : "#171c22"}"`));
-    else parts.push(`<rect x="${mpEnd + 6}" y="${n(seam(mpEnd) + 2)}" width="70" height="12" rx="5" fill="#05070a" opacity=".5" filter="url(#${id}-b)"/>`);
     parts.push(`<text class="pb-level" x="${mpEnd + 9}" y="29"><tspan class="pb-lv">Lv.${level}</tspan><tspan dx="4">${(xp * 100).toFixed(1)}%</tspan></text>`);
     if (!cells && !gilded) parts.push(`<rect x="${mpEnd + 7}" y="30.6" width="64" height="1.3" fill="#fff" opacity=".2"/><rect x="${mpEnd + 7}" y="30.6" width="${n(64 * clamp(xp))}" height="1.3" fill="var(--pb-xp, #ffc83d)"/>`);
     if (selected) {
@@ -219,7 +217,7 @@
     const stops = (list) => list.map(([at, tone]) => `<stop offset="${at}" style="stop-color:${tone}"/>`).join("");
     const across = (name, to, list) => `<linearGradient id="${id}-${name}" gradientUnits="userSpaceOnUse" x1="${start}" x2="${to}" y1="0" y2="0">${stops(list)}</linearGradient>`;
     return `<svg class="pb pb-${style}${dead ? " is-dead" : ""}${manual ? " is-manual" : ""}" viewBox="0 0 320 34" aria-hidden="true"><defs>${low ? across("h", wide, [[0, "#b3121d"], [1, "#ff4d55"]]) : across("h", wide, [[0, "var(--pb-h1, #d9202b)"], [.55, "var(--pb-h2, #f0851c)"], [1, "var(--pb-h3, #ffd02e)"]])}${across("m", mpEnd, [[0, "var(--pb-m1, #1f56d8)"], [1, "var(--pb-m2, #38b6ff)"]])}`
-      + `<linearGradient id="${id}-g" x1="0" x2="0" y1="0" y2="1">${stops(selected ? [[0, "#fff0b0"], [.45, "#e0a93f"], [1, "#8a5a1c"]] : [[0, "#d9a878"], [.5, "#8c6240"], [1, "#4e3524"]])}</linearGradient><linearGradient id="${id}-p" x1="0" x2="0" y1="0" y2="1">${stops([[0, "#3a4654"], [1, "#161b22"]])}</linearGradient><filter id="${id}-b" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="3"/></filter></defs>${parts.join("")}</svg>`;
+      + `<linearGradient id="${id}-g" x1="0" x2="0" y1="0" y2="1">${stops(selected ? [[0, "#fff0b0"], [.45, "#e0a93f"], [1, "#8a5a1c"]] : [[0, "#d9a878"], [.5, "#8c6240"], [1, "#4e3524"]])}</linearGradient><linearGradient id="${id}-p" x1="0" x2="0" y1="0" y2="1">${stops([[0, "#3a4654"], [1, "#161b22"]])}</linearGradient></defs>${parts.join("")}</svg>`;
   }
   const partyBarHealth = new Map();
   /** Where the bright trail of lost health starts for a member, from 0 to 1, and how long ago the loss was. */
