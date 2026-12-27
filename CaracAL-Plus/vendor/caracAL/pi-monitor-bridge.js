@@ -13658,7 +13658,7 @@
     if (!record.name) return { off: true, now: "Lone Wolf is off. Start it with 🐺 next to a fighter in Controls.", people: [], steps: [], wrong: [] };
     const visiting = Boolean(record.event), trio = record.trio || [], settled = now - (record.since || 0) > 120000, wrong = [];
     const due = record.events.filter((entry) => entry.on && entry.hunted && entry.at !== null).sort((left, right) => left.at - right.at);
-    const event = visiting ? due.find((entry) => entry.at <= now + (entry.kind === "grinch" ? 35 : 16) * 60000) || null : due[0] || null;
+    const event = visiting ? due.find((entry) => entry.at - entry.lead * 60000 <= now + (record.stayGapMin || 20) * 60000) || null : due[0] || null;
     const person = (name, wanted, role) => {
       const state = stateOf(name), fresh = Boolean(state && now - state.updatedAt < 90000);
       const control = controls.get(name) || (state && { connected: fresh, enabled: fresh, realm: `${state.serverRegion || ""}${state.serverId || ""}` }), on = Boolean(control && !control.stopped && control.enabled !== false), old = !state || now - state.updatedAt > 120000;
@@ -13676,10 +13676,11 @@
     const wolfPlays = visiting && trio.includes(record.name);
     const people = [...(wolfPlays ? [] : [person(record.name, !visiting, "wolf")]), ...trio.filter((name) => visiting || name !== record.name).map((name) => person(name, visiting, "trio")), ...(merchant && controls.has(merchant) ? [person(merchant, true, "merchant")] : [])];
     const arriving = people.filter((entry) => entry.wanted && entry.role !== "merchant" && !entry.good), lead = visiting && stateOf(record.leader), farm = lead ? monster(lead.selectedMonster || "its target") : "";
-    const inAt = event && event.at - (event.kind === "grinch" ? record.grinchLead : event.kind === "cave" ? 0 : record.lead) * 60000;
+    const inAt = event && event.at - event.lead * 60000;
     let text;
     if (!visiting) text = arriving.length ? `${record.name} is logging in to play alone.` : `${record.name} plays alone. The Trio is logged out until the next event.`;
     else if (arriving.length) text = `The Trio is logging in${event ? ` for ${event.name}` : ""}.`;
+    else if (!event && record.event === "manual") text = `The Trio is in because you swapped it in. ${record.name} comes back when you send it away.`;
     else if (!event) text = `The event is over. ${record.name} comes back in a moment.`;
     else if (lead?.bossInterruptActive === event.kind || event.kind === "cave" && /^zone_/.test(lead?.map || "")) text = `The Trio is at ${event.name} now.`;
     else if (event.at <= now) text = `${event.name} is up. The Trio ${event.kind === "snowman" ? `farms ${farm} until his 5-minute shield is nearly gone, then goes there` : "is about to go there"}.`;
@@ -13691,158 +13692,454 @@
     return { now: text, people, steps, wrong, note: record.note, next: visiting ? due.filter((entry) => entry !== event).slice(0, 3) : due.slice(1, 4) };
   }
 
-  /** What Lone Wolf is doing, and the events that bring the Trio in. Visitors only look. */
-  function loneWolfOpen() {
+  const placeName = (realm) => String(realm || "").replace(/^(US|EU|ASIA)(?=.)/, "$1 ");
+  const wolfClock = new Intl.DateTimeFormat([], { weekday: "short", hour: "numeric", minute: "2-digit" }), wolfHour = new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" });
+  const WOLF_FIGHTS = { grinch: 18, snowman: 12, rudolph: 9, icegolem: 15, franky: 15, crabxx: 15, cave: 22, witchcipher: 30, goobrawl: 15 };
+
+  /** The times the Trio will be in, soonest first: events close to each other share one stay. How long an event takes is an estimate. */
+  function wolfSessions(timeline, gapMin, now = Date.now()) {
+    const items = (timeline || []).map((entry) => {
+      const spawn = entry.at || now;
+      return { ...entry, spawn, from: Math.max(now, spawn - entry.lead * 60000), to: spawn + (WOLF_FIGHTS[entry.kind] || 12) * 60000 };
+    }).sort((left, right) => left.from - right.from), stays = [];
+    for (const item of items) {
+      const last = stays[stays.length - 1];
+      if (last && item.from - last.to <= gapMin * 60000) { last.items.push(item); last.to = Math.max(last.to, item.to); }
+      else stays.push({ from: item.from, to: item.to, items: [item] });
+    }
+    stays.forEach((stay) => stay.items.sort((left, right) => left.spawn - right.spawn));
+    return stays;
+  }
+
+  /** The look of the Lone Wolf Schedule and of Team Roles, in the colours of the theme. */
+  function roleWindowStyle() {
+    if (document.getElementById("caracal-role-windows")) return;
+    const sheet = operationsMake("style", "", `
+      .crw { --crw-line: var(--clive-border-dim, #2d3340); --crw-dim: var(--clive-muted, #98a1b6); --crw-accent: var(--clive-accent, #d4f84a); --crw-ink: var(--clive-accent-ink, #14170a); --crw-card: color-mix(in srgb, currentColor 5%, transparent); }
+      .crw .crw-pill { flex: none; padding: 2px 10px; border: 1px solid currentColor; border-radius: 99px; color: var(--crw-accent); font-size: 12px; font-weight: 600; white-space: nowrap; } .crw .crw-pill.is-info { color: #63b8ff; } .crw .crw-pill.is-warn { color: #f5a940; } .crw .crw-pill.is-off { color: var(--crw-dim); } .crw .crw-pill.is-full { border-color: var(--crw-accent); background: var(--crw-accent); color: var(--crw-ink); }
+      .crw .clive-ui-head { justify-content: flex-start !important; } .crw .clive-ui-head > .clive-ui-btn { margin-left: auto; }
+      .crw .crw-card { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--crw-line); border-radius: 9px; background: var(--crw-card); }
+      .crw .crw-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .crw .crw-row > .crw-grow { flex: 1 1 200px; min-width: 0; } .crw small, .crw .crw-dim { color: var(--crw-dim); font-size: 12.5px; }
+      .crw .crw-btn { padding: 6px 12px !important; border: 1px solid var(--crw-line) !important; border-radius: 7px !important; background: transparent !important; color: inherit !important; font: 600 13px/1.3 inherit; cursor: pointer; } .crw .crw-btn:hover:not(:disabled) { border-color: var(--crw-accent) !important; } .crw .crw-btn:disabled { opacity: .45; cursor: default; }
+      .crw .crw-btn.is-main { border-color: var(--crw-accent) !important; background: var(--crw-accent) !important; color: var(--crw-ink) !important; }
+      .crw .crw-next { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 8px 11px; border-radius: 7px; background: color-mix(in srgb, currentColor 7%, transparent); font-size: 13.5px; } .crw .crw-next::before { content: "●"; color: var(--crw-accent); } .crw .crw-next > span { flex: 1; } .crw .crw-next b { color: var(--crw-accent); font-variant-numeric: tabular-nums; } .crw .crw-next.is-info, .crw .crw-next.is-info b, .crw .crw-next.is-info::before { color: #63b8ff; } .crw .crw-next.is-warn, .crw .crw-next.is-warn b, .crw .crw-next.is-warn::before { color: #f5a940; }
+      .crw .crw-tabs { display: flex; gap: 2px; margin: 0 0 4px; border-bottom: 1px solid var(--crw-line); overflow-x: auto; scrollbar-width: thin; } .crw .crw-tabs > button { flex: none; padding: 9px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--crw-dim); font: 600 13.5px/1.3 inherit; font-family: inherit; cursor: pointer; } .crw .crw-tabs > button[aria-selected=true] { border-color: var(--crw-accent); color: inherit; } .crw .crw-tabs i { margin-left: 5px; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, currentColor 14%, transparent); font-style: normal; font-size: 11.5px; }
+      .crw select { box-sizing: border-box; min-width: 0; padding: 6px 8px; border: 1px solid var(--crw-line); border-radius: 7px; background: var(--clive-window, #10131b); color: inherit; font: 13.5px/1.3 inherit; font-family: inherit; } .crw select:disabled { opacity: .5; } .crw input[type=checkbox] { width: 17px; height: 17px; margin: 0; accent-color: var(--crw-accent); }
+      .crw .crw-rules { display: grid; grid-template-columns: minmax(130px, 1.3fr) minmax(150px, 1fr) 76px minmax(140px, 1fr); align-items: center; column-gap: 12px; } .crw .crw-rules > * { padding: 5px 0; } .crw .crw-rules > hr { grid-column: 1 / -1; width: 100%; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--crw-line); }
+      .crw .crw-title { color: var(--crw-accent); font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; } .crw .crw-rules label { display: flex; align-items: center; gap: 10px; cursor: pointer; } .crw .crw-rules .is-off { opacity: .5; } .crw .crw-rules label.is-off span { text-decoration: line-through; }
+      .crw .crw-scope { display: flex; gap: 5px; } .crw .crw-scope select { flex: 1; } .crw .crw-match { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; } .crw .is-pvp { color: #ff8080 !important; } .crw .is-amber { color: #f5a940; }
+      .crw .crw-bar { position: relative; height: 15px; margin: 10px 0 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 10%, transparent); overflow: hidden; } .crw .crw-bar > i { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 2px; background: var(--crw-accent); } .crw .crw-hours { display: flex; justify-content: space-between; }
+      .crw .crw-item { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 13.5px; } .crw .crw-item::before { content: "●"; color: var(--crw-accent); font-size: 10px; } .crw .crw-item small { margin-left: auto; } .crw .crw-tag { padding: 0 6px; border: 1px solid currentColor; border-radius: 4px; color: var(--crw-dim); font-size: 11.5px; }
+      .crw .crw-picker { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(0, 0, 0, .55); } .crw .crw-picker > div { width: min(340px, 90%); padding: 14px; border: 1px solid var(--crw-line); border-radius: 10px; background: var(--clive-window, #10131b); } .crw .crw-servers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 12px 0; } .crw .crw-servers label { display: flex; gap: 7px; align-items: center; cursor: pointer; }
+      .crw .crw-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 14px; border-top: 1px solid var(--crw-line); flex-shrink: 0; }
+      .crw .crw-team { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 9px; } .crw .crw-who { display: grid; gap: 2px; align-content: start; padding: 9px 11px; border: 1px solid var(--crw-line); border-radius: 8px; overflow: hidden; } .crw .crw-who > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .crw .crw-who > em { justify-self: start; color: var(--crw-dim); font-size: 11.5px; font-style: normal; font-weight: 700; letter-spacing: .04em; } .crw .crw-who.is-lead { border-color: var(--crw-accent); } .crw .crw-who.is-lead > em { padding: 1px 8px; border-radius: 99px; background: var(--crw-accent); color: var(--crw-ink); } .crw .crw-who.is-merchant { border-color: color-mix(in srgb, #fbbf24 45%, transparent); background: color-mix(in srgb, #fbbf24 8%, transparent); } .crw .crw-who.is-merchant > em { color: #fbbf24; } .crw .crw-who.is-empty { border-style: dashed; opacity: .6; } .crw .is-on::before { content: "● "; color: #4ade80; } .crw .is-away::before { content: "○ "; }
+      .crw .crw-pick { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 5px 9px; border: 1px solid transparent; border-radius: 8px; } .crw .crw-pick.is-changed { border-color: var(--crw-accent); } .crw .crw-pick > span:first-child { font-weight: 600; } .crw .crw-pick > .crw-box { display: flex; align-items: center; gap: 7px; flex: 0 1 300px; margin-left: auto; } .crw .crw-box > i { flex: none; width: 9px; height: 9px; border-radius: 50%; } .crw .crw-box > select { flex: 1; } .crw .crw-box > button { width: 30px; padding: 5px 0 !important; }
+      .crw .crw-say { margin: 10px 0; padding: 9px 12px; border: 1px solid; border-radius: 8px; font-size: 13.5px; } .crw .crw-say.is-info { border-color: color-mix(in srgb, var(--crw-accent) 45%, transparent); background: color-mix(in srgb, var(--crw-accent) 8%, transparent); } .crw .crw-say.is-bad { border-color: #a33a48; background: rgba(163, 58, 72, .18); color: #ffb0b8; } .crw .crw-say.is-lock { border-color: #8a6420; background: rgba(245, 169, 64, .12); color: #f5c380; }
+      @media (max-width: 620px) { .crw .crw-rules { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .crw .crw-rules > .crw-head { display: none; } .crw .crw-match { text-align: left; } }`);
+    sheet.id = "caracal-role-windows";
+    document.head.append(sheet);
+  }
+
+  /** A button of the Lone Wolf Schedule and Team Roles windows. */
+  function roleButton(label, act, main) {
+    const button = operationsMake("button", `crw-btn${main ? " is-main" : ""}`, label);
+    button.type = "button";
+    button.addEventListener("click", act);
+    return button;
+  }
+
+  /** Sends a change of the roles or the schedule to the server; throws what it answers when it refuses. */
+  async function roleRequest(path, body) {
+    const response = await fetch(`/pi-control/${path}`, { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json; charset=utf-8" }, body: JSON.stringify(body) });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok || !answer.ok) throw new Error(answer.error || "The server did not accept the change");
+    return answer;
+  }
+
+  /** The Lone Wolf Schedule: which bosses bring the Trio in, from which servers and how early, what is coming, who is in the game now and what happened. Visitors only look. */
+  function loneWolfOpen(wantedTab) {
     const open = document.getElementById("caracal-lone-wolf");
     if (open) { open.remove(); return; }
-    const panel = operationsMake("section", "clive-ui-settings clive-cave-guide"), head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), body = operationsMake("div", "clive-ui-body");
+    roleWindowStyle();
+    const make = operationsMake, panel = make("section", "clive-ui-settings clive-cave-guide crw"), head = make("div", "clive-ui-head"), close = make("button", "clive-ui-btn", "×"), badge = make("span", "crw-pill"), banner = make("div"), tabBar = make("div", "crw-tabs"), body = make("div", "clive-ui-body"), foot = make("div", "crw-foot");
     panel.id = "caracal-lone-wolf";
+    panel.style.width = "min(740px, calc(100vw - 24px))";
     close.type = "button";
     close.title = "Close";
     close.addEventListener("click", () => panel.remove());
-    head.append(operationsMake("strong", "", "🐺 Lone Wolf Guide"), close);
-    const TABS = [["now", "What's going on"], ["log", "What happened"], ["events", "Events"]], tabBar = operationsMake("div", "clive-guide-tabs");
-    let tab = opsReadStorage("caracal-lone-wolf-tab", "now");
-    if (!TABS.some(([id]) => id === tab)) tab = "now";
+    head.append(make("strong", "", "🐺 Lone Wolf Schedule"), badge, close);
+    const content = make("div");
+    body.append(banner, tabBar, content);
+    panel.append(head, body, foot);
+    document.body.append(panel);
+    resizableWindow(panel, head, "caracal-window-lone-wolf");
+    const TABS = [["rules", "Boss & Event Rules"], ["next", "Upcoming Schedule"], ["now", "Who's Playing"], ["log", "What Happened"]], count = make("i"), buttons = new Map();
+    let tab = wantedTab || opsReadStorage("caracal-lone-wolf-tab", "rules"), shown = "", bannerShown = "", local = null, localUntil = 0, picker = null, countdown = null;
+    if (!TABS.some(([id]) => id === tab)) tab = "rules";
+    tabBar.setAttribute("role", "tablist");
     for (const [id, label] of TABS) {
-      const button = operationsMake("button", `clive-guide-tab${id === tab ? " is-active" : ""}`, label);
+      const button = make("button", "", label);
       button.type = "button";
+      button.setAttribute("role", "tab");
+      if (id === "next") button.append(count);
       button.addEventListener("click", () => {
         tab = id;
         opsWriteStorage("caracal-lone-wolf-tab", id);
-        tabBar.childNodes.forEach((other) => other.classList.toggle("is-active", other === button));
         shown = "";
-        body.scrollTop = 0;
         fill();
       });
+      buttons.set(id, button);
       tabBar.append(button);
     }
-    panel.append(head, tabBar, body);
-    document.body.append(panel);
-    resizableWindow(panel, head, "caracal-window-lone-wolf");
-    let shown = "";
-    const save = async (events) => {
-      try {
-        const response = await fetch("/pi-control/lone-wolf-events", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json; charset=utf-8" }, body: JSON.stringify({ events }) });
-        const answer = await response.json().catch(() => ({}));
-        if (!response.ok || !answer.ok) throw new Error(answer.error || "The server did not accept the change");
-      } catch (error) {
-        shown = "";
-        showDashboardNotice(`Lone Wolf events not saved: ${error.message}`, true);
-      }
+    const state = () => {
+      const known = wolfRecord();
+      return local && Date.now() < localUntil && known ? { ...known, ...local } : known;
     };
-    const fill = () => {
-      if (!panel.isConnected) { clearInterval(timer); return; }
-      const state = wolfRecord(), view = tab === "now" ? wolfGuideView(state, controlStates, (name) => operationsStoredObject(operationsStorageSnapshot?.entries, `${name}.Trio.state`), MERCHANT_NAME) : null;
-      const key = JSON.stringify([tab, view || (tab === "log" ? state?.log : state), operationsViewOnly]);
-      if (key === shown) return;
-      shown = key;
-      const scroll = body.scrollTop, line = (text) => operationsMake("div", "clive-cave-line", text), title = (text) => operationsMake("div", "clive-ui-title", text), parts = [];
-      if (view) {
-        parts.push(title(view.now));
-        if (view.people.length) {
-          const verdict = line(view.wrong.length ? `Something is wrong: ${view.wrong.join("; ")}.` : view.people.every((entry) => entry.good) ? "✔ Everybody is where he should be." : "Characters are changing over. This takes up to two minutes.");
-          verdict.style.color = view.wrong.length ? "#ff8f8f" : view.people.every((entry) => entry.good) ? "#7ee2a0" : "#ffd080";
-          parts.push(verdict);
-        }
-        if (/paused|nobody/.test(view.note || "")) parts.push(line(view.note));
-        if (view.people.length) parts.push(title("Who plays"));
-        for (const entry of view.people) {
-          const row = operationsMake("div", `clive-hunt${entry.wanted ? " is-now" : ""}`), dot = operationsMake("span", "clive-hunt-icon", entry.bad ? "✖" : !entry.good ? "…" : entry.wanted ? "●" : "○"), text = operationsMake("small", "", entry.text);
-          Object.assign(dot.style, { display: "grid", placeItems: "center", color: entry.bad ? "#ff8f8f" : !entry.good ? "#ffd080" : entry.wanted ? "#7ee2a0" : "#7d8799" });
-          if (entry.bad) text.style.color = "#ff8f8f";
-          row.append(dot, operationsMake("b", "", entry.name), operationsMake("time", "", entry.role === "wolf" ? "Lone Wolf" : entry.role === "trio" ? "Trio" : "Merchant"), text);
-          parts.push(row);
-        }
-        if (view.steps.length) parts.push(title("How it goes on"));
-        view.steps.forEach((step, index) => {
-          const row = line(`${step.current ? "▶" : `${index + 1}.`} ${step.label}`);
-          if (step.current) Object.assign(row.style, { color: "var(--clive-accent)", fontWeight: "700" });
-          parts.push(row);
-        });
-        if (view.next?.length) parts.push(title("After that"), ...view.next.map((entry) => line(`${entry.name}: ${liveLogClock.format(new Date(entry.at || Date.now()))}${entry.place ? ` on ${entry.place.replace(/^(US|EU|ASIA)/, "$1 ")}` : ""}`)));
-      } else if (!state) parts.push(line("The server has not reported yet. This takes a few seconds after a restart."));
-      else if (tab === "log") {
-        if (!state.log?.length) parts.push(line("Nothing has happened since the guide was installed. The next swap shows up here."));
-        for (const entry of state.log || []) {
-          const row = line("");
-          row.append(operationsMake("time", "", liveLogClock.format(new Date(entry.at))), document.createTextNode(entry.text));
-          parts.push(row);
-        }
-      } else {
-        parts.push(title("Bring the Trio in for"));
-        for (const entry of state.events) {
-          const row = operationsMake("label"), box = operationsMake("input"), when = operationsMake("small", "", !entry.hunted ? "off in Boss Radar or Trio options" : entry.at === null ? "" : entry.at === 0 ? "now" : `${new Date(entry.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}${entry.place ? ` · ${entry.place.replace(/^(US|EU|ASIA)/, "$1 ")}` : ""}`);
-          Object.assign(row.style, { display: "flex", gap: "8px", alignItems: "center", padding: "5px 0", cursor: operationsViewOnly ? "default" : "pointer" });
-          Object.assign(when.style, { marginLeft: "auto", opacity: "0.7", textAlign: "right" });
+    /** Shows a change at once and sends it; what the server says replaces it a few seconds later. */
+    const save = async (change) => {
+      const now = state();
+      if (!now || operationsViewOnly) return;
+      const { rules = {}, ...choices } = change;
+      local = { ...local, ...choices, events: now.events.map((entry) => ({ ...entry, ...rules[entry.kind], ...(rules[entry.kind]?.scope && { at: undefined }) })) };
+      localUntil = Date.now() + 4000;
+      shown = bannerShown = "";
+      fill(true);
+      try { await roleRequest("lone-wolf-schedule", change); }
+      catch (error) { local = null; showDashboardNotice(`Lone Wolf Schedule not saved: ${error.message}`, true); }
+    };
+    const swap = async (mode, question) => {
+      if (!window.confirm(question)) return;
+      try { await roleRequest("lone-wolf-swap", { mode }); showDashboardNotice(mode === "trio" ? "The Trio is logging in." : "The Lone Wolf is logging in."); }
+      catch (error) { showDashboardNotice(`Not swapped: ${error.message}`, true); }
+    };
+    const setAll = (scope) => save({ rules: Object.fromEntries(state().events.filter((entry) => entry.group === "boss").map((entry) => [entry.kind, { scope }])) });
+    const choose = (options, value, change) => {
+      const box = make("select");
+      options.forEach(([id, label]) => box.append(new Option(label, id)));
+      box.value = String(value);
+      box.disabled = operationsViewOnly;
+      box.addEventListener("change", () => { box.blur(); change(box.value); });
+      return box;
+    };
+    const locked = (button) => { button.disabled = operationsViewOnly; return button; };
+    /** Lets the user pick single servers for one boss. */
+    const pickServers = (entry) => {
+      picker?.remove();
+      const record = state(), box = make("div"), grid = make("div", "crw-servers"), row = make("div", "crw-row"), chosen = new Set(entry.servers), all = [...new Set([...record.servers, ...entry.servers])].sort((a, b) => /PVP$/.test(a) - /PVP$/.test(b) || a.localeCompare(b));
+      picker = make("div", "crw-picker");
+      const boxes = all.map((realm) => {
+        const label = make("label", /PVP$/i.test(realm) ? "is-pvp" : ""), input = make("input");
+        input.type = "checkbox";
+        input.checked = chosen.has(realm);
+        input.value = realm;
+        label.append(input, document.createTextNode(placeName(realm)));
+        grid.append(label);
+        return input;
+      });
+      const done = roleButton("Done", () => {
+        const servers = boxes.filter((input) => input.checked).map((input) => input.value);
+        picker.remove();
+        picker = null;
+        void save({ rules: { [entry.kind]: { scope: "custom", servers } } });
+      }, true);
+      done.style.marginLeft = "auto";
+      row.append(roleButton("All PvE", () => boxes.forEach((input) => { input.checked = !/PVP$/i.test(input.value); })), roleButton("Clear", () => boxes.forEach((input) => { input.checked = false; })), done);
+      box.append(make("b", "", `${entry.name}: Custom Servers`), make("div", "crw-dim", "Choose which servers bring the Trio in."), grid, row);
+      picker.append(box);
+      picker.addEventListener("click", (event) => { if (event.target === picker) { picker.remove(); picker = null; shown = ""; } });
+      panel.append(picker);
+    };
+    const drawBanner = (record, stays, now) => {
+      const visiting = Boolean(record?.event), off = !record?.name, paused = record?.paused, name = record?.name, stay = stays[0], first = stay?.items.find((entry) => entry.from === stay.from), last = stay?.items[stay.items.length - 1];
+      const tone = off ? "is-off" : paused ? "is-warn" : visiting ? "is-info" : "";
+      badge.className = `crw-pill ${tone}`;
+      badge.textContent = off ? "Off" : paused ? visiting ? "Trio Held" : "Schedule Paused" : visiting ? "Trio Standing In" : "Lone Wolf Active";
+      const card = make("div", "crw-card"), row = make("div", "crw-row"), words = make("div", "crw-grow"), event = visiting && record.events.find((entry) => entry.kind === record.event);
+      words.append(make("b", "", off ? "Off. Start it with 🐺 next to a fighter in Controls, or in Team Roles." : visiting ? `The Trio is in${event ? ` for ${event.name}` : " because you swapped it in"}${record.place ? ` (${placeName(record.place)})` : ""}. ${name} ${paused || !event ? "waits until you send the Trio away" : "returns afterwards"}.` : `${name} is playing alone with the Merchant.${paused ? " Automatic swaps are paused." : ""}`));
+      if (!off && !visiting && !paused) words.append(make("div", "crw-dim", `${name} logs out and the Trio comes in for the bosses ticked below.`));
+      row.append(words);
+      countdown = null;
+      if (!off) {
+        row.append(locked(roleButton(paused ? visiting ? "Let the Trio Go" : "Resume Schedule" : visiting ? "Hold Trio" : "Pause Schedule", () => save({ paused: !paused }), paused)),
+          locked(visiting ? roleButton("Return to Lone Wolf", () => swap("wolf", `Log the Trio out and let ${name} go on alone now?${stay && first.from <= Date.now() ? ` What is up or due now is skipped for an hour: ${stay.items.filter((entry) => entry.from <= Date.now()).map((entry) => entry.name).join(", ")}.` : ""}`))
+            : roleButton("Swap to Trio", () => swap("trio", `Log ${name} out and bring the Trio in now? It stays until you send it back. A swap costs up to 5 minutes of the bonus.`))));
+      }
+      card.append(row);
+      if (!off && stay) {
+        const line = make("div", `crw-next ${tone}`), until = make("b");
+        line.append(make("span", "", visiting ? `About back to ${name} after ${last.name} at ${wolfHour.format(new Date(stay.to))}` : `${paused ? "Paused. The next swap would be" : "Next swap:"} ${first.name} · ${placeName(first.place)} at ${wolfHour.format(new Date(first.from))}${stay.items.length > 1 ? ` (+${stay.items.length - 1} chained)` : ""}`), until);
+        card.append(line);
+        countdown = paused ? () => { until.textContent = "PAUSED"; } : () => { until.textContent = wolfUntil(visiting ? stay.to : first.from, Date.now()); };
+      }
+      banner.replaceChildren(card);
+    };
+    const drawRules = (record) => {
+      const parts = [], strip = make("div", "crw-card crw-row"), stayBox = choose([5, 10, 15, 20, 30, 45, 60].concat(record.stayGapMin).filter((value, index, all) => all.indexOf(value) === index).sort((a, b) => a - b).map((value) => [value, `${value}m`]), record.stayGapMin, (value) => save({ stayGapMin: Number(value) }));
+      const presets = make("div", "crw-row"), gap = make("span", "", "Stay if next within");
+      gap.style.marginLeft = "auto";
+      presets.append(make("span", "crw-dim", "All world bosses:"), ...[["Home Only", "home"], ["All PvE", "all_pve"], ["All + PvP", "all_pvp"]].map(([label, scope]) => locked(roleButton(label, () => setAll(scope)))));
+      strip.append(presets, gap, stayBox);
+      parts.push(strip);
+      for (const [group, title] of [["boss", "World Bosses"], ["event", "Home Server Events"]]) {
+        const grid = make("div", "crw-rules");
+        grid.style.marginTop = "14px";
+        grid.append(make("span", "crw-title", title), make("small", "crw-head", "Servers"), make("small", "crw-head", "Lead"), Object.assign(make("small", "crw-head", "Next match"), { style: "text-align:right" }));
+        for (const entry of record.events.filter((item) => item.group === group)) {
+          const label = make("label", entry.on ? "" : "is-off"), box = make("input"), match = make("span", "crw-match"), scope = make("span", `crw-scope${entry.on ? "" : " is-off"}`);
           box.type = "checkbox";
           box.checked = entry.on;
           box.disabled = operationsViewOnly;
-          box.dataset.wolfEvent = entry.kind;
-          box.addEventListener("change", () => void save([...body.querySelectorAll("[data-wolf-event]")].filter((other) => other.checked).map((other) => other.dataset.wolfEvent)));
-          row.append(box, document.createTextNode(entry.name), when);
-          parts.push(row);
+          box.addEventListener("change", () => save({ rules: { [entry.kind]: { on: box.checked } } }));
+          label.append(box, make("span", "", entry.name));
+          if (group === "event") scope.append(make("span", "crw-pill is-off", `Home (${placeName(record.home)})`));
+          else {
+            scope.append(choose([["home", `Home (${placeName(record.home)})`], ["all_pve", "All PvE"], ["all_pvp", "All + PvP"], ["custom", entry.scope === "custom" ? `Custom (${entry.servers.length})` : "Custom…"]], entry.scope, (value) => { if (value === "custom") pickServers(entry); else void save({ rules: { [entry.kind]: { scope: value } } }); }));
+            if (entry.scope === "custom") scope.append(locked(Object.assign(roleButton("✎", () => pickServers(entry)), { title: "Choose the servers" })));
+          }
+          const lead = choose([0, 3, 6, 10, 15, 20, 30].concat(entry.lead).filter((value, index, all) => all.indexOf(value) === index).sort((a, b) => a - b).map((value) => [value, `${value}m`]), entry.lead, (value) => save({ rules: { [entry.kind]: { lead: Number(value) } } }));
+          if (!entry.on) { match.textContent = "off"; match.classList.add("is-off"); lead.classList.add("is-off"); }
+          else if (record.respectTrio && !entry.hunted) { match.textContent = "off in Trio options"; match.classList.add("is-amber"); match.title = "The Trio itself does not go there: tick it in the Hunt window or in the Trio's options."; }
+          else if (entry.at === undefined) match.textContent = "…";
+          else if (entry.at === null) match.textContent = "no time known";
+          else match.append(document.createTextNode(`${entry.at === 0 ? "now" : wolfClock.format(new Date(entry.at))} · `), make("span", /PVP$/i.test(entry.place) ? "is-pvp" : "", placeName(entry.place)));
+          grid.append(make("hr"), label, scope, lead, match);
         }
-        parts.push(line(`The Trio comes in ${state.grinchLead} minutes before the Grinch, on any server, and ${state.lead} minutes before the others on its home server. Each swap costs up to five minutes of the bonus.`));
-        if (operationsViewOnly) parts.push(line("Sign in to change the events."));
+        parts.push(grid);
       }
-      body.replaceChildren(...parts);
+      const options = make("div", "crw-card crw-row");
+      for (const [key, text] of [["respectTrio", "Skip bosses that are off in the Trio's options"], ["autoReturn", "Return to Lone Wolf when the boss is dead"]]) {
+        const label = make("label", "crw-row"), box = make("input");
+        box.type = "checkbox";
+        box.checked = record[key];
+        box.disabled = operationsViewOnly;
+        box.addEventListener("change", () => save({ [key]: box.checked }));
+        label.append(box, make("span", "", text));
+        options.append(label);
+      }
+      options.style.gap = "8px 20px";
+      parts.push(options);
+      if (operationsViewOnly) parts.push(make("div", "crw-dim", "Sign in to change the schedule."));
+      return parts;
+    };
+    const drawNext = (record, stays, now) => {
+      const card = make("div", "crw-card"), bar = make("div", "crw-bar"), hours = make("div", "crw-hours crw-dim"), saved = stays.reduce((sum, stay) => sum + stay.items.length - 1, 0), day = 86400000, title = make("div", "crw-row");
+      for (const stay of stays) {
+        const part = make("i");
+        part.style.left = `${100 * (stay.from - now) / day}%`;
+        part.style.width = `${100 * Math.min(day - (stay.from - now), stay.to - stay.from) / day}%`;
+        part.title = `${stay.items.map((entry) => entry.name).join(", ")}: ${wolfHour.format(new Date(stay.from))} to ${wolfHour.format(new Date(stay.to))}`;
+        bar.append(part);
+      }
+      hours.append(...["Now", "+6h", "+12h", "+18h", "+24h"].map((label) => make("span", "", label)));
+      card.append(make("b", "", "Next 24 hours"), make("span", "crw-dim", "  coloured: the Trio is in"), bar, hours);
+      title.append(make("b", "crw-grow", "Planned swaps"));
+      if (saved) title.append(make("span", "crw-title", `Chaining saves ${saved} swap${saved === 1 ? "" : "s"}, up to ${saved * 5}m of bonus`));
+      const parts = [card, title];
+      if (!stays.length) parts.push(make("div", "crw-dim", "No ticked boss has a known time in the next 24 hours."));
+      for (const stay of stays) {
+        const box = make("div", "crw-card"), top = make("div", "crw-row"), length = Math.round((stay.to - stay.from) / 60000);
+        top.append(make("b", "", `${wolfClock.format(new Date(stay.from))} → ${wolfHour.format(new Date(stay.to))}`), make("span", "crw-grow crw-dim", `about ${length} min`), make("span", stay.items.length > 1 ? "crw-pill is-full" : "crw-dim", stay.items.length > 1 ? `Chained · ${stay.items.length} events` : "1 swap"));
+        box.append(top);
+        for (const entry of stay.items) {
+          const row = make("div", "crw-item");
+          row.append(make("span", "", entry.name), make("span", `crw-tag${/PVP$/i.test(entry.place) ? " is-pvp" : ""}`, placeName(entry.place)), make("small", "", entry.at ? `appears ${wolfHour.format(new Date(entry.spawn))} · ${entry.lead}m lead` : "now"));
+          box.append(row);
+        }
+        parts.push(box);
+      }
+      parts.push(make("div", "crw-dim", "Only known times are listed. A boss that comes back some time after its death shows up again once it is dead, and how long a fight takes is an estimate."));
+      return parts;
+    };
+    const drawNow = (record, now) => {
+      const view = wolfGuideView(record, controlStates, (name) => operationsStoredObject(operationsStorageSnapshot?.entries, `${name}.Trio.state`), MERCHANT_NAME, now), parts = [], line = (text) => make("div", "clive-cave-line", text), title = (text) => make("div", "clive-ui-title", text);
+      parts.push(title(view.now));
+      if (view.people.length) {
+        const good = view.people.every((entry) => entry.good), verdict = line(view.wrong.length ? `Something is wrong: ${view.wrong.join("; ")}.` : good ? "✔ Everybody is where he should be." : "Characters are changing over. This takes up to two minutes.");
+        verdict.style.color = view.wrong.length ? "#ff8f8f" : good ? "#7ee2a0" : "#ffd080";
+        parts.push(verdict);
+      }
+      if (/paused|nobody|held|stays/.test(view.note || "")) parts.push(line(view.note));
+      if (view.people.length) parts.push(title("Who plays"));
+      for (const entry of view.people) {
+        const row = make("div", `clive-hunt${entry.wanted ? " is-now" : ""}`), dot = make("span", "clive-hunt-icon", entry.bad ? "✖" : !entry.good ? "…" : entry.wanted ? "●" : "○"), text = make("small", "", entry.text);
+        Object.assign(dot.style, { display: "grid", placeItems: "center", color: entry.bad ? "#ff8f8f" : !entry.good ? "#ffd080" : entry.wanted ? "#7ee2a0" : "#7d8799" });
+        if (entry.bad) text.style.color = "#ff8f8f";
+        row.append(dot, make("b", "", entry.name), make("time", "", entry.role === "wolf" ? "Lone Wolf" : entry.role === "trio" ? "Trio" : "Merchant"), text);
+        parts.push(row);
+      }
+      if (view.steps.length) parts.push(title("How it goes on"));
+      view.steps.forEach((step, index) => {
+        const row = line(`${step.current ? "▶" : `${index + 1}.`} ${step.label}`);
+        if (step.current) Object.assign(row.style, { color: "var(--clive-accent)", fontWeight: "700" });
+        parts.push(row);
+      });
+      return parts;
+    };
+    const drawLog = (record) => record.log?.length ? record.log.map((entry) => {
+      const row = make("div", "clive-cave-line");
+      row.append(make("time", "", liveLogClock.format(new Date(entry.at))), document.createTextNode(entry.text));
+      return row;
+    }) : [make("div", "clive-cave-line", "Nothing yet. The next swap shows up here.")];
+    /** Draws what changed. An open list or the server picker is never pulled away under the mouse. */
+    const fill = (forced) => {
+      if (!panel.isConnected) { clearInterval(timer); return; }
+      const record = state(), now = Date.now();
+      if (!record?.timeline) { content.replaceChildren(make("div", "clive-cave-line", "The server has not reported yet. This takes a few seconds after a restart.")); return; }
+      const stays = wolfSessions(record.timeline, record.stayGapMin, now), minute = Math.floor(now / 60000);
+      const bannerKey = JSON.stringify([record.name, record.event, record.place, record.paused, operationsViewOnly, record.timeline, minute]);
+      if (bannerKey !== bannerShown) { bannerShown = bannerKey; drawBanner(record, stays, now); }
+      countdown?.();
+      const parts = { rules: () => drawRules(record), next: () => drawNext(record, stays, now), now: () => drawNow(record, now), log: () => drawLog(record) };
+      const key = JSON.stringify([tab, operationsViewOnly, tab === "rules" ? [record.events, record.respectTrio, record.autoReturn, record.stayGapMin, record.home, record.servers] : tab === "next" ? [record.timeline, record.stayGapMin, minute] : tab === "log" ? record.log : [wolfGuideView(record, controlStates, (name) => operationsStoredObject(operationsStorageSnapshot?.entries, `${name}.Trio.state`), MERCHANT_NAME, now)]]);
+      if (key === shown || !forced && (picker || content.contains(document.activeElement) && document.activeElement.tagName === "SELECT")) return;
+      shown = key;
+      const scroll = body.scrollTop, active = record.events.filter((entry) => entry.on && (!record.respectTrio || entry.hunted)).length;
+      for (const [id, button] of buttons) button.setAttribute("aria-selected", String(id === tab));
+      count.textContent = String(stays.length);
+      content.replaceChildren(...parts[tab]());
       body.scrollTop = scroll;
+      foot.replaceChildren(make("span", "crw-dim", `${active} rule${active === 1 ? "" : "s"} active · ${stays.length} stay${stays.length === 1 ? "" : "s"} of the Trio in the next 24h`), make("span", "crw-dim", "Each swap costs up to 5 min of bonus."));
     };
     const timer = setInterval(fill, 1000);
     fill();
   }
+
   /** From the Hunt window it opens above that window and never closes. */
-  window.caracalLoneWolf = (above) => {
+  window.caracalLoneWolf = (above, tab) => {
     if (above) document.getElementById("caracal-lone-wolf")?.remove();
-    loneWolfOpen();
+    loneWolfOpen(tab);
     if (above > 1) document.getElementById("caracal-lone-wolf").style.zIndex = String(Number(above) + 1);
   };
 
-  /** Chooses who the Trio is and who the Lone Wolf is. One fighter can be both. */
+  /**
+   * What the choice in Team Roles means: who leads, what is wrong with it, how much differs from what is saved, and what saving
+   * would do. `saved` is { trio, wolf }, `mode` "trio", "wolf" or "event", `typeOf` gives a fighter's class.
+   */
+  function teamRolesView(trio, wolf, saved, mode, typeOf, merchant) {
+    const chosen = trio.filter(Boolean), leadOf = (names) => names.find((name) => typeOf(name) === "warrior") || names[0] || "", leader = leadOf(chosen);
+    const twice = trio.findIndex((name, index) => name && trio.indexOf(name) !== index), before = saved.trio || [], without = (list, other) => list.filter((name) => !other.includes(name));
+    const out = without(before, chosen), added = without(chosen, before), trioChanged = out.length > 0 || added.length > 0 || leader !== leadOf(before), wolfChanged = wolf !== (saved.wolf || "");
+    const problem = twice > 0 ? `${trio[twice]} is already Fighter ${trio.indexOf(trio[twice]) + 1}. Choose a different fighter.` : !chosen.length ? "Choose at least one fighter for the Trio." : !wolf && mode !== "trio" ? "Lone Wolf is on. End it before you choose nobody." : "";
+    const list = (names) => names.join(" and "), others = merchant ? ` ${merchant} reconnects for a moment.` : "", says = [];
+    if (mode === "trio" && trioChanged) says.push(`Applies at once: ${[out.length && `${list(out)} log${out.length > 1 ? "" : "s"} out`, added.length && `${list(added)} log${added.length > 1 ? "" : "s"} in`, !out.length && !added.length && `${leader} becomes the leader`].filter(Boolean).join(", ")}. The whole team${merchant ? ` and ${merchant}` : ""} reconnect${merchant ? "" : "s"} for a moment.`);
+    if (mode === "trio" && wolfChanged) says.push(wolf ? `${wolf} plays the next time you start Lone Wolf. The Trio stays online.` : "Nobody is set to play alone.");
+    if (mode === "wolf" && wolfChanged) says.push(`Applies at once: ${saved.wolf} logs out, ${wolf} logs in.${others}`);
+    if (mode === "wolf" && trioChanged) says.push(`The new Trio plays at its next turn. ${wolfChanged ? wolf : saved.wolf} is not disturbed by that.`);
+    return { leader, problem, changed: trio.map((name, index) => trioChanged && name !== (before[index] || "")), wolfChanged, changes: added.length + Math.max(0, out.length - added.length) + (trioChanged && !added.length && !out.length ? 1 : 0) + (wolfChanged ? 1 : 0), says };
+  }
+
+  /** Starts or ends Lone Wolf after a question, and says how it went. */
+  async function switchLoneWolf(name, on) {
+    if (on && !window.confirm(`Start Lone Wolf with ${name}?\n\nAll other fighters are logged out. They come back only for the bosses ticked in the Lone Wolf Schedule, and when you end it. The game gives the bonus (3× gold, XP and luck) within about five minutes.`)) return;
+    try {
+      if (on) controlStates.forEach((state) => { if (!state.isMerchant) liveClientRelease(state.name); });
+      await characterControlRequest(name, on ? "lonewolf-on" : "lonewolf-off");
+      showDashboardNotice(on ? `Lone Wolf is on. ${name} is starting.` : "Lone Wolf is off. The team plays again.");
+    } catch (error) { showDashboardNotice(`Lone Wolf failed: ${error?.message || "unknown error"}`, true); }
+    await refreshCharacterControls();
+    operationsRequestLiveRender();
+  }
+
+  /** Team Roles: who is in the Trio and who plays alone. It shows the team, what is wrong with a choice and what saving will do. */
   window.caracalTeamRoles = (above) => {
     document.getElementById("caracal-team-roles")?.remove();
-    const panel = operationsMake("section", "clive-ui-settings clive-cave-guide"), head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), body = operationsMake("div", "clive-ui-body"), foot = operationsMake("div", "clive-ui-foot"), save = operationsMake("button", "clive-ui-btn", "Save team"), note = operationsMake("span");
+    roleWindowStyle();
+    const make = operationsMake, panel = make("section", "clive-ui-settings clive-cave-guide crw"), head = make("div", "clive-ui-head"), close = make("button", "clive-ui-btn", "×"), mode = make("span", "crw-pill"), body = make("div", "clive-ui-body"), foot = make("div", "crw-foot"), note = make("span", "crw-dim");
     panel.id = "caracal-team-roles";
-    close.type = save.type = "button";
+    panel.style.width = "min(740px, calc(100vw - 24px))";
+    close.type = "button";
     close.title = "Close";
     close.addEventListener("click", () => panel.remove());
-    head.append(operationsMake("strong", "", "Team roles"), close);
-    const state = wolfRecord() || {}, fighters = [...controlStates.values()].filter((entry) => entry.ctype && entry.ctype !== "merchant" && !entry.storage).sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
-    const select = (label, chosen, empty) => {
-      const row = operationsMake("label", "clive-ui-row"), box = operationsMake("select");
-      box.style.cssText = "min-width:210px;padding:7px 9px;border:1px solid var(--clive-border-dim,#555);border-radius:7px;background:var(--clive-window,#10131b);color:inherit;font:inherit";
-      if (empty) box.append(new Option(empty, ""));
-      fighters.forEach((entry) => box.append(new Option(`${entry.name} · ${entry.ctype[0].toUpperCase()}${entry.ctype.slice(1)} · Lv.${entry.level}`, entry.name)));
-      box.value = chosen || "";
-      box.disabled = operationsViewOnly;
-      row.append(operationsMake("span", "clive-ui-label", label), box);
-      body.append(row);
-      return box;
+    head.append(make("strong", "", "👥 Team Roles"), mode, close);
+    const stateOf = (name) => operationsStoredObject(operationsStorageSnapshot?.entries, `${name}.Trio.state`), capital = (text) => text ? text[0].toUpperCase() + text.slice(1) : "";
+    const about = (name) => {
+      const control = controlStates.get(name), own = stateOf(name);
+      return { name, type: control?.ctype || own?.ctype || "", level: control?.level || own?.level || "", online: control ? control.connected === true && !control.stopped : Boolean(own && Date.now() - own.updatedAt < 90000) };
     };
-    body.append(operationsMake("div", "clive-ui-title", "Trio"));
-    const trio = [0, 1, 2].map((index) => select(`Fighter ${index + 1}`, state.trio?.[index], "Nobody"));
-    body.append(operationsMake("div", "clive-cave-line", "A Warrior leads. Without one, the first fighter leads."), operationsMake("div", "clive-ui-title", "Lone Wolf"));
-    const wolf = select("Plays alone", state.wolf, "Nobody");
-    body.append(operationsMake("div", "clive-cave-line", "The same fighter can be in the Trio and be the Lone Wolf. The Trio and the Lone Wolf each keep their own target, bosses and options. Start or end Lone Wolf with 🐺 in Controls."));
-    note.setAttribute("role", "status");
-    save.disabled = operationsViewOnly;
-    save.addEventListener("click", async () => {
-      save.disabled = true;
-      note.textContent = "Saving…";
+    const describe = ({ type, level }) => [capital(type), level && `Lv.${level}`].filter(Boolean).join(" · "), saved = () => { const record = wolfRecord() || {}; return { trio: record.trio || [], wolf: record.wolf || "" }; };
+    const modeNow = () => { const record = wolfRecord(); return !record?.name ? "trio" : record.event ? "event" : "wolf"; };
+    const strip = make("div", "crw-card crw-team"), says = make("div"), start = saved(), solo = make("span", "crw-pill is-off");
+    const names = [...new Set([...[...controlStates.values()].filter((entry) => entry.ctype && entry.ctype !== "merchant" && !entry.storage).sort((a, b) => b.level - a.level || a.name.localeCompare(b.name)).map((entry) => entry.name), ...start.trio, start.wolf].filter(Boolean))];
+    let picked = { trio: [0, 1, 2].map((index) => start.trio[index] || ""), wolf: start.wolf }, busy = false, message = "", shown = "";
+    const pick = (label, get, set, clear) => {
+      const row = make("div", "crw-pick"), box = make("span", "crw-box"), dot = make("i"), select = make("select"), tag = make("span", "crw-pill"), changed = make("span", "crw-pill is-full", "Changed"), cross = clear && roleButton("×", () => { set(""); draw(); });
+      select.append(new Option(clear ? "Nobody (optional)" : "Nobody", ""));
+      names.forEach((name) => select.append(new Option([name, describe(about(name))].filter(Boolean).join(" · "), name)));
+      select.setAttribute("aria-label", label);
+      select.addEventListener("change", () => { set(select.value); message = ""; draw(); });
+      box.append(dot, select);
+      if (cross) { cross.title = "Leave this place empty"; box.append(cross); }
+      row.append(make("span", "", label), tag, changed, box);
+      return { row, tag, update: (isChanged) => {
+        select.value = get();
+        select.disabled = operationsViewOnly || busy;
+        dot.style.background = CLASS_COLORS[about(get()).type] || "transparent";
+        row.classList.toggle("is-changed", isChanged);
+        changed.hidden = !isChanged;
+        if (cross) { cross.style.visibility = get() ? "" : "hidden"; cross.disabled = operationsViewOnly || busy; }
+      } };
+    };
+    const fighters = [0, 1, 2].map((index) => pick(`Fighter ${index + 1}`, () => picked.trio[index], (name) => { picked.trio[index] = name; }, index > 0));
+    const alone = pick("Plays alone", () => picked.wolf, (name) => { picked.wolf = name; });
+    alone.tag.replaceWith(solo);
+    fighters.forEach(({ tag }) => { tag.textContent = "★ Leader"; });
+    const reset = roleButton("Reset", () => { const now = saved(); picked = { trio: [0, 1, 2].map((index) => now.trio[index] || ""), wolf: now.wolf }; message = ""; draw(); });
+    const save = roleButton("Save Team", async () => {
+      busy = true;
+      message = "Saving…";
+      draw();
       try {
-        const response = await fetch("/pi-control/team-roles", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json; charset=utf-8" }, body: JSON.stringify({ trio: trio.map((box) => box.value).filter(Boolean), wolf: wolf.value }) });
-        const answer = await response.json().catch(() => ({}));
-        if (!response.ok || !answer.ok) throw new Error(answer.error || "The server did not accept the team");
-        note.textContent = "Saved.";
-      } catch (error) { note.textContent = error.message; }
-      save.disabled = false;
-    });
-    foot.append(note, save);
+        await roleRequest("team-roles", { trio: picked.trio.filter(Boolean), wolf: picked.wolf });
+        message = "Saved.";
+      } catch (error) { message = error.message; }
+      busy = false;
+      draw();
+    }, true);
+    const toggle = roleButton("", () => { const on = !wolfRecord()?.name; void switchLoneWolf(on ? saved().wolf : wolfRecord().name, on); }), bridge = make("div", "crw-card crw-row"), buttons = make("div", "crw-row");
+    bridge.append(make("span", "crw-grow crw-dim", "The Trio and the Lone Wolf keep their own target, bosses and options. One fighter can be both."), roleButton("🐺 Schedule", () => window.caracalLoneWolf(Number(panel.style.zIndex) || 70, "rules")), toggle);
+    body.append(strip, make("div", "crw-title", "Trio (1–3 fighters)"), ...fighters.map(({ row }) => row), make("div", "crw-dim", "A Warrior leads. Without one, Fighter 1 leads."), Object.assign(make("div", "crw-title", "Lone Wolf (alone with the Merchant)"), { style: "margin-top:16px" }), alone.row, bridge, says);
+    note.setAttribute("role", "status");
+    buttons.append(reset, save);
+    foot.append(note, buttons);
+    const draw = () => {
+      const now = saved(), playing = modeNow(), record = wolfRecord(), view = teamRolesView(picked.trio, picked.wolf, now, playing, (name) => about(name).type, MERCHANT_NAME), event = record?.events?.find((entry) => entry.kind === record.event);
+      mode.className = `crw-pill${playing === "event" ? " is-info" : ""}`;
+      mode.textContent = { trio: "Trio Mode", wolf: "Lone Wolf Active", event: "Event Swap" }[playing];
+      const card = (kind, title, who, status) => {
+        const node = make("div", `crw-who ${kind}`);
+        node.append(make("em", "", title), make("b", "", who ? who.name : "Empty place"), make("small", "", who ? describe(who) : "Optional"));
+        if (who) node.append(make("small", who.online ? "is-on" : "is-away", status || (who.online ? "Online" : "Offline")));
+        return node;
+      };
+      const merchant = MERCHANT_NAME && (controlStates.has(MERCHANT_NAME) || operationsViewOnly) ? about(MERCHANT_NAME) : null;
+      strip.replaceChildren(...(merchant ? [card("is-merchant", "MERCHANT", { ...merchant, type: "merchant", online: merchant.online || operationsViewOnly }, merchant.online || operationsViewOnly ? "Always paired" : "Offline")] : []),
+        ...picked.trio.map((name, index) => card(name && name === view.leader ? "is-lead" : name ? "" : "is-empty", name && name === view.leader ? "★ LEADER" : `FIGHTER ${index + 1}`, name ? about(name) : null)));
+      fighters.forEach((fighter, index) => { fighter.update(view.changed[index]); fighter.tag.hidden = !picked.trio[index] || picked.trio[index] !== view.leader || picked.trio.indexOf(view.leader) !== index; });
+      alone.update(view.wolfChanged);
+      const both = picked.wolf && picked.trio.includes(picked.wolf);
+      solo.className = `crw-pill ${both ? "is-info" : "is-off"}`;
+      solo.textContent = !picked.wolf ? "None" : both ? "Also in Trio" : "Only alone";
+      const lock = playing === "event" ? `🔒 The team can't be changed while the Trio is in${event ? ` for ${event.name}` : ""}${record.place ? ` (${placeName(record.place)})` : ""}. Try again when it is over.` : "";
+      const lines = [lock && ["is-lock", lock], view.problem && ["is-bad", view.problem], ...(!view.problem && !lock ? view.says.map((text) => ["is-info", text]) : [])].filter(Boolean);
+      says.replaceChildren(...lines.map(([kind, text]) => make("div", `crw-say ${kind}`, text)));
+      note.textContent = message || (operationsViewOnly ? "Sign in to change the team." : view.changes ? `${view.changes} unsaved change${view.changes === 1 ? "" : "s"}` : "All roles saved.");
+      save.disabled = operationsViewOnly || busy || !view.changes || Boolean(view.problem || lock);
+      reset.disabled = busy || !view.changes;
+      toggle.textContent = record?.name ? "End Lone Wolf" : "Start Lone Wolf";
+      toggle.disabled = operationsViewOnly || busy || !record?.name && (!now.wolf || view.wolfChanged);
+    };
     panel.append(head, body, foot);
     document.body.append(panel);
     resizableWindow(panel, head, "caracal-window-team-roles");
     if (above) panel.style.zIndex = String(Number(above) + 1);
+    const timer = setInterval(() => {
+      if (!panel.isConnected) { clearInterval(timer); return; }
+      const key = JSON.stringify([saved(), modeNow(), operationsViewOnly, [...controlStates.values()].map((entry) => [entry.name, entry.connected, entry.stopped, entry.level])]);
+      if (key === shown || panel.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+      shown = key;
+      draw();
+    }, 1000);
+    draw();
   };
 
   function caveGuideOpen() {
@@ -14208,7 +14505,7 @@
     return [
       ["Combat Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
         dash("trio-timeline", "Session & Loot"), dash("trio-warrior-options", "Warrior Options"), dash("trio-priest-options", "Priest Options"), dash("trio-ranger-options", "Ranger Options"), dash("trio-rogue-options", "Rogue Options"),
-        dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf Guide", "🐺", () => window.caracalLoneWolf()], ["team-roles", "Team Roles", "👥", () => window.caracalTeamRoles()], dash("trio-log", "Trio Activity")]],
+        dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf Schedule", "🐺", () => window.caracalLoneWolf()], ["team-roles", "Team Roles", "👥", () => window.caracalTeamRoles()], dash("trio-log", "Trio Activity")]],
       ["Merchant Hub", "🏪", [dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
         dash("merchant-deliver", "Deliver"), dash("merchant-config", "Merchant Settings"), ["merchant-stand", "Merchant Stand", "🛒", null], dash("merchant-server", "Switch Server"), dash("merchant-log", "Merchant Activity")]],
       ["Economy", "🪙", [["ledger", "Ledger", "📒", modal(() => { operationsLiveLedgerModalOpen = true; })], ["merchant-market", "Player Market", "🛍️", null], ["merchant-market-trends", "Market Trends", "📈", null],
@@ -16504,12 +16801,12 @@
         }
         if (groupKey === "Trio") {
           items.push({ id: "cave-guide", label: "Cave of Many Dreams guide", shortLabel: "Cave Guide", icon: "🕳️", open: () => window.caracalCaveGuide() },
-            { id: "lone-wolf", label: "Lone Wolf guide and its events", shortLabel: "Lone Wolf Guide", icon: "🐺", open: () => window.caracalLoneWolf() },
+            { id: "lone-wolf", label: "Lone Wolf schedule: bosses, servers, times and who is playing", shortLabel: "Lone Wolf Schedule", icon: "🐺", open: () => window.caracalLoneWolf() },
             { id: "team-roles", label: "Who the Trio is and who the Lone Wolf is", shortLabel: "Team Roles", icon: "👥", open: () => window.caracalTeamRoles() },
             { id: "hunt-guide", label: "Daisy's Monster Hunts guide", shortLabel: "Hunt Guide", icon: "📋", open: () => window.caracalHuntGuide() },
             { id: "witch-guide", label: "Witch's Cipher guide", shortLabel: "Witch Guide", icon: "🧙", open: () => witchGuideOpen(true) });
         }
-        const rank = (d) => ["Dashboard", "Hunt"].includes(d.shortLabel) ? 0 : (d.shortLabel === "Options" || d.shortLabel === "Settings") ? 1 : 2;
+        const rank = (d) => groupKey === "Merchant" ? Number(d.id !== "merchant-dashboard") : d.shortLabel === "Hunt" ? 0 : (d.shortLabel === "Options" || d.shortLabel === "Settings") ? 1 : 2;
         items.sort((a, b) => rank(a) - rank(b) || String(a.shortLabel || a.label).localeCompare(String(b.shortLabel || b.label)));
         if (!items.length) return;
         const lbl = operationsMake("div", "clive-section-label", heading);
@@ -16953,17 +17250,9 @@
     button.setAttribute("aria-label", button.title);
     button.setAttribute("aria-pressed", String(on));
     button.addEventListener("click", async () => {
-      if (!on && !window.confirm(`Start Lone Wolf with ${name}?\n\nAll other fighters are stopped. They come back only for the events ticked in the Lone Wolf window, and when you switch it off. The game gives the bonus (3× gold, XP and luck) within about five minutes.`)) return;
       button.disabled = true;
-      try {
-        if (!on) controlStates.forEach((state) => { if (!state.isMerchant) liveClientRelease(state.name); });
-        await characterControlRequest(name, on ? "lonewolf-off" : "lonewolf-on");
-        showDashboardNotice(on ? "Lone Wolf is off. The team plays again." : `Lone Wolf is on. ${name} is starting.`);
-      } catch (error) {
-        showDashboardNotice(`Lone Wolf failed: ${error?.message || "unknown error"}`, true);
-      }
-      await refreshCharacterControls();
-      operationsRequestLiveRender();
+      await switchLoneWolf(name, !on);
+      button.disabled = operationsViewOnly;
     });
     return button;
   }
@@ -18068,7 +18357,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-174";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-175";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
