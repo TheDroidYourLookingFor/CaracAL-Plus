@@ -360,6 +360,7 @@ function trioPiercingWins(target, name) {
 function mageDamage(target) {
     if (!followerCanAttackWarriorTarget(target)) return false;
     mageEnergize();
+    mageReflect(target);
     var floor = Math.max(character.mp_cost || 0, Math.ceil(character.max_mp * CONFIG.burstFloor));
     if (CONFIG.burstMana > 0 && !target.immune && target.hp > character.attack &&
         skillReady("cburst", floor) && roleCombatTargetReady(target, "cburst")) {
@@ -1471,26 +1472,58 @@ if (["mage", "ranger", "priest"].includes(role)) trioInterval(function () {
     if (target && !target.dead && is_in_range(target)) mageKite(target);
 }, 150);
 
-/** Haste from Energize costs nothing on oneself. A mate who runs dry gets the mana that the Mage can spare. */
+/**
+ * Gives mana to a teammate who runs dry. Otherwise the short haste of Energize goes, for 1 MP, to whoever deals the most extra damage with it:
+ * the Mage always has a swing ready, a teammate's swing falls into the 0.8 seconds only most of the time.
+ */
 function mageEnergize() {
     if (!skillReady("energize")) return false;
+    var mates = visibleTeammates().filter(function (mate) { return mate.name !== character.name && !mate.rip && is_in_range(mate, "energize"); });
     var spare = Math.floor(availableCombatMp() - Math.max(character.mp_cost || 0, character.max_mp * 0.6));
-    var dry = spare < 200 ? null : visibleTeammates().filter(function (mate) {
-        return mate.name !== character.name && !mate.rip && mate.max_mp - mate.mp > 300 && ratio(mate.mp, mate.max_mp) < 0.5 && is_in_range(mate, "energize");
+    var dry = spare < 200 ? null : mates.filter(function (mate) {
+        return mate.max_mp - mate.mp > 300 && ratio(mate.mp, mate.max_mp) < 0.5;
     }).sort(function (a, b) { return ratio(a.mp, a.max_mp) - ratio(b.mp, b.max_mp); })[0];
-    return performCombatAction("energize", function () { return use_skill("energize", dry || character, dry ? Math.min(spare, dry.max_mp - dry.mp) : 1); }, dry ? Math.min(spare, dry.max_mp - dry.mp) : 1);
+    var haste = ((G.conditions && G.conditions.energized || {}).frequency || 80) / 100;
+    var gain = function (unit) { return (unit.attack || 0) * haste / ((unit.frequency || 1) + haste); };
+    var best = dry || mates.filter(function (mate) { return mate.target && mate.ctype !== "merchant"; }).reduce(function (top, mate) {
+        return gain(mate) * 0.7 > (top === character ? gain(top) : gain(top) * 0.7) ? mate : top;
+    }, character);
+    var mana = dry ? Math.min(spare, dry.max_mp - dry.mp) : 1;
+    return performCombatAction("energize", function () { return use_skill("energize", best, mana); }, mana);
 }
 
-/** Keeps a Paladin alive, and as leader he takes monsters off the others. */
+/** Puts the Reflective Shield on whoever a strong magical monster is attacking, as long as there is plenty of mana. */
+function mageReflect(target) {
+    var victim = target.target && (target.target === character.name ? character : visibleTeammates().find(function (mate) { return mate.name === target.target; }));
+    if (!victim || victim.rip || victim.s && victim.s.reflection || ratio(character.mp, character.max_mp) < 0.75 || !skillReady("reflection") || !is_in_range(victim, "reflection")) return false;
+    var stats = G.monsters[target.mtype] || {}, attack = target.attack || stats.attack || 0;
+    if (stats.damage_type !== "magical" || attack * 8 < victim.max_hp || target.hp < character.attack * 6) return false;
+    return castCombatSkill("reflection", victim);
+}
+
+/** The Mana Shield turns 1 MP into more than 1 HP: on when the Paladin is hurt and has mana, off again when he is well or needs the mana to fight. */
+function paladinShield() {
+    var hp = ratio(character.hp, character.max_hp), mp = ratio(character.mp, character.max_mp), on = !!(character.s && character.s.mshield);
+    if (on ? hp > 0.85 || mp < 0.2 : hp < 0.5 && mp > 0.45) castCombatSkill("mshield");
+}
+
+/** Keeps a Paladin alive, and as leader he takes monsters off the others: several with Pull, up to three with Intervene, one with Command. */
 function paladinGuard() {
+    paladinShield();
     if (ratio(character.hp, character.max_hp) < 0.75 && castCombatSkill("selfheal")) return;
-    if (!trioLeads || ratio(character.hp, character.max_hp) < 0.6 || !skillReady("intervene")) return;
-    var chased = visibleTeammates().filter(function (mate) {
-        return mate.name !== character.name && !mate.rip && is_in_range(mate, "intervene") && trioVisibleEntities().some(function (entity) {
-            return entity.type === "monster" && !entity.dead && entity.target === mate.name;
-        });
-    })[0];
-    if (chased) castCombatSkill("intervene", chased);
+    if (!trioLeads || ratio(character.hp, character.max_hp) < 0.6) return;
+    var mates = visibleTeammates().filter(function (mate) { return mate.name !== character.name && !mate.rip; });
+    var chasers = trioVisibleEntities().filter(function (entity) {
+        return entity.type === "monster" && !entity.dead && mates.some(function (mate) { return entity.target === mate.name; });
+    });
+    if (!chasers.length) return;
+    if (chasers.filter(function (entity) { return is_in_range(entity, "pull"); }).length > 1 && castCombatSkill("pull")) return;
+    var chased = mates.filter(function (mate) {
+        return is_in_range(mate, "intervene") && chasers.some(function (entity) { return entity.target === mate.name; });
+    }).sort(function (a, b) { return ratio(a.hp, a.max_hp) - ratio(b.hp, b.max_hp); })[0];
+    if (chased && castCombatSkill("intervene", chased)) return;
+    var near = chasers.find(function (entity) { return is_in_range(entity, "command"); });
+    if (near) castCombatSkill("command", near);
 }
 
 /** The attack of every class without a routine of its own, with the skills that are worth their mana. */
