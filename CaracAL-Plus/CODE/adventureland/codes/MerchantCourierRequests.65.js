@@ -410,15 +410,20 @@ function publishCourierState(phase, currentMember, extra) {
     set(MERCHANT_CONFIG.courier.stateKey, state);
 }
 
-/** The mana potion this member asked for; the need itself is counted the same way for both kinds. */
+/** The health potion this member asked for; the need itself is counted the same way for both kinds. */
+function courierHealthPotion(request) {
+    return request && request.courier && request.courier.hpItem === "hpot1" ? "hpot1" : "hpot0";
+}
+
+/** The mana potion this member asked for. */
 function courierManaPotion(request) {
     return request && request.courier && request.courier.mpItem === "mpot1" ? "mpot1" : "mpot0";
 }
 
 function combinedPotionNeeds(requests) {
-    var totals = { hpot0: 0, mpot0: 0, mpot1: 0 };
+    var totals = { hpot0: 0, mpot0: 0, hpot1: 0, mpot1: 0 };
     requests.forEach(function (request) {
-        totals.hpot0 += courierPotionNeedForVisit(request, "hpot0");
+        totals[courierHealthPotion(request)] += courierPotionNeedForVisit(request, "hpot0");
         totals[courierManaPotion(request)] += courierPotionNeedForVisit(request, "mpot0");
     });
     return totals;

@@ -32,7 +32,7 @@ function farmingSnapshot() {
     if (character.rip) state = "deadMs";
     else if (scriptPaused || !setupComplete) state = "pausedMs";
     else if (smart.moving || travelPromise || is_transporting(character)) state = "travelMs";
-    else if (!quantity("hpot0") || !(quantity("mpot0") + quantity("mpot1"))) state = "stockoutMs";
+    else if (!(quantity("hpot0") + quantity("hpot1")) || !(quantity("mpot0") + quantity("mpot1"))) state = "stockoutMs";
     else if (autoSafetyHold || character.hp / character.max_hp < CONFIG.minimumPullHpRatio) state = "recoveryMs";
     else if (get_targeted_monster() || characterIsUnderAttack()) state = "combatMs";
     return { at: now(), level: character.level, xp: character.xp || 0, maxXp: character.max_xp,

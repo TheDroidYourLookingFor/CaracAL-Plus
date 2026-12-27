@@ -395,7 +395,8 @@
       { key: "potionHpBelow", label: "Use HP potion below", min: 1, max: 100, step: 1, factor: 0.01, unit: "%" },
       { key: "potionMpBelow", label: "Use MP potion below", min: 80, max: 100, step: 1, factor: 0.01, unit: "%" },
       { key: "retreatBelow", label: "Retreat below HP", min: 1, max: 100, step: 1, factor: 0.01, unit: "%" },
-      { key: "strongMana", label: "Restock 500 MP potions (100 gold each)", type: "boolean" },
+      { key: "strongHealth", label: "Use large HP potions (400 HP, 100 gold each)", type: "boolean" },
+      { key: "strongMana", label: "Use large MP potions (500 MP, 100 gold each)", type: "boolean" },
     ]},
     { title: "Tome of Protection and boosters", tab: "Tomes & boosters", fields: [
       { key: "useTomes", label: "Carry Tomes of Protection", type: "boolean" },
@@ -464,7 +465,7 @@
     useMentalBurst: true,
     useQuickSkill: true,
     quickMp: 0.65,
-    useFan: true, strongMana: false,
+    useFan: true, strongHealth: false, strongMana: false,
     preferredKillSeconds: 2.5, maxQuickKillSeconds: 45,
     minimumKillsBeforePromotion: 5, maximumProgressionHpMultiplier: 8, requiredReadyMembers: 3,
     minimumCombatMembers: 2, allowMultiTargetSkills: false, pullPressureVeto: false,

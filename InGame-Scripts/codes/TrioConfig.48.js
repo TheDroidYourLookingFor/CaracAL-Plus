@@ -30,6 +30,7 @@ var CONFIG = {
     quickMp: 0.65,
     useFan: true,
     strongMana: false,
+    strongHealth: false,
     leader: alTeam().leader,
     healer: alTeam().healer,
     ranger: alTeam().ranger,
@@ -215,6 +216,7 @@ var TRIO_CLASS_OPTION_FIELDS = [
     { key: "potionHpBelow", min: 1, max: 100, factor: 0.01 },
     { key: "potionMpBelow", min: 80, max: 100, factor: 0.01 },
     { key: "retreatBelow", min: 1, max: 100, factor: 0.01 },
+    { key: "strongHealth", type: "boolean" },
     { key: "strongMana", type: "boolean" },
     { key: "useTomes", type: "boolean" },
     { key: "xpTomeTarget", min: 0, max: 5, integer: true },
@@ -237,6 +239,18 @@ if (character.ctype === "rogue") CONFIG.strongMana = true;
 /** The mana potion this member restocks. */
 function trioManaPotion() {
     return CONFIG.strongMana && G.items.mpot1 ? "mpot1" : "mpot0";
+}
+
+/** The health potion this member restocks. */
+function trioHealthPotion() {
+    return CONFIG.strongHealth && G.items.hpot1 ? "hpot1" : "hpot0";
+}
+
+/** Small potions of a member who uses the large ones. They go to the Merchant once at least 500 large ones are in the bag. */
+function trioSurplusPotion(item) {
+    if (!item || item.l || item.b || !trioHasMerchant()) return false;
+    var used = item.name === "hpot0" ? trioHealthPotion() : item.name === "mpot0" ? trioManaPotion() : item.name;
+    return used !== item.name && quantity(used) >= 500;
 }
 
 /** The value a member uses, for decisions the leader takes about another one: his own when he has one, else his class's. */

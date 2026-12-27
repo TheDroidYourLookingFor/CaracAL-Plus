@@ -860,16 +860,19 @@ function mainLoop() {
 }
 
 async function stock_up() {
-    var hpNeeded = Math.max(0, CONFIG.potionTarget - quantity("hpot0"));
-    var mana = trioManaPotion(), price = G.items[mana].g || 1, mpNeeded = Math.max(0, CONFIG.potionTarget - quantity(mana));
-    if (mana !== "mpot0") {
-        mpNeeded = Math.min(mpNeeded, Math.floor((character.gold - CONFIG.maintenanceGoldReserve) / price));
-        if (mpNeeded < 100) { mana = "mpot0"; mpNeeded = Math.max(0, CONFIG.potionTarget - quantity(mana)); }
-    }
-    if (!hpNeeded && !mpNeeded) return false;
+    var gold = character.gold - CONFIG.maintenanceGoldReserve;
+    var orders = [[trioHealthPotion(), "hpot0"], [trioManaPotion(), "mpot0"]].map(function (pair) {
+        var name = pair[0], needed = Math.max(0, CONFIG.potionTarget - quantity(name));
+        if (name !== pair[1] && needed) {
+            needed = Math.min(needed, Math.floor(gold / (G.items[name].g || 1)));
+            if (needed < 100) { name = pair[1]; needed = Math.max(0, CONFIG.potionTarget - quantity(name)); }
+        }
+        gold -= needed * (G.items[name].g || 0);
+        return { name: name, needed: needed };
+    }).filter(function (order) { return order.needed > 0; });
+    if (!orders.length) return false;
 
     await alGoToNpc("fancypots");
-    if (hpNeeded) await buy("hpot0", hpNeeded);
-    if (mpNeeded) await buy(mana, mpNeeded);
+    for (var order of orders) await buy(order.name, order.needed);
     return true;
 }

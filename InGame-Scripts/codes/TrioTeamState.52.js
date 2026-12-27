@@ -276,13 +276,13 @@ function ownState() {
     }
     var courierItems = cachedStateCourierItems;
     var primary = configuredVitalityElixirName(), fallback = configuredVitalityFallbackElixirName();
-    var manaPotion = trioManaPotion(), hpCount = 0, mpCount = 0, primaryCount = 0, fallbackCount = 0, tomes = 0;
+    var manaPotion = trioManaPotion(), healthPotion = trioHealthPotion(), hpCount = 0, mpCount = 0, primaryCount = 0, fallbackCount = 0, tomes = 0;
     var items = character.items;
     for (var i = 0; i < items.length; i++) {
         var item = items[i];
         if (!item) continue;
         var qty = item.q || 1;
-        if (item.name === "hpot0") hpCount += qty;
+        if (item.name === healthPotion) hpCount += qty;
         if (item.name === manaPotion) mpCount += qty;
         if (item.name === primary) primaryCount += qty;
         if (fallback && item.name === fallback) fallbackCount += qty;
@@ -388,9 +388,10 @@ function ownState() {
             travelBroomLevel: typeof travelBroomBestLevel === "function" ? travelBroomBestLevel() : null,
             available: (setupComplete || nearlyFull) && !maintenanceActive &&
                 !scriptPaused && !character.rip,
-            trigger: needsPotions || vitalityNeed > 0 || nearlyFull,
+            trigger: needsPotions || vitalityNeed > 0 || nearlyFull || items.some(trioSurplusPotion),
             potionTrigger: needsPotions,
-            hpNeeded: courierPotionNeed("hpot0", needsPotions, hpCount),
+            hpNeeded: courierPotionNeed(healthPotion, needsPotions, hpCount),
+            hpItem: healthPotion,
             mpNeeded: courierPotionNeed(manaPotion, needsPotions, mpCount),
             mpItem: manaPotion,
             vitalityElixirName: primary,
@@ -407,7 +408,7 @@ function ownState() {
             tomeTarget: CONFIG.useTomes ? Math.max(0, Math.floor(CONFIG.xpTomeTarget || 0)) : 0,
             vitalityElixirTrigger: vitalityNeed > 0,
             vitalityElixirNeed: vitalityNeed,
-            critical: criticallyLowOnPotions(hpCount),
+            critical: criticallyLowOnPotions(),
             pickupCount: courierItems.length,
             pickupItems: courierItems,
             gearEquipped: sessionCourierEquips,

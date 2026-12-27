@@ -159,7 +159,7 @@ function buildTrioStatusHtml() {
         cards += "<div class='trio-ttl'>Next level: <span class='val'>" + ttlStr + "</span></div>";
 
         if (isSelf) {
-            var hpots = quantity("hpot0");
+            var hpots = quantity(trioHealthPotion());
             var mpots = quantity(trioManaPotion());
             var slots = character.esize || 0;
             var hpotClass = hpots <= CONFIG.potionRestockAt ? "low" : "ok";

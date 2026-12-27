@@ -200,13 +200,18 @@ function courierShoppingPlan(requests) {
             buyMp += extraMp;
         }
     }
-    var strongPrice = (G.items.mpot1 && G.items.mpot1.g) || 0;
-    var desiredStrongMp = strongPrice ? Math.max(0, (totals.mpot1 || 0) - quantity("mpot1")) : 0;
-    var buyStrongMp = strongPrice ? Math.min(desiredStrongMp, Math.max(0, Math.floor((budget - buyHp * hpPrice - buyMp * mpPrice) / strongPrice))) : 0;
+    var spent = buyHp * hpPrice + buyMp * mpPrice;
+    var large = [["hpot1", "large HP"], ["mpot1", "large MP"]].map(function (pair) {
+        var price = (G.items[pair[0]] && G.items[pair[0]].g) || 0;
+        var desired = price ? Math.max(0, (totals[pair[0]] || 0) - quantity(pair[0])) : 0;
+        var bought = price ? Math.min(desired, Math.max(0, Math.floor((budget - spent) / price))) : 0;
+        fullCost += desired * price;
+        spent += bought * price;
+        return { name: pair[0], label: pair[1], wanted: totals[pair[0]] || 0, desired: desired, buy: bought };
+    });
 
     return {
-        desiredStrongMp: desiredStrongMp,
-        buyStrongMp: buyStrongMp,
+        large: large,
         totals: totals,
         potionRefillRequested: potionRefillRequested,
         onHandHp: onHandHp,
@@ -215,8 +220,8 @@ function courierShoppingPlan(requests) {
         desiredMp: desiredMp,
         buyHp: buyHp,
         buyMp: buyMp,
-        fullCost: fullCost + desiredStrongMp * strongPrice,
-        purchaseCost: buyHp * hpPrice + buyMp * mpPrice + buyStrongMp * strongPrice
+        fullCost: fullCost,
+        purchaseCost: spent
     };
 }
 
@@ -225,18 +230,18 @@ async function buyCourierPotions(requests, operationOwner) {
     merchantOperationCheckpoint(operationOwner);
     var plan = courierShoppingPlan(requests);
     merchantActivity("courier", "Combined potion need: " + plan.totals.hpot0 + " HP / " +
-        plan.totals.mpot0 + " MP" + (plan.totals.mpot1 ? " / " + plan.totals.mpot1 + " large MP" : "") + "; on hand: " + plan.onHandHp + " HP / " + plan.onHandMp + " MP.", "info");
+        plan.totals.mpot0 + " MP" + plan.large.map(function (kind) { return kind.wanted ? " / " + kind.wanted + " " + kind.label : ""; }).join("") + "; on hand: " + plan.onHandHp + " HP / " + plan.onHandMp + " MP.", "info");
 
-    if (!plan.desiredHp && !plan.desiredMp && !plan.desiredStrongMp) {
+    if (!plan.desiredHp && !plan.desiredMp && !plan.large.some(function (kind) { return kind.desired; })) {
         merchantActivity("courier", "On-hand potion stock covers the route; shopping skipped.", "success");
         return plan;
     }
-    if (!plan.buyHp && !plan.buyMp && !plan.buyStrongMp) {
+    if (!plan.buyHp && !plan.buyMp && !plan.large.some(function (kind) { return kind.buy; })) {
         merchantActivity("courier", "Courier shopping budget is unavailable; continuing with on-hand stock.", "warning");
         return plan;
     }
-    var strongText = plan.buyStrongMp ? " / " + plan.buyStrongMp + " large MP" : "";
-    if (plan.buyHp < plan.desiredHp || plan.buyMp < plan.desiredMp || plan.buyStrongMp < plan.desiredStrongMp) {
+    var strongText = plan.large.map(function (kind) { return kind.buy ? " / " + kind.buy + " " + kind.label : ""; }).join("");
+    if (plan.buyHp < plan.desiredHp || plan.buyMp < plan.desiredMp || plan.large.some(function (kind) { return kind.buy < kind.desired; })) {
         merchantActivity("courier", "Buying a budget-limited order of " + plan.buyHp + " HP / " +
             plan.buyMp + " MP" + strongText + " potions, then continuing with on-hand stock.", "warning");
     } else {
@@ -255,8 +260,10 @@ async function buyCourierPotions(requests, operationOwner) {
         merchantOperationCheckpoint(operationOwner);
         if (plan.buyMp) await merchantAwait("Courier MP purchase", buy("mpot0", plan.buyMp), operationOwner);
         merchantOperationCheckpoint(operationOwner);
-        if (plan.buyStrongMp) await merchantAwait("Courier large MP purchase", buy("mpot1", plan.buyStrongMp), operationOwner);
-        merchantOperationCheckpoint(operationOwner);
+        for (var kind of plan.large) {
+            if (kind.buy) await merchantAwait("Courier " + kind.label + " purchase", buy(kind.name, kind.buy), operationOwner);
+            merchantOperationCheckpoint(operationOwner);
+        }
     } catch (error) {
         merchantOperationCheckpoint(operationOwner);
         logError("Courier shopping", error, "courier");
@@ -604,7 +611,7 @@ async function serviceCourierMember(request, operationOwner) {
     publishCourierState("delivering", name);
     merchantOperationCheckpoint(operationOwner);
     var hpSent = await merchantOperationAwait(sendCourierItem(
-        name, "hpot0", courierPotionNeedForVisit(latest, "hpot0"), 0
+        name, courierHealthPotion(latest), courierPotionNeedForVisit(latest, "hpot0"), 0
     , operationOwner).catch(function (error) {
         merchantOperationCheckpoint(operationOwner);
         if (error && error.merchantInterrupted) throw error;

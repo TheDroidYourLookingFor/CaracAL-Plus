@@ -317,7 +317,7 @@ function isKeepItem(item) {
 
     if (isFallbackVitalityElixir(item)) return !isLegacyVitalityElixir(item);
     if (item.name === "xptome") return CONFIG.useTomes;
-    return /^(hpot|mpot)/.test(item.name || "") ||
+    return /^(hpot|mpot)/.test(item.name || "") && !trioSurplusPotion(item) ||
         item.name === configuredVitalityElixirName();
 }
 
@@ -326,7 +326,7 @@ function courierItemDisposition(item) {
     var definition = G.items[item.name];
     if (!definition) return null;
 
-    if (isLegacyVitalityElixir(item)) return "bank";
+    if (isLegacyVitalityElixir(item) || trioSurplusPotion(item)) return "bank";
 
     if (definition.type === "material" || definition.type === "quest" ||
         definition.type === "token" || definition.quest || definition.e) return "bank";
