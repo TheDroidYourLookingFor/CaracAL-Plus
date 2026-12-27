@@ -3894,7 +3894,8 @@ function read_trio_map_details(map_id) {
   const wolf_team = () => pi_monitor_settings.lone_wolf && !pi_monitor_settings.lone_wolf.event ? pi_monitor_settings.lone_wolf.members : JSON.parse(process.env.CARACAL_TEAM).members;
   const wolf_leader = () => {
     const members = wolf_team();
-    return stored_json((members.find((name) => character_account_meta(name).ctype === "warrior") || members[0]) + ".Trio.state");
+    const leader = members.find((name) => character_account_meta(name).ctype === "warrior") || members[0], state = stored_json(leader + ".Trio.state");
+    return state && { ...state, interruptBossTypes: stored_json(leader + ".Combat.interruptBossTypes") || state.interruptBossTypes, sessionOptions: stored_json(leader + ".Trio.sessionOptions") || state.sessionOptions };
   };
   const wolf_home = () => { const state = wolf_leader(); return state && (state.homeServer || state.serverRegion + state.serverId) || ""; };
   const wolf_events = () => pi_monitor_settings.lone_wolf_events || ["grinch"];

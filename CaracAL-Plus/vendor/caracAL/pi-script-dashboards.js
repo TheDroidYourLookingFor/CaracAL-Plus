@@ -388,7 +388,7 @@
       { key: "useMentalBurst", label: "Use Mental Burst", classes: ["rogue"], type: "boolean" },
       { key: "useQuickSkill", label: "Use Quick Stab or Quick Punch", classes: ["rogue"], type: "boolean" },
       { key: "quickMp", label: "Quick skills above MP (%)", classes: ["rogue"], min: 0, max: 100, step: 1, factor: 0.01 },
-      { key: "useFan", label: "Use Fan of Knives", classes: ["rogue"], type: "boolean" },
+      { key: "useFan", label: "Use Fan of Knives (from level 65, needs a Knife Belt)", classes: ["rogue"], type: "boolean" },
       { key: "allowMultiTargetSkills", label: "Allow multi-target attacks", type: "boolean" },
     ]},
     { title: "Potions and retreat", tab: "Potions", fields: [
@@ -8427,8 +8427,8 @@
         make("section", {}, make("div", { class: "pi-stats-heading", text: "Loot" }), trioStatsTopList(summary.itemCounts, 10, itemNames)));
       body.append(lists);
     }
-    const training = entry(LEADER_NAME + ".Combat.trainingStats")?.value || {};
-    const performance = entry(LEADER_NAME + ".Combat.targetPerformance")?.value || {};
+    const training = entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? "_LoneWolf" : "") + ".Combat.trainingStats")?.value || {};
+    const performance = entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? "_LoneWolf" : "") + ".Combat.targetPerformance")?.value || {};
     const warriorMode = stateFor(LEADER_NAME);
     const targetType = warriorMode.selectedMonster && warriorMode.selectedMonster !== "auto" ? warriorMode.selectedMonster : null;
     const targetName = targetType ? (trioGameData.monsters.find((monster) => monster.type === targetType)?.name || targetType) : "Auto target";
@@ -10336,7 +10336,7 @@
     goal.addEventListener("change", () => { xpPlan.level = Math.min(120, Math.round(number(goal.value))); renderActive(panel); });
     const now = recentPerHour(trioStatsRecord(name), "xp"), time = (rate) => rate > 0 ? merchantDuration(need / rate * 3600000) : "—";
     body.append(gxLine(who, "from level " + level + " to", goal), panelTiles(panelTile("XP needed", compact(need)), panelTile("At today's pace", time(now), now === null ? "" : compact(now) + " XP/h, last 30 minutes"), panelTile("Until level " + (level + 1), now > 0 ? merchantDuration((number(state.max_xp) - number(state.xp)) / now * 3600000) : "—")));
-    const measured = Object.entries(entry(LEADER_NAME + ".Combat.targetPerformance")?.value || {}).filter(([, item]) => number(item.elapsedMs) >= 180000 && number(item.xp) > 0)
+    const measured = Object.entries(entry(LEADER_NAME + (window.CARACAL_TEAM?.loneWolf ? "_LoneWolf" : "") + ".Combat.targetPerformance")?.value || {}).filter(([, item]) => number(item.elapsedMs) >= 180000 && number(item.xp) > 0)
       .map(([type, item]) => ({ type, rate: item.xp / item.elapsedMs * 3600000, gold: item.gold / item.elapsedMs * 3600000, at: item.updatedAt })).sort((a, b) => b.rate - a.rate);
     const farm = new Set(trioGameData.monsters.map((monster) => monster.type)), table = panelCard("MEASURED BY THE WARRIOR");
     table.append(gxTable(["Monster", "XP / hour", "Time", "Gold / hour", "Measured"], measured.map((row) => [make("span", { style: { display: "flex", gap: "6px", alignItems: "center", color: farm.has(row.type) ? "" : "#c58cff" } }, gxPicture(row.type, 26, { monster: true }), monsterTitle(row.type)), compact(row.rate), time(row.rate), compact(row.gold), ago(row.at)]), "minmax(140px,1.4fr) 80px 90px 80px 110px"),

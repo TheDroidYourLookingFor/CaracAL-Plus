@@ -15859,7 +15859,7 @@
         mBody.appendChild(g);
       };
 
-      addDashboardGroup("Trio Dashboards", "Trio");
+      addDashboardGroup("Hunt Dashboards", "Trio");
       addDashboardGroup("Merchant Dashboards", "Merchant");
 
       const refLbl = operationsMake("div", "clive-section-label", "Reference & Info");
@@ -17383,7 +17383,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-165";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-166";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

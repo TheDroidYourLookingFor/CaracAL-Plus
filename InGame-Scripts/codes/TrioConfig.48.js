@@ -305,7 +305,8 @@ function sessionOptionSnapshot() {
     return snapshot;
 }
 
-var TRIO_SESSION_OPTIONS_KEY = alStorageKey(CONFIG.leader, "Trio", "sessionOptions");
+var TRIO_SETTINGS_OWNER = CONFIG.leader + (alTeam().loneWolf ? "_LoneWolf" : "");
+var TRIO_SESSION_OPTIONS_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Trio", "sessionOptions");
 
 eachSessionOption(function (field) {
     SESSION_CONFIG_DEFAULTS[field.key] = CONFIG[field.key];
@@ -328,7 +329,7 @@ function acceptSessionOptionSnapshot(snapshot, options) {
     if (!options || options.persist !== false) trioSavePersistedSessionOptions();
 }
 
-var MONSTER_HUNT_OPTIONS_KEY = alStorageKey(CONFIG.leader, "Trio", "monsterHuntOptions");
+var MONSTER_HUNT_OPTIONS_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Trio", "monsterHuntOptions");
 
 function trioLoadPersistedSessionOptions() {
     var saved = alStorageRead(TRIO_SESSION_OPTIONS_KEY, null);
@@ -395,19 +396,19 @@ var WARRIOR_STATE_KEY = alStorageKey(CONFIG.leader, "Trio", "state", "droid_trio
 
 var TEAM_STATE_LEGACY_PREFIX = "droid_trio_state_v2_";
 
-var TRAINING_STATS_KEY = alStorageKey(CONFIG.leader, "Combat", "trainingStats", "droid_training_stats_v3");
+var TRAINING_STATS_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "trainingStats", "droid_training_stats_v3");
 
-var TARGET_PERFORMANCE_KEY = alStorageKey(CONFIG.leader, "Combat", "targetPerformance", "droid_target_performance_v1");
+var TARGET_PERFORMANCE_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "targetPerformance", "droid_target_performance_v1");
 
-var MONSTER_OBSERVATIONS_KEY = alStorageKey(CONFIG.leader, "Combat", "monsterObservations", "droid_monster_observations_v1");
+var MONSTER_OBSERVATIONS_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "monsterObservations", "droid_monster_observations_v1");
 
-var TRAINING_GEAR_SIGNATURE_KEY = alStorageKey(CONFIG.leader, "Combat", "trainingGearSignature", "droid_training_gear_signature_v1");
+var TRAINING_GEAR_SIGNATURE_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "trainingGearSignature", "droid_training_gear_signature_v1");
 
-var SELECTED_MONSTER_KEY = alStorageKey(CONFIG.leader, "Combat", "selectedMonster", "droid_selected_monster_v3");
+var SELECTED_MONSTER_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "selectedMonster", "droid_selected_monster_v3");
 
-var MONSTER_MODE_KEY = alStorageKey(CONFIG.leader, "Combat", "monsterMode", "droid_monster_mode_v1");
+var MONSTER_MODE_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "monsterMode", "droid_monster_mode_v1");
 
-var AUTO_TARGET_GOAL_KEY = alStorageKey(CONFIG.leader, "Combat", "autoTargetGoal", "droid_auto_target_goal_v1");
+var AUTO_TARGET_GOAL_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "autoTargetGoal", "droid_auto_target_goal_v1");
 
 function normalizeAutoTargetGoal(goal) {
     return goal === "gold" || goal === "gear" || goal === "upgrade" || goal === "tracktrix" ? goal : "exp";
@@ -427,9 +428,9 @@ function autoTargetGoalFromMode(mode) {
     return null;
 }
 
-var DEATH_PROTECTION_KEY = alStorageKey(CONFIG.leader, "Combat", "deathProtection", "droid_death_protection_v1");
+var DEATH_PROTECTION_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "deathProtection", "droid_death_protection_v1");
 
-var INTERRUPT_BOSS_TYPES_KEY = alStorageKey(CONFIG.leader, "Combat", "interruptBossTypes", "droid_trio_interrupt_bosses_v1");
+var INTERRUPT_BOSS_TYPES_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "interruptBossTypes", "droid_trio_interrupt_bosses_v1");
 
 var SERVER_SWITCH_KEY = alStorageKey(CONFIG.leader, "Trio", "serverSwitch", "droid_trio_server_switch_v2");
 
@@ -437,9 +438,9 @@ var SERVER_SWITCH_ACK_LEGACY_PREFIX = "droid_trio_server_ack_v2_";
 
 var COURIER_STATE_KEY = alStorageKey(TRIO_MERCHANT_NAME, "Trio", "courierState", "droid_merchant_courier_v1");
 
-var AUTO_PEAK_KEY = alStorageKey(CONFIG.leader, "Combat", "autoPeakTarget", "droid_auto_peak_target_v1");
+var AUTO_PEAK_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "autoPeakTarget", "droid_auto_peak_target_v1");
 
-var TUTORIAL_PROGRESS_KEY = alStorageKey(CONFIG.leader, "Combat", "tutorialProgress", "droid_tutorial_progress_v1");
+var TUTORIAL_PROGRESS_KEY = alStorageKey(TRIO_SETTINGS_OWNER, "Combat", "tutorialProgress", "droid_tutorial_progress_v1");
 
 var MERCHANT_TRIO_INVENTORY_REQUEST_TYPE = "merchant_trio_inventory_request_v1";
 
@@ -462,7 +463,7 @@ var trioLeads = character.name === CONFIG.leader;
  * Every one of these is an ordinary setting of his that can be changed afterwards.
  */
 function trioLoneWolfStart() {
-    var key = alStorageKey(character.name, "Trio", "loneWolfSetup");
+    var key = alStorageKey(TRIO_SETTINGS_OWNER, "Trio", "loneWolfSetup");
     if (!alTeam().loneWolf || !trioLeads || get(key)) return;
     ["joinLiveEvents", "grinchHop", "witchCipher", "dailyCave", "monsterHuntsEnabled"].forEach(function (name) { CONFIG[name] = false; });
     CONFIG.allowMultiTargetSkills = true;
