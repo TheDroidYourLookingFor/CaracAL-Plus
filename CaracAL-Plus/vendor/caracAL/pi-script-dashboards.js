@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const {merchant: MERCHANT_NAME = "no-merchant", leader: LEADER_NAME = "no-leader", members: MEMBER_NAMES = [], classes: MEMBER_CLASSES = {}} = window.CARACAL_TEAM || {};
+  const {merchant: MERCHANT_NAME = "no-merchant"} = window.CARACAL_TEAM || {};
+  let {leader: LEADER_NAME = "no-leader", members: MEMBER_NAMES = [], classes: MEMBER_CLASSES = {}} = window.CARACAL_TEAM || {};
 
   /**
    * The server always names a leader. A page without one was opened before an update or lost its team file while loading,
@@ -389,6 +390,14 @@
   const teamMember = (name, ctype) => { const [role, color] = CLASS_BADGES[ctype] || ["", "#c58cff"]; return { name, role, color, ctype }; };
   const TRIO = MEMBER_NAMES.map((name) => teamMember(name, MEMBER_CLASSES[name]));
   const TEAM = [...TRIO, ...(MERCHANT_NAME === "no-merchant" ? [] : [teamMember(MERCHANT_NAME, "merchant")])];
+  /** Takes over the team the page now has and draws the open windows again; one with unsaved changes stays as it is. */
+  function newTeam() {
+    ({ leader: LEADER_NAME = "no-leader", members: MEMBER_NAMES = [], classes: MEMBER_CLASSES = {} } = window.CARACAL_TEAM || {});
+    TEAM.splice(0, TRIO.length, ...MEMBER_NAMES.map((name) => teamMember(name, MEMBER_CLASSES[name])));
+    TRIO.splice(0, TRIO.length, ...TEAM.slice(0, MEMBER_NAMES.length));
+    if (!merchantDeliverState.selectedKeys.size) merchantDeliverState.targetChar = LEADER_NAME;
+    document.querySelectorAll("." + WINDOW_CLASS).forEach((panel) => { if (!unsavedIn(panel.dataset.piDashboardId)) void loadAndRender(panel); });
+  }
 
   const TRIO_HUNT_ACTIVITY_GROUPS = [
     { title: "Cave, Events & Monster Hunts", fields: [
@@ -10759,5 +10768,5 @@
   }
   /** Draws every open window again, after signing in or out. */
   function refresh() { document.querySelectorAll("." + WINDOW_CLASS).forEach((panel) => { void loadAndRender(panel); }); }
-  window.PiScriptDashboards = { open, closeAll, refresh, serverSwitch };
+  window.PiScriptDashboards = { open, closeAll, refresh, serverSwitch, newTeam };
 })();

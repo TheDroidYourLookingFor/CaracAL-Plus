@@ -1,5 +1,6 @@
 (() => {
-  const {merchant: MERCHANT_NAME = "no-merchant", leader: LEADER_NAME = "no-leader"} = window.CARACAL_TEAM || {};
+  const {merchant: MERCHANT_NAME = "no-merchant"} = window.CARACAL_TEAM || {};
+  let LEADER_NAME = window.CARACAL_TEAM?.leader || "no-leader";
   const BUTTON_ID = "pi-monitor-tools-button";
   const MENU_ID = "pi-monitor-tools-menu";
   const OVERLAY_ID = "pi-character-overlay";
@@ -17009,6 +17010,13 @@
     }
   }
 
+  /** Hides the box of somebody who is stopped or paused. It is never deleted: one who just logs in has his box before the page hears that he plays. */
+  function hideAwayBox(box, control) {
+    const away = Boolean(control && (control.paused || control.stopped));
+    box.style.display = away ? "none" : "";
+    return away;
+  }
+
   function paintOperationsDashboard() {
     const container = document.querySelector(".botUIContainer");
     const existingPausedBoxes = new Map(
@@ -17021,11 +17029,7 @@
     allBoxes.forEach((box) => {
       const name = operationsRead(box, "name", "");
       if (!name) return;
-      const control = controlStates.get(name);
-      if (control && (control.paused || control.stopped)) {
-        box.remove();
-        return;
-      }
+      if (hideAwayBox(box, controlStates.get(name))) return;
       boxes.push(box);
     });
     let dashboard = document.getElementById(OPERATIONS_DASHBOARD_ID);
@@ -17218,19 +17222,26 @@
     }
   }
 
-  let teamChangedAt = 0;
+  let teamLoading = false;
 
-  /** Every window is built for the team the page was opened with, so after a swap the page loads itself again, at most once in 20 seconds and not before everybody is in the game. */
-  function reloadForNewTeam(members) {
+  /** After a swap the open page gets the new team: the server is asked who plays now, and what is drawn is drawn again. Only another Merchant needs a new page. */
+  function followNewTeam(members) {
     const own = window.CARACAL_TEAM?.members;
-    if (!Array.isArray(members) || !Array.isArray(own) || [...members].sort().join() === [...own].sort().join()) { teamChangedAt = 0; return false; }
-    teamChangedAt = teamChangedAt || Date.now();
-    if (Date.now() - teamChangedAt < 45000 && [...controlStates.values()].some((state) => liveJoining(state))) return false;
-    try {
-      if (Date.now() - Number(sessionStorage.getItem("caracal-team-reload")) < 20000) return false;
-      sessionStorage.setItem("caracal-team-reload", String(Date.now()));
-    } catch { return false; }
-    setTimeout(() => location.reload(), 1500);
+    if (teamLoading || !Array.isArray(members) || !Array.isArray(own) || [...members].sort().join() === [...own].sort().join()) return false;
+    teamLoading = true;
+    const known = document.createElement("script");
+    known.src = `/pi-site.js?team=${Date.now()}`;
+    known.onerror = () => { teamLoading = false; known.remove(); };
+    known.onload = () => {
+      teamLoading = false;
+      known.remove();
+      const team = window.CARACAL_TEAM || {};
+      if ((team.merchant || "no-merchant") !== MERCHANT_NAME) { location.reload(); return; }
+      LEADER_NAME = team.leader || "no-leader";
+      window.PiScriptDashboards?.newTeam?.();
+      operationsRequestLiveRender();
+    };
+    document.head.append(known);
     return true;
   }
 
@@ -17277,7 +17288,7 @@
         controlStates.set(state.name, state);
         noteLeaving(before, state);
       });
-      reloadForNewTeam(payload.team);
+      followNewTeam(payload.team);
       document.querySelectorAll("[" + CHARACTER_CONTROL_ATTR + "]").forEach(updateCharacterControlButton);
       document.querySelectorAll("[" + CHARACTER_STOP_ATTR + "]").forEach(updateCharacterStopButton);
       renderCharacterControls();
@@ -17541,7 +17552,7 @@
     return button;
   }
 
-  const CHARACTER_SCRIPT_SHORTCUTS = {
+  const characterScriptShortcuts = () => ({
     [LEADER_NAME]: [
       { id: "trio-hunt", label: "Trio Hunt", icon: "🎯" },
       { id: "trio-inventory", label: "Trio Inventory", icon: "🎒" },
@@ -17557,7 +17568,7 @@
         "merchant-upgrade", "merchant-anniversary", "merchant-ponty", "merchant-deliver", "merchant-craft",
       ].includes(dashboard.id)),
     ],
-  };
+  });
 
   function closeOverlay() {
     document.getElementById(OVERLAY_ID)?.remove();
@@ -18357,7 +18368,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-175";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-176";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
@@ -19878,7 +19889,7 @@
       }
       stopButton.dataset.characterName = name;
       updateCharacterStopButton(stopButton);
-      const shortcutDashboards = CHARACTER_SCRIPT_SHORTCUTS[name] || [];
+      const shortcutDashboards = characterScriptShortcuts()[name] || [];
       let shortcutGroup = nameContainer.querySelector("[data-pi-script-shortcuts]");
       if (shortcutDashboards.length && !shortcutGroup) {
         shortcutGroup = style(document.createElement("div"), {
