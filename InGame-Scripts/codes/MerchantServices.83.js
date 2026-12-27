@@ -1842,7 +1842,7 @@ async function upgradeGoalCleanUp(job, owner) {
         await merchantGoNpc(find_npc(vendor.id), vendor.id);
         for (; fresh > 0; fresh--) {
             var index = upgradeGoalSlot(job.name, 0);
-            if (index < 0) break;
+            if (index < 0 || typeof alRareItem === "function" && alRareItem(character.items[index])) break;
             await merchantAwait("Sell unused piece", sell(index, 1), owner);
             for (var until = now() + 2500; character.items[index] && character.items[index].name === job.name && now() < until;) await merchantOperationAwait(sleep(100), owner);
         }
@@ -2003,7 +2003,7 @@ async function runLuckyHunt() {
             if (result.success) {
                 await merchantGoNpc(find_npc(vendor.id), vendor.id);
                 var made = character.items[slot];
-                if (made && made.name === LUCKY_HUNT_ITEM && itemLevel(made) === 1) await merchantAwait("Sell the test piece", sell(slot, 1), owner);
+                if (made && made.name === LUCKY_HUNT_ITEM && itemLevel(made) === 1 && !(typeof alRareItem === "function" && alRareItem(made))) await merchantAwait("Sell the test piece", sell(slot, 1), owner);
                 for (var until = now() + 2500; character.items[slot] && character.items[slot].name === LUCKY_HUNT_ITEM && now() < until;) await merchantOperationAwait(sleep(50), owner);
                 invalidateInventoryCaches();
             }

@@ -801,6 +801,11 @@ function alHolidayTree() {
         destination: { map: "main", x: nearSpawn ? spawn[0] : pos[0], y: nearSpawn ? spawn[1] : pos[1] } };
 }
 
+/** True for an item with a rare title such as Shiny or Lucky, worn now or saved. Cave finds are marked too but are nothing special. */
+function alRareItem(item) {
+    return !!item && typeof item === "object" && [item.p].concat(item.ps || []).some(function (title) { return typeof title === "string" && title && title !== "cavefound"; });
+}
+
 async function alClaimHolidaySpirit() {
     var tree = alHolidayTree();
     if (!tree || alNpcDistance(tree) > 250) return;

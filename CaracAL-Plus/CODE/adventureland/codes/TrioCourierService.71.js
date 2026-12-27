@@ -336,7 +336,7 @@ function courierItemDisposition(item) {
     if (definition.upgrade) return "upgrade";
 
     var value = computedItemValue(item);
-    if (CONFIG.sellJunkDuringMaintenance && !definition.a &&
+    if (CONFIG.sellJunkDuringMaintenance && !definition.a && !(typeof alRareItem === "function" && alRareItem(item)) &&
         definition.type !== "dungeon_key" && definition.type !== "currency" &&
         value > 0 && value >= CONFIG.junkSellMinValue && value <= 5000) {
         return "sell";
