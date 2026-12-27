@@ -13660,9 +13660,10 @@
     const due = record.events.filter((entry) => entry.on && entry.hunted && entry.at !== null).sort((left, right) => left.at - right.at);
     const event = visiting ? due.find((entry) => entry.at <= now + (entry.kind === "grinch" ? 35 : 16) * 60000) || null : due[0] || null;
     const person = (name, wanted, role) => {
-      const control = controls.get(name), state = stateOf(name), on = Boolean(control && !control.stopped && control.enabled !== false), old = !state || now - state.updatedAt > 120000;
+      const state = stateOf(name), fresh = Boolean(state && now - state.updatedAt < 90000);
+      const control = controls.get(name) || (state && { connected: fresh, enabled: fresh, realm: `${state.serverRegion || ""}${state.serverId || ""}` }), on = Boolean(control && !control.stopped && control.enabled !== false), old = !state || now - state.updatedAt > 120000;
       const entry = { name, role, wanted, good: true, text: "" }, bad = (text) => { entry.good = false; entry.text = text; if (settled) { entry.bad = true; wrong.push(`${name}: ${text}`); } };
-      if (!control) entry.text = "The server has not reported on him yet";
+      if (!control) Object.assign(entry, { good: false, text: "Nothing known about him yet" });
       else if (!wanted) { if (on && control.connected) bad("still in the game, should be logged out"); else entry.text = "Logged out, as it should be"; }
       else if (control.paused) { entry.good = false; entry.bad = true; entry.text = "Paused. Nobody is swapped until he goes on"; wrong.push(`${name}: paused`); }
       else if (!on) bad("not switched on, should be in the game");
@@ -13673,7 +13674,7 @@
       return entry;
     };
     const wolfPlays = visiting && trio.includes(record.name);
-    const people = [...(wolfPlays ? [] : [person(record.name, !visiting, "wolf")]), ...trio.filter((name) => visiting || name !== record.name).map((name) => person(name, visiting, "trio")), ...(merchant ? [person(merchant, true, "merchant")] : [])];
+    const people = [...(wolfPlays ? [] : [person(record.name, !visiting, "wolf")]), ...trio.filter((name) => visiting || name !== record.name).map((name) => person(name, visiting, "trio")), ...(merchant && controls.has(merchant) ? [person(merchant, true, "merchant")] : [])];
     const arriving = people.filter((entry) => entry.wanted && entry.role !== "merchant" && !entry.good), lead = visiting && stateOf(record.leader), farm = lead ? monster(lead.selectedMonster || "its target") : "";
     const inAt = event && event.at - (event.kind === "grinch" ? record.grinchLead : event.kind === "cave" ? 0 : record.lead) * 60000;
     let text;
@@ -13744,7 +13745,7 @@
           verdict.style.color = view.wrong.length ? "#ff8f8f" : view.people.every((entry) => entry.good) ? "#7ee2a0" : "#ffd080";
           parts.push(verdict);
         }
-        if (view.note) parts.push(line(view.note));
+        if (/paused|nobody/.test(view.note || "")) parts.push(line(view.note));
         if (view.people.length) parts.push(title("Who plays"));
         for (const entry of view.people) {
           const row = operationsMake("div", `clive-hunt${entry.wanted ? " is-now" : ""}`), dot = operationsMake("span", "clive-hunt-icon", entry.bad ? "✖" : !entry.good ? "…" : entry.wanted ? "●" : "○"), text = operationsMake("small", "", entry.text);
