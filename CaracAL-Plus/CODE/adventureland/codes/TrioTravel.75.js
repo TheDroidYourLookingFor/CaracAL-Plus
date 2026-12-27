@@ -600,33 +600,43 @@ function trioJoinWalkingLeg(leader, plot) {
 
 /** Pause only at a leg boundary, with a fixed deadline even if a teammate stops responding. */
 function trioWaitAtTurn(step, flags) {
-    if (!step || character.targets || character.cave || character.rip || step.town ||
+    if (!step || character.targets || character.cave || character.rip ||
         typeof teamState === "undefined" || typeof TEAM === "undefined" || TEAM.length < 2) return false;
     var time = now();
     var boss = typeof bossInterruptState !== "undefined" && bossInterruptState;
     var captain = typeof CONFIG !== "undefined" && teamState[CONFIG.leader];
     if (captain && !(Math.abs(time - captain.updatedAt) <= 2500)) captain = null;
-    var bossWalk = !step.transport && (boss || captain?.bossInterruptActive);
+    var bossWalk = !step.transport && !step.town && (boss || captain?.bossInterruptActive);
     if (bossWalk && (!flags.trioPace || character.target || captain?.targetLive || typeof smart === "undefined" ||
         (smart.map === character.map && Math.hypot(smart.x - character.x, smart.y - character.y) <= 180))) return false;
     var crossing = step.transport && !step.leave && step.map && step.map !== character.map && !/^zone_/.test(step.map);
-    if ((crossing || bossWalk) && typeof freshTeamStates === "function" && (!flags.trioRefreshAt || time - flags.trioRefreshAt >= 300)) {
+    var transit = flags.trioPace && typeof smart !== "undefined" && smart.map && smart.map !== character.map;
+    if ((crossing || bossWalk || transit) && typeof freshTeamStates === "function" && (!flags.trioRefreshAt || time - flags.trioRefreshAt >= 300)) {
         flags.trioRefreshAt = time;
         freshTeamStates();
     }
-    if (crossing && flags.trioPace && !flags.trioRoute && typeof trioLeads !== "undefined" && !trioLeads &&
+    if ((crossing || transit || step.town) && flags.trioPace && typeof trioLeads !== "undefined" && !trioLeads &&
         typeof trioAlignRoute === "function") {
         var leader = teamState[CONFIG.leader];
+        if (crossing && transit && !flags.trioRoute && leader && !leader.rip && !leader.scriptPaused &&
+            !leader.resting && leader.map === character.map && leader.instance === character.in &&
+            Math.abs(time - leader.updatedAt) <= 2500 && !leader.destination?.routeMaps &&
+            (typeof server === "undefined" || leader.serverRegion === server.region && leader.serverId === server.id)) {
+            if (!flags.trioExitUntil) flags.trioExitUntil = time + 1500;
+            if (time < flags.trioExitUntil) return true;
+        }
         if (leader && leader.map === character.map && leader.instance === character.in && !leader.rip &&
-            !leader.scriptPaused && Math.abs(time - leader.updatedAt) <= 2500 && leader.destination?.routeMaps?.[1] !== step.map) {
+            !leader.scriptPaused && !leader.resting && Math.abs(time - leader.updatedAt) <= 2500 &&
+            (typeof server === "undefined" || leader.serverRegion === server.region && leader.serverId === server.id)) {
             trioAlignRoute(leader);
             if (!smart.found) return true;
         }
     }
+    if (step.town) return false;
     var key = crossing ? step : step.id ?? step;
     if (flags.waitStep !== key) {
         flags.waitStep = key;
-        flags.waitUntil = time + (crossing ? 22000 : 2200);
+        flags.waitUntil = time + (crossing ? 22000 : transit && !character.target ? 5500 : 2200);
         if (flags.trioPace && !trioLeads && !step.transport && smart.plot && smart.plot.length) {
             trioJoinWalkingLeg(teamState[CONFIG.leader], smart.plot);
             step = flags.waitStep = smart.plot[0];
@@ -637,8 +647,16 @@ function trioWaitAtTurn(step, flags) {
         var state = teamState[name];
         if (name === character.name || !state || state.rip || state.hp === 0 || state.scriptPaused ||
             (!crossing && !bossWalk && state.selectedMonster && typeof selectedMonster !== "undefined" && state.selectedMonster !== selectedMonster) ||
-            state.resting || !state.updatedAt || Math.abs(time - state.updatedAt) > 2500 ||
+            state.resting || !state.updatedAt ||
             (typeof server !== "undefined" && (state.serverRegion !== server.region || state.serverId !== server.id))) continue;
+        if (Math.abs(time - state.updatedAt) > 2500) {
+            if (!(crossing || transit) || Math.abs(time - state.updatedAt) > 8000 ||
+                typeof trioPositionStorageKey !== "function") continue;
+            var position = alStorageRead(trioPositionStorageKey(name), null);
+            if (!position || position.serverRegion !== state.serverRegion || position.serverId !== state.serverId ||
+                !(Math.abs(time - position.updatedAt) <= 2500)) continue;
+            state = position;
+        }
         if (state.map !== character.map || state.instance !== character.in) {
             if (flags.lastMap && flags.lastMap !== character.map && state.map === flags.lastMap && !crossing) return true;
             continue;
@@ -649,7 +667,7 @@ function trioWaitAtTurn(step, flags) {
             flags.trioDoorHoldAt = time;
             return true;
         }
-        if (!(gap > 110) || !Number.isFinite(gap) || (gap > 550 && !bossWalk) || mate.rip || crossing) continue;
+        if (!(gap > 110) || !Number.isFinite(gap) || (gap > 550 && !bossWalk && !transit) || mate.rip || crossing) continue;
         if (step.transport || (step.x - character.x) * (mate.x - character.x) +
             (step.y - character.y) * (mate.y - character.y) < 0) return true;
     }
@@ -1223,12 +1241,16 @@ function trioAlignRoute(leader) {
     var goal = leader && leader.destination;
     var maps = goal && goal.routeMaps;
     if (!Array.isArray(maps) || maps.length < 2 || maps.length > 12 || !smart.moving ||
-        !smart.flags || smart.flags.trioRoute && smart.flags.routeRevision === goal.routeRevision || smart.map !== goal.map || smart.map === character.map ||
+        !smart.flags || smart.flags.trioRoute && smart.flags.routeRevision === goal.routeRevision || smart.map !== goal.map ||
+        (smart.map === character.map && (maps[0] !== character.map || leader.map !== character.map ||
+            !smart.plot?.some(step => step.transport))) ||
         maps[maps.length - 1] !== smart.map || smart.town || (character.c && character.c.town) ||
         is_transporting(character) || trioCaveUnderway() || typeof __caracalALPathfind !== "function") return;
     if (smart.flags.trioRecheckedAt && leader.updatedAt <= smart.flags.trioRecheckedAt) return;
     var index = maps.indexOf(character.map);
-    if (index < 0 || Math.hypot(smart.x - goal.x, smart.y - goal.y) > TRIO_FOLLOWER_RETARGET_PX) return;
+    if (index < 0 || (Math.hypot(smart.x - goal.x, smart.y - goal.y) > TRIO_FOLLOWER_RETARGET_PX &&
+        !(leader.bossInterruptActive && leader.selectedMonster && typeof selectedMonster !== "undefined" &&
+            leader.selectedMonster === selectedMonster && leader.map === character.map))) return;
     if (index === 1 && maps[0] === leader.map) {
         if (!smart.found) return;
         var firstDoor = (smart.plot || []).filter(function (step) { return step.transport; })[0];

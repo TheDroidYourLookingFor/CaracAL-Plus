@@ -398,7 +398,7 @@ function ownState() {
                     y: destination.y
                 };
                 if (smart.moving && smart.found && smart.map === destination.map &&
-                    character.map !== smart.map && Array.isArray(smart.plot) &&
+                    Array.isArray(smart.plot) &&
                     (!is_transporting(character) || smart.town || character.c?.town) && !trioCaveUnderway()) {
                     var route = [character.map], doors = [], approach = null;
                     for (var step of smart.plot) {
@@ -408,7 +408,7 @@ function ownState() {
                         approach = null;
                         route.push(step.map);
                     }
-                    if (route[route.length - 1] === smart.map) {
+                    if (route.length > 1 && route[route.length - 1] === smart.map) {
                         snapshot.routeMaps = route;
                         snapshot.routeDoors = doors;
                         snapshot.routeRevision = route.join(">") + ":" + doors.map(d => d[0]).join(",");

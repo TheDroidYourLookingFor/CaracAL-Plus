@@ -568,6 +568,35 @@ function trioRestStep() {
 }
 
 var trioDeparturePending = true;
+var trioReconnectUntil = 0;
+
+/** Detect a realm change before replacing the previous position, including returns from an event. */
+function trioCheckReconnect() {
+    if (TEAM.length < 2 || !character.map) return;
+    var previous = trioPositionLastSnapshot || alStorageRead(trioPositionStorageKey(character.name), null);
+    if (previous && now() - previous.updatedAt < 60000 &&
+        (previous.serverRegion !== server.region || previous.serverId !== server.id)) {
+        trioReconnectUntil = now() + 18000;
+    }
+}
+
+/** Each running fighter publishes its position before waiting, so nobody waits for the leader to move first. */
+function trioAwaitReconnect() {
+    var time = now();
+    if (time < trioReconnectUntil) {
+        for (var name of TEAM) {
+            if (name === character.name) continue;
+            var state = teamState[name];
+            if (state && (state.scriptPaused || state.resting || state.rip)) continue;
+            var p = alStorageRead(trioPositionStorageKey(name), null);
+            if (!p || time - p.updatedAt > 60000) continue;
+            if (p.serverRegion !== server.region || p.serverId !== server.id || time - p.updatedAt > 20000)
+                return !character.targets && !character.target && !scriptPaused;
+        }
+    }
+    trioReconnectUntil = 0;
+    return false;
+}
 
 /** Only check the coordinator during startup. Keep defending while teammates connect. */
 function trioAwaitDeparture() {
@@ -597,8 +626,10 @@ function mainLoop() {
             clearFollowerCombatTarget();
         }
     }
+    if (!trioPositionLastSnapshot || trioPositionLastSnapshot.serverRegion !== server.region ||
+        trioPositionLastSnapshot.serverId !== server.id) trioCheckReconnect();
     trioPersistPositionSnapshot(false);
-    if (trioDeparturePending && trioAwaitDeparture()) {
+    if ((trioDeparturePending && trioAwaitDeparture()) || (trioReconnectUntil && trioAwaitReconnect())) {
         usePotions();
         set_message("Waiting for team");
         return;
