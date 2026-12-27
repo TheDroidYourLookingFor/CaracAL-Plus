@@ -131,7 +131,7 @@
   const LIVE_UI_KEY = "caracal-live-ui";
   const LIVE_UI_DEFAULTS = {
     bar: 16, party: 1, logs: 10, buffSize: 16, sharedBuffs: false, bossBars: true, lowPower: false,
-    rotate: true, rotateSeconds: 30,
+    rotate: true, rotateSeconds: 30, bars: "blade",
     text: {
       size: 1, time: 1, icons: true, iconSize: 1, debuffs: true,
       damage: { show: true, size: 1, color: "" }, crit: { show: true, size: 1, color: "" }, hurt: { show: true, size: 1, color: "" }, heal: { show: true, size: 1, color: "" },
@@ -155,6 +155,82 @@
     style.setProperty("--clive-log-size", `${liveUi.logs}px`);
   }
   liveUiApply();
+  const PARTY_BAR_SIGNS = {
+    warrior: "M0-7 1.8-4.6V2H4V3.8H1.2V7H-1.2V3.8H-4V2H-1.8V-4.6Z", paladin: "M0-6.5 5.5-4.5V0C5.5 3.6 3 5.6 0 7-3 5.6-5.5 3.6-5.5 0V-4.5Z", priest: "M0-7 1.7-1.7 7 0 1.7 1.7 0 7-1.7 1.7-7 0-1.7-1.7Z",
+    ranger: "M6.5-6.5 5.8-.8 3.6-2.6-3.4 4.4-3 6.4-4.6 7.2-5.2 5.2-7.2 4.6-6.4 3-4.4 3.4 2.6-3.6.8-5.8Z", rogue: "M5.5-6.5 5-3.2-1.6 3.4-.2 4.8-1.4 6-3 4.4-5.2 6.6-6.6 5.2-4.4 3-6 1.4-4.8.2-3.4 1.6 3.2-5Z",
+    mage: "M0-6A4 4 0 0 1 1 1.9V7H-1V1.9A4 4 0 0 1 0-6Z", merchant: "M0-6A6 6 0 1 1 0 6 6 6 0 1 1 0-6ZM0-3.4A3.4 3.4 0 1 0 0 3.4 3.4 3.4 0 1 0 0-3.4Z",
+  };
+  const PARTY_BAR_STYLES = [["blade", "Refined Blade"], ["crest", "Portrait Crest"], ["cells", "Tactile Cells"], ["glass", "Smoked Glass"], ["gilded", "Gilded Crest"], ["classic", "Classic"]];
+
+  /**
+   * The slanted HP and MP bars of one party member as an SVG text. The top edge climbs to the right, the bottom is level, the MP bar is fused underneath
+   * and level and XP sit in the corner beside it. Everything is measured in pixels of a bar 316 wide (252 when the member is not selected).
+   */
+  function partyBarsSvg({ id, style, role, hp, mp, xp, level, hpText, mpText, selected, low, dead, manual, trail, trailAge }) {
+    const wide = selected ? 316 : 252, mpEnd = selected ? 204 : 154, dock = mpEnd + 88, bottom = 41, gilded = style === "gilded", glass = style === "glass", crest = style === "crest", cells = style === "cells", blade = style === "blade";
+    const n = (value) => Math.round(value * 100) / 100, top = (x) => 19 - 18 * x / wide, seam = (x) => 30 - 9 * x / wide, lean = (x, y, base) => x + (base - y) * 0.36, poly = (points, attributes) => `<path d="M${points.map(([x, y]) => n(x) + " " + n(y)).join("L")}Z" ${attributes}/>`;
+    const clamp = (value) => Math.max(0, Math.min(1, value)), start = gilded ? 19 : blade ? 9 : crest ? 5 : 4, parts = [], down = 41;
+    /** One slanted piece of a bar between two heights, inset by a little on every side. */
+    const piece = (from, to, high, deep, inset) => {
+      const corner = (x, edge) => { const y = edge(x) + (edge === high ? inset : -inset); return [lean(x, y, deep(x)), y]; };
+      return [corner(from, high), corner(to, high), corner(to, deep), corner(from, deep)];
+    };
+    const bar = (kind, value, count, from, to, high, deep, gap, inset) => {
+      const width = (to - from) / count, tone = `url(#${id}-${kind})`;
+      for (let i = 0; i < count; i++) {
+        const a = from + i * width + gap / 2, b = from + (i + 1) * width - gap / 2, full = clamp(value * count - i), box = piece(a, b, high, deep, inset);
+        parts.push(poly(box, cells || gilded ? `fill="#1b2026" stroke="#3a424c" stroke-width=".8"` : `fill="${glass ? "#0f172acc" : "#20262e"}"`));
+        if (kind === "h" && trail > value) { const late = clamp(trail * count - i); if (late > full) parts.push(poly(piece(a + (b - a) * full, a + (b - a) * late, high, deep, inset), `class="pb-trail" style="animation-delay:-${Math.round(trailAge)}ms"`)); }
+        if (!full) continue;
+        const live = piece(a, a + (b - a) * full, high, deep, inset);
+        parts.push(poly(live, `fill="${tone}"`));
+        const mid = (x) => high(x) + (deep(x) - high(x)) * (gilded ? 0.38 : 0.42);
+        parts.push(poly(piece(a, a + (b - a) * full, high, mid, inset), `fill="#fff" opacity="${gilded ? 0.34 : glass ? 0.2 : 0.17}"`));
+        if (gilded) parts.push(poly(piece(a, a + (b - a) * full, (x) => high(x) + (deep(x) - high(x)) * 0.72, deep, inset), `fill="#000" opacity=".26"`));
+      }
+    };
+    const left = crest ? -46 : 0, dockIn = !blade;
+    const outline = [
+      ...(crest ? [[-34, top(0) - 14], [9, top(0) - 17], [5, top(5)]] : gilded ? [[14, top(14)]] : [[blade ? 7 : 3, top(3)]]),
+      [wide, 1], [wide - 7, seam(wide)],
+      ...(dockIn ? [[dock + 3, seam(dock)], [dock - 4, bottom]] : [[mpEnd + 5, seam(mpEnd)], [mpEnd - 2, bottom]]),
+      ...(crest ? [[-1, bottom], [-3, bottom + 4], [left, bottom + 4]] : gilded ? [[14, bottom]] : [[0, bottom]]),
+    ];
+    const rim = low ? "#ff4d55" : selected ? "var(--clive-accent)" : gilded ? "#a7774a" : cells || crest ? "#56616e" : glass ? "#ffffff59" : "#0b0d10", metal = gilded && !low;
+    parts.push(poly(outline, `fill="${glass ? "#0b1220b8" : "#12161b"}" stroke="#07090b" stroke-width="${selected || low ? 6 : 4.4}" stroke-linejoin="round"`));
+    parts.push(poly(outline, `fill="${glass ? "none" : "#12161b"}" stroke="${metal ? `url(#${id}-g)` : rim}" stroke-width="${selected || low ? 2.6 : gilded ? 2.2 : 1.6}" stroke-linejoin="round"${selected || low ? ` class="pb-rim"` : ""}`));
+    if (crest) parts.push(poly([[-31, top(0) - 11], [4, top(0) - 13], [-7, bottom + 1], [left + 4, bottom + 1]], `fill="url(#${id}-p)"`), poly([[-34, top(0) - 12], [-29.5, top(0) - 12], [left + 6, bottom + 2], [left + 1.5, bottom + 2]], `fill="var(--unit)"`));
+    if (blade) parts.push(poly([[6.5, top(3) + 1], [10, top(3) + .8], [5, bottom - 1.4], [1.4, bottom - 1.4]], `fill="var(--unit)"`));
+    if (glass) parts.push(`<rect x="-7" y="${n(top(0) + 1)}" width="3" height="${n(bottom - top(0) - 1)}" rx="1.5" fill="${selected ? "var(--clive-accent)" : "var(--unit)"}" class="pb-spine"/>`);
+    const chip = selected && (cells || gilded || blade), hpEnd = wide - 6 - (chip && !blade ? 98 : 0), mpStop = mpEnd - 3 - (chip && !blade ? 74 : 0);
+    bar("h", hp, 10, start, hpEnd, (x) => top(x) + 1.6, (x) => seam(x) - .5, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
+    bar("m", mp, cells ? 5 : gilded ? 7 : glass ? 1 : 5, start - (blade ? 4 : 1), mpStop, (x) => seam(x) + .8, () => bottom - 1.6, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
+    if (gilded) parts.push(`<g transform="translate(9 ${n((top(0) + bottom) / 2 + 1)})"><path d="M0-15 15 0 0 15-15 0Z" fill="#07090b"/><path d="M0-13 13 0 0 13-13 0Z" fill="url(#${id}-g)"/><path d="M0-10 10 0 0 10-10 0Z" fill="#1a1512"/><path d="M0-10 10 0 0 10-10 0Z" fill="var(--unit)" opacity=".42"/><path d="${PARTY_BAR_SIGNS[role] || PARTY_BAR_SIGNS.warrior}" fill="#ffe6a8" fill-rule="evenodd" transform="scale(.82)"/></g>`);
+    const text = (x, y, value, size, attributes = "") => `<text x="${n(x)}" y="${n(y)}" font-size="${size}" ${attributes}>${String(value).replace(/[<&]/g, "")}</text>`;
+    if (dockIn) parts.push(poly([[mpEnd + 6, seam(mpEnd) + 1], [dock, seam(dock) + 1], [dock - 5.5, bottom - 1.4], [mpEnd - 1, bottom - 1.4]], `fill="${glass ? "#0f172ab0" : "#171c22"}"`));
+    else parts.push(`<rect x="${mpEnd + 6}" y="${n(seam(mpEnd) + 2)}" width="82" height="18" rx="6" fill="#05070a" opacity=".5" filter="url(#${id}-b)"/>`);
+    parts.push(`<text class="pb-level" x="${mpEnd + 9}" y="${bottom - 6.4}" font-size="11.5"><tspan class="pb-lv">Lv.${level}</tspan><tspan dx="5">${(xp * 100).toFixed(1)}%</tspan></text>`);
+    if (!cells && !gilded) parts.push(`<rect x="${mpEnd + 7}" y="${bottom - 3.6}" width="70" height="1.7" fill="#fff" opacity=".2"/><rect x="${mpEnd + 7}" y="${bottom - 3.6}" width="${n(70 * clamp(xp))}" height="1.7" fill="var(--pb-xp, #ffc83d)"/>`);
+    if (selected) {
+      const slope = `transform="rotate(-2.4 ${wide - 14} 15)"`;
+      if (blade) parts.push(poly([[wide - 103, top(wide - 103) + 3], [wide - 9, top(wide - 9) + 3], [wide - 14, seam(wide) - 2], [wide - 108, seam(wide - 108) - 2]], `fill="#0a0c0fb8"`), poly([[mpEnd - 74, seam(mpEnd - 74) + 2.4], [mpEnd - 1, seam(mpEnd) + 2.4], [mpEnd - 5, bottom - 3], [mpEnd - 78, bottom - 3]], `fill="#0a0c0fa8"`));
+      parts.push(text(wide - 14, 16.4, hpText, 13, `class="pb-num" text-anchor="end" ${slope}`), text(mpEnd - 8, bottom - 4.6, mpText, 12, `class="pb-num" text-anchor="end"`));
+    }
+    const stops = (list) => list.map(([at, tone]) => `<stop offset="${at}" style="stop-color:${tone}"/>`).join("");
+    const across = (name, to, list) => `<linearGradient id="${id}-${name}" gradientUnits="userSpaceOnUse" x1="${start}" x2="${to}" y1="0" y2="0">${stops(list)}</linearGradient>`;
+    return `<svg class="pb pb-${style}${dead ? " is-dead" : ""}${manual ? " is-manual" : ""}" viewBox="0 0 316 43" aria-hidden="true"><defs>${low ? across("h", wide, [[0, "#b3121d"], [1, "#ff4d55"]]) : across("h", wide, [[0, "var(--pb-h1, #d9202b)"], [.55, "var(--pb-h2, #f0851c)"], [1, "var(--pb-h3, #ffd02e)"]])}${across("m", mpEnd, [[0, "var(--pb-m1, #1f56d8)"], [1, "var(--pb-m2, #38b6ff)"]])}`
+      + `<linearGradient id="${id}-g" x1="0" x2="0" y1="0" y2="1">${stops(selected ? [[0, "#fff0b0"], [.45, "#e0a93f"], [1, "#8a5a1c"]] : [[0, "#d9a878"], [.5, "#8c6240"], [1, "#4e3524"]])}</linearGradient><linearGradient id="${id}-p" x1="0" x2="0" y1="0" y2="1">${stops([[0, "#3a4654"], [1, "#161b22"]])}</linearGradient><filter id="${id}-b" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="3"/></filter></defs>${parts.join("")}</svg>`;
+  }
+  const partyBarHealth = new Map();
+  /** Where the bright trail of lost health starts for a member, from 0 to 1, and how long ago the loss was. */
+  function partyBarTrail(name, hp, now = performance.now()) {
+    const last = partyBarHealth.get(name) || { hp, from: 0, at: -1e9 }, running = now - last.at < 700;
+    const next = hp < last.hp - 0.005 ? { hp, from: running ? Math.max(last.from, last.hp) : last.hp, at: now } : { ...last, hp };
+    partyBarHealth.set(name, next);
+    return now - next.at < 700 && !liveUi.lowPower ? { trail: next.from, trailAge: now - next.at } : { trail: 0, trailAge: 0 };
+  }
+  /** The bar style in use, or an empty text for the classic bars. The ZZZ theme has bars of its own. */
+  const partyBarStyle = () => operationsLiveTheme !== "zzz" && liveUi.bars !== "classic" && PARTY_BAR_STYLES.some(([id]) => id === liveUi.bars) ? liveUi.bars : "";
   const LIVE_NAMEPLATES_KEY = "caracal-live-nameplates-on";
   let liveNameplates = opsReadStorage(LIVE_NAMEPLATES_KEY, "");
   const liveNameplatesOn = () => liveNameplates !== "0";
@@ -3255,6 +3331,52 @@
       body.caracal-live-layout .clive-party-card.is-manual .clive-skew-bar { opacity: .4; }
       body.caracal-live-layout .clive-manual-tag {
         padding: 2px 5px; background: var(--clive-accent); color: var(--clive-accent-ink); text-shadow: none;
+      }
+      html[data-caracal-live-theme] body.caracal-live-layout .clive-party-list.has-bars {
+        max-width: min(386px, 100%);
+        &.is-gear-mode { max-width: none; }
+        & .clive-pcard-top { align-items: flex-start; }
+        & .clive-pcard-avatar { position: relative; z-index: 1; margin-top: 12px; }
+        & .clive-pcard-info { max-width: 316px; }
+        & .clive-member-bars { line-height: 0; }
+        & .clive-party-card .clive-pcard-head {
+          width: 79.75%; margin: 0; padding: 0 3px; box-sizing: border-box; align-items: flex-end; transform: rotate(-3.3deg); transform-origin: right bottom;
+        }
+        & .clive-party-card.is-selected .clive-pcard-head { width: 100%; }
+        & .clive-pcard-name { font-size: 15px; line-height: 1.2; }
+        & .clive-pcard-ping { margin-left: auto; font-size: 11px; line-height: 1.35; white-space: nowrap; }
+        & .clive-pcard-pin { margin: 0 4px; }
+        & .clive-pcard-server { font-size: 11px; }
+        & .clive-effect-strip { margin-top: 5px; }
+        & .clive-low-sign { flex: none; width: 14px; height: 14px; margin-bottom: 2px; border-radius: 3px; background: #ff4d55; color: #fff; font: 900 11px/14px system-ui; text-align: center; text-shadow: none; }
+        & .is-low-hp .clive-pcard-avatar { filter: drop-shadow(0 0 5px #ff4d55); }
+        & .clive-down-tag { padding: 2px 6px; background: #7f1d24; color: #ffd9db; text-shadow: none; transform: skewX(-14deg); }
+        & .is-manual .clive-member-bars { opacity: .5; }
+        & .is-dead .clive-member-bars { filter: grayscale(.8); }
+        &.bars-crest .clive-pcard-avatar { width: 40px; margin: 10px -1px 0 7px; }
+        &.bars-crest .is-selected .clive-pcard-avatar { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .85)); }
+        &.bars-crest .clive-pcard-head { padding-left: 14px; }
+        &.bars-crest .clive-effect-strip { margin-left: 4px; }
+        &.bars-glass .clive-pcard-ping:not(.clive-manual-tag, .clive-down-tag) { padding: 1px 6px; border-radius: 4px; background: rgba(11, 18, 32, .72); text-shadow: none; }
+        &.bars-glass .clive-pcard-ping:not(.clive-manual-tag, .clive-down-tag)::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 4px; border-radius: 50%; background: #34d36b; vertical-align: 1px; }
+      }
+      .pb {
+        display: block; width: 100%; max-width: 316px; height: auto; overflow: visible;
+        & text { font-family: system-ui, sans-serif; font-weight: 800; fill: #fff; paint-order: stroke; stroke: #0b0d10; stroke-width: 2.4px; stroke-linejoin: round; }
+        & .pb-lv { fill: var(--pb-xp, #ffc83d); }
+        & .pb-trail { fill: #fff1c9; animation: pb-trail .7s ease-out both; }
+      }
+      html:not(.live-reduced) .is-selected .pb .pb-rim { filter: drop-shadow(0 0 3px var(--clive-accent-soft, #dfff4f66)); }
+      @keyframes pb-trail { 35% { opacity: 1; } to { opacity: 0; } }
+      html[data-caracal-live-theme="tavern"] .pb { --pb-h1: #8f2118; --pb-h2: #c8452b; --pb-h3: #e8a04a; --pb-m1: #2d4f7c; --pb-m2: #5b8fc4; }
+      html[data-caracal-live-theme="cyber"] .pb { --pb-h1: #ff2a85; --pb-h2: #ff5f6d; --pb-h3: #ffb347; --pb-m1: #6a2cff; --pb-m2: #00d5ee; --pb-xp: #ff7fba; }
+      html[data-caracal-live-theme="glass"] .pb { --pb-h1: #ef5b68; --pb-h2: #f87171; --pb-h3: #fda4af; --pb-m1: #2b9fdc; --pb-m2: #8fd9fb; }
+      html[data-caracal-live-theme="crt"] .pb { --pb-h1: #8d5a0a; --pb-h2: #cf8d1c; --pb-h3: #f5b942; --pb-m1: #0d7a42; --pb-m2: #22e07a; --pb-xp: #f5b942; }
+      .clive-bar-picker {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+        & .clive-bar-choice { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-width: 0; padding: 6px 8px; overflow: hidden; border: 1px solid var(--clive-border-dim, #3a404a); border-radius: 6px; background: var(--clive-window-2, #1c2026); color: var(--clive-text, #eee); font: 700 11px system-ui, sans-serif; text-align: left; cursor: pointer; --unit: #ff9f43; }
+        & .clive-bar-choice.is-active { border-color: var(--clive-accent); box-shadow: inset 0 0 0 1px var(--clive-accent); }
+        & .pb-crest { padding-left: 16%; box-sizing: border-box; }
       }
       body.caracal-detailed-layout .caracal-det-nav-btn:disabled { opacity: .45; cursor: not-allowed; }
       body.caracal-detailed-layout .caracal-det-nav-label {
@@ -14921,6 +15043,26 @@
   };
   window.caracalCommand = (open = true) => commandDrawer(open, true);
 
+  /** The choice of member bars in the UI Settings, each with a small picture of itself. */
+  function partyBarPicker() {
+    const box = operationsMake("div", "clive-bar-picker");
+    PARTY_BAR_STYLES.forEach(([id, label], index) => {
+      const button = operationsMake("button", `clive-bar-choice${liveUi.bars === id ? " is-active" : ""}`);
+      button.type = "button";
+      button.title = "The ZZZ theme always uses its own bars";
+      if (id !== "classic") button.innerHTML = partyBarsSvg({ id: `pbc${index}`, style: id, role: "warrior", hp: 0.86, mp: 0.8, xp: 0.4, level: 79, hpText: "", mpText: "", selected: false, trail: 0, trailAge: 0 });
+      button.append(operationsMake("span", "", label));
+      button.addEventListener("click", () => {
+        liveUi.bars = id;
+        opsWriteStorage(LIVE_UI_KEY, JSON.stringify(liveUi));
+        box.querySelectorAll("button").forEach((other) => other.classList.toggle("is-active", other === button));
+        operationsRequestLiveRender();
+      });
+      box.append(button);
+    });
+    return box;
+  }
+
   const LIVE_THEMES = [["default", "Default", "#0e1014", "#15181d", "#dfff4f"], ["command", "Command HUD", "#0b1017", "#192231", "#c9f24b"], ["cyber", "Cyberpunk", "#13112b", "#ff2a85", "#00f0ff"], ["tavern", "Tavern Brass", "#1c1510", "#4a3420", "#c9a14a"], ["glass", "Frosted Glass", "#142030", "#48657f", "#7dd3fc"],
     ["crt", "CRT Terminal", "#050b07", "#f5b942", "#22ff88"], ["night", "Night", "#09101c", "#1b2f48", "#59c2ff"], ["zzz", "ZZZ", "#0b0d10", "#ff9d1e", "#e6ff3c"], ["moo", "Font", "#16181c", "#ff6a14", "#e6ff3c"], ["cows", "Moo", "#0e1014", "#f4f4f4", "#dfff4f"]];
   const liveAccent = () => getComputedStyle(document.documentElement).getPropertyValue("--clive-accent").trim() || "#dfff4f";
@@ -15036,6 +15178,8 @@
       body.append(
         title("Theme"),
         liveThemePicker(),
+        title("Member bars"),
+        partyBarPicker(),
         title("Battle text"),
         row("Styled text in every theme", toggle(liveBattleTextOn(), (on) => {
           operationsLiveBattleText = on ? "1" : "0";
@@ -15581,7 +15725,7 @@
     partyWrap.appendChild(partyHead);
     const combined = new Map();
     const freshFrames = new Map([...opsSpectatorFrames].filter(([, f]) => performance.now() - f._receivedAt < 6000));
-    const partyList = operationsMake("div", `clive-party-list${operationsLiveViewMode === "gear" ? " is-gear-mode" : ""}`);
+    const partyList = operationsMake("div", `clive-party-list${operationsLiveViewMode === "gear" ? " is-gear-mode" : ""}${partyBarStyle() ? ` has-bars bars-${partyBarStyle()}` : ""}`);
     Array.from(controlStates.values()).filter((state) => liveJoining(state) && !snapshots.some((snap) => snap.name === state.name))
       .forEach((state) => partyList.appendChild(liveJoiningRow(state.name, liveJoining(state))));
     snapshots.forEach((snap) => {
@@ -15637,7 +15781,18 @@
       );
       const bRow = operationsMake("div", "clive-pcard-bottom-row");
       bRow.append(mpBar, meta);
-      info.append(head, hpBar, bRow);
+      if (partyBarStyle()) {
+        const share = (progress) => Math.max(0, Math.min(1, opsParseNum(progress?.percent, 0) / 100)), hp = share(snap.healthProgress), dead = snap.alive === "No", low = !dead && hp < 0.3;
+        const bars = operationsMake("div", "clive-member-bars");
+        card.classList.toggle("is-low-hp", low);
+        bars.innerHTML = partyBarsSvg({
+          id: `pb${partyList.children.length}`, style: partyBarStyle(), role: roleClass, hp: dead ? 0 : hp, mp: share(snap.manaProgress), xp: share(snap.xpProgress), level: opsParseNum(snap.level, 0),
+          hpText: String(snap.health || "").replace(/\s+/g, ""), mpText: String(snap.mana || "").replace(/\s+/g, ""), selected: isSel, low, dead, manual, ...partyBarTrail(snap.name, hp),
+        });
+        if (dead && !manual) { pingWrap.className = "clive-pcard-ping clive-down-tag"; pingWrap.textContent = "DOWN"; }
+        if (low) head.prepend(operationsMake("span", "clive-low-sign", "!"));
+        info.append(head, bars);
+      } else info.append(head, hpBar, bRow);
       const self = freshFrames.get(snap.name)?.self;
       const unit = { name:snap.name, level:snap.level, ctype:snap.role, ...self, effects:self?.effects ?? snap.effectRecords ?? [] };
       bindUnitHint(top, "party:" + snap.name, unit, null, card.title || "Select " + snap.name);
