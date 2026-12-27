@@ -507,6 +507,7 @@ function msToNextAttack() {
 
 function trioCombatTick() {
     var plan = trioCombatPlan;
+    if (!plan && !character.rip && !scriptPaused && now() - trioFillAt < 500 && msToNextAttack() <= 0) clearBystanders(null);
     if (!plan || character.rip || scriptPaused || now() - plan.at > TRIO_COMBAT_PLAN_MAX_AGE_MS) return;
     var target = null;
     if (plan.id) {
@@ -790,6 +791,10 @@ function mainLoop() {
                 trioTracktrixProgress().reason || "Waiting for Tracktrix progress" : "Recovering - no safe pull";
             set_message(autoHoldReason);
             trioLogWait(autoHoldReason);
+            return;
+        }
+        if (trioFillWait()) {
+            set_message("Clearing the field until " + ((G.monsters[selectedMonster] || {}).name || selectedMonster) + " is back");
             return;
         }
         if (trioLeads && respawnHolding) {

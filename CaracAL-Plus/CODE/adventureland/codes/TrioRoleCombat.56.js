@@ -785,6 +785,32 @@ function clearBystanders(target) {
     try { return performCombatAction("attack", function () { return attack(best); }, 0, best); } finally { clearingBystander = null; }
 }
 
+var trioFillAt = 0;
+
+/**
+ * A fighter who plays alone does not stand still while the hunted monster is on its way back: he walks to the nearest weak
+ * monster of the same field and kills it. The hunted one comes first again as soon as it is there.
+ */
+function trioFillWait() {
+    if (!trioLeads || TEAM.length > 1 || character.cave || character.c && character.c.town || is_transporting(character)) return false;
+    var field = findTrainingDestination(selectedMonster), near = null, nearest = Infinity;
+    if (!field || field.map !== character.map) return false;
+    var edge = field.boundary || [field.x - 250, field.y - 250, field.x + 250, field.y + 250];
+    if (character.x < edge[0] - 150 || character.x > edge[2] + 150 || character.y < edge[1] - 150 || character.y > edge[3] + 150) return false;
+    trioVisibleEntities().forEach(function (entity) {
+        if (!entity || entity.type !== "monster" || entity.dead || !entity.visible || trioSeasonalHold(entity) || !trioMayFight(entity) ||
+            (CONFIG.neverAttackMonsterTypes || []).indexOf(entity.mtype) !== -1 || !harmlessBystander(entity) ||
+            entity.x < edge[0] - 60 || entity.x > edge[2] + 60 || entity.y < edge[1] - 60 || entity.y > edge[3] + 60) return;
+        var away = distance(character, entity);
+        if (away < nearest) { near = entity; nearest = away; }
+    });
+    if (!near) return false;
+    trioFillAt = now();
+    if (is_in_range(near)) holdTrioPosition();
+    else moveToward(near, Math.max(10, character.range * 0.8));
+    return true;
+}
+
 /**
  * Followers have nothing to do while the Warrior has no target for them, so with multi-target on they shoot
  * what the party already holds and clear the ones around them that die at once.
