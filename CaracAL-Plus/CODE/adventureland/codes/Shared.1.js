@@ -451,16 +451,16 @@ function alReadVersionedStorage(key, version, fallback) {
         return fallback;
     }
 
-    if (raw === null) {
+    if (raw == null) {
         var legacyKeys = AL_STORAGE_LEGACY_KEYS[key] || [];
-        for (var i = 0; i < legacyKeys.length && raw === null; i++) {
+        for (var i = 0; i < legacyKeys.length && raw == null; i++) {
             var legacyKey = String(legacyKeys[i]);
             try {
                 raw = storage.getItem("cstore_" + legacyKey);
             } catch (_) {
                 raw = null;
             }
-            if (raw === null) {
+            if (raw == null) {
                 try {
                     raw = storage.getItem(legacyKey);
                 } catch (_) {
@@ -473,7 +473,7 @@ function alReadVersionedStorage(key, version, fallback) {
         }
     }
 
-    if (raw === null) return fallback;
+    if (raw == null) return fallback;
     try {
         var parsed = JSON.parse(raw);
         if (version !== undefined && (!parsed || typeof parsed !== "object" || Number(parsed.version) !== Number(version))) return fallback;
@@ -545,12 +545,12 @@ function alStorageRead(key, fallback) {
     var raw = null;
     var migrated = false;
     try { raw = storage.getItem(key); } catch (_) { return fallback; }
-    if (raw === null) {
+    if (raw == null) {
         var legacyKeys = AL_STORAGE_LEGACY_KEYS[key] || [];
-        for (var i = 0; i < legacyKeys.length && raw === null; i++) {
+        for (var i = 0; i < legacyKeys.length && raw == null; i++) {
             var legacyKey = String(legacyKeys[i]);
             try { raw = storage.getItem("cstore_" + legacyKey); } catch (_) { raw = null; }
-            if (raw === null) {
+            if (raw == null) {
                 try { raw = storage.getItem(legacyKey); } catch (_) { raw = null; }
             }
         }
@@ -558,7 +558,7 @@ function alStorageRead(key, fallback) {
             migrated = true;
         }
     }
-    if (raw === null) return fallback;
+    if (raw == null) return fallback;
     try {
         var parsed = JSON.parse(raw);
         if (AL_DURABLE_STATE_RECORDS[key]) {

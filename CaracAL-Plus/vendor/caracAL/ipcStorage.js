@@ -26,7 +26,7 @@ function make_IPC_storage(ident, options = {}) {
     },
     getItem(_key) {
       const key = String(_key);
-      return items.get(key);
+      return items.has(key) ? items.get(key) : null;
     },
     removeItem(_key) {
       if (options.signal?.aborted) return;
