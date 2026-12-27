@@ -12,7 +12,7 @@ CaracAL+ builds on [caracAL](https://github.com/numbereself/caracAL), the Node.j
 
 ## Features
 
-Merchant Hub and Trio Hub each remember one window size and position per browser. Resize either Hub once and its tabs share that layout. Switching tabs also keeps the window maximized until you restore it.
+Merchant Hub and Combat Hub each remember one window size and position per browser. Resize either Hub once and its tabs share that layout. Switching tabs also keeps the window maximized until you restore it.
 
 **Live view.** Your characters on the real game map, with health, gear, bags, bank, combat text, and charts for gold, XP, damage and kills.
 

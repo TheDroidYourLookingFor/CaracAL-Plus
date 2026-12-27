@@ -268,7 +268,7 @@
   const OPTIONAL_MENU_FEATURES_STORAGE_KEY = "pi-optional-menu-features";
   const SCRIPT_DASHBOARD_MENU_ID = "pi-ingame-scripts-menu";
   const INGAME_SCRIPT_DASHBOARDS = [
-    { id: "merchant-dashboard", label: "Merchant Dashboard", shortLabel: "Dashboard", icon: "🏪", group: "Merchant" },
+    { id: "merchant-dashboard", label: "Merchant Hub", shortLabel: "Merchant Hub", icon: "🏪", group: "Merchant" },
     { id: "merchant-config", label: "Merchant Configuration", shortLabel: "Settings", icon: "⚙️", group: "Merchant" },
     { id: "merchant-route", label: "Merchant Patrol Route Editor", shortLabel: "Patrol", icon: "🧭", group: "Merchant" },
     { id: "merchant-log", label: "Merchant Activity Log", shortLabel: "Activity", icon: "📜", group: "Merchant" },
@@ -7855,11 +7855,14 @@
     return () => { if (panel.style.left) place(panel.offsetLeft, panel.offsetTop); };
   }
 
-  /** Everything in a window grows and shrinks with its width, measured against the width it opens with. More height only shows more. */
+  /** Everything in a window shrinks with its width and grows half as fast, up to a quarter bigger, measured against the width it opens with. More height only shows more. */
   function scaleWithWidth(panel, width = panel.offsetWidth) {
     if (!width) return;
     panel.classList.add("caracal-scales");
-    new ResizeObserver(() => panel.style.setProperty("--window-zoom", String(Math.round(Math.max(0.6, Math.min(2.5, panel.offsetWidth / width)) * 100) / 100))).observe(panel);
+    new ResizeObserver(() => {
+      const ratio = panel.offsetWidth / width;
+      panel.style.setProperty("--window-zoom", String(Math.round(Math.max(0.6, ratio > 1 ? Math.min(1.25, 1 + (ratio - 1) / 2) : ratio) * 100) / 100));
+    }).observe(panel);
   }
 
   /** floatingWindow for a panel without rules of its own in the style sheet. */
@@ -13929,18 +13932,29 @@
   setInterval(() => { void alertsTick(); }, 5000);
 
   const WINDOW_GROUPS = [
-    { title: "⚔️ Trio Hub", hub: true, tabs: [["trio-hunt", "Hunt"], ["trio-combat", "Combat & XP"], ["trio-dungeons", "Cave & Crypt"], ["trio-ai", "Party AI"], ["trio-options", "Session Options"], ["trio-log", "Activity"]] },
-    { title: "🏪 Merchant Hub", hub: true, tabs: [["merchant-dashboard", "Overview"], ["merchant-loot", "Loot"], ["merchant-upgrade", "Upgrades"], ["merchant-ponty", "Ponty"], ["merchant-craft", "Craft"], ["merchant-route", "Patrol"], ["merchant-deliver", "Deliver"], ["merchant-config", "Settings"]] },
+    { title: "⚔️ Combat Hub", hub: true, tabs: [["trio-hunt", "Hunt"], ["trio-combat", "Combat & XP"], ["trio-dungeons", "Cave & Crypt"], ["trio-ai", "Party AI"], ["trio-options", "Session Options"], ["trio-log", "Activity"]] },
+    { title: "🏪 Merchant Hub", hub: true, tabs: [["merchant-loot", "Loot"], ["merchant-upgrade", "Upgrades"], ["merchant-ponty", "Ponty"], ["merchant-craft", "Craft"], ["merchant-route", "Patrol"], ["merchant-deliver", "Deliver"], ["merchant-config", "Settings"]] },
     { title: "📚 Compendium", tabs: [["bestiary", "Bestiary"], ["catalog", "Catalog"], ["drop-calculator", "Drops"], ["skills", "Skills"]] },
     { title: "🛡️ Gear", tabs: [["trio-gear", "Equipped"], ["gear-tiers", "Gear Tiers"]] },
     { title: "🧳 Characters & Storage", tabs: [["alts", "Characters"], ["logistics", "Logistics"]] },
     { title: "UI & Alerts", tabs: [["ui", "Appearance & HUD", () => liveUiSettingsOpen(), "caracal-ui-settings"], ["alerts", "Alerts & Rules", () => alertsOpen(), "caracal-alerts"]] },
     { title: "System", tabs: [["resources", "Resources", () => openResourcePanel(), "pi-resource-panel"], ["update", "Updates", () => openClientUpdateCheck(), "pi-client-update-panel"], ["script-storage", "Storage"]] },
   ];
-  /** Keep the frame in place while swapping the tab's dashboard. */
+  /** Resolves once a new window shows its content, at the latest after 1.5 seconds. */
+  async function windowFilled(panel) {
+    const content = panel.querySelector(".pi-content"), until = Date.now() + 1500;
+    while (content && panel.isConnected && content.textContent.trim().length < 40 && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 16));
+  }
+
+  /** Keep the frame in place while swapping the tab's dashboard. The old tab of a hub stays on the screen until the new one is filled. */
   async function switchWindow(panel, [id, label, opener, elementId], hub) {
     const find = () => elementId ? document.getElementById(elementId) : document.querySelector(`.pi-script-dashboard-window[data-pi-dashboard-id="${id}"]`);
     const { left, top, width, height } = panel.getBoundingClientRect();
+    if (panel.dataset.switchingTab) return;
+    if (hub) {
+      panel.dataset.switchingTab = "true";
+      panel.querySelectorAll(".is-hub>button").forEach((button) => button.setAttribute("aria-selected", String(button.dataset.windowTab === id)));
+    }
     find()?.remove();
     if (opener) opener();
     else operationsOpenScriptDashboard(id, label);
@@ -13949,8 +13963,9 @@
       await new Promise((resolve) => setTimeout(resolve, 50));
       next = find();
     }
-    if (!next) return;
+    if (!next) { delete panel.dataset.switchingTab; return; }
     if (hub) {
+      next.style.visibility = "hidden";
       const maximized = panel.classList.contains("pi-max");
       const frame = maximized ? panel.style : { left: left + "px", top: top + "px", width: width + "px", height: height + "px" };
       Object.assign(next.style, { left: frame.left, top: frame.top, width: frame.width, height: frame.height, right: "auto", bottom: "auto", transform: "none", margin: "0" });
@@ -13960,6 +13975,8 @@
         strip.scrollLeft = panel.querySelector(".is-hub")?.scrollLeft || 0;
         strip.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
+      await windowFilled(next);
+      next.style.visibility = "";
       panel.remove();
       return;
     }
@@ -14096,11 +14113,11 @@
     const dash = (id, label) => { const known = INGAME_SCRIPT_DASHBOARDS.find((entry) => entry.id === id); return [id, label || known?.shortLabel || id, known?.icon || "▫", null]; };
     const modal = (open) => () => { open(); operationsRequestLiveRender(); };
     return [
-      ["Trio Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
+      ["Combat Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
         dash("trio-timeline", "Session & Loot"), dash("trio-warrior-options", "Warrior Options"), dash("trio-priest-options", "Priest Options"), dash("trio-ranger-options", "Ranger Options"), dash("trio-rogue-options", "Rogue Options"),
         dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf", "🐺", () => window.caracalLoneWolf()], ["team-roles", "Team Roles", "👥", () => window.caracalTeamRoles()], dash("trio-log", "Trio Activity")]],
-      ["Merchant Hub", "🏪", [dash("merchant-dashboard", "Overview"), dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
-        dash("merchant-deliver", "Deliver"), dash("merchant-config", "Merchant Settings"), ["merchant-stand", "Merchant Stand", "🛒", null], dash("merchant-log", "Merchant Activity")]],
+      ["Merchant Hub", "🏪", [dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
+        dash("merchant-deliver", "Deliver"), dash("merchant-config", "Merchant Settings"), ["merchant-stand", "Merchant Stand", "🛒", null], dash("merchant-server", "Switch Server"), dash("merchant-log", "Merchant Activity")]],
       ["Economy", "🪙", [["ledger", "Ledger", "📒", modal(() => { operationsLiveLedgerModalOpen = true; })], ["merchant-market", "Player Market", "🛍️", null], ["merchant-market-trends", "Market Trends", "📈", null],
         dash("logistics", "Bank & Logistics"), ["mail", "Mail", "✉", null]]],
       ["World & Events", "🌍", [dash("trio-map", "World Map"), dash("trio-bosses", "Boss Radar"), ["timers", "Timers & Calendar", "◷", openBossTimers], ["tracktrix", "Tracktrix", "🐾", modal(() => { operationsLiveTrackerModalOpen = true; })],
@@ -14123,7 +14140,7 @@
   }
 
   const COMMAND_ICONS = {
-    "Trio Hub": "M9 11a3 3 0 100-6 3 3 0 000 6M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 010 6M18 14c2 1 3 3 3 6", "Merchant Hub": "M4 10v10h16V10M3 9l2-5h14l2 5c0 3-4 3-4.500 0-.5 3-4.500 3-4.500 0-.5 3-4.500 3-4.500 0C8 12 3 12 3 9M9 20v-6h6v6",
+    "Combat Hub": "M9 11a3 3 0 100-6 3 3 0 000 6M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 010 6M18 14c2 1 3 3 3 6", "Merchant Hub": "M4 10v10h16V10M3 9l2-5h14l2 5c0 3-4 3-4.500 0-.5 3-4.500 3-4.500 0-.5 3-4.500 3-4.500 0C8 12 3 12 3 9M9 20v-6h6v6",
     Economy: "M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0", "World & Events": "M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18", Compendium: "M12 6c-2-2-6-2-9-1v14c3-1 7-1 9 1 2-2 6-2 9-1V5c-3-1-7-1-9 1v14",
     "System & UI": "M12 9a3 3 0 100 6 3 3 0 000-6M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3", "trio-hunt": "M12 5a7 7 0 100 14 7 7 0 000-14M12 2v6M12 16v6M2 12h6M16 12h6", ledger: "M6 3h13v18H6zM6 3a2 2 0 00-2 2v14a2 2 0 002 2M9 8h7M9 12h7",
     "trio-bosses": "M5 3c0 4 2 5 3 5h8c1 0 3-1 3-5 2 5 0 8-2 9l-1 6-4 3-4-3-1-6C5 11 3 8 5 3M9 13l2 1M15 13l-2 1", "merchant-loot": "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8", "trio-map": "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15", timers: "M12 3a9 9 0 100 18 9 9 0 000-18M12 7v5l3 2",
@@ -14134,7 +14151,7 @@
     menu: "M4 6h16M4 12h16M4 18h16", search: "M10 4a6 6 0 100 12 6 6 0 000-12M15 15l5 5", grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", list: "M5 6h14M5 12h14M5 18h14M2 6h0M2 12h0M2 18h0",
   };
   function commandIcon(id, space) {
-    const known = COMMAND_ICONS[id] || (id === "merchant-dashboard" || /^merchant-(stand|market)$/.test(id) ? COMMAND_ICONS["Merchant Hub"] : /-options$/.test(id) || id === "merchant-config" ? COMMAND_ICONS.ui : /^trio-/.test(id) ? COMMAND_ICONS["Trio Hub"] : /^who-/.test(id) ? COMMAND_ICONS.alts : COMMAND_ICONS[space] || COMMAND_ICONS.list);
+    const known = COMMAND_ICONS[id] || (id === "merchant-dashboard" || /^merchant-(stand|market)$/.test(id) ? COMMAND_ICONS["Merchant Hub"] : /-options$/.test(id) || id === "merchant-config" ? COMMAND_ICONS.ui : /^trio-/.test(id) ? COMMAND_ICONS["Combat Hub"] : /^who-/.test(id) ? COMMAND_ICONS.alts : COMMAND_ICONS[space] || COMMAND_ICONS.list);
     const node = operationsMake("span", "cmd-icon");
     node.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${known}"/></svg>`;
     return node;
@@ -17151,7 +17168,7 @@
       ].includes(dashboard.id)),
     ],
     [MERCHANT_NAME]: [
-      { id: "merchant-dashboard", label: "Merchant Dashboard", icon: "🏪" },
+      { id: "merchant-dashboard", label: "Merchant Hub", icon: "🏪" },
       { id: "merchant-route", label: "Merchant Patrol Route Editor", icon: "🧭" },
       ...INGAME_SCRIPT_DASHBOARDS.filter((dashboard) => [
         "merchant-config", "merchant-log", "merchant-server", "merchant-loot",
@@ -17958,7 +17975,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-172";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-173";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

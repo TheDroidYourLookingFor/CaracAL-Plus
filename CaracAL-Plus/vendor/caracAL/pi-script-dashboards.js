@@ -2192,7 +2192,7 @@
        #${WINDOW_ID}.pi-max{left:12px!important;top:12px!important;right:auto!important;width:calc(100vw - 24px)!important;height:calc(100vh - 84px)!important;max-width:none!important;max-height:none!important;transform:none!important}#${WINDOW_ID}.pi-rolled{height:auto!important;min-height:0!important;resize:none!important}#${WINDOW_ID}.pi-rolled>:not(.pi-head){display:none!important}
        #${WINDOW_ID}:not(.gx-window):has(>.pi-head>.is-hub){display:flex;flex-direction:column}#${WINDOW_ID}:not(.gx-window):has(>.pi-head>.is-hub)>.pi-content{flex:1;height:auto;min-height:0;overflow:auto}#${WINDOW_ID}:not(.gx-window):has(>.pi-head>.is-hub)>:not(.pi-content){flex:none}
        #${WINDOW_ID}>.pi-head:has(>.is-hub){zoom:1;padding:14px 18px!important;gap:9px;flex:none}
-       #${WINDOW_ID}>.pi-head:has(>.is-hub) .pi-title{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+       #${WINDOW_ID}>.pi-head:has(>.is-hub) .pi-title{text-transform:none!important;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
        #${WINDOW_ID} .pi-head>.is-hub{box-sizing:border-box;min-width:0}
        #${WINDOW_ID}>.pi-head:has(>.is-hub)>.m-actions,#${WINDOW_ID}>.pi-head:has(>.is-hub)>.gx-side{order:2;flex:0 0 auto;min-width:0;width:100%;max-width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}
        #${WINDOW_ID}>.pi-head:has(>.is-hub)>.gx-side:empty{display:none}
@@ -2324,11 +2324,15 @@
     large.addEventListener("click", () => { panel.classList.remove("pi-rolled"); const on = panel.classList.toggle("pi-max"); large.textContent = on ? "❐" : "□"; large.title = on ? "Back to its size" : "Maximize"; focusDashboardWindow(panel); });
     close.classList.add("pi-win");
     close.before(small, large);
-    scaleWithWidth(panel, dashboardId, GX_WINDOWS[dashboardId] ? `min(${GX_WINDOWS[dashboardId][2]}px, calc(100vw - 30px))` : width);
-    if (hub) fitHub(panel, saved, dashboardId.startsWith("merchant-") ? 940 : 760);
+    scaleWithWidth(panel, dashboardId, hub ? `min(${hubWidth(dashboardId)}px, calc(100vw - 24px))` : GX_WINDOWS[dashboardId] ? `min(${GX_WINDOWS[dashboardId][2]}px, calc(100vw - 30px))` : width);
+    if (hub) fitHub(panel, saved, hubWidth(dashboardId));
+    if (hub && dashboardId.startsWith("merchant-")) window.localStorage.setItem(MERCHANT_TAB_KEY, dashboardId);
     focusDashboardWindow(panel);
     return panel;
   }
+  const MERCHANT_TAB_KEY = "caracal-merchant-tab";
+  /** The width all tabs of a hub are drawn for, so that no tab is zoomed more than another. */
+  function hubWidth(dashboardId) { return dashboardId.startsWith("merchant-") ? 940 : 760; }
   /** Fit all tabs of a hub to a single resizable frame, including after a viewport change between visits. */
   function fitHub(panel, saved, preferredWidth) {
     const maxW = Math.max(1, window.innerWidth - 24), maxH = Math.max(1, window.innerHeight - 24);
@@ -2342,10 +2346,10 @@
       left: left + "px", top: top + "px", right: "auto", bottom: "auto", transform: "none", margin: "0" });
   }
   const UNSCALED_DASHBOARDS = new Set(["catalog", "logs", "script-storage", "merchant-market-trends", "trio-graphs", "trio-log", "merchant-log"]);
-  /** Everything in a window grows and shrinks with its width, measured against the width it has by default. More height only shows more. The unscaled ones show more columns or longer lines instead. */
+  /** Everything in a window shrinks with its width and grows half as fast, up to a quarter bigger, measured against the width it has by default. More height only shows more. The unscaled ones show more columns or longer lines instead. */
   function scaleWithWidth(panel, dashboardId, defaultWidth) {
     if (UNSCALED_DASHBOARDS.has(dashboardId)) return;
-    const natural = defaultWidth === "max-content", set = (zoom) => panel.style.setProperty("--window-zoom", String(Math.round(Math.max(0.6, Math.min(2.5, zoom)) * 100) / 100));
+    const natural = defaultWidth === "max-content", set = (ratio) => panel.style.setProperty("--window-zoom", String(Math.round(Math.max(0.6, ratio > 1 ? Math.min(1.25, 1 + (ratio - 1) / 2) : ratio) * 100) / 100));
     let width = 0;
     if (!natural) {
       const probe = make("div", { style: { position: "fixed", visibility: "hidden", width: defaultWidth } });
@@ -2364,7 +2368,7 @@
         width = panel.clientWidth;
         panel.style.width = chosen;
       }
-      if (panel.clientWidth) set(panel.classList.contains("pi-max") ? Math.min(1.25, panel.clientWidth / width) : panel.clientWidth / width);
+      if (panel.clientWidth) set(panel.clientWidth / width);
     }).observe(panel);
   }
   function focusDashboardWindow(panel) {
@@ -4351,7 +4355,7 @@
   }
   function renderTrioLog(content, panel) {
     const title = panel.querySelector(".pi-title");
-    if (title) title.textContent = "Trio Activity Log";
+    if (title && !panel.querySelector(".is-hub")) title.textContent = "Trio Activity Log";
     const refresh = panel.querySelector(".pi-refresh-control");
     if (refresh) refresh.style.display = "none";
     const status = panel.querySelector(".pi-status");
@@ -4410,6 +4414,7 @@
   }
   const DASHBOARD_TABS = { "trio-xp-planner": ["trio-combat", () => { gxTab["trio-combat"] = "planner"; }], "trio-loot-feed": ["trio-timeline", () => { timelineKind = "loot"; }] };
   function openDashboard(id, targetName = "") {
+     if (id === "merchant-dashboard") id = window.localStorage.getItem(MERCHANT_TAB_KEY) || "merchant-loot";
      if (DASHBOARD_TABS[id]) {
        const [parent, choose] = DASHBOARD_TABS[id], open = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).some((panel) => panel.dataset.piDashboardId === parent);
        choose();
