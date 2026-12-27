@@ -182,65 +182,41 @@
     invokeGameAction(action, { retry: true });
   });
 
+  /** One line of the menu: an icon or nothing at the left, and a dot at the right when the panel can be opened. */
+  function menuLine(label, onClick, { icon = "", dot = false, disabled = false } = {}) {
+    const line = makeButton("", onClick, disabled);
+    style(line, { display: "flex", alignItems: "center", gap: "9px", margin: "0", padding: "7px 9px", border: "0", borderRadius: "6px", background: "none", color: disabled ? "#7d899c" : "#e8edf6" });
+    if (!disabled) {
+      line.addEventListener("mouseenter", () => { line.style.background = "rgba(148,163,196,.16)"; });
+      line.addEventListener("mouseleave", () => { line.style.background = "none"; });
+    }
+    if (icon) line.append(style(Object.assign(document.createElement("span"), { textContent: icon }), { width: "18px", textAlign: "center" }));
+    line.append(style(Object.assign(document.createElement("span"), { textContent: label }), { flex: "1" }));
+    if (dot) line.append(style(document.createElement("span"), { width: "7px", height: "7px", borderRadius: "50%", background: "#46c67a" }));
+    return line;
+  }
+
   function openToolsMenu() {
     const current = document.getElementById(MENU_ID);
     if (current) {
       current.remove();
       return;
     }
-
     const menu = style(document.createElement("div"), {
-      position: "fixed",
-      top: "44px",
-      left: "8px",
-      zIndex: "2147483645",
-      width: "235px",
-      maxHeight: "calc(100vh - 54px)",
-      overflowY: "auto",
-      padding: "8px",
-      boxSizing: "border-box",
-      border: "1px solid #777",
-      borderRadius: "5px",
-      background: "rgba(28, 28, 28, .98)",
-      color: "#eee",
-      boxShadow: "0 2px 12px rgba(0,0,0,.45)",
+      position: "fixed", top: "48px", left: "8px", zIndex: "2147483645", width: "240px", maxHeight: "calc(100vh - 58px)", overflowY: "auto", padding: "6px", boxSizing: "border-box",
+      border: "1px solid rgba(148,163,196,.3)", borderRadius: "10px", background: "#131a25", color: "#e8edf6", boxShadow: "0 10px 34px rgba(0,0,0,.55)", font: "13px system-ui, sans-serif",
     });
     menu.id = MENU_ID;
-
-    const title = style(document.createElement("div"), {
-      padding: "2px 4px 7px",
-      color: "#f0c766",
-      font: "bold 14px system-ui, sans-serif",
-    });
-    title.textContent = "CaracAL+";
-    menu.appendChild(title);
-
-    menu.appendChild(makeButton("Headless Character Monitor", openMonitor));
-    menu.appendChild(makeButton("Character Hub", openHub));
-
-    const separator = style(document.createElement("div"), {
-      height: "1px",
-      margin: "8px 0",
-      background: "#555",
-    });
-    menu.appendChild(separator);
-
-    const unavailable = [];
-    GAME_ACTIONS.forEach((action) => {
-      const available = typeof window[action.fn] === "function";
-      if (!available) unavailable.push(action.label);
-      menu.appendChild(makeButton(action.label, () => invokeGameAction(action), !available));
-    });
-
-    if (unavailable.length) {
-      const note = style(document.createElement("div"), {
-        margin: "8px 4px 2px",
-        color: "#aaa",
-        font: "11px system-ui, sans-serif",
-        lineHeight: "1.35",
-      });
-      note.textContent = "Custom panels appear here when their character CODE modules are loaded.";
-      menu.appendChild(note);
+    const divider = () => style(document.createElement("div"), { height: "1px", margin: "6px 0", background: "rgba(148,163,196,.22)" });
+    const heading = (text) => style(Object.assign(document.createElement("div"), { textContent: text }), { padding: "3px 9px 4px", color: "#93a0b6", font: "12px system-ui, sans-serif" });
+    menu.append(menuLine("Headless Monitor", openMonitor, { icon: "🖥" }), menuLine("Character Hub", openHub, { icon: "👥" }), divider(), heading("Active Panels"));
+    const ready = GAME_ACTIONS.filter((action) => typeof window[action.fn] === "function"), waiting = GAME_ACTIONS.filter((action) => !ready.includes(action));
+    menu.append(...ready.map((action) => menuLine(action.label, () => invokeGameAction(action), { dot: true })));
+    if (!ready.length) menu.append(style(heading("None yet. They appear when a character's CODE has loaded."), { lineHeight: "1.4" }));
+    if (waiting.length) {
+      const more = document.createElement("details"), summary = style(Object.assign(document.createElement("summary"), { textContent: `Other character panels (${waiting.length})` }), { padding: "7px 9px", color: "#93a0b6", cursor: "pointer" });
+      more.append(summary, ...waiting.map((action) => menuLine(action.label, () => {}, { disabled: true })));
+      menu.append(divider(), more);
     }
     document.body.appendChild(menu);
   }
@@ -248,27 +224,18 @@
   function mountButton() {
     if (!document.body || document.getElementById(BUTTON_ID)) return;
     const button = style(document.createElement("button"), {
-      position: "fixed",
-      top: "8px",
-      left: "8px",
-      zIndex: "2147483645",
-      cursor: "pointer",
-      border: "1px solid #777",
-      borderRadius: "4px",
-      padding: "7px 10px",
-      background: "rgba(32, 32, 32, .92)",
-      color: "#fff",
-      font: "14px system-ui, sans-serif",
-      boxShadow: "0 2px 8px rgba(0,0,0,.35)",
+      position: "fixed", top: "8px", left: "8px", zIndex: "2147483645", cursor: "pointer", border: "1px solid rgba(148,163,196,.34)", borderRadius: "8px", padding: "7px 12px",
+      background: "#131a25", color: "#f0c35c", font: "600 13.5px system-ui, sans-serif", boxShadow: "0 3px 12px rgba(0,0,0,.4)",
     });
     button.id = BUTTON_ID;
     button.type = "button";
-    button.textContent = "+";
+    button.textContent = "✦ CaracAL+";
     button.title = "Open CaracAL+ tools, Hub, and custom Adventure Land panels";
     button.addEventListener("click", openToolsMenu);
     document.body.appendChild(button);
   }
 
+  document.addEventListener("pointerdown", (event) => { if (!event.target.closest?.("#" + MENU_ID + ", #" + BUTTON_ID)) document.getElementById(MENU_ID)?.remove(); });
   document.addEventListener("DOMContentLoaded", mountButton);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {

@@ -5,55 +5,74 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CaracAL+ setup</title>
 <style>
-  :root { color-scheme: dark; --line: #3a3a3a; --gold: #f0c766; --mute: #a8a8a8; }
+  :root { color-scheme: dark; --bg: #0c1017; --card: #141a24; --in: #1a222f; --line: rgba(148, 163, 196, .24); --gold: #f0c35c; --mute: #98a4b8; --good: #46c67a; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #111; color: #eee; font: 16px/1.5 system-ui, sans-serif; }
-  main { width: min(640px, 100%); margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { margin: 0; color: var(--gold); font-size: 26px; }
-  h2 { margin: 0 0 4px; font-size: 18px; }
-  p { margin: 4px 0 14px; color: var(--mute); font-size: 14px; }
-  section { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: #1a1a1a; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: #e9eef7; font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { width: min(680px, 100%); margin: 0 auto; padding: 40px 16px 64px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 16px 60px rgba(0, 0, 0, .45); overflow: hidden; }
+  header { display: flex; align-items: center; gap: 11px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+  header svg { width: 24px; height: 24px; fill: var(--gold); }
+  h1 { margin: 0; color: var(--gold); font-size: 19px; }
+  h2 { margin: 0 0 2px; font-size: 22px; }
+  h3 { margin: 24px 0 0; font-size: 15px; }
+  p { margin: 2px 0 14px; color: var(--mute); font-size: 14px; }
+  #steps { display: flex; margin: 0; padding: 18px 20px; border-bottom: 1px solid var(--line); list-style: none; }
+  #steps li { position: relative; flex: 1; color: var(--mute); font-size: 13px; text-align: center; }
+  #steps b { position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; margin: 0 auto 5px; border-radius: 50%; background: #232d3d; font-size: 14px; }
+  #steps li + li::before { content: ""; position: absolute; top: 15px; right: calc(50% + 26px); width: calc(100% - 52px); height: 2px; background: var(--line); }
+  #steps .now { color: var(--gold); } #steps .now b { background: var(--gold); color: #1a1400; }
+  #steps .past { color: var(--good); } #steps .past b { background: var(--good); color: #06240f; }
+  #steps .past + li::before { background: var(--gold); }
+  section { padding: 20px; }
   label { display: block; margin-top: 12px; font-size: 14px; }
   label > span { display: block; margin-bottom: 4px; }
-  input:not([type=checkbox]):not([type=radio]), select { width: 100%; padding: 9px 10px; border: 1px solid #555; border-radius: 5px; background: #0d0d0d; color: #eee; font: inherit; }
+  input:not([type=checkbox]):not([type=radio]), select { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; background: #0d121b; color: inherit; font: inherit; }
   :focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
   .check { display: flex; gap: 10px; align-items: flex-start; }
-  .check input { margin-top: 4px; }
+  .check input { margin-top: 4px; accent-color: var(--gold); }
   .check small { display: block; color: var(--mute); }
-  button { margin-top: 18px; padding: 10px 18px; border: 0; border-radius: 5px; background: var(--gold); color: #1a1400; font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  .check input[type=checkbox] { flex: none; appearance: none; position: relative; width: 36px; height: 20px; margin: 1px 0 0; border-radius: 10px; background: #3a465a; cursor: pointer; }
+  .check input[type=checkbox]::before { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+  .check input[type=checkbox]:checked { background: var(--gold); } .check input[type=checkbox]:checked::before { left: 19px; }
+  button { padding: 10px 18px; border: 1px solid transparent; border-radius: 8px; background: var(--gold); color: #1a1400; font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  button.back { border-color: var(--line); background: none; color: inherit; }
   button:disabled { opacity: .5; cursor: default; }
-  .error { margin: 14px 0 0; color: #ff8a8a; }
+  footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 20px; border-top: 1px solid var(--line); }
+  footer button:last-child { margin-left: auto; }
+  .error { margin: 0 20px 16px; color: #ff8a8a; }
   .error:empty { display: none; }
   details { margin-top: 14px; } summary { cursor: pointer; color: var(--mute); font-size: 14px; }
   a { color: var(--gold); }
   [hidden] { display: none !important; }
-  .slots { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 6px; font-size: 14px; font-weight: 600; }
-  .slots b { padding: 1px 9px; border-radius: 10px; background: #2b2b2b; color: var(--mute); font-size: 12px; font-weight: 600; }
-  .slots b.full { background: #3a3015; color: var(--gold); }
-  ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-  .who { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--class, #777); border-radius: 6px; background: #111; }
-  .who i { width: 24px; font-style: normal; font-size: 18px; text-align: center; }
-  .who div { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .who small { display: block; color: var(--mute); font-size: 12px; text-transform: capitalize; }
-  .who em { padding: 1px 8px; border-radius: 10px; background: #3a3015; color: var(--gold); font-size: 11px; font-style: normal; }
-  .who button { flex: none; width: 34px; height: 34px; margin: 0; padding: 0; border: 1px solid #555; background: #262626; color: #eee; font-size: 20px; line-height: 1; }
+  .slots { margin: 18px 0 7px; color: var(--mute); font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; }
+  .slots b { font-weight: 500; } .slots b.full { color: var(--gold); }
+  ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+  #fighter-list, #others { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .who { display: flex; align-items: center; gap: 11px; min-height: 58px; padding: 8px 12px; border: 1px solid var(--line); border-left: 3px solid var(--class, #777); border-radius: 8px; background: var(--in); }
+  .who i { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 7px; background: color-mix(in srgb, var(--class, #777) 22%, transparent); font-style: normal; font-size: 17px; }
+  .who div { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
+  .who small { display: block; color: var(--mute); font-size: 12.5px; font-weight: 400; text-transform: capitalize; }
+  .who em { padding: 2px 9px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--gold); font-size: 11.5px; font-style: normal; }
+  .who button { flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--mute); border-radius: 50%; background: none; color: inherit; font-size: 18px; line-height: 1; }
   .who button:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
-  .free { padding: 12px 10px; border: 1px dashed #444; border-radius: 6px; color: var(--mute); font-size: 13px; }
-  #others { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); max-height: 292px; overflow-y: auto; }
-  #others .who { opacity: .85; }
-  .embedded main { padding-top: 16px; } .embedded h1 { display: none; }
-  @media (max-width: 520px) { .two { grid-template-columns: 1fr; } }
+  .free { display: grid; align-items: center; min-height: 58px; padding: 8px 14px; border: 1px dashed var(--line); border-radius: 8px; color: var(--mute); font-size: 13.5px; }
+  #others { max-height: 274px; overflow-y: auto; } #others .who { opacity: .85; }
+  .play { display: grid; grid-template-columns: 1fr 1.6fr; gap: 0 22px; align-items: end; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 22px; margin: 16px 0 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--in); } dt { color: var(--mute); } dd { margin: 0; overflow-wrap: anywhere; }
+  .embedded main { padding-top: 16px; }
+  @media (max-width: 520px) { .two, .play { grid-template-columns: 1fr; } #steps { padding-inline: 6px; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>CaracAL+ setup</h1>
-  <p id="intro">Four short steps. Everything is saved in the file .env on the computer that runs CaracAL+.</p>
+ <div class="card">
+  <header><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 3l9 7h8l9-7-3 14-10 12L6 17z"/></svg><h1>CaracAL+ Setup</h1></header>
+  <ol id="steps"><li><b></b>Account</li><li><b></b>Team</li><li><b></b>Access</li><li><b></b>Launch</li></ol>
 
   <form id="login">
     <section>
-      <h2>1. Your Adventure Land account</h2>
+      <h2>Your Adventure Land account</h2>
       <p id="login-help">The setup code is printed in the window where CaracAL+ was started. Your password goes to adventure.land only and is not saved.</p>
       <label id="code"><span>Setup code</span><input name="code" autocomplete="off" required></label>
       <div id="by-password">
@@ -65,35 +84,35 @@
         <p>In the game, run <code>show_json(parent.user_id + "-" + parent.user_auth)</code> as CODE and paste the result without the quotes. Never share it: it opens your account.</p>
         <label><span>Session</span><input name="session" type="password" autocomplete="off"></label>
       </details>
-      <button>Read my characters</button>
-      <p class="error" role="alert"></p>
     </section>
+    <p class="error" role="alert"></p>
+    <footer><button>Continue →</button></footer>
   </form>
 
-  <form id="rest" hidden>
-    <section>
-      <h2>2. Your team</h2>
-      <p>One merchant and up to three fighters can play at a time. Take any mix of classes, or fewer characters.</p>
-      <div class="slots"><span>Merchant</span><b id="merchant-count"></b></div>
+  <form id="rest" hidden novalidate>
+    <section data-step="1">
+      <h2>Choose your team</h2>
+      <p>One merchant and up to three fighters. Any class mix works, and so do fewer characters.</p>
+      <div class="slots">Merchant <b id="merchant-count"></b></div>
       <ul id="merchant-list"></ul>
-      <div class="slots"><span>Fighters</span><b id="fighter-count"></b></div>
+      <div class="slots">Fighters <b id="fighter-count"></b></div>
       <ul id="fighter-list"></ul>
-      <div id="others-title" class="slots"><span>Your other characters</span></div>
+      <div id="others-title" class="slots">Your other characters</div>
       <ul id="others"></ul>
-      <div class="two"><label><span>Game server</span><select name="realm"></select></label></div>
+      <div class="play"><label><span>Game server</span><select name="realm"></select></label>
       <label class="check"><input type="checkbox" name="autostart"><span><span id="autostart-label">Start the characters right away</span>
         <small id="autostart-help">Leave this off to look at the merchant and loot settings first. You start each character in the dashboard.</small></span></label>
+      </div>
     </section>
-    <section>
-      <h2>3. Login for the dashboard</h2>
+    <section data-step="2">
+      <h2>Access</h2>
+      <h3>Login for the dashboard</h3>
       <p>A new user name and password only for these pages. Do not use your game password.</p>
       <div class="two">
         <label><span>User name</span><input name="user" value="admin" autocomplete="off" required></label>
         <label><span id="password-label">Password, at least 10 characters</span><input name="newPassword" type="password" autocomplete="new-password" minlength="10" required></label>
       </div>
-    </section>
-    <section>
-      <h2>4. Who may open the pages</h2>
+      <h3>Who may open the pages</h3>
       <div id="network">
       <label class="check"><input type="radio" name="access" value="local" checked><span>Only this computer</span></label>
       <label class="check"><input type="radio" name="access" value="network"><span>My home network
@@ -117,9 +136,14 @@
         <label id="remove-token" class="check" hidden><input type="checkbox" name="removeToken"><span>Remove the saved token</span></label>
         <p>With a token, CaracAL+ downloads the CODE saved in your game account and runs that. Without one it runs the scripts that came with it.</p>
       </details>
-      <button id="save">Save and start</button>
-      <p class="error" role="alert"></p>
     </section>
+    <section data-step="3">
+      <h2>Ready to launch</h2>
+      <p id="intro">Everything is saved in the file .env on the computer that runs CaracAL+.</p>
+      <dl id="summary"></dl>
+    </section>
+    <p class="error" role="alert"></p>
+    <footer><button type="button" class="back" id="back">← Back</button><button id="next">Continue →</button></footer>
   </form>
 
   <section id="done" hidden>
@@ -127,6 +151,7 @@
     <p id="progress" role="status">CaracAL+ now downloads the game client. The first time this takes a few minutes. The dashboard opens here by itself.</p>
     <p><a id="open" href="/" target="_top">Open the dashboard</a></p>
   </section>
+ </div>
 </main>
 <script>
   const change = location.pathname.startsWith("/setup"), api = change ? "/setup/" : "/api/";
@@ -134,7 +159,7 @@
 
   /** Sends a form's answers to the setup server and shows its message when something is wrong. */
   async function send(form, path, body) {
-    const button = form.querySelector("button"), error = form.querySelector(".error");
+    const button = form.querySelector("footer button:last-child"), error = form.querySelector(".error");
     button.disabled = true;
     error.textContent = "";
     try {
@@ -178,7 +203,7 @@
     row.append(picture, text);
     if (leads) {
       const badge = document.createElement("em");
-      badge.textContent = "Leader";
+      badge.textContent = "★ Leader";
       badge.title = "Chooses what to fight. A Warrior leads when there is one, otherwise the first fighter of the list.";
       row.append(badge);
     }
@@ -193,14 +218,14 @@
     const leader = fighters.find((entry) => entry.type === "warrior") || fighters[0];
     const show = (kind, list, places, empty) => {
       const count = document.getElementById(kind + "-count"), free = document.createElement("li");
-      count.textContent = `${list.length} of ${places}`;
+      count.textContent = `(${list.length} of ${places})`;
       count.className = list.length >= places ? "full" : "";
       free.className = "free";
       free.textContent = empty;
       document.getElementById(kind + "-list").replaceChildren(...list.map((entry) => line(entry, "remove", "", fighters.length > 1 && entry === leader)), ...(list.length < places ? [free] : []));
     };
     show("merchant", merchants, 1, "No merchant. Add one below, or play without.");
-    show("fighter", fighters, FIGHTERS, fighters.length ? `Room for ${FIGHTERS - fighters.length} more` : "No fighters. Add up to three below.");
+    show("fighter", fighters, FIGHTERS, fighters.length ? `＋ Room for ${FIGHTERS - fighters.length} more, from the list below` : "No fighters. Add up to three below.");
     const others = characters.filter((entry) => !chosen.includes(entry));
     document.getElementById("others-title").hidden = !others.length;
     document.getElementById("others").replaceChildren(...others.map((entry) => line(entry, "add",
@@ -244,9 +269,33 @@
     document.getElementById("login-help").textContent = "Leave this empty to keep your saved game login. Fill it in when your password or session has changed.";
     document.getElementById("code").hidden = true;
     login.elements.code.required = false;
-    login.querySelector("button").textContent = "Use this login";
-    document.getElementById("save").textContent = "Save and restart";
-    read_account({}).then((ok) => { if (!ok) login.scrollIntoView(); });
+    void read_account({});
+  }
+
+  let step = 0;
+  /** Shows one of the four steps and marks the ones before it as done. */
+  function show_step(next) {
+    step = next;
+    login.hidden = step !== 0;
+    rest.hidden = step === 0;
+    rest.querySelectorAll("[data-step]").forEach((part) => { part.hidden = Number(part.dataset.step) !== step; });
+    document.querySelectorAll("#steps li").forEach((item, index) => {
+      item.className = index < step ? "past" : index === step ? "now" : "";
+      item.querySelector("b").textContent = index < step ? "✓" : index + 1;
+      if (index === step) item.setAttribute("aria-current", "step"); else item.removeAttribute("aria-current");
+    });
+    document.getElementById("next").textContent = step < 3 ? "Continue →" : change ? "Save and restart" : "Save and start";
+    rest.querySelector(".error").textContent = "";
+    if (step === 3) draw_summary();
+    scrollTo(0, 0);
+  }
+
+  /** Lists the answers before they are saved. */
+  function draw_summary() {
+    const access = { local: "Only this computer", network: "My home network", domain: `The internet, at ${rest.elements.monitorHost.value || "my own domain"}` }[rest.elements.access.value];
+    const rows = [["Team", team.join(", ") || "Nobody"], ["Game server", rest.elements.realm.selectedOptions[0]?.textContent || ""], ["Start right away", rest.elements.autostart.checked ? "Yes" : "No"],
+      ["Dashboard user", rest.elements.user.value], ...(managed ? [] : [["Pages", access]]), ["Visitors", rest.elements.publicView.checked ? "May look, cannot change anything" : "Must log in"]];
+    document.getElementById("summary").replaceChildren(...rows.flatMap(([label, value]) => { const term = document.createElement("dt"), text = document.createElement("dd"); term.textContent = label; text.textContent = value; return [term, text]; }));
   }
 
   /** Reads the characters with the given login and shows the other steps. */
@@ -255,24 +304,30 @@
     if (!account) return false;
     login.elements.password.value = login.elements.session.value = "";
     fill(account);
-    rest.hidden = false;
+    show_step(1);
     return true;
   }
 
   login.addEventListener("submit", async (event) => {
     event.preventDefault();
     const { code, email, password, session } = Object.fromEntries(new FormData(login));
-    if (await read_account({ code, email, password, session })) rest.scrollIntoView({ behavior: "smooth" });
+    await read_account({ code, email, password, session });
   });
 
+  document.getElementById("back").addEventListener("click", () => show_step(step - 1));
   rest.addEventListener("change", () => { document.getElementById("domain").hidden = rest.elements.access.value !== "domain"; });
 
   rest.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const wrong = [...rest.querySelectorAll(`[data-step="${step}"] :is(input, select)`)].find((input) => !input.checkValidity());
+    if (wrong) { const more = wrong.closest("details"); if (more) more.open = true; return void wrong.reportValidity(); }
+    if (step === 1 && !team.length) { rest.querySelector(".error").textContent = "Choose at least one character."; return; }
+    if (step < 3) return show_step(step + 1);
     const { newPassword, ...answers } = Object.fromEntries(new FormData(rest));
     const saved = await send(rest, api + "save", { ...answers, code: login.elements.code.value, password: newPassword, team });
     if (!saved) return;
     login.hidden = rest.hidden = true;
+    document.querySelectorAll("#steps li").forEach((item) => { item.className = "past"; item.querySelector("b").textContent = "✓"; });
     done.hidden = false;
     const target = managed ? location.origin + "/" : answers.access === "domain" ? `https://${answers.monitorHost}/` : `${location.protocol}//${location.hostname}:${answers.monitorPort}/`;
     document.getElementById("open").href = target;
@@ -285,6 +340,7 @@
     setTimeout(() => setInterval(() => fetch(target + "pi-auth/state", { mode: "no-cors" }).then(() => { window.top.location.href = target; }, () => {}), 4000), change ? 15000 : 0);
   });
 
+  show_step(0);
   if (change) prepare_change();
 </script>
 </body>
