@@ -902,6 +902,17 @@ function trioEventGuarded(type) {
     return now() < trioEventAppearedAt[type] + guard - TRIO_EVENT_TRAVEL_MS;
 }
 
+var trioGuardTold = {};
+
+/** Says once per appearance why the Trio still farms while an event boss is up: his shield lets almost nothing through. */
+function trioTellGuard(type) {
+    var since = trioEventAppearedAt[type];
+    if (trioGuardTold[type] === since) return;
+    trioGuardTold[type] = since;
+    var minutes = Math.max(1, Math.round((since + G.monsters[type].s.fullguardx.ms - now()) / 60000));
+    trioActivity("targeting", G.monsters[type].name + " is up, but shielded for about " + minutes + " more min. The Trio leaves in time to be there when the shield ends.", "info");
+}
+
 /** Being attacked does not stop them: at a busy hunt something always bites, and they would never leave for an event. */
 function nextTrioLiveEvent() {
     var types = TRIO_EASY_EVENT_TYPES.concat(enabledInterruptBossTypes());
@@ -911,8 +922,9 @@ function nextTrioLiveEvent() {
     if (ratio(character.hp, character.max_hp) < CONFIG.minimumPullHpRatio) return null;
     for (var i = 0; i < types.length; i++) {
         if (now() >= (trioEventRestUntil[types[i]] || 0) && trioEventAboutToAppear(types[i])) return types[i];
-        if (now() >= (trioEventRestUntil[types[i]] || 0) && trioLiveEvent(types[i]) &&
-            !trioEventGuarded(types[i]) && trioRaidUnderway(types[i])) return types[i];
+        if (now() < (trioEventRestUntil[types[i]] || 0) || !trioLiveEvent(types[i])) continue;
+        if (trioEventGuarded(types[i])) trioTellGuard(types[i]);
+        else if (trioRaidUnderway(types[i])) return types[i];
     }
     return null;
 }

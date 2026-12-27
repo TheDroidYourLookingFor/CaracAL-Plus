@@ -3366,6 +3366,14 @@ function read_trio_map_details(map_id) {
     }
   }
 
+  /** What a Ponty server run is doing: "run" on its way round, "home" on its way back, "" without one. A sales trip is no Ponty run. */
+  function ponty_run(char_name) {
+    try {
+      const run = JSON.parse(localStorage.get(char_name + ".MerchantPontyServerCycle.state"));
+      return !run || run.sale ? "" : run.phase === "returning" ? "home" : "run";
+    } catch (_) { return ""; }
+  }
+
   function character_control_state(char_name, char_block) {
     const stopped = char_block.stopped === true;
     const meta = character_account_meta(char_name);
@@ -3377,6 +3385,7 @@ function read_trio_map_details(map_id) {
       enabled: char_block.enabled !== false,
       connected: char_block.connected === true,
       switching: char_block.switching === true && char_block.connected !== true && !stopped,
+      ponty: meta.isMerchant ? ponty_run(char_name) : "",
       realm: String(char_block.realm || "").replace(/^SR_/, ""),
       running: !!char_block.instance,
       ctype: meta.ctype,

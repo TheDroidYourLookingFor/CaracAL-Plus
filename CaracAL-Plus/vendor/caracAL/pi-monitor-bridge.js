@@ -15026,7 +15026,8 @@
   function liveJoining(state) {
     if (state && !isSwitchedOn(state) && Date.now() - (liveLeavingSince.get(state.name) || 0) < 9000) return "logging out\u2026";
     if (!state || state.stopped || state.paused || state.enabled === false || state.connected !== false || liveClients.has(state.name)) return "";
-    return state.switching ? "switching to " + String(state.realm || "").replace(/^(US|EU|ASIA)(?=.)/, "$1 ") + "\u2026" : "logging in\u2026";
+    const place = String(state.realm || "").replace(/^(US|EU|ASIA)(?=.)/, "$1 ");
+    return !state.switching ? "logging in\u2026" : state.ponty === "run" ? "Ponty Run on " + place : state.ponty === "home" ? "Ponty Run done, back to " + place : "switching to " + place + "\u2026";
   }
 
   /** One line in the place of a card while somebody logs in or changes the server. */
