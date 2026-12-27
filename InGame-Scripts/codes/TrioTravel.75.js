@@ -636,7 +636,8 @@ function trioWaitForTown(step, flags, time) {
 /** Pause only at a leg boundary, with a fixed deadline even if a teammate stops responding. */
 function trioWaitAtTurn(step, flags) {
     if (!step || character.targets || character.cave || character.rip ||
-        typeof teamState === "undefined" || typeof TEAM === "undefined" || TEAM.length < 2) return false;
+        typeof teamState === "undefined" || typeof TEAM === "undefined" || TEAM.length < 2 ||
+        (typeof trioNeverWaits === "function" && trioNeverWaits())) return false;
     var time = now();
     var boss = typeof bossInterruptState !== "undefined" && bossInterruptState;
     var captain = typeof CONFIG !== "undefined" && teamState[CONFIG.leader];

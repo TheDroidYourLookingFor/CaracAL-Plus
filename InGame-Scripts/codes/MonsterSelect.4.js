@@ -918,7 +918,8 @@ function nextTrioLiveEvent() {
     var types = TRIO_EASY_EVENT_TYPES.concat(enabledInterruptBossTypes());
     watchTrioLiveEvents(types);
     if (trioGrinchFirst()) types = ["grinch"];
-    if (!CONFIG.joinLiveEvents || combatFormationStates().length < trioQuorum("minimumCombatMembers")) return null;
+    if (!CONFIG.joinLiveEvents) return null;
+    if (combatFormationStates().length < trioQuorum("minimumCombatMembers") && !(types[0] === "grinch" && trioLiveEvent("grinch"))) return null;
     if (ratio(character.hp, character.max_hp) < CONFIG.minimumPullHpRatio) return null;
     for (var i = 0; i < types.length; i++) {
         if (now() >= (trioEventRestUntil[types[i]] || 0) && trioEventAboutToAppear(types[i])) return types[i];
@@ -1386,7 +1387,7 @@ function monsterIsSafeToClaim(monster, expectedType) {
     var states = combatFormationStates();
     var membersRequired = trioQuorum("minimumCombatMembers");
 
-    if (states.length < membersRequired) return false;
+    if (states.length < membersRequired && monster.mtype !== "grinch") return false;
     if (typeof trioHalfDone === "function" && trioHalfDone(monster)) return true;
     if (typeof leaderCanReach === "function" && !leaderCanReach(monster)) return false;
     if (monster.target && isCurrentPartyMember(monster.target)) return true;

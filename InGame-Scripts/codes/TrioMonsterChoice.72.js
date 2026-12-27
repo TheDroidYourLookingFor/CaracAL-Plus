@@ -731,6 +731,13 @@ function trioLiveEvent(monsterType) {
     return hopping ? trioSettledSpot(monsterType, spot, true) : spot;
 }
 
+/** Nobody waits for anybody while the Grinch is up: he jumps away every 20 seconds, and each fighter goes to him at once. */
+function trioNeverWaits() {
+    var status = typeof parent !== "undefined" && parent.S && parent.S.grinch;
+    return typeof selectedMonster !== "undefined" && TRIO_HOPPING_EVENT_TYPES.indexOf(selectedMonster) !== -1 ||
+        !!(status && status.live) && enabledInterruptBossTypes().indexOf("grinch") !== -1;
+}
+
 /** True while the Trio is after the Grinch, who is hunted all over the world until he is dead. */
 function trioChasesHoppingEvent() {
     return !!(bossInterruptState && bossInterruptState.event && TRIO_HOPPING_EVENT_TYPES.indexOf(bossInterruptState.type) !== -1);

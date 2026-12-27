@@ -589,7 +589,7 @@ function trioCheckReconnect() {
 /** Each running fighter publishes its position before waiting, so nobody waits for the leader to move first. */
 function trioAwaitReconnect() {
     var time = now();
-    if (time < trioReconnectUntil) {
+    if (time < trioReconnectUntil && !(typeof trioNeverWaits === "function" && trioNeverWaits())) {
         for (var name of TEAM) {
             if (name === character.name) continue;
             var state = teamState[name];
@@ -607,7 +607,8 @@ function trioAwaitReconnect() {
 /** Only check the coordinator during startup. Keep defending while teammates connect. */
 function trioAwaitDeparture() {
     var gate = typeof alStorageRead === "function" && alStorageRead("CaracAL.Departure", null);
-    if (!gate || !(gate.until > Date.now()) || !Array.isArray(gate.names) || gate.names.indexOf(character.name) < 0) {
+    if (!gate || !(gate.until > Date.now()) || !Array.isArray(gate.names) || gate.names.indexOf(character.name) < 0 ||
+        (typeof trioNeverWaits === "function" && trioNeverWaits())) {
         trioDeparturePending = false;
         return false;
     }
