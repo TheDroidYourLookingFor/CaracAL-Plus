@@ -13566,6 +13566,72 @@
     void Promise.allSettled([operationsLoadCatalog(), ensureSpriteRenderer()]).then(() => { shown = ""; fill(); });
   }
 
+  const wolfRecord = () => operationsStoredObject(operationsStorageSnapshot?.entries, "CaracAL.LoneWolf");
+
+  /** What Lone Wolf is doing, and the events that bring the Trio in. Visitors only look. */
+  function loneWolfOpen() {
+    const open = document.getElementById("caracal-lone-wolf");
+    if (open) { open.remove(); return; }
+    const panel = operationsMake("section", "clive-ui-settings clive-cave-guide"), head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), body = operationsMake("div", "clive-ui-body");
+    panel.id = "caracal-lone-wolf";
+    close.type = "button";
+    close.title = "Close";
+    close.addEventListener("click", () => panel.remove());
+    head.append(operationsMake("strong", "", "🐺 Lone Wolf"), close);
+    panel.append(head, body);
+    document.body.append(panel);
+    resizableWindow(panel, head, "caracal-window-lone-wolf");
+    let shown = "";
+    const save = async (events) => {
+      try {
+        const response = await fetch("/pi-control/lone-wolf-events", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json; charset=utf-8" }, body: JSON.stringify({ events }) });
+        const answer = await response.json().catch(() => ({}));
+        if (!response.ok || !answer.ok) throw new Error(answer.error || "The server did not accept the change");
+      } catch (error) {
+        shown = "";
+        showDashboardNotice(`Lone Wolf events not saved: ${error.message}`, true);
+      }
+    };
+    const fill = () => {
+      if (!panel.isConnected) { clearInterval(timer); return; }
+      const state = wolfRecord(), key = JSON.stringify([state, operationsViewOnly, state?.name && Math.floor(Date.now() / 10000)]);
+      if (key === shown) return;
+      shown = key;
+      const scroll = body.scrollTop, line = (text) => operationsMake("div", "clive-cave-line", text), title = (text) => operationsMake("div", "clive-ui-title", text), parts = [];
+      const label = (kind) => state.events.find((entry) => entry.kind === kind)?.name || kind;
+      if (!state) parts.push(line("The server has not reported yet. This takes a few seconds after a restart."));
+      else {
+        parts.push(line(!state.name ? "Off. Start it with 🐺 next to a fighter in Controls." : state.event ? `The Trio is in for ${label(state.event)}. ${state.name} goes on alone afterwards.` : `${state.name} is playing alone with the Merchant.`));
+        if (state.note) parts.push(line(state.note));
+        const next = state.name && !state.event && state.events.filter((entry) => entry.on && entry.hunted && entry.at !== null).sort((a, b) => a.at - b.at)[0];
+        if (next) {
+          const at = next.at - (next.kind === "grinch" ? state.grinchLead : state.lead) * 60000;
+          parts.push(line(`Next swap: ${next.name}, ${at <= Date.now() ? "now" : `at ${liveLogClock.format(new Date(at))}`}`));
+        }
+        parts.push(title("Bring the Trio in for"));
+        for (const entry of state.events) {
+          const row = operationsMake("label"), box = operationsMake("input"), when = operationsMake("small", "", !entry.hunted ? "off in Boss Radar or Trio options" : entry.at === null ? "" : entry.at === 0 ? "now" : `${new Date(entry.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}${entry.place ? ` · ${entry.place.replace(/^(US|EU|ASIA)/, "$1 ")}` : ""}`);
+          Object.assign(row.style, { display: "flex", gap: "8px", alignItems: "center", padding: "5px 0", cursor: operationsViewOnly ? "default" : "pointer" });
+          Object.assign(when.style, { marginLeft: "auto", opacity: "0.7", textAlign: "right" });
+          box.type = "checkbox";
+          box.checked = entry.on;
+          box.disabled = operationsViewOnly;
+          box.dataset.wolfEvent = entry.kind;
+          box.addEventListener("change", () => void save([...body.querySelectorAll("[data-wolf-event]")].filter((other) => other.checked).map((other) => other.dataset.wolfEvent)));
+          row.append(box, document.createTextNode(entry.name), when);
+          parts.push(row);
+        }
+        parts.push(line(`The Trio comes in ${state.grinchLead} minutes before the Grinch, on any server, and ${state.lead} minutes before the others on its home server. Each swap costs up to five minutes of the bonus.`));
+        if (operationsViewOnly) parts.push(line("Sign in to change the events."));
+      }
+      body.replaceChildren(...parts);
+      body.scrollTop = scroll;
+    };
+    const timer = setInterval(fill, 1000);
+    fill();
+  }
+  window.caracalLoneWolf = () => loneWolfOpen();
+
   function caveGuideOpen() {
     const open = document.getElementById("caracal-cave-guide");
     if (open) { open.remove(); return; }
@@ -13800,7 +13866,7 @@
   const OPEN_WINDOWS_KEY = "CaracAL.Operations.openWindows";
   const REMEMBERED_WINDOWS = {
     "caracal-calendar": () => openEventCalendar(), "caracal-boss-timers": () => openBossTimers(), "caracal-hunt-guide": () => huntGuideOpen(),
-    "caracal-witch-guide": () => witchGuideOpen(), "caracal-cave-guide": () => caveGuideOpen(), "caracal-alerts": () => alertsOpen(),
+    "caracal-witch-guide": () => witchGuideOpen(), "caracal-cave-guide": () => caveGuideOpen(), "caracal-lone-wolf": () => loneWolfOpen(), "caracal-alerts": () => alertsOpen(),
     "caracal-ui-settings": () => liveUiSettingsOpen(), [RESOURCE_PANEL_ID]: () => openResourcePanel(), "pi-client-update-panel": () => openClientUpdateCheck(),
     [SERVER_LATENCY_PANEL_ID]: () => openServerLatencyPanel(), [SETTINGS_PANEL_ID]: () => openSettingsPanel(),
   };
@@ -15698,7 +15764,7 @@
           );
           const btns = operationsMake("div");
           btns.style.cssText = "display:flex;gap:5px;flex-wrap:nowrap;flex-shrink:0;";
-          const wolfHolds = Boolean(loneWolfName) && !c.isMerchant && c.name !== loneWolfName;
+          const wolfHolds = Boolean(loneWolfName) && !wolfRecord()?.event && !c.isMerchant && c.name !== loneWolfName;
           const slotFull = c.storage || wolfHolds || (c.isMerchant ? merchantUsed >= 1 : combatUsed >= 3);
           const slotReason = wolfHolds ? `${loneWolfName} is playing as a Lone Wolf. Switch that off first.` : c.isMerchant
             ? c.storage ? "Tagged for storage in the Characters window" : `Merchant slot in use (${merchantUsed}/1). Stop or pause the active merchant first.`
@@ -15762,6 +15828,7 @@
         }
         if (groupKey === "Trio") {
           items.push({ id: "cave-guide", label: "Cave of Many Dreams guide", shortLabel: "Cave Guide", icon: "🕳️", open: () => window.caracalCaveGuide() },
+            { id: "lone-wolf", label: "Lone Wolf and its events", shortLabel: "Lone Wolf", icon: "🐺", open: () => window.caracalLoneWolf() },
             { id: "hunt-guide", label: "Daisy's Monster Hunts guide", shortLabel: "Hunt Guide", icon: "📋", open: () => window.caracalHuntGuide() },
             { id: "witch-guide", label: "Witch's Cipher guide", shortLabel: "Witch Guide", icon: "🧙", open: () => witchGuideOpen(true) });
         }
@@ -16198,18 +16265,18 @@
     button.dataset.loneWolf = name;
     button.style.cssText = `padding:4px 8px;min-width:30px;justify-content:center;${on ? "outline:2px solid #facc15;" : ""}`;
     button.disabled = operationsViewOnly || Boolean(loneWolfName && !on);
-    button.title = on ? `Lone Wolf is on: end it and bring the team back`
+    button.title = on ? "Lone Wolf is on: end it and bring the team back"
       : loneWolfName ? `${loneWolfName} is playing as a Lone Wolf. Switch that off first.`
         : `Lone Wolf: only ${name} and the Merchant play, for 3× gold, XP and luck${operationsViewOnly ? " · Sign in required" : ""}`;
     button.setAttribute("aria-label", button.title);
     button.setAttribute("aria-pressed", String(on));
     button.addEventListener("click", async () => {
-      if (!on && !window.confirm(`Start Lone Wolf with ${name}?\n\nAll other fighters are stopped and miss bosses and events until you switch it off. The game gives the bonus (3× gold, XP and luck) within about five minutes.`)) return;
+      if (!on && !window.confirm(`Start Lone Wolf with ${name}?\n\nAll other fighters are stopped. They come back only for the events ticked in the Lone Wolf window, and when you switch it off. The game gives the bonus (3× gold, XP and luck) within about five minutes.`)) return;
       button.disabled = true;
       try {
         if (!on) controlStates.forEach((state) => { if (!state.isMerchant) liveClientRelease(state.name); });
         await characterControlRequest(name, on ? "lonewolf-off" : "lonewolf-on");
-        showDashboardNotice(on ? "Lone Wolf is off. The team is starting." : `Lone Wolf is on. ${name} is starting.`);
+        showDashboardNotice(on ? "Lone Wolf is off. The team plays again." : `Lone Wolf is on. ${name} is starting.`);
       } catch (error) {
         showDashboardNotice(`Lone Wolf failed: ${error?.message || "unknown error"}`, true);
       }

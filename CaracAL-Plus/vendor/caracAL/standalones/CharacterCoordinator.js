@@ -114,6 +114,12 @@ const PI_MONITOR_SERVER_LATENCY_LIMIT = 2880;
 const PI_MARKET_TRENDS_PATH = path.join(PI_PROJECT_ROOT, "runtime", "market-trends.json");
 let pi_market_feed = null;
 let storage_alts = null;
+const bossRadar = createBossRadar({ fetch_list: async (url) => {
+  const { default: fetch } = await import("node-fetch");
+  const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error("ALData answered HTTP " + response.status);
+  return response.json();
+} });
 let read_profile = null;
 const ACCOUNT_CODE_SYNC_PATH = path.join(PI_PROJECT_ROOT, "scripts", "sync-account-code.js");
 const ACCOUNT_CODE_SYNC_TIMEOUT_MS = 5 * 60 * 1000;
@@ -125,6 +131,7 @@ let pi_monitor_stats_write = Promise.resolve();
 let pi_monitor_stats_collector = null;
 const { timerSnapshot } = require("../src/boss-timers");
 const { createBossRadar } = require("../src/boss-radar");
+const { createWolfSchedule, EVENTS: WOLF_EVENTS } = require("../src/wolf-schedule");
 const bossReports = new Map();
 const latencyReports = new Map();
 const { latencyRows, recordLatency, disconnectLatency } = require("../src/character-latency");
@@ -1199,6 +1206,7 @@ function read_pi_monitor_settings() {
           ? parsed.characters
           : {},
       ...(parsed && parsed.lone_wolf && Array.isArray(parsed.lone_wolf.members) && { lone_wolf: parsed.lone_wolf }),
+      ...(parsed && Array.isArray(parsed.lone_wolf_events) && { lone_wolf_events: parsed.lone_wolf_events }),
     };
   } catch (_) {
     return empty_pi_monitor_settings();
@@ -1935,12 +1943,6 @@ function install_monitor_wrapper(
       headers: { "Cache-Control": "public, max-age=2592000, immutable" },
     }, (error) => { if (error && !res.headersSent) res.status(404).send("Not found"); });
   });
-  const bossRadar = createBossRadar({ fetch_list: async (url) => {
-    const { default: fetch } = await import("node-fetch");
-    const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
-    if (!response.ok) throw new Error("ALData answered HTTP " + response.status);
-    return response.json();
-  } });
   wrapper.get("/pi-monitor/spectator/snapshot", (req, res) => {
     if (req.query.bosses === "1") {
       res.setHeader("Cache-Control", "no-store");
@@ -2570,6 +2572,12 @@ function read_trio_map_details(map_id) {
   wrapper.get("/pi-monitor/resources", (req, res) => {
     return res.json(resource_snapshot());
   });
+  wrapper.post("/pi-control/lone-wolf-events", async (req, res) => {
+    const controls = get_monitor_controls && get_monitor_controls();
+    if (!controls) return res.status(503).json({ ok: false, error: "Controls are not ready" });
+    if (!Array.isArray(req.body?.events)) return res.status(400).json({ ok: false, error: "No events were supplied" });
+    return res.json({ ok: true, events: controls.lone_wolf_events(req.body.events) });
+  });
   wrapper.post("/pi-control/:action/:character", async (req, res) => {
     const controls = get_monitor_controls && get_monitor_controls();
     if (!controls) return res.status(503).json({ ok: false, error: "Controls are not ready" });
@@ -2752,7 +2760,7 @@ function read_trio_map_details(map_id) {
   const my_acc = await account_info(sess);
   const default_realm = my_acc.response.servers[0];
   const publish_team = () => {
-    process.env.CARACAL_TEAM = JSON.stringify({ ...site_config.team(my_acc.response.characters), ...(pi_monitor_settings.lone_wolf && { loneWolf: true }) });
+    process.env.CARACAL_TEAM = JSON.stringify({ ...site_config.team(my_acc.response.characters), ...(pi_monitor_settings.lone_wolf && !pi_monitor_settings.lone_wolf.event && { loneWolf: true }) });
   };
   publish_team();
 
@@ -3270,7 +3278,7 @@ function read_trio_map_details(map_id) {
     if (storage_alts) storage_alts.assertPlayable(char_name);
     const meta = character_account_meta(char_name);
     const usage = active_slot_usage(char_name), lone_wolf = pi_monitor_settings.lone_wolf;
-    if (lone_wolf && !meta.isMerchant && char_name !== lone_wolf.name) {
+    if (lone_wolf && !lone_wolf.event && !meta.isMerchant && char_name !== lone_wolf.name) {
       const error = new Error(`${lone_wolf.name} is playing as a Lone Wolf. Switch Lone Wolf off first.`);
       error.statusCode = 409;
       throw error;
@@ -3463,6 +3471,56 @@ function read_trio_map_details(map_id) {
 
   let lone_wolf_change = false;
 
+  function is_switched_on(name) {
+    const block = character_manage[name];
+    return Boolean(block && block.enabled !== false && !block.paused && !block.stopped);
+  }
+
+  function playing_fighters() {
+    return Object.keys(character_manage).filter((name) => is_switched_on(name) && !character_account_meta(name).isMerchant);
+  }
+
+  /** Saves the team, starts the Merchant again so that he knows it, and starts these fighters. With a realm they all begin there. */
+  async function start_team(merchant, members, names, realm) {
+    if (realm) for (const name of [merchant, ...names]) if (character_manage[name]) character_manage[name].realm = realm;
+    write_pi_monitor_settings(pi_monitor_settings);
+    save_team(merchant, members);
+    if (is_switched_on(merchant)) {
+      await with_control_lock(merchant, async () => {
+        await softkill_block(character_manage[merchant]);
+        persist_character_settings(merchant, character_manage[merchant]);
+        if (!character_manage[merchant].instance) start_char(merchant);
+      });
+    }
+    for (const name of names) {
+      if (character_manage[name]) await resume_character(name).catch((error) => console.error(`Could not start ${name}`, error));
+    }
+  }
+
+  /** While Lone Wolf is on: with an event the team plays in the wolf's place on its home server, without one he goes on alone where he was. */
+  async function swap_lone_wolf(event, home) {
+    const wolf = pi_monitor_settings.lone_wolf;
+    if (!wolf || lone_wolf_change || Boolean(event) === Boolean(wolf.event) || storage_alts && storage_alts.record().order) return false;
+    const { merchant, members } = JSON.parse(process.env.CARACAL_TEAM), block = character_manage[wolf.name];
+    lone_wolf_change = true;
+    try {
+      const fighters = playing_fighters();
+      for (const name of fighters) await stop_character(name);
+      if (event) {
+        wolf.event = { kind: event, since: Date.now(), realm: (character_manage[merchant] || block).realm };
+        await start_team(merchant, wolf.members, wolf.running, home);
+      } else {
+        const { realm } = wolf.event;
+        delete wolf.event;
+        Object.assign(wolf, { members, running: fighters.length ? fighters : wolf.running });
+        await start_team(merchant, [wolf.name], [wolf.name], realm);
+      }
+    } finally {
+      lone_wolf_change = false;
+    }
+    return true;
+  }
+
   /**
    * On: every other fighter is stopped, and this one plays alone with the Merchant for the game's Lone Wolf bonus. Off: the team
    * from before comes back, and those who played then start again. The Merchant starts again both times to know the new team.
@@ -3475,29 +3533,23 @@ function read_trio_map_details(map_id) {
     if (on ? before : !before) return character_control_state(char_name, block);
     if (on && (!meta.ctype || meta.isMerchant)) refuse("Only a fighter can be a Lone Wolf", 400);
     if (storage_alts && storage_alts.record().order) refuse("A storage trip is running. Try again when the Merchant is back.");
-    const active = (name) => { const entry = character_manage[name]; return Boolean(entry && entry.enabled !== false && !entry.paused && !entry.stopped); };
-    const fighters = Object.keys(character_manage).filter((name) => active(name) && !character_account_meta(name).isMerchant);
+    const fighters = playing_fighters();
     const { merchant, members } = JSON.parse(process.env.CARACAL_TEAM);
+    if (before?.event) {
+      delete pi_monitor_settings.lone_wolf;
+      write_pi_monitor_settings(pi_monitor_settings);
+      return character_control_state(char_name, block);
+    }
     lone_wolf_change = true;
     try {
-      for (const name of on ? fighters : [before.name]) if (active(name)) await stop_character(name);
+      for (const name of on ? fighters : [before.name]) if (is_switched_on(name)) await stop_character(name);
       if (on) {
         pi_monitor_settings.lone_wolf = { name: char_name, members, running: fighters };
         const mates = [merchant, ...members].map((name) => character_manage[name]).filter(Boolean);
         Object.assign(block, { typescript: null, realm: (mates.find((entry) => entry.realm) || block).realm,
           script: mates.map((entry) => entry.script).find((script) => /Trio[^/]*\.js$/.test(script || "")) || team_script(false) });
       } else delete pi_monitor_settings.lone_wolf;
-      write_pi_monitor_settings(pi_monitor_settings);
-      save_team(merchant, on ? [char_name] : before.members);
-      if (active(merchant)) {
-        await with_control_lock(merchant, async () => {
-          await softkill_block(character_manage[merchant]);
-          if (!character_manage[merchant].instance) start_char(merchant);
-        });
-      }
-      for (const name of on ? [char_name] : before.running) {
-        if (character_manage[name]) await resume_character(name).catch((error) => console.error(`Could not start ${name}`, error));
-      }
+      await start_team(merchant, on ? [char_name] : before.members, on ? [char_name] : before.running);
     } finally {
       lone_wolf_change = false;
     }
@@ -3839,6 +3891,31 @@ function read_trio_map_details(map_id) {
     report: (name) => stored_json(name + ".StorageAlt.status"),
     log: (text) => console.log(text),
   });
+  const wolf_team = () => pi_monitor_settings.lone_wolf && !pi_monitor_settings.lone_wolf.event ? pi_monitor_settings.lone_wolf.members : JSON.parse(process.env.CARACAL_TEAM).members;
+  const wolf_leader = () => {
+    const members = wolf_team();
+    return stored_json((members.find((name) => character_account_meta(name).ctype === "warrior") || members[0]) + ".Trio.state");
+  };
+  const wolf_home = () => { const state = wolf_leader(); return state && (state.homeServer || state.serverRegion + state.serverId) || ""; };
+  const wolf_events = () => pi_monitor_settings.lone_wolf_events || ["grinch"];
+  const wolf_tick = createWolfSchedule({
+    wolf: () => pi_monitor_settings.lone_wolf || null,
+    active: is_switched_on,
+    team: () => pi_monitor_settings.lone_wolf.running.length > 0,
+    held: () => pi_monitor_settings.lone_wolf.running.some((name) => character_manage[name]?.paused && !character_manage[name].stopped),
+    leader: wolf_leader,
+    states: () => wolf_team().map((name) => stored_json(name + ".Trio.state")),
+    home: wolf_home,
+    trip: () => stored_json("cstore_droid_trio_grinch_trip_v1"),
+    radar: async () => (await bossRadar()).bosses,
+    realms: () => timerSnapshot(bossReports),
+    picks: wolf_events,
+    swap: (kind) => swap_lone_wolf(kind, my_acc.resolve_realm("SR_" + wolf_home()) ? "SR_" + wolf_home() : undefined),
+    publish: (record) => share("CaracAL.LoneWolf", record),
+    log: (text) => console.log(text),
+  });
+  const run_wolf_tick = () => wolf_tick().catch((error) => console.error("Lone Wolf schedule failed", error));
+  setInterval(run_wolf_tick, 10000).unref();
   setInterval(() => storage_alts.tick().catch((error) => console.error("Storage trip failed", error)), 2000).unref();
 
   monitor_controls = {
@@ -3849,6 +3926,12 @@ function read_trio_map_details(map_id) {
     "lonewolf-on": (name) => set_lone_wolf(name, true),
     "lonewolf-off": (name) => set_lone_wolf(name, false),
     lone_wolf: () => pi_monitor_settings.lone_wolf?.name || null,
+    lone_wolf_events: (events) => {
+      pi_monitor_settings.lone_wolf_events = events.map(String).filter((kind) => Object.hasOwn(WOLF_EVENTS, kind));
+      write_pi_monitor_settings(pi_monitor_settings);
+      run_wolf_tick();
+      return pi_monitor_settings.lone_wolf_events;
+    },
     stop: stop_character,
     stop_all: stop_all_characters,
     runner_action,
