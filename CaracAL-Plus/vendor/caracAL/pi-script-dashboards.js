@@ -6511,7 +6511,7 @@
   }
   const LEO_CRAFT_REQUEST_KEY = MERCHANT_NAME + ".LeoCraft.request";
   const LEO_CRAFT_STATUS_KEY = MERCHANT_NAME + ".LeoCraft.status";
-  const leoCraftState = { search: "", ready: false, picked: new Map(), maxGold: "", returnLeftovers: true, requestId: null, scroll: 0 };
+  const leoCraftState = { search: "", ready: false, picked: new Map(), maxGold: "", returnLeftovers: true, requestId: null, scroll: 0, marketAt: 0 };
   function leoCraftRecipes() {
     return Object.entries(isObject(trioGameData.craft) ? trioGameData.craft : {})
       .filter(([, recipe]) => isObject(recipe) && !recipe.quest && Array.isArray(recipe.items))
@@ -6540,6 +6540,44 @@
     } catch (error) { statusNode(panel, error.message || "Could not reach the Merchant.", true); }
   }
   function leoCraftSignature() { return JSON.stringify([entry(LEO_CRAFT_STATUS_KEY)?.value, entry(LEO_CRAFT_REQUEST_KEY)?.value, [...leoCraftStock()]]); }
+  /** Boxes and other things to open that can hold this item. */
+  function leoCraftBoxes(name) {
+    return Object.entries(trioGameData.drops?.tables || {}).filter(([box, table]) => gameCatalogItem(box) && Array.isArray(table) && table.some((row) => Array.isArray(row) && row[1] === name))
+      .map(([box]) => merchantLootItemLabel(box));
+  }
+  /** The other ways to a material that the Merchant cannot buy in town: Leo makes it, a player sells it, a monster or a box holds it. */
+  function leoCraftWays(panel, part, short, recipes, pick) {
+    const ways = make("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", margin: "3px 0" } }), label = merchantLootItemLabel(part.name) + (part.level ? " +" + part.level : "");
+    const button = (text, title, run) => {
+      const node = themedButton(text, run);
+      Object.assign(node.style, { padding: "2px 7px", fontSize: "10px", minHeight: "0" });
+      node.title = title;
+      node.dataset.visitorMay = "";
+      node.addEventListener("click", (event) => event.stopPropagation());
+      return node;
+    };
+    ways.append(make("span", { text: "Get " + formatNumber(short) + " × " + label + ":", style: { color: "var(--gx-dim)" } }));
+    if (!part.level && recipes.some((recipe) => recipe.id === part.name)) ways.append(button("🔨 Let Leo make it", "Adds " + label + " to this list", () => pick(part.name, short)));
+    const asks = marketGroups(isObject(merchantMarketState) ? merchantMarketState : {}).get(marketKey(part))?.asks || [];
+    if (!asks.length) ways.append(make("span", { text: "No player sells it now", style: { color: "var(--gx-dim)" } }));
+    else ways.append(button("🛒 Players sell it from " + marketGold(asks[0].price), "Opens the Player Market. The Merchant buys what you put in the cart there.", () => {
+      Object.assign(merchantMarketFilter, { query: label, server: "" });
+      marketTab = "asks";
+      marketSort = "low";
+      const market = openDashboard("merchant-market");
+      if (market) renderActive(market);
+    }));
+    const drops = (trioGameData.bestiary || []).some((monster) => (monster.drops || []).some((row) => row[1] === part.name));
+    if (drops) ways.append(button("🎯 Who drops it", "Opens the drop calculator", () => {
+      Object.assign(dropState, { item: part.name, search: merchantLootItemLabel(part.name) });
+      const window = openDashboard("drop-calculator");
+      if (window) renderActive(window);
+    }));
+    const boxes = leoCraftBoxes(part.name);
+    if (part.level) ways.append(make("span", { text: "Or upgrade one to +" + part.level, style: { color: "var(--gx-dim)" } }));
+    if (boxes.length) ways.append(make("span", { text: "Also found in " + boxes.join(", "), style: { color: "var(--gx-dim)" } }));
+    return ways;
+  }
   function renderMerchantCraft(content, panel) {
     if (panel) panel._leoCraftSeen = leoCraftSignature();
     if (panel) Object.assign(panel.style, { resize: "both", overflow: "hidden", minHeight: "380px", display: "flex", flexDirection: "column" });
@@ -6591,6 +6629,16 @@
         const have = held(part), buys = have < part.q && vendorPrice(part);
         materials.append(make("span", { text: (index ? " · " : "") + merchantLootItemLabel(part.name) + (part.level ? " +" + part.level : "") + " " + formatNumber(have) + "/" + formatNumber(part.q) + (buys ? " (buys it for " + formatNumber(buys * (part.q - have)) + ")" : ""), style: { color: have >= part.q ? "#8eff8e" : buys ? "#ffd98a" : "#ff8b8b" } }));
       });
+      const wanted = selected && picked.get(recipe.id) !== "max" ? Number(picked.get(recipe.id)) || 1 : 1;
+      recipe.parts.filter((part) => held(part) < part.q * wanted && !vendorPrice(part)).forEach((part) => materials.append(leoCraftWays(panel, part, part.q * wanted - held(part), recipes, (name, count) => {
+        const others = [...picked].filter(([id]) => id !== name && id !== recipe.id);
+        picked.set(name, Math.max(count, Number(picked.get(name)) || 0));
+        const first = picked.get(name);
+        picked.clear();
+        [[name, first], ...others, [recipe.id, wanted]].forEach(([id, amount]) => picked.set(id, amount));
+        fill();
+        update();
+      })));
       const controls = make("div", { style: { display: "flex", alignItems: "center", gap: "6px" } });
       if (selected) {
         const count = picked.get(recipe.id);
@@ -6620,6 +6668,10 @@
     ready.addEventListener("change", () => { state.ready = ready.checked; state.scroll = 0; fill(); });
     list.addEventListener("scroll", () => { state.scroll = list.scrollTop; });
     content.append(list);
+    if (Date.now() - state.marketAt > 60000) {
+      state.marketAt = Date.now();
+      void readMerchantMarketState(false, "merchant-market").then(() => { if (list.isConnected) fill(); }).catch(() => {});
+    }
 
     const limit = make("input", { type: "number", min: "0", step: "100000", value: state.maxGold, placeholder: "no limit", title: "Stop when this much gold has been spent", style: { ...field, width: "110px" } });
     limit.addEventListener("input", () => { state.maxGold = limit.value; update(); });
