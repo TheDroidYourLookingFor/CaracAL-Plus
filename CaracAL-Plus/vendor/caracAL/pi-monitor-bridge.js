@@ -3345,11 +3345,14 @@
         & .clive-down-tag { padding: 1px 6px; background: #7f1d24; color: #ffd9db; text-shadow: none; }
         & .is-manual .clive-member-bars { opacity: .5; }
         & .is-dead .clive-member-bars { filter: grayscale(.8); }
+        &.bars-crest .clive-pcard-avatar { transform: translate(9px, -3px); }
+        &.bars-crest .clive-pcard-avatar .caracal-party-portrait { clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%, 0 33px); }
         &.bars-crest .is-selected .clive-pcard-avatar { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .85)); }
         &.bars-crest .clive-pcard-head { box-sizing: border-box; padding-left: 9px; }
         &.bars-glass .clive-pcard-ping:not(.clive-manual-tag, .clive-down-tag) { padding: 1px 5px; border-radius: 4px; background: rgba(11, 18, 32, .72); text-shadow: none; }
         &.bars-glass .clive-pcard-ping:not(.clive-manual-tag, .clive-down-tag)::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 4px; border-radius: 50%; background: #34d36b; vertical-align: 1px; }
       }
+      html:is([data-caracal-live-theme="night"], [data-caracal-live-theme="command"]) body.caracal-live-layout .clive-party-list.has-bars.bars-crest .clive-pcard-avatar { transform: translate(12px, -3px) scale(.8); }
       html[data-caracal-live-theme="moo"] .clive-party-list .pb-level { font-size: 11.5px; }
       .pb {
         display: block; width: 100%; max-width: 320px; height: auto; overflow: visible;
