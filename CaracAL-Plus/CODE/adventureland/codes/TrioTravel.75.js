@@ -669,14 +669,14 @@ function trioWaitAtTurn(step, flags) {
         }
     }
     if (step.town) {
-        if (!trioWaitForTown(step, flags, time)) return false;
+        if (boss || captain?.bossInterruptActive || !trioWaitForTown(step, flags, time)) return false;
         flags.trioDoorHoldAt = time;
         return true;
     }
     var key = crossing ? step : step.id ?? step;
     if (flags.waitStep !== key) {
         flags.waitStep = key;
-        flags.waitUntil = time + (crossing ? 22000 : transit && !character.target ? 5500 : 2200);
+        flags.waitUntil = time + (crossing ? 22000 : transit && !bossWalk && !character.target ? 5500 : 2200);
         if (flags.trioPace && !trioLeads && !step.transport && smart.plot && smart.plot.length) {
             trioJoinWalkingLeg(teamState[CONFIG.leader], smart.plot);
             step = flags.waitStep = smart.plot[0];
