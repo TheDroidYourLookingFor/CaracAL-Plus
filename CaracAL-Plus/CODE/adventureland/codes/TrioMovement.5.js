@@ -567,6 +567,18 @@ function trioRestStep() {
     return true;
 }
 
+var trioDeparturePending = true;
+
+/** Only check the coordinator during startup. Keep defending while teammates connect. */
+function trioAwaitDeparture() {
+    var gate = typeof alStorageRead === "function" && alStorageRead("CaracAL.Departure", null);
+    if (!gate || !(gate.until > Date.now()) || !Array.isArray(gate.names) || gate.names.indexOf(character.name) < 0) {
+        trioDeparturePending = false;
+        return false;
+    }
+    return !character.targets && !character.target && !scriptPaused;
+}
+
 function mainLoop() {
     trioCombatPlan = null;
     if (typeof trioCaveTick === "function" && trioCaveTick()) return;
@@ -586,6 +598,11 @@ function mainLoop() {
         }
     }
     trioPersistPositionSnapshot(false);
+    if (trioDeparturePending && trioAwaitDeparture()) {
+        usePotions();
+        set_message("Waiting for team");
+        return;
+    }
     if (typeof sampleFarming === "function") sampleFarming();
     rememberVisibleMonsterStats();
     reconcileSafeCraft();

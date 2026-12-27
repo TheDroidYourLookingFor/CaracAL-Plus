@@ -3577,7 +3577,7 @@ function read_trio_map_details(map_id) {
   }
 
   /** Saves the team, starts the Merchant again so that he knows it, and starts these fighters. With a realm they all begin there. */
-  async function start_team(merchant, members, names, realm) {
+  async function start_team(merchant, members, names, realm, release) {
     if (realm) for (const name of [merchant, ...names]) if (character_manage[name]) character_manage[name].realm = realm;
     write_pi_monitor_settings(pi_monitor_settings);
     save_team(merchant, members);
@@ -3601,6 +3601,10 @@ function read_trio_map_details(map_id) {
         const block = character_manage[name];
         return !block?.instance || !block.connected || block.liveProcess !== block.instance.pid;
       });
+      if (release && missing.every(name => name === merchant)) {
+        release();
+        release = null;
+      }
       if (!missing.length) return;
       if (tick === limit) throw new Error("Team startup failed: " + missing.map(name => name + " (" + (failed.get(name) || "no connection heartbeat") + ")").join(", "));
       if (tick === 20) for (const name of missing) {
@@ -3644,7 +3648,18 @@ function read_trio_map_details(map_id) {
       for (const name of fighters) await stop_character(name);
       if (event) {
         wolf.event = { kind: event, since: Date.now(), realm: wolf.event?.realm || (character_manage[merchant] || block).realm, ...(place && { place }) };
-        await start_team(merchant, wolf.members, wolf_crew(wolf), home);
+        const crew = wolf_crew(wolf);
+        let waiting = crew.length > 1;
+        const release = () => {
+          if (waiting) share("CaracAL.Departure", null);
+          waiting = false;
+        };
+        try {
+          if (waiting) share("CaracAL.Departure", { names: crew, until: Date.now() + 45000 });
+          await start_team(merchant, wolf.members, crew, home, release);
+        } finally {
+          release();
+        }
       } else {
         const { realm } = wolf.event;
         delete wolf.event;
