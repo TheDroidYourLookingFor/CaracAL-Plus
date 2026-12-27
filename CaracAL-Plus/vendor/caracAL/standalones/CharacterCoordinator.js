@@ -1206,7 +1206,8 @@ function read_pi_monitor_settings() {
           ? parsed.characters
           : {},
       ...(parsed && parsed.lone_wolf && Array.isArray(parsed.lone_wolf.members) && { lone_wolf: parsed.lone_wolf }),
-      ...(parsed && Array.isArray(parsed.lone_wolf_events) && { lone_wolf_events: parsed.lone_wolf_events }),
+      ...(parsed && Array.isArray(parsed.lone_wolf_events) && { lone_wolf_events: parsed.lone_wolf_cave ? parsed.lone_wolf_events : [...new Set([...parsed.lone_wolf_events, "cave"])] }),
+      lone_wolf_cave: true,
     };
   } catch (_) {
     return empty_pi_monitor_settings();
@@ -3903,7 +3904,7 @@ function read_trio_map_details(map_id) {
     return state && { ...state, interruptBossTypes: stored_json(leader + ".Combat.interruptBossTypes") || state.interruptBossTypes, sessionOptions: stored_json(leader + ".Trio.sessionOptions") || state.sessionOptions };
   };
   const wolf_home = () => { const state = wolf_leader(); return state && (state.homeServer || state.serverRegion + state.serverId) || ""; };
-  const wolf_events = () => pi_monitor_settings.lone_wolf_events || ["grinch"];
+  const wolf_events = () => pi_monitor_settings.lone_wolf_events || ["grinch", "cave"];
   const wolf_tick = createWolfSchedule({
     wolf: () => pi_monitor_settings.lone_wolf || null,
     active: is_switched_on,
@@ -3915,6 +3916,7 @@ function read_trio_map_details(map_id) {
     trip: () => stored_json("cstore_droid_trio_grinch_trip_v1"),
     radar: async () => (await bossRadar()).bosses,
     realms: () => timerSnapshot(bossReports),
+    visit: () => stored_json("cstore_droid_trio_cave_visit_v1"),
     picks: wolf_events,
     swap: (kind) => swap_lone_wolf(kind, my_acc.resolve_realm("SR_" + wolf_home()) ? "SR_" + wolf_home() : undefined),
     publish: (record) => share("CaracAL.LoneWolf", record),

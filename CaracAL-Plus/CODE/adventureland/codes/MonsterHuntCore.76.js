@@ -137,8 +137,19 @@ var monsterHuntRuntime = {
     lastHuntType: null
 };
 
+var trioVisitSeen = { at: 0, on: false };
+
+/** True while the Trio only stands in for a Lone Wolf at an event. Until the event starts it farms the chosen target. */
+function trioIsVisiting() {
+    if (now() - trioVisitSeen.at < 3000) return trioVisitSeen.on;
+    var record = null;
+    try { record = JSON.parse(window.localStorage.getItem("CaracAL.LoneWolf") || "null"); } catch (_) { }
+    trioVisitSeen = { at: now(), on: !!(record && record.name && record.event) };
+    return trioVisitSeen.on;
+}
+
 function monsterHuntEnabled() {
-    return CONFIG.monsterHuntsEnabled !== false;
+    return CONFIG.monsterHuntsEnabled !== false && !trioIsVisiting();
 }
 
 function monsterHuntMaxMs() {

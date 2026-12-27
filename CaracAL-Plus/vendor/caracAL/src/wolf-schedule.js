@@ -2,26 +2,30 @@
 
 const MINUTE = 60000;
 const EVENTS = { grinch: "Grinch", snowman: "Snowman", rudolph: "Rudolph", icegolem: "Ice Golem", franky: "Franky", crabxx: "Giga Crab",
-  witchcipher: "Witch's Cipher", goobrawl: "Goo Brawl", abtesting: "A/B Testing",
+  cave: "Cave of Many Dreams", witchcipher: "Witch's Cipher", goobrawl: "Goo Brawl", abtesting: "A/B Testing",
   wabbit: "Wabbit", pinkgoo: "Love Goo", mrpumpkin: "Mr. Pumpkin", mrgreen: "Mr. Green", slenderman: "Slenderman", dragold: "Dragold", tiger: "Tiger" };
 const SEASONAL = ["wabbit", "pinkgoo", "mrpumpkin", "mrgreen", "slenderman", "dragold", "tiger"];
 const JOINED = ["snowman", "rudolph", "wabbit", "pinkgoo", "goobrawl", "abtesting"];
-const LEAD = { grinch: 20 * MINUTE };
+const LEAD = { grinch: 20 * MINUTE, cave: 0 };
 const LEAD_HOME = 6 * MINUTE;
-const STAY = { grinch: 35 * MINUTE };
+const STAY = { grinch: 35 * MINUTE, cave: 30 * MINUTE };
+const CAVE_BEFORE_GRINCH = 45 * MINUTE;
+const RAIDS = ["franky", "icegolem", "crabxx"];
+const DAY = 24 * 60 * MINUTE;
 const STAY_HOME = 16 * MINUTE;
 const FIGHT = 6 * MINUTE;
 const JOIN_LIMIT = 90000;
 const LONGEST = 45 * MINUTE;
 const SHORTEST = 3 * MINUTE;
 
-const lead = (kind) => LEAD[kind] || LEAD_HOME;
+const lead = (kind) => LEAD[kind] ?? LEAD_HOME;
 const stay = (kind) => STAY[kind] || STAY_HOME;
 
 /** Whether the Trio goes to this event by its own settings: a swap for one it ignores would only cost the bonus. */
 function hunts(kind, leader) {
   const options = leader?.sessionOptions || {}, ticked = leader?.interruptBossTypes || {};
   if (kind === "grinch") return ticked.grinch === true;
+  if (kind === "cave") return options.dailyCave !== false;
   if (options.joinLiveEvents === false) return false;
   if (kind === "witchcipher") return options.witchCipher !== false;
   return JOINED.includes(kind) || ticked[kind] === true;
@@ -33,8 +37,27 @@ function noteGrinches(known, rows, now) {
   for (const [realm, at] of known) if (at < now - FIGHT) known.delete(realm);
 }
 
+/**
+ * When the Trio can start its daily cave run: once the visit is open, but not around the nightly bosses, and not when the Grinch
+ * would come in the middle of it. The same rules as `caveNotNow` in the scripts, so nobody is swapped in only to wait.
+ */
+function caveStart({ visit, known, leader, home, now }) {
+  if (!(visit?.resets > 0)) return null;
+  const late = Math.max(0, Math.floor((now - visit.resets) / DAY) + 1), ticked = leader?.interruptBossTypes || {};
+  const offset = /^US/.test(home) ? -5 : /^EU/.test(home) ? 1 : 7, grinches = ticked.grinch ? [...known.values()].sort((left, right) => left - right) : [];
+  let at = visit.available || late > 0 ? now : visit.resets;
+  for (let tries = 0; tries < 20; tries += 1) {
+    const hour = ((at / 3600000 + offset) % 24 + 24) % 24, before = at;
+    if (RAIDS.some((type) => ticked[type]) && (hour >= 22.4 || hour < 0.5)) at += Math.ceil(((24.5 - hour) % 24) * 60) * MINUTE;
+    const grinch = grinches.find((time) => time > at - FIGHT && time - at <= CAVE_BEFORE_GRINCH);
+    if (grinch) at = grinch + 2 * FIGHT;
+    if (at === before) return at;
+  }
+  return null;
+}
+
 /** The next time of every kind, the soonest first. What is running counts as due now. */
-function upcoming({ rows = [], known = new Map(), realms = [], home, leader, now }) {
+function upcoming({ rows = [], known = new Map(), realms = [], home, leader, visit, now }) {
   const found = new Map(), add = (kind, at, place) => { if (EVENTS[kind] && !(found.get(kind)?.at <= at)) found.set(kind, { kind, at, place }); };
   const options = leader?.sessionOptions || {}, far = options.grinchHop !== false;
   const allowed = (realm) => realm === home || far && (options.bossPvpServers === true || !/PVP$/i.test(realm));
@@ -49,15 +72,17 @@ function upcoming({ rows = [], known = new Map(), realms = [], home, leader, now
     if (!entry.live) add(entry.event, Math.max(entry.at, now), home);
     else if (entry.event !== "abtesting" || now - entry.at < JOIN_LIMIT) add(entry.event, now, home);
   }
+  const cave = caveStart({ visit, known: new Map([...known].filter(([realm]) => allowed(realm))), leader, home, now });
+  if (cave !== null) add("cave", cave, visit.home || home);
   return [...found.values()].sort((left, right) => left.at - right.at);
 }
 
 /**
  * Brings the Trio in for the ticked events while one fighter plays as a Lone Wolf, and lets him go on when they are over.
- * `ports`: wolf() {name, event}, active(name), held(), leader(), states(), home(), trip(), radar(), realms(), picks(), swap(kind or null), publish(record), log(text).
+ * `ports`: wolf() {name, event}, active(name), held(), leader(), states(), home(), trip(), radar(), realms(), visit(), picks(), swap(kind or null), publish(record), log(text).
  */
 function createWolfSchedule(ports, clock = Date.now) {
-  const known = new Map(), skipped = new Map();
+  const known = new Map(), skipped = new Map(), waiting = new Map();
   let busy = false, shown = "", note = "";
 
   function record(next, now) {
@@ -80,8 +105,13 @@ function createWolfSchedule(ports, clock = Date.now) {
     const now = clock(), wolf = ports.wolf(), leader = ports.leader(), picks = ports.picks();
     const rows = await ports.radar().catch(() => []);
     noteGrinches(known, rows, now);
-    const next = upcoming({ rows, known, realms: ports.realms(), home: ports.home(), leader, now });
+    const next = upcoming({ rows, known, realms: ports.realms(), home: ports.home(), leader, visit: ports.visit?.(), now });
     for (const [kind, until] of skipped) if (until < now) skipped.delete(kind);
+    for (const { kind, at } of next) {
+      if (!wolf?.event || at > now) waiting.delete(kind);
+      else if (!waiting.has(kind)) waiting.set(kind, now);
+      else if (kind !== "grinch" && now - waiting.get(kind) > 60 * MINUTE) skipped.set(kind, now + 60 * MINUTE);
+    }
     const wanted = next.filter(({ kind }) => picks.includes(kind) && hunts(kind, leader) && !skipped.has(kind));
     let swap;
     note = "";

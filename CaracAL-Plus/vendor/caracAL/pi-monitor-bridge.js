@@ -8172,7 +8172,7 @@
     document.body.appendChild(panel);
     panel.focus();
 
-    let data = [], received = 0, clocks = [], loading = false, reported = [], reportedAt = 0, reportedOffset = 0;
+    let data = [], received = 0, clocks = [], loading = false, realmPicked = false, reported = [], reportedAt = 0, reportedOffset = 0;
     scaleWithWidth(panel);
     const fit = floatingWindow(panel, header, "caracal-window-timers");
 
@@ -8266,19 +8266,21 @@
         }
         received = performance.now();
         data = payload.realms.concat(reportedRealms(reported, payload.realms.map(r => r.realm), Date.now() + reportedOffset));
-        const selected = realms.value;
+        const playing = timerSnapshots(), viewed = playing.find((snap) => snap.name === operationsLiveSelectedChar);
+        const here = String((viewed && !/merchant/i.test(viewed.role || "") ? viewed : playing.find((snap) => !/merchant/i.test(snap.role || "")) || playing[0])?.server || "").replace(/\s+/g, "");
+        const selected = realmPicked ? realms.value : here || realms.value;
         const names = data.map(r => r.realm).sort();
         if (names.join() !== Array.from(realms.options, o => o.value).join()) {
           realms.replaceChildren(...names.map(name => new Option(name, name)));
-          if (names.includes(selected)) realms.value = selected;
         }
+        if (names.includes(selected) && realms.value !== selected) realms.value = selected;
         realms.hidden = !names.length;
         render();
       } catch {
         foot.textContent = "Schedule unavailable · Retrying…";
       } finally { loading = false; }
     }
-    realms.onchange = render;
+    realms.onchange = () => { realmPicked = true; render(); };
     const tick = setInterval(update, 500), poll = setInterval(refresh, 5000);
     const escape = e => { if (e.key === "Escape") close.click(); };
     window.addEventListener("resize", fit);
@@ -8292,6 +8294,12 @@
       panel.remove();
     };
     refresh();
+  }
+
+  /** The characters as they were last read, in every layout. */
+  function timerSnapshots() {
+    const shown = document.getElementById(OPERATIONS_DASHBOARD_ID)?._caracalSnapshots;
+    return shown?.length ? shown : Array.from(document.querySelectorAll(".botUIContainer > .box")).map(operationsSnapshot).filter(Boolean);
   }
 
   /** [label, icon, title, handler, tone] */
