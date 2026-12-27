@@ -575,11 +575,16 @@ function trioJoinWalkingLeg(leader, plot) {
 /** Pause only at a leg boundary, with a fixed deadline even if a teammate stops responding. */
 function trioWaitAtTurn(step, flags) {
     if (!step || character.targets || character.cave || character.rip || step.town ||
-        typeof teamState === "undefined" || typeof TEAM === "undefined" || TEAM.length < 2 ||
-        (!step.transport && typeof bossInterruptState !== "undefined" && bossInterruptState)) return false;
+        typeof teamState === "undefined" || typeof TEAM === "undefined" || TEAM.length < 2) return false;
     var time = now();
+    var boss = typeof bossInterruptState !== "undefined" && bossInterruptState;
+    var captain = typeof CONFIG !== "undefined" && teamState[CONFIG.leader];
+    if (captain && !(Math.abs(time - captain.updatedAt) <= 2500)) captain = null;
+    var bossWalk = !step.transport && (boss || captain?.bossInterruptActive);
+    if (bossWalk && (!flags.trioPace || character.target || captain?.targetLive || typeof smart === "undefined" ||
+        (smart.map === character.map && Math.hypot(smart.x - character.x, smart.y - character.y) <= 180))) return false;
     var crossing = step.transport && !step.leave && step.map && step.map !== character.map && !/^zone_/.test(step.map);
-    if (crossing && typeof freshTeamStates === "function" && (!flags.trioRefreshAt || time - flags.trioRefreshAt >= 300)) {
+    if ((crossing || bossWalk) && typeof freshTeamStates === "function" && (!flags.trioRefreshAt || time - flags.trioRefreshAt >= 300)) {
         flags.trioRefreshAt = time;
         freshTeamStates();
     }
@@ -605,7 +610,7 @@ function trioWaitAtTurn(step, flags) {
     for (var name of TEAM) {
         var state = teamState[name];
         if (name === character.name || !state || state.rip || state.hp === 0 || state.scriptPaused ||
-            (!crossing && state.selectedMonster && typeof selectedMonster !== "undefined" && state.selectedMonster !== selectedMonster) ||
+            (!crossing && !bossWalk && state.selectedMonster && typeof selectedMonster !== "undefined" && state.selectedMonster !== selectedMonster) ||
             state.resting || !state.updatedAt || Math.abs(time - state.updatedAt) > 2500 ||
             (typeof server !== "undefined" && (state.serverRegion !== server.region || state.serverId !== server.id))) continue;
         if (state.map !== character.map || state.instance !== character.in) {
@@ -618,7 +623,7 @@ function trioWaitAtTurn(step, flags) {
             flags.trioDoorHoldAt = time;
             return true;
         }
-        if (!(gap > 110) || gap > 550 || mate.rip || crossing) continue;
+        if (!(gap > 110) || !Number.isFinite(gap) || (gap > 550 && !bossWalk) || mate.rip || crossing) continue;
         if (step.transport || (step.x - character.x) * (mate.x - character.x) +
             (step.y - character.y) * (mate.y - character.y) < 0) return true;
     }
