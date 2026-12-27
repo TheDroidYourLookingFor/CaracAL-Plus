@@ -79,15 +79,32 @@ function upcoming({ rows = [], known = new Map(), realms = [], home, leader, vis
 
 /**
  * Brings the Trio in for the ticked events while one fighter plays as a Lone Wolf, and lets him go on when they are over.
- * `ports`: wolf() {name, event}, active(name), held(), leader(), states(), home(), trip(), radar(), realms(), visit(), picks(), swap(kind or null), publish(record), log(text).
+ * `ports`: wolf() {name, event}, active(name), held(), leader(), states(), home(), trip(), radar(), realms(), visit(), picks(), swap(kind or null), publish(record), log(text),
+ * missing() the characters that should be in the game and are not, history() what was logged before a restart.
  */
 function createWolfSchedule(ports, clock = Date.now) {
   const known = new Map(), skipped = new Map(), waiting = new Map();
-  let busy = false, shown = "", note = "";
+  const started = clock();
+  let busy = false, shown = "", note = "", noted = "", arriving = null;
+  const history = [...(ports.history?.() || [])].slice(0, 40);
+
+  /** Keeps what happened for the guide, the newest first. */
+  function remember(text, now) {
+    history.unshift({ at: now, text });
+    history.length = Math.min(history.length, 40);
+  }
+
+  /** Follows a swap until everybody it calls is in the game, and says so when somebody is missing for long. */
+  function followArrival(now) {
+    if (!arriving) return;
+    const missing = ports.missing?.() || [];
+    if (!missing.length) { remember("Everybody who should play is in the game", now); arriving = null; }
+    else if (!arriving.late && now - arriving.at > 2 * MINUTE) { arriving.late = true; remember(`${missing.join(", ")} still not in the game after 2 minutes`, now); }
+  }
 
   function record(next, now) {
     const wolf = ports.wolf(), leader = ports.leader(), picks = ports.picks(), times = Object.fromEntries(next.map((entry) => [entry.kind, entry]));
-    return { name: wolf?.name || null, event: wolf?.event?.kind || null, ...ports.roles?.(), note, lead: LEAD_HOME / MINUTE, grinchLead: LEAD.grinch / MINUTE,
+    return { name: wolf?.name || null, event: wolf?.event?.kind || null, ...ports.roles?.(), note, since: Math.max(started, wolf?.event?.since || history.find((entry) => entry.back)?.at || 0), log: history.map(({ at, text }) => ({ at, text })), lead: LEAD_HOME / MINUTE, grinchLead: LEAD.grinch / MINUTE,
       events: Object.entries(EVENTS).filter(([kind]) => !SEASONAL.includes(kind) || times[kind]).map(([kind, name]) => ({ kind, name, on: picks.includes(kind),
         hunted: hunts(kind, leader), at: times[kind] ? times[kind].at <= now ? 0 : Math.round(times[kind].at / 10000) * 10000 : null, place: times[kind]?.place || null })) };
   }
@@ -130,8 +147,22 @@ function createWolfSchedule(ports, clock = Date.now) {
     }
     if (swap !== undefined) {
       ports.log(swap ? `Lone Wolf: the Trio comes in for ${EVENTS[swap]}` : `Lone Wolf: ${wolf.name} goes on alone`);
-      await ports.swap(swap);
+      try {
+        const done = await ports.swap(swap);
+        if (done !== false) {
+          remember(swap ? `Swap: ${wolf.name} logs out, the Trio logs in for ${EVENTS[swap]}` : `Swap: the Trio logs out, ${wolf.name} logs in and goes on alone`, now);
+          if (!swap) history[0].back = true;
+          arriving = { at: clock() };
+        }
+      } catch (error) {
+        remember(`The swap failed: ${error.message}. Trying again.`, now);
+        throw error;
+      }
     }
+    followArrival(clock());
+    const trouble = /paused|nobody/.test(note) ? note : "";
+    if (trouble && trouble !== noted) remember(trouble, now);
+    noted = trouble;
     const seen = record(next, now), text = JSON.stringify(seen);
     if (text !== shown) { shown = text; ports.publish(seen); }
   }

@@ -4094,6 +4094,8 @@ function read_trio_map_details(map_id) {
     swap: (kind) => swap_lone_wolf(kind, my_acc.resolve_realm("SR_" + wolf_home()) ? "SR_" + wolf_home() : undefined),
     publish: (record) => share("CaracAL.LoneWolf", record),
     log: (text) => console.log(text),
+    missing: () => { const wolf = pi_monitor_settings.lone_wolf; return !wolf ? [] : (wolf.event ? wolf_crew(wolf) : [wolf.name]).filter((name) => !character_manage[name]?.connected); },
+    history: () => stored_json("CaracAL.LoneWolf")?.log,
   });
   const run_wolf_tick = () => wolf_tick().catch((error) => console.error("Lone Wolf schedule failed", error));
   setInterval(run_wolf_tick, 10000).unref();

@@ -370,7 +370,9 @@
     });
     const edit = make("button", { type: "button", class: "plan-edit", title: "Choose who the Trio is and who the Lone Wolf is", text: "Edit team" });
     edit.addEventListener("click", () => window.caracalTeamRoles?.(dashboardWindowZIndex));
-    bar.append(edit);
+    const guide = make("button", { type: "button", class: "plan-edit plan-guide", title: "Who is logged in, what happens now and what comes next", text: "Guide", "data-visitor-may": "" });
+    guide.addEventListener("click", () => window.caracalLoneWolf?.(dashboardWindowZIndex));
+    bar.append(guide, edit);
     return bar;
   }
   const TRIO_RUNTIME_KEY = MERCHANT_NAME + ".TrioRuntime.runtime";

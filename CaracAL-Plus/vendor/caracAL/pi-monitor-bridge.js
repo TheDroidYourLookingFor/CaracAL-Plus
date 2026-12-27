@@ -13642,6 +13642,54 @@
 
   const wolfRecord = () => operationsStoredObject(operationsStorageSnapshot?.entries, "CaracAL.LoneWolf");
 
+  /** A time that is still to come, in words: "in 12 min", under two minutes in seconds. */
+  function wolfUntil(at, now) {
+    const left = Math.max(0, Math.round((at - now) / 1000));
+    return left < 5 ? "now" : left < 120 ? `in ${left} s` : left < 5400 ? `in ${Math.round(left / 60)} min` : `in ${Math.floor(left / 3600)} h ${Math.round(left % 3600 / 60)} min`;
+  }
+
+  /**
+   * What Lone Wolf is doing now: who should be in the game and who is, what comes next, and what is wrong. `controls` is what the
+   * server says of every character, `stateOf` what a fighter reports himself. Something counts as wrong after two minutes.
+   */
+  function wolfGuideView(record, controls, stateOf, merchant, now = Date.now()) {
+    if (!record) return { now: "The server has not reported yet. This takes a few seconds after a restart.", people: [], steps: [], wrong: [] };
+    const monster = (id) => window.G?.monsters?.[id]?.name || id, place = (realm) => String(realm || "").replace(/^(US|EU|ASIA)(?=.)/, "$1 "), clockText = (at) => liveLogClock.format(new Date(at));
+    if (!record.name) return { off: true, now: "Lone Wolf is off. Start it with 🐺 next to a fighter in Controls.", people: [], steps: [], wrong: [] };
+    const visiting = Boolean(record.event), trio = record.trio || [], settled = now - (record.since || 0) > 120000, wrong = [];
+    const due = record.events.filter((entry) => entry.on && entry.hunted && entry.at !== null).sort((left, right) => left.at - right.at);
+    const event = visiting ? due.find((entry) => entry.at <= now + (entry.kind === "grinch" ? 35 : 16) * 60000) || null : due[0] || null;
+    const person = (name, wanted, role) => {
+      const control = controls.get(name), state = stateOf(name), on = Boolean(control && !control.stopped && control.enabled !== false), old = !state || now - state.updatedAt > 120000;
+      const entry = { name, role, wanted, good: true, text: "" }, bad = (text) => { entry.good = false; entry.text = text; if (settled) { entry.bad = true; wrong.push(`${name}: ${text}`); } };
+      if (!control) entry.text = "The server has not reported on him yet";
+      else if (!wanted) { if (on && control.connected) bad("still in the game, should be logged out"); else entry.text = "Logged out, as it should be"; }
+      else if (control.paused) { entry.good = false; entry.bad = true; entry.text = "Paused. Nobody is swapped until he goes on"; wrong.push(`${name}: paused`); }
+      else if (!on) bad("not switched on, should be in the game");
+      else if (!control.connected) { if (control.ponty) entry.text = control.ponty === "home" ? "Ponty Run, on the way home" : `Ponty Run on ${place(control.realm)}`; else bad(control.switching ? `changing to ${place(control.realm)}` : "logging in"); }
+      else if (role === "merchant") entry.text = `In the game on ${place(control.realm)}${control.ponty ? ", Ponty Run" : ""}`;
+      else if (old) bad("in the game, but his script does not report");
+      else entry.text = `In the game on ${place(control.realm)}: ${state.rip ? "dead, waiting to respawn" : state.bossInterruptActive ? `at ${monster(state.bossInterruptActive)}` : /^zone_/.test(state.map || "") ? "in the cave" : `farming ${monster(state.selectedMonster || "his target")}`}`;
+      return entry;
+    };
+    const wolfPlays = visiting && trio.includes(record.name);
+    const people = [...(wolfPlays ? [] : [person(record.name, !visiting, "wolf")]), ...trio.filter((name) => visiting || name !== record.name).map((name) => person(name, visiting, "trio")), ...(merchant ? [person(merchant, true, "merchant")] : [])];
+    const arriving = people.filter((entry) => entry.wanted && entry.role !== "merchant" && !entry.good), lead = visiting && stateOf(record.leader), farm = lead ? monster(lead.selectedMonster || "its target") : "";
+    const inAt = event && event.at - (event.kind === "grinch" ? record.grinchLead : event.kind === "cave" ? 0 : record.lead) * 60000;
+    let text;
+    if (!visiting) text = arriving.length ? `${record.name} is logging in to play alone.` : `${record.name} plays alone. The Trio is logged out until the next event.`;
+    else if (arriving.length) text = `The Trio is logging in${event ? ` for ${event.name}` : ""}.`;
+    else if (!event) text = `The event is over. ${record.name} comes back in a moment.`;
+    else if (lead?.bossInterruptActive === event.kind || event.kind === "cave" && /^zone_/.test(lead?.map || "")) text = `The Trio is at ${event.name} now.`;
+    else if (event.at <= now) text = `${event.name} is up. The Trio ${event.kind === "snowman" ? `farms ${farm} until his 5-minute shield is nearly gone, then goes there` : "is about to go there"}.`;
+    else text = `The Trio waits for ${event.name}, due ${wolfUntil(event.at, now)}, and farms ${farm} until then.`;
+    const step = !visiting ? 0 : arriving.length ? 1 : event ? 2 : 3;
+    const steps = [`${record.name} farms alone`, `The Trio logs in${event ? ` for ${event.name}${visiting ? "" : `: ${inAt <= now ? "now" : `${clockText(inAt)}, ${wolfUntil(inAt, now)}`}`}` : ""}`,
+      event ? `${event.name}: ${event.at <= now ? "now" : `${clockText(event.at)}, ${wolfUntil(event.at, now)}`}${event.place ? ` on ${place(event.place)}` : ""}` : "The event", `The Trio logs out and ${record.name} comes back, unless another event is close`]
+      .map((label, index) => ({ label, current: index === step }));
+    return { now: text, people, steps, wrong, note: record.note, next: visiting ? due.filter((entry) => entry !== event).slice(0, 3) : due.slice(1, 4) };
+  }
+
   /** What Lone Wolf is doing, and the events that bring the Trio in. Visitors only look. */
   function loneWolfOpen() {
     const open = document.getElementById("caracal-lone-wolf");
@@ -13651,8 +13699,24 @@
     close.type = "button";
     close.title = "Close";
     close.addEventListener("click", () => panel.remove());
-    head.append(operationsMake("strong", "", "🐺 Lone Wolf"), close);
-    panel.append(head, body);
+    head.append(operationsMake("strong", "", "🐺 Lone Wolf Guide"), close);
+    const TABS = [["now", "What's going on"], ["log", "What happened"], ["events", "Events"]], tabBar = operationsMake("div", "clive-guide-tabs");
+    let tab = opsReadStorage("caracal-lone-wolf-tab", "now");
+    if (!TABS.some(([id]) => id === tab)) tab = "now";
+    for (const [id, label] of TABS) {
+      const button = operationsMake("button", `clive-guide-tab${id === tab ? " is-active" : ""}`, label);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        tab = id;
+        opsWriteStorage("caracal-lone-wolf-tab", id);
+        tabBar.childNodes.forEach((other) => other.classList.toggle("is-active", other === button));
+        shown = "";
+        body.scrollTop = 0;
+        fill();
+      });
+      tabBar.append(button);
+    }
+    panel.append(head, tabBar, body);
     document.body.append(panel);
     resizableWindow(panel, head, "caracal-window-lone-wolf");
     let shown = "";
@@ -13668,20 +13732,43 @@
     };
     const fill = () => {
       if (!panel.isConnected) { clearInterval(timer); return; }
-      const state = wolfRecord(), key = JSON.stringify([state, operationsViewOnly, state?.name && Math.floor(Date.now() / 10000)]);
+      const state = wolfRecord(), view = tab === "now" ? wolfGuideView(state, controlStates, (name) => operationsStoredObject(operationsStorageSnapshot?.entries, `${name}.Trio.state`), MERCHANT_NAME) : null;
+      const key = JSON.stringify([tab, view || (tab === "log" ? state?.log : state), operationsViewOnly]);
       if (key === shown) return;
       shown = key;
       const scroll = body.scrollTop, line = (text) => operationsMake("div", "clive-cave-line", text), title = (text) => operationsMake("div", "clive-ui-title", text), parts = [];
-      const label = (kind) => state.events.find((entry) => entry.kind === kind)?.name || kind;
-      if (!state) parts.push(line("The server has not reported yet. This takes a few seconds after a restart."));
-      else {
-        parts.push(line(!state.name ? "Off. Start it with 🐺 next to a fighter in Controls." : state.event ? `The Trio is in for ${label(state.event)}. ${state.name} goes on alone afterwards.` : `${state.name} is playing alone with the Merchant.`));
-        if (state.note) parts.push(line(state.note));
-        const next = state.name && !state.event && state.events.filter((entry) => entry.on && entry.hunted && entry.at !== null).sort((a, b) => a.at - b.at)[0];
-        if (next) {
-          const at = next.at - (next.kind === "grinch" ? state.grinchLead : state.lead) * 60000;
-          parts.push(line(`Next swap: ${next.name}, ${at <= Date.now() ? "now" : `at ${liveLogClock.format(new Date(at))}`}`));
+      if (view) {
+        parts.push(title(view.now));
+        if (view.people.length) {
+          const verdict = line(view.wrong.length ? `Something is wrong: ${view.wrong.join("; ")}.` : view.people.every((entry) => entry.good) ? "✔ Everybody is where he should be." : "Characters are changing over. This takes up to two minutes.");
+          verdict.style.color = view.wrong.length ? "#ff8f8f" : view.people.every((entry) => entry.good) ? "#7ee2a0" : "#ffd080";
+          parts.push(verdict);
         }
+        if (view.note) parts.push(line(view.note));
+        if (view.people.length) parts.push(title("Who plays"));
+        for (const entry of view.people) {
+          const row = operationsMake("div", `clive-hunt${entry.wanted ? " is-now" : ""}`), dot = operationsMake("span", "clive-hunt-icon", entry.bad ? "✖" : !entry.good ? "…" : entry.wanted ? "●" : "○"), text = operationsMake("small", "", entry.text);
+          Object.assign(dot.style, { display: "grid", placeItems: "center", color: entry.bad ? "#ff8f8f" : !entry.good ? "#ffd080" : entry.wanted ? "#7ee2a0" : "#7d8799" });
+          if (entry.bad) text.style.color = "#ff8f8f";
+          row.append(dot, operationsMake("b", "", entry.name), operationsMake("time", "", entry.role === "wolf" ? "Lone Wolf" : entry.role === "trio" ? "Trio" : "Merchant"), text);
+          parts.push(row);
+        }
+        if (view.steps.length) parts.push(title("How it goes on"));
+        view.steps.forEach((step, index) => {
+          const row = line(`${step.current ? "▶" : `${index + 1}.`} ${step.label}`);
+          if (step.current) Object.assign(row.style, { color: "var(--clive-accent)", fontWeight: "700" });
+          parts.push(row);
+        });
+        if (view.next?.length) parts.push(title("After that"), ...view.next.map((entry) => line(`${entry.name}: ${liveLogClock.format(new Date(entry.at || Date.now()))}${entry.place ? ` on ${entry.place.replace(/^(US|EU|ASIA)/, "$1 ")}` : ""}`)));
+      } else if (!state) parts.push(line("The server has not reported yet. This takes a few seconds after a restart."));
+      else if (tab === "log") {
+        if (!state.log?.length) parts.push(line("Nothing has happened since the guide was installed. The next swap shows up here."));
+        for (const entry of state.log || []) {
+          const row = line("");
+          row.append(operationsMake("time", "", liveLogClock.format(new Date(entry.at))), document.createTextNode(entry.text));
+          parts.push(row);
+        }
+      } else {
         parts.push(title("Bring the Trio in for"));
         for (const entry of state.events) {
           const row = operationsMake("label"), box = operationsMake("input"), when = operationsMake("small", "", !entry.hunted ? "off in Boss Radar or Trio options" : entry.at === null ? "" : entry.at === 0 ? "now" : `${new Date(entry.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}${entry.place ? ` · ${entry.place.replace(/^(US|EU|ASIA)/, "$1 ")}` : ""}`);
@@ -13704,7 +13791,12 @@
     const timer = setInterval(fill, 1000);
     fill();
   }
-  window.caracalLoneWolf = () => loneWolfOpen();
+  /** From the Hunt window it opens above that window and never closes. */
+  window.caracalLoneWolf = (above) => {
+    if (above) document.getElementById("caracal-lone-wolf")?.remove();
+    loneWolfOpen();
+    if (above > 1) document.getElementById("caracal-lone-wolf").style.zIndex = String(Number(above) + 1);
+  };
 
   /** Chooses who the Trio is and who the Lone Wolf is. One fighter can be both. */
   window.caracalTeamRoles = (above) => {
@@ -14115,7 +14207,7 @@
     return [
       ["Combat Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
         dash("trio-timeline", "Session & Loot"), dash("trio-warrior-options", "Warrior Options"), dash("trio-priest-options", "Priest Options"), dash("trio-ranger-options", "Ranger Options"), dash("trio-rogue-options", "Rogue Options"),
-        dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf", "🐺", () => window.caracalLoneWolf()], ["team-roles", "Team Roles", "👥", () => window.caracalTeamRoles()], dash("trio-log", "Trio Activity")]],
+        dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf Guide", "🐺", () => window.caracalLoneWolf()], ["team-roles", "Team Roles", "👥", () => window.caracalTeamRoles()], dash("trio-log", "Trio Activity")]],
       ["Merchant Hub", "🏪", [dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
         dash("merchant-deliver", "Deliver"), dash("merchant-config", "Merchant Settings"), ["merchant-stand", "Merchant Stand", "🛒", null], dash("merchant-server", "Switch Server"), dash("merchant-log", "Merchant Activity")]],
       ["Economy", "🪙", [["ledger", "Ledger", "📒", modal(() => { operationsLiveLedgerModalOpen = true; })], ["merchant-market", "Player Market", "🛍️", null], ["merchant-market-trends", "Market Trends", "📈", null],
@@ -16411,7 +16503,7 @@
         }
         if (groupKey === "Trio") {
           items.push({ id: "cave-guide", label: "Cave of Many Dreams guide", shortLabel: "Cave Guide", icon: "🕳️", open: () => window.caracalCaveGuide() },
-            { id: "lone-wolf", label: "Lone Wolf and its events", shortLabel: "Lone Wolf", icon: "🐺", open: () => window.caracalLoneWolf() },
+            { id: "lone-wolf", label: "Lone Wolf guide and its events", shortLabel: "Lone Wolf Guide", icon: "🐺", open: () => window.caracalLoneWolf() },
             { id: "team-roles", label: "Who the Trio is and who the Lone Wolf is", shortLabel: "Team Roles", icon: "👥", open: () => window.caracalTeamRoles() },
             { id: "hunt-guide", label: "Daisy's Monster Hunts guide", shortLabel: "Hunt Guide", icon: "📋", open: () => window.caracalHuntGuide() },
             { id: "witch-guide", label: "Witch's Cipher guide", shortLabel: "Witch Guide", icon: "🧙", open: () => witchGuideOpen(true) });
@@ -17975,7 +18067,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-173";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-174";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
