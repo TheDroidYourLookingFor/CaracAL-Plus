@@ -3359,7 +3359,7 @@
         & .pb-lv { fill: var(--pb-xp, #ffc83d); }
         & .pb-trail { fill: #fff1c9; animation: pb-trail .7s ease-out both; }
       }
-      html:not(.live-reduced) .is-selected .pb .pb-rim { filter: drop-shadow(0 0 3px var(--clive-accent-soft, #dfff4f66)); }
+      .is-selected .pb .pb-rim { filter: drop-shadow(0 0 4px var(--clive-accent)) drop-shadow(0 0 9px var(--clive-accent)); }
       @keyframes pb-trail { 35% { opacity: 1; } to { opacity: 0; } }
       html[data-caracal-live-theme="tavern"] .pb { --pb-h1: #8f2118; --pb-h2: #c8452b; --pb-h3: #e8a04a; --pb-m1: #2d4f7c; --pb-m2: #5b8fc4; }
       html[data-caracal-live-theme="cyber"] .pb { --pb-h1: #ff2a85; --pb-h2: #ff5f6d; --pb-h3: #ffb347; --pb-m1: #6a2cff; --pb-m2: #00d5ee; --pb-xp: #ff7fba; }
@@ -15614,7 +15614,7 @@
       return node;
     }
     function barTrack(fill) {
-      if (operationsLiveTheme === "zzz" || operationsLiveTheme === "night") return fill;
+      if (["zzz", "night", "command"].includes(operationsLiveTheme)) return fill;
       const track = operationsMake("div", "clive-tapered-track");
       track.appendChild(fill);
       return track;
