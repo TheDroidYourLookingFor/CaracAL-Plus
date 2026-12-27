@@ -98,8 +98,6 @@
   }
 
   let operationsLiveBankSearch = "";
-  let operationsLiveLogFilter = "All";
-  let operationsLiveLogModalOpen = false;
   let operationsLiveTrackerModalOpen = false;
   let operationsLiveTrackerBounds = (() => { try { return JSON.parse(opsReadStorage("caracal-window-tracker", "null")); } catch (_) { return null; } })();
   let operationsLiveLedgerModalOpen = false;
@@ -113,11 +111,12 @@
   const operationsLiveGear = new Map();
   let operationsLiveGearTimer = null;
   let operationsLiveControlsModalOpen = false;
+  let operationsLiveBankKind = "all";
+  let operationsLiveDiagnostics = false;
   document.addEventListener("keydown", (evt) => {
     if (evt.key === "Escape" && operationsLiveGraphPanel?.classList.contains("is-expanded")) opsLiveExpandGraphs(false);
     if (evt.key === "Escape") document.getElementById("caracal-ui-settings")?.remove();
-    if (evt.key === "Escape" && (operationsLiveLogModalOpen || operationsLiveTrackerModalOpen || operationsLiveLedgerModalOpen || operationsLiveControlsModalOpen)) {
-      operationsLiveLogModalOpen = false;
+    if (evt.key === "Escape" && (operationsLiveTrackerModalOpen || operationsLiveLedgerModalOpen || operationsLiveControlsModalOpen)) {
       operationsLiveTrackerModalOpen = false;
       operationsLiveLedgerModalOpen = false;
       operationsLiveControlsModalOpen = false;
@@ -2711,7 +2710,16 @@
         width: 22px; height: 22px;
         box-sizing: border-box;
       }
-      body.caracal-live-layout .clive-bank-actions{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px}
+      .clive-pills { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 0; }
+      .clive-pills button { width:auto; height:auto; margin:0; padding:4px 11px; border:1px solid var(--clive-border-dim); border-radius:999px; background:none; color:var(--clive-text); font:12px/1.35 system-ui,sans-serif; cursor:pointer; }
+      .clive-pills button:hover { border-color:var(--clive-accent); } .clive-pills button.is-active { border-color:var(--clive-accent); background:var(--clive-accent); color:var(--clive-accent-ink); font-weight:700; } .clive-pills i { font-style:normal; } .clive-pills > span { width:1px; height:18px; background:var(--clive-border-dim); }
+      .clive-bank-gold { padding:2px 0 5px; color:var(--clive-muted); font-size:13px; } .clive-bank-gold strong { color:var(--clive-gold); font-weight:700; } .clive-bank-full { flex:none; height:6px; overflow:hidden; border-radius:3px; background:var(--clive-border-dim); } .clive-bank-full i { display:block; height:100%; border-radius:3px; background:var(--clive-accent); }
+      .clive-kpi-title { display:flex; align-items:center; gap:8px; padding:2px 0 8px; font-size:16px; } .clive-kpis { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+      .clive-kpi { min-width:0; padding:9px 11px; border:1px solid var(--clive-border-dim); border-radius:8px; background:color-mix(in srgb,var(--clive-text) 5%,transparent); } .clive-kpi > span { display:block; color:var(--clive-muted); font-size:11px; letter-spacing:.03em; text-transform:uppercase; } .clive-kpi > strong { display:block; overflow:hidden; font:700 19px/1.3 system-ui,sans-serif; text-overflow:ellipsis; white-space:nowrap; }
+      .clive-kpi.is-gold > strong { color:var(--clive-gold); } .clive-kpi.is-xp > strong { color:var(--clive-accent); } .clive-kpi-mods { font-size:13px; } .clive-diagnostics { border:1px solid var(--clive-border-dim); border-radius:8px; background:color-mix(in srgb,var(--clive-text) 5%,transparent); } .clive-diagnostics summary { padding:9px 11px; cursor:pointer; font-size:13px; } .clive-diagnostics > div { padding:0 8px 8px; }
+      body.caracal-live-layout .clive-log-window { display:flex; flex-direction:column; width:min(640px,calc(100vw - 24px)); height:min(520px,calc(100vh - 90px)); & > .clive-search { flex:none; box-sizing:border-box; width:calc(100% - 24px); margin:10px 12px 0; } & > .clive-pills { flex:none; padding:8px 12px; } & .clive-log-lines { flex:1; min-height:0; max-height:none; overflow:auto; font:12.5px/1.6 ui-monospace,Consolas,monospace; } & .clive-log-row { display:flex; gap:7px; white-space:normal; } & .clive-log-row > span:last-child { min-width:0; overflow:visible; overflow-wrap:anywhere; white-space:normal; } }
+      body.caracal-live-layout .clive-bank-actions{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:8px;padding:8px 0;font-size:12px}
+      body.caracal-live-layout .clive-bank-actions span{grid-column:1/-1} .clive-bank-actions span:empty{display:none}
       body.caracal-live-layout .clive-bank-actions button{padding:6px 11px;border:1px solid var(--clive-accent,#d4f84a);border-radius:6px;background:none;color:var(--clive-accent,#d4f84a);font:inherit;font-weight:700;cursor:pointer}
       body.caracal-live-layout .clive-bank-actions button:hover:not(:disabled){background:var(--clive-accent,#d4f84a);color:var(--clive-accent-ink,#12150a)}
       body.caracal-live-layout .clive-party-list.is-gear-mode .clive-pcard-gear .clive-slot .caracal-ops-bank-slot-icon {
@@ -13288,6 +13296,58 @@
     return `Last ${Math.max(1, Math.round(ms / 60000))}m`;
   };
 
+  /** The whole caracAL log in a window of its own, filtered by text, kind of line and character. Newest line first. */
+  function logWindowOpen() {
+    document.getElementById("caracal-log-window")?.remove();
+    const panel = operationsMake("section", "clive-ui-settings clive-log-window");
+    panel.id = "caracal-log-window";
+    const head = operationsMake("div", "clive-ui-head"), close = operationsMake("button", "clive-ui-btn", "×"), search = operationsMake("input", "clive-search"), pills = operationsMake("div", "clive-pills"), body = operationsMake("div", "clive-ui-body clive-log-lines");
+    close.type = "button";
+    close.title = "Close";
+    close.addEventListener("click", () => panel.remove());
+    head.append(operationsMake("strong", "", "caracAL Log"), close);
+    search.type = "search";
+    search.placeholder = "Filter log text...";
+    const KINDS = { all: ["All", null], bad: ["Warn/Err", /error|fail|warn|died|death|refused|rejected|could not|cannot|timed out|disconnect|stuck/i], loot: ["Loot", /loot|\bgold\b|drop|chest|collected|picked up/i] };
+    let kind = "all", who = "", shown = "", pillsKey = "";
+    const tone = (node, name) => { node.style.color = CLASS_COLORS[String(controlStates.get(name)?.ctype || commandSnapshots().find((snap) => snap.name === name)?.role || "").toLowerCase()] || "var(--clive-accent)"; return node; };
+    const pill = (label, active, run, name) => {
+      const button = operationsMake("button", active ? "is-active" : "", label);
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(active));
+      if (name) button.prepend(tone(operationsMake("i", "", "● "), name));
+      button.addEventListener("click", () => { run(); fill(); });
+      return button;
+    };
+    const fill = () => {
+      if (!panel.isConnected) return void clearInterval(timer);
+      const names = [...new Set(operationsActivity.map((event) => event.name).filter((name) => name && name !== "Character"))].sort(), nextPills = JSON.stringify([names, kind, who]);
+      if (nextPills !== pillsKey) {
+        pillsKey = nextPills;
+        pills.replaceChildren(...Object.entries(KINDS).map(([id, [label]]) => pill(label, kind === id, () => { kind = id; })), operationsMake("span"), pill("All", !who, () => { who = ""; }), ...names.map((name) => pill(name, who === name, () => { who = name; }, name)));
+      }
+      const text = search.value.trim().toLowerCase(), wanted = KINDS[kind][1];
+      const lines = operationsActivity.filter((event) => (!who || event.name === who) && (!wanted || wanted.test(event.message)) && (!text || `${event.name} ${event.message}`.toLowerCase().includes(text))).slice(0, 500);
+      const key = JSON.stringify([kind, who, text, lines.length, lines[0]?.time?.valueOf(), lines[0]?.message, lines.at(-1)?.time?.valueOf()]);
+      if (key === shown) return;
+      const sameFilter = shown && JSON.stringify(JSON.parse(shown).slice(0, 3)) === JSON.stringify([kind, who, text]), place = body.scrollTop, tall = body.scrollHeight;
+      shown = key;
+      body.replaceChildren(...lines.map((event) => {
+        const row = operationsMake("div", "clive-log-row");
+        row.append(operationsMake("span", "clive-log-time", event.time instanceof Date ? `[${liveLogClock.format(event.time)}]` : ""), tone(operationsMake("span", "clive-log-name", `[${event.name || "caracAL"}]`), event.name), operationsMake("span", "", event.message || ""));
+        return row;
+      }));
+      if (!lines.length) body.append(operationsMake("p", "", "No lines match."));
+      body.scrollTop = !sameFilter ? 0 : place > 4 ? place + body.scrollHeight - tall : place;
+    };
+    search.addEventListener("input", fill);
+    panel.append(head, search, pills, body);
+    document.body.append(panel);
+    resizableWindow(panel, head, "caracal-window-log");
+    const timer = setInterval(fill, 1000);
+    fill();
+  }
+
   /** For the button in the Trio Hunt window. */
   window.caracalHuntGuide = (above) => {
     document.getElementById("caracal-hunt-guide")?.remove();
@@ -13771,6 +13831,9 @@
   }
 
   function alertShow(text, settings) {
+    commandHud.alerts.unshift({ at: new Date(), text });
+    commandHud.alerts.length = Math.min(commandHud.alerts.length, 50);
+    commandHud.unread += 1;
     let stack = document.getElementById("caracal-alerts-stack");
     if (!stack) {
       stack = operationsMake("div");
@@ -13866,7 +13929,7 @@
   const OPEN_WINDOWS_KEY = "CaracAL.Operations.openWindows";
   const REMEMBERED_WINDOWS = {
     "caracal-calendar": () => openEventCalendar(), "caracal-boss-timers": () => openBossTimers(), "caracal-hunt-guide": () => huntGuideOpen(),
-    "caracal-witch-guide": () => witchGuideOpen(), "caracal-cave-guide": () => caveGuideOpen(), "caracal-lone-wolf": () => loneWolfOpen(), "caracal-alerts": () => alertsOpen(),
+    "caracal-witch-guide": () => witchGuideOpen(), "caracal-cave-guide": () => caveGuideOpen(), "caracal-lone-wolf": () => loneWolfOpen(), "caracal-log-window": () => logWindowOpen(), "caracal-alerts": () => alertsOpen(),
     "caracal-ui-settings": () => liveUiSettingsOpen(), [RESOURCE_PANEL_ID]: () => openResourcePanel(), "pi-client-update-panel": () => openClientUpdateCheck(),
     [SERVER_LATENCY_PANEL_ID]: () => openServerLatencyPanel(), [SETTINGS_PANEL_ID]: () => openSettingsPanel(),
   };
@@ -13951,7 +14014,421 @@
 
   window.caracalBossTimers = () => openBossTimers();
 
-  const LIVE_THEMES = [["default", "Default", "#0e1014", "#15181d", "#dfff4f"], ["cyber", "Cyberpunk", "#13112b", "#ff2a85", "#00f0ff"], ["tavern", "Tavern Brass", "#1c1510", "#4a3420", "#c9a14a"], ["glass", "Frosted Glass", "#142030", "#48657f", "#7dd3fc"],
+  const COMMAND_PINS_KEY = "caracal-command-pins";
+  const COMMAND_MARK = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 3l9 7h8l9-7-3 14-10 12L6 17z" fill="var(--clive-accent)"/><path d="M8 15l6 2-3 3zM24 15l-6 2 3 3zM14.5 24h3L16 26z" fill="#0b1017"/></svg>';
+  const CLASS_COLORS = { warrior: "#f0803c", priest: "#4ade80", ranger: "#38bdf8", rogue: "#a78bfa", mage: "#60a5fa", paladin: "#f472b6", merchant: "#fbbf24" };
+  const commandHud = { open: false, query: "", picked: 0, pinning: false, space: "", menu: "", alerts: [], unread: 0, dockKey: "", keys: {} };
+
+  /** All windows by workspace: [name, icon, [[id, label, icon, opener]]]. A window without an opener is a script dashboard. */
+  function commandWorkspaces() {
+    const dash = (id, label) => { const known = INGAME_SCRIPT_DASHBOARDS.find((entry) => entry.id === id); return [id, label || known?.shortLabel || id, known?.icon || "▫", null]; };
+    const modal = (open) => () => { open(); operationsRequestLiveRender(); };
+    return [
+      ["Trio Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
+        dash("trio-timeline", "Session & Loot"), dash("trio-warrior-options", "Warrior Options"), dash("trio-priest-options", "Priest Options"), dash("trio-ranger-options", "Ranger Options"), dash("trio-rogue-options", "Rogue Options"),
+        dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf", "🐺", () => window.caracalLoneWolf()], dash("trio-log", "Trio Activity")]],
+      ["Merchant Hub", "🏪", [dash("merchant-dashboard", "Overview"), dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
+        dash("merchant-deliver", "Deliver"), dash("merchant-config", "Merchant Settings"), ["merchant-stand", "Merchant Stand", "🛒", null], dash("merchant-log", "Merchant Activity")]],
+      ["Economy", "🪙", [["ledger", "Ledger", "📒", modal(() => { operationsLiveLedgerModalOpen = true; })], ["merchant-market", "Player Market", "🛍️", null], ["merchant-market-trends", "Market Trends", "📈", null],
+        dash("logistics", "Bank & Logistics"), ["mail", "Mail", "✉", null]]],
+      ["World & Events", "🌍", [dash("trio-map", "World Map"), dash("trio-bosses", "Boss Radar"), ["timers", "Timers & Calendar", "◷", openBossTimers], ["tracktrix", "Tracktrix", "🐾", modal(() => { operationsLiveTrackerModalOpen = true; })],
+        dash("merchant-anniversary", "Events"), ["cave-guide", "Cave Guide", "🕳️", () => window.caracalCaveGuide()], ["hunt-guide", "Hunt Guide", "📋", () => window.caracalHuntGuide()], ["witch-guide", "Witch Guide", "🧙", () => witchGuideOpen(true)]]],
+      ["Compendium", "📚", [["bestiary", "Bestiary", "🐉", null], ["catalog", "Item Catalog", "🗃️", null], dash("gear-tiers", "Gear Tiers"), dash("drop-calculator", "Drops"), ["skills", "Skills", "✨", null]]],
+      ["System & UI", "⚙️", [["ui", "Appearance & HUD", "🎨", () => liveUiSettingsOpen()], ["alerts", "Alerts", "🔔", () => alertsOpen()], ["log", "caracAL Log", "📜", () => logWindowOpen()], dash("alts", "Characters"), ["ping", "Server & Ping", "📶", () => openServerLatencyPanel()],
+        ["resources", "Resources", "🖥️", () => openResourcePanel()], ["update", "Updates", "⬆️", () => openClientUpdateCheck()], dash("script-storage", "Script Storage"), ["settings", "CaracAL Settings", "🔧", () => openSettingsPanel()]]],
+    ];
+  }
+  const commandPanels = () => commandWorkspaces().flatMap(([space, , entries]) => entries.map(([id, label, icon, open]) => ({ id, label, icon, space, run: open || (() => operationsOpenScriptDashboard(id, label)) })));
+  function commandPins() {
+    let pins = null;
+    try { pins = JSON.parse(opsReadStorage(COMMAND_PINS_KEY, "null")); } catch (_) {}
+    return Array.isArray(pins) ? pins.slice(0, 6) : ["trio-hunt", "merchant-dashboard", "ledger", "trio-bosses", "merchant-loot"];
+  }
+  function commandPin(id) {
+    const pins = commandPins(), next = pins.includes(id) ? pins.filter((pin) => pin !== id) : [...pins, id].slice(-6);
+    opsWriteStorage(COMMAND_PINS_KEY, JSON.stringify(next));
+    commandHudRefresh();
+  }
+
+  const COMMAND_ICONS = {
+    "Trio Hub": "M9 11a3 3 0 100-6 3 3 0 000 6M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 010 6M18 14c2 1 3 3 3 6", "Merchant Hub": "M4 10v10h16V10M3 9l2-5h14l2 5c0 3-4 3-4.500 0-.5 3-4.500 3-4.500 0-.5 3-4.500 3-4.500 0C8 12 3 12 3 9M9 20v-6h6v6",
+    Economy: "M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0", "World & Events": "M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18", Compendium: "M12 6c-2-2-6-2-9-1v14c3-1 7-1 9 1 2-2 6-2 9-1V5c-3-1-7-1-9 1v14",
+    "System & UI": "M12 9a3 3 0 100 6 3 3 0 000-6M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3", "trio-hunt": "M12 5a7 7 0 100 14 7 7 0 000-14M12 2v6M12 16v6M2 12h6M16 12h6", ledger: "M6 3h13v18H6zM6 3a2 2 0 00-2 2v14a2 2 0 002 2M9 8h7M9 12h7",
+    "trio-bosses": "M5 3c0 4 2 5 3 5h8c1 0 3-1 3-5 2 5 0 8-2 9l-1 6-4 3-4-3-1-6C5 11 3 8 5 3M9 13l2 1M15 13l-2 1", "merchant-loot": "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8", "trio-map": "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15", timers: "M12 3a9 9 0 100 18 9 9 0 000-18M12 7v5l3 2",
+    "merchant-market-trends": "M3 20h18M4 15l5-5 4 3 7-8M15 5h5v5", mail: "M3 5h18v14H3zM3 6l9 7 9-7", ui: "M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M14 4v4M8 10v4M14 16v4", alerts: "M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4", ping: "M4 20v-4M9 20v-8M14 20V8M19 20V4", resources: "M3 4h18v12H3zM8 20h8M12 16v4",
+    update: "M12 16V4M7 9l5-5 5 5M4 20h16", skills: "M12 3l2 6 6 2-6 2-2 7-2-7-6-2 6-2z", bestiary: "M4 6l4 3h8l4-3-2 9-6 6-6-6zM9 13h1M14 13h1", logistics: "M3 9l9-6 9 6zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18", alts: "M12 12a4 4 0 100-8 4 4 0 000 8M4 21c0-5 4-7 8-7s8 2 8 7",
+    settings: "M14 4a5 5 0 00-6 7l-5 5 4 4 5-5a5 5 0 007-6l-3 3-3-1-1-3z", "script-storage": "M4 4h16v6H4zM4 14h16v6H4zM7 7h1M7 17h1", "merchant-ponty": "M6 8h12l1 13H5zM9 8a3 3 0 016 0", "merchant-upgrade": "M12 21V8M6 13l6-6 6 6M5 3h14", "merchant-craft": "M3 21l9-9M10 6l8 8 3-3-8-8zM10 6l3-3",
+    "trio-combat": "M4 4l12 12M20 4L8 16M4 20l4-4M20 20l-4-4M5 15l4 4M19 15l-4 4", "trio-dungeons": "M4 21V11a8 8 0 0116 0v10M9 21v-8a3 3 0 016 0v8", tracktrix: "M8 9a2 2 0 100-5 2 2 0 000 5M16 9a2 2 0 100-5 2 2 0 000 5M12 11c-3 0-6 4-5 7 1 2 3 1 5 1s4 1 5-1c1-3-2-7-5-7", "merchant-anniversary": "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4",
+    menu: "M4 6h16M4 12h16M4 18h16", search: "M10 4a6 6 0 100 12 6 6 0 000-12M15 15l5 5", grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", list: "M5 6h14M5 12h14M5 18h14M2 6h0M2 12h0M2 18h0",
+  };
+  function commandIcon(id, space) {
+    const known = COMMAND_ICONS[id] || (id === "merchant-dashboard" || /^merchant-(stand|market)$/.test(id) ? COMMAND_ICONS["Merchant Hub"] : /-options$/.test(id) || id === "merchant-config" ? COMMAND_ICONS.ui : /^trio-/.test(id) ? COMMAND_ICONS["Trio Hub"] : /^who-/.test(id) ? COMMAND_ICONS.alts : COMMAND_ICONS[space] || COMMAND_ICONS.list);
+    const node = operationsMake("span", "cmd-icon");
+    node.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${known}"/></svg>`;
+    return node;
+  }
+  const COMMAND_PIN_LABELS = { "merchant-dashboard": "Merchant", "trio-bosses": "Bosses", "merchant-loot": "Loot", "merchant-market": "Market", "trio-map": "Map", timers: "Timers" };
+
+  /** What can be done from the search besides opening something. */
+  function commandActions(snapshots) {
+    if (operationsViewOnly) return [];
+    const merchant = async (action, label) => {
+      try {
+        const response = await fetch(`/pi-merchant/${encodeURIComponent(MERCHANT_NAME)}/action`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, payload: {} }), cache: "no-store" });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) throw new Error(result.error || "The Merchant did not accept it");
+        showDashboardNotice(`${label}: sent to the Merchant.`);
+      } catch (error) { showDashboardNotice(`${label}: ${error.message}`, true); }
+    };
+    const each = async (action, question) => {
+      if (question && !window.confirm(question)) return;
+      for (const { name } of snapshots) {
+        const state = controlStates.get(name), off = Boolean(state?.paused || state?.stopped);
+        if (action === "pause" ? !off : Boolean(state?.paused)) await characterControlRequest(name, action).catch((error) => showDashboardNotice(error.message, true));
+      }
+      await refreshCharacterControls();
+    };
+    return [
+      ...[["bank", "Bank now"], ["courier", "Send the courier"], ["ponty", "Ponty sweep"], ["patrol", "Start the luck patrol"]].map(([action, label]) => ({ id: "do-" + action, label, icon: "⚡", space: "Merchant action", run: () => void merchant(action, label) })),
+      { id: "do-pause", label: "Pause all characters", icon: "⏸", space: "Action", run: () => void each("pause", "Pause every character? Nobody hunts or follows events until you resume them.") },
+      { id: "do-resume", label: "Resume all paused characters", icon: "▶", space: "Action", run: () => void each("resume") },
+      { id: "do-server", label: "Switch server", icon: "🌐", space: "Action", run: () => openServerLatencyPanel() },
+    ];
+  }
+
+  /** Best matches first: the start of the name, the start of a word, somewhere inside, then the letters in order. */
+  function commandSearch(query, entries) {
+    const wanted = query.trim().toLowerCase();
+    if (!wanted) return [];
+    return entries.map((entry) => {
+      const label = entry.label.toLowerCase(), text = `${label} ${String(entry.space || "").toLowerCase()}`;
+      let at = 0;
+      for (const letter of label) if (letter === wanted[at]) at++;
+      const score = label.startsWith(wanted) ? 0 : label.split(/[^a-z0-9]+/).some((word) => word.startsWith(wanted)) ? 1 : text.includes(wanted) ? 2 : wanted.length > 2 && at === wanted.length ? 3 : 9;
+      return { entry, score };
+    }).filter(({ score }) => score < 9).sort((a, b) => a.score - b.score || a.entry.label.localeCompare(b.entry.label)).slice(0, 12).map(({ entry }) => entry);
+  }
+
+  function commandStyle() {
+    if (document.getElementById("caracal-command-style")) return;
+    const sheet = operationsMake("style");
+    sheet.id = "caracal-command-style";
+    sheet.textContent = `
+      html[data-caracal-live-theme="command"] { --clive-accent:#c9f24b; --clive-accent-ink:#0d1208; --clive-accent-soft:rgba(201,242,75,.14); --clive-bg:#0a0e15; --clive-window:#121924; --clive-window-2:#192231;
+        --clive-panel:rgba(15,21,31,.96); --clive-float:rgba(15,21,31,.9); --clive-border:rgba(148,163,196,.26); --clive-border-dim:rgba(148,163,196,.16); --clive-text:#e8edf6; --clive-muted:#93a0b6; --clive-gold:#f0c766; --clive-radius:10px; }
+      html[data-caracal-live-theme="command"] body.caracal-live-layout {
+        & .clive-bottom-bar { display:none; }
+        & .clive-left-stack { bottom:72px; } &.caracal-drawer-open .clive-left-stack { left:440px; width:min(620px,calc(100vw - 800px)); } & .clive-right { bottom:70px; }
+        & .clive-right > .clive-panel:not(.is-expanded) { background:var(--clive-float); border:1px solid var(--clive-border); border-radius:12px; overflow:hidden; }
+        & .clive-ui-settings { background:var(--clive-panel); border:1px solid var(--clive-border); border-radius:12px; color:var(--clive-text); } & .clive-ui-head { border-color:var(--clive-border-dim); } & .clive-ui-head strong { color:var(--clive-text); }
+        & .clive-search { border-radius:8px; border-color:var(--clive-border); background-color:var(--clive-window); } & .clive-stat { border-radius:7px; background:var(--clive-window-2); }
+        & .clive-right .clive-tab, & .clive-right .clive-panel-title { font:600 13px/1.3 system-ui,sans-serif; text-transform:none; letter-spacing:0; font-variant-caps:normal; }
+        & .clive-right .clive-tab.is-active { background:none; color:var(--clive-accent); clip-path:none; box-shadow:inset 0 -2px var(--clive-accent); }
+        & .clive-slot { border-radius:6px; } & .clive-pcard-top, & .clive-party-card:hover .clive-pcard-top { transform:none; }
+        & .clive-skew-bar { transform:none; border-radius:4px; clip-path:none; } & .clive-pcard-meta { color:var(--clive-gold); }
+        &.caracal-live-client #caracal-live-clients { bottom:66px; }
+      }
+      #caracal-command-dock, #caracal-command-drawer { display:none; box-sizing:border-box; position:fixed; color:var(--clive-text); font:13.5px/1.35 system-ui,"Segoe UI",sans-serif; }
+      html[data-caracal-live-theme="command"] body.caracal-live-layout { & #caracal-command-dock { display:flex; } & #caracal-command-drawer.is-open { display:flex; } }
+      #caracal-command-dock *, #caracal-command-drawer * { box-sizing:border-box; }
+      #caracal-command-dock :is(button,input), #caracal-command-drawer :is(button,input) { width:auto; height:auto; min-width:0; min-height:0; margin:0; font:inherit; color:inherit; text-transform:none; letter-spacing:0; }
+      #caracal-command-dock button, #caracal-command-drawer button { cursor:pointer; } #caracal-command-drawer button:disabled { opacity:.42; cursor:not-allowed; }
+      #caracal-command-dock :focus-visible, #caracal-command-drawer :focus-visible { outline:2px solid var(--clive-accent); outline-offset:1px; }
+      #caracal-command-dock { z-index:2147483644; left:12px; right:12px; bottom:12px; height:48px; align-items:center; gap:8px; padding:0 12px; background:var(--clive-panel); border:1px solid var(--clive-border); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.5);
+        & > div { display:flex; align-items:center; gap:8px; min-width:0; } & .hud-left { flex:1 0 auto; } & .hud-right { flex:1 1 0; } & .hud-right { justify-content:flex-end; }
+        & button { display:inline-flex; flex:none; align-items:center; gap:7px; height:32px; padding:0 12px; border:1px solid var(--clive-border); border-radius:8px; background:var(--clive-window-2); white-space:nowrap; }
+        & button:hover { border-color:var(--clive-accent); } & .hud-bare { border-color:transparent; background:none; padding:0 8px; font-size:16px; } & .hud-main { border-color:transparent; background:var(--clive-accent); color:var(--clive-accent-ink); font-weight:700; }
+        & kbd { padding:1px 6px; border-radius:5px; background:rgba(148,163,196,.18); color:var(--clive-muted); font:11px/1.5 system-ui; } & .hud-line { width:1px; height:20px; background:var(--clive-border); }
+        & .hud-tele { display:flex; align-items:center; gap:8px; height:32px; padding:0 14px; border:1px solid var(--clive-border); border-radius:8px; background:var(--clive-window); color:var(--clive-accent); font:12.5px/1 ui-monospace,Consolas,monospace; white-space:nowrap; overflow:hidden; min-width:0; max-width:30vw; }
+        & .hud-tele span:last-child { overflow:hidden; text-overflow:ellipsis; } & .hud-chips { overflow-x:auto; scrollbar-width:none; } & .hud-chips button { max-width:170px; } & .hud-chips button > span { overflow:hidden; text-overflow:ellipsis; } & .hud-chips button.is-min { opacity:.55; border-style:dashed; }
+        & .hud-bell { position:relative; } & .hud-bell b { position:absolute; top:0; right:0; min-width:16px; padding:0 4px; border-radius:8px; background:#f4511e; color:#fff; font:700 10px/16px system-ui; } & .hud-user { border-radius:50%; width:32px; padding:0; justify-content:center; font-weight:700; } }
+      .hud-pop { position:absolute; right:12px; bottom:56px; display:grid; gap:4px; width:min(320px,calc(100vw - 40px)); max-height:50vh; overflow:auto; padding:10px; border:1px solid var(--clive-border); border-radius:10px; background:var(--clive-window); box-shadow:0 12px 34px rgba(0,0,0,.6);
+        & button { width:100%; justify-content:flex-start; } & small { color:var(--clive-muted); } & p { margin:0; padding:7px 4px; border-bottom:1px solid var(--clive-border-dim); } }
+      #caracal-command-drawer { z-index:2147483645; left:12px; top:12px; bottom:72px; width:min(416px,calc(100vw - 24px)); flex-direction:column; background:var(--clive-panel); border:1px solid var(--clive-border); border-radius:14px; box-shadow:0 14px 50px rgba(0,0,0,.6); overflow:hidden;
+        & .cd-head { display:flex; align-items:center; gap:12px; padding:14px 18px; border-bottom:1px solid var(--clive-border-dim); } & .cd-mark { width:38px; height:38px; padding:6px; border:1px solid var(--clive-border); border-radius:9px; background:var(--clive-window-2); } & .cd-mark svg { display:block; }
+        & .cd-head strong { display:block; font-size:16px; } & .cd-head small { color:var(--clive-muted); } & .cd-head button { margin-left:auto; border:0; background:none; font-size:18px; padding:4px 8px; }
+        & .cd-find { position:relative; padding:14px 18px; border-bottom:1px solid var(--clive-border-dim); } & .cd-find input { width:100%; height:36px; padding:0 66px 0 34px; border:1px solid var(--clive-border); border-radius:8px; background:var(--clive-window); color:var(--clive-text); }
+        & .cd-find .cmd-icon { position:absolute; left:28px; top:24px; } & .cd-find kbd { position:absolute; right:26px; top:22px; padding:1px 7px; border-radius:5px; background:rgba(148,163,196,.18); color:var(--clive-muted); font:11px/1.6 system-ui; }
+        & .cd-body { flex:1; overflow:auto; padding:6px 18px 18px; } & h4 { display:flex; justify-content:space-between; margin:14px 0 8px; color:var(--clive-muted); font:600 11.5px/1.3 system-ui; letter-spacing:.05em; text-transform:uppercase; } & h4 .cd-tile { height:22px; padding:0 8px; font-size:11px; text-transform:none; }
+        & .cd-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; } & .cd-grid.two { grid-template-columns:repeat(2,minmax(0,1fr)); }
+        & .cd-tile { display:flex; align-items:center; gap:8px; height:32px; padding:0 10px; overflow:hidden; border:1px solid var(--clive-border); border-radius:8px; background:var(--clive-window-2); text-align:left; } & .cd-tile span:nth-child(2) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+        & .cd-tile:hover, & .cd-tile.is-on { border-color:var(--clive-accent); } & .cd-tile.is-add { justify-content:center; border-style:dashed; background:none; color:var(--clive-muted); } & .cd-tile small { color:var(--clive-muted); }
+        & .cd-inside { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:8px; border-radius:8px; background:rgba(148,163,196,.08); }
+        & .cd-row { position:relative; display:grid; grid-template-columns:auto 4px minmax(0,1fr) auto; align-items:center; gap:8px; min-height:52px; margin-bottom:7px; padding:6px 6px 6px 8px; border:1px solid var(--clive-border); border-radius:9px; background:var(--clive-window-2); touch-action:pan-y; } & .cd-row.is-dragged { opacity:.55; border-color:var(--clive-accent); }
+        & .cd-row > i { height:32px; border-radius:3px; background:var(--tone); } & .clive-row-grip { cursor:grab; color:var(--clive-muted); } & .cd-name { display:flex; align-items:center; gap:5px; min-width:0; } & .cd-name strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        & .cd-name em { padding:0 4px; font-style:normal; border-radius:5px; background:color-mix(in srgb,var(--tone) 22%,transparent); color:var(--tone); font:600 11px/1.6 system-ui; white-space:nowrap; } & .cd-state { display:block; overflow:hidden; color:var(--clive-muted); font-size:12px; text-overflow:ellipsis; white-space:nowrap; } & .cd-state::before { content:"●"; margin-right:5px; color:var(--dot); font-size:9px; }
+        & .cd-keys { display:flex; gap:4px; } & .cd-keys button { height:28px; padding:0 7px; border:1px solid var(--clive-border); border-radius:7px; background:var(--clive-window); font-size:12px; } & .cd-keys button:hover:not(:disabled) { border-color:var(--clive-accent); } & .cd-keys .cd-more { padding:0 5px; border-color:transparent; background:none; font-size:16px; }
+        & .cd-menu { position:absolute; z-index:2; right:8px; top:44px; display:grid; min-width:190px; padding:5px; border:1px solid var(--clive-border); border-radius:9px; background:var(--clive-window); box-shadow:0 10px 30px rgba(0,0,0,.6); } & .cd-menu button { padding:7px 10px; border:0; border-radius:6px; background:none; text-align:left; } & .cd-menu button:hover:not(:disabled) { background:var(--clive-window-2); } & .cd-menu .is-bad { margin-top:4px; border-top:1px solid var(--clive-border); border-radius:0 0 6px 6px; color:#f87171; }
+        & .cd-note { margin:10px 0 0; padding:8px 10px; border:1px solid var(--clive-border); border-radius:8px; color:var(--clive-gold); } & .cd-found .cd-tile { width:100%; height:38px; margin-bottom:5px; } }
+      .cmd-icon { flex:none; display:inline-flex; color:var(--clive-muted); } .cmd-icon svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } button:hover > .cmd-icon { color:var(--clive-accent); } #caracal-command-dock .hud-bare .cmd-icon svg { width:19px; height:19px; }
+      .caracal-minimized { display:none !important; }
+      @media (max-width:1100px) { #caracal-command-dock :is(.hud-pin,.hud-line) { display:none; } }
+      @media (max-width:780px) { #caracal-command-dock :is(kbd,.hud-chips,.hud-arrange) { display:none; } #caracal-command-dock .hud-left { flex:0 0 auto; } #caracal-command-dock .hud-tele { flex:1; } }`;
+    document.head.append(sheet);
+  }
+
+  /** The windows that are open, for the task bar. */
+  function commandWindows() {
+    const panels = commandPanels();
+    return Array.from(document.body.children).filter((panel) => panel.classList.contains("pi-script-dashboard-window") || Object.hasOwn(REMEMBERED_WINDOWS, panel.id)).map((panel) => {
+      const id = panel.dataset.piDashboardId, known = panels.find((entry) => entry.id === id);
+      return { panel, label: known?.label || panel.querySelector(".pi-title, strong, h2, .clive-panel-title")?.textContent?.trim() || "Window", id: known?.id || "", space: known?.space };
+    });
+  }
+  function commandRaise(panel) {
+    panel.classList.remove("caracal-minimized");
+    panel.dispatchEvent(new MouseEvent("mousedown", { bubbles: false }));
+  }
+  /** Next to each other in rows, as many as fit between the left edge and the side panel, the rest behind them. */
+  function commandArrange() {
+    let x = 16, y = 16, tallest = 0;
+    const right = document.querySelector(".clive-right:not(.is-collapsed)")?.getBoundingClientRect().left || innerWidth;
+    for (const { panel } of commandWindows()) {
+      panel.classList.remove("caracal-minimized");
+      const { width, height } = panel.getBoundingClientRect();
+      if (x + width > right - 8 && x > 16) { x = 16; y += tallest + 10; tallest = 0; }
+      if (y + Math.min(height, 200) > innerHeight - 70) { x = 40; y = 40; }
+      Object.assign(panel.style, { left: x + "px", top: y + "px", right: "auto", bottom: "auto", margin: "0", transform: "none" });
+      x += width + 10;
+      tallest = Math.max(tallest, height);
+    }
+  }
+
+  const commandOn = () => operationsLayoutMode === "live" && operationsLiveTheme === "command";
+  const commandSnapshots = () => document.getElementById(OPERATIONS_DASHBOARD_ID)?._caracalSnapshots || [];
+  function commandButton(className, title, run, ...content) {
+    const button = operationsMake("button", className);
+    button.type = "button";
+    if (title) { button.title = title; button.setAttribute("aria-label", title); }
+    button.append(...content);
+    button.addEventListener("click", (event) => { event.stopPropagation(); run(button); });
+    return button;
+  }
+  const commandText = (text) => operationsMake("span", "", text);
+  /** Opens a window from the drawer. On a narrow screen the drawer makes room for it. */
+  function commandRun(entry) {
+    if (window.innerWidth < 1000) commandDrawer(false);
+    entry.run();
+    setTimeout(commandHudRefresh, 400);
+  }
+  function commandDrawer(open, focus) {
+    commandHud.open = open;
+    if (!open) Object.assign(commandHud, { query: "", pinning: false, menu: "" });
+    commandHudRefresh();
+    if (open && focus) document.querySelector("#caracal-command-drawer .cd-find input")?.focus();
+  }
+
+  function commandRow(snap, state) {
+    const name = snap?.name || state.name, role = String(state?.ctype || snap?.ctype || snap?.role || "").toLowerCase(), off = Boolean(state?.paused || state?.stopped), manual = liveClients.has(name);
+    const row = operationsMake("div", `cd-row clive-char-ctrl-row${liveCardDragged === name ? " is-dragged" : ""}`), grip = operationsMake("span", "clive-row-grip", snap ? "⠿" : ""), text = operationsMake("div"), head = operationsMake("div", "cd-name"), keys = operationsMake("div", "cd-keys");
+    row.style.setProperty("--tone", CLASS_COLORS[role] || "#94a3b8");
+    row.style.setProperty("--dot", manual ? "#38bdf8" : off || !snap ? "#64748b" : "#4ade80");
+    if (snap) { row.dataset.orderName = name; row.addEventListener("pointerdown", liveCardDragStart); grip.title = "Drag to change the order"; }
+    head.append(operationsMake("strong", "", name), operationsMake("em", "", `Lv.${snap?.level || state?.level || "?"}`));
+    const status = operationsMake("span", "cd-state");
+    status.dataset.stateOf = name;
+    status.textContent = manual ? "You play" : snap ? String(snap.status || "Idle").split("|")[0].trim() : state.stopped ? "Stopped" : state.paused ? "Paused" : "Offline";
+    text.append(head, status);
+    const locked = operationsViewOnly, wolf = makeLoneWolfButton(name, role), storage = Boolean(state?.storage), wolfHolds = Boolean(loneWolfName) && !wolfRecord()?.event && role !== "merchant" && name !== loneWolfName;
+    const play = commandButton("", manual ? `Return ${name} to CaracAL+` : `Play ${name} yourself`, (button) => { if (manual) return void liveClientReturn(name, button); if (window.innerWidth < 1000) commandDrawer(false); void liveClientOpen(name); }, manual ? "Return" : "Manual");
+    play.dataset.characterName = name;
+    play.disabled = locked || !snap && (storage || wolfHolds);
+    const options = role === "merchant" ? ["merchant-config", "Merchant Settings"] : ["warrior", "priest", "ranger", "rogue", "mage"].includes(role) ? [`trio-${role}-options`, `${role[0].toUpperCase()}${role.slice(1)} Options`] : null;
+    if (options && !storage) keys.append(play, commandButton("", options[1], () => commandRun({ run: () => operationsOpenScriptDashboard(options[0], options[1], name) }), "Options"));
+    else keys.append(play);
+    const toggle = commandButton("", locked ? "Sign in to control" : off || !snap ? `Start ${name}` : `Pause ${name}`, async (button) => {
+      if (snap) return void toggleCharacter(name, button);
+      button.disabled = true;
+      try { await characterControlRequest(name, "resume"); } catch (error) { showDashboardNotice(error.message, true); }
+      await refreshCharacterControls();
+      operationsRequestLiveRender();
+    }, off || !snap ? "▶" : "⏸");
+    toggle.dataset.characterName = name;
+    toggle.disabled = locked || !snap && (storage || wolfHolds);
+    keys.append(toggle, commandButton("cd-more", `More for ${name}`, () => { commandHud.menu = commandHud.menu === name ? "" : name; commandHudRefresh(); }, "⋮"));
+    row.append(grip, operationsMake("i"), text, keys);
+    if (commandHud.menu === name) {
+      const menu = operationsMake("div", "cd-menu"), item = (label, className, run, disabled) => { const button = commandButton(className, "", () => { commandHud.menu = ""; run(button); commandHudRefresh(); }, label); button.disabled = Boolean(disabled); menu.append(button); };
+      item("⚙ Character Settings", "", () => openSettingsPanel(name));
+      if (wolf) item(loneWolfName === name ? "🐺 End Lone Wolf" : "🐺 Lone Wolf Mode", "", () => wolf.click(), wolf.disabled);
+      if (snap) item("■ Stop Character", "is-bad", (button) => { if (window.confirm(`Stop ${name}?`)) void stopCharacter(name, button); }, locked);
+      row.append(menu);
+    }
+    return row;
+  }
+
+  function commandTile(entry, short) {
+    const pinned = commandPins().includes(entry.id);
+    const tile = commandButton("cd-tile" + (commandHud.pinning && pinned ? " is-on" : ""), commandHud.pinning ? pinned ? "Unpin" : "Pin" : entry.label, () => (commandHud.pinning ? commandPin(entry.id) : commandRun(entry)), commandIcon(entry.id, entry.space), commandText(short ? COMMAND_PIN_LABELS[entry.id] || entry.label : entry.label));
+    if (commandHud.pinning) tile.append(operationsMake("small", "", pinned ? "★" : "☆"));
+    return tile;
+  }
+
+  /** Redraws only what changed, so an open menu, the search and the scroll place stay. */
+  function commandDrawerPaint(drawer, snapshots) {
+    const body = drawer.querySelector(".cd-body"), panels = commandPanels(), pins = commandPins();
+    const others = [...controlStates.values()].filter((state) => !snapshots.some((snap) => snap.name === state.name)).sort((a, b) => a.name.localeCompare(b.name));
+    if (commandHud.query.trim()) {
+      const people = [...snapshots.map((snap) => ({ id: "who-" + snap.name, label: snap.name, icon: "👤", space: "Watch", run: () => { livePin(snap.name); operationsRequestLiveRender(); } }))];
+      const found = commandSearch(commandHud.query, [...panels, ...people, ...commandActions(snapshots)]), key = JSON.stringify([commandHud.query, commandHud.picked, found.map((entry) => entry.id)]);
+      commandHud.found = found;
+      if (commandHud.keys.body === key) return;
+      commandHud.keys = { body: key };
+      commandHud.picked = Math.max(0, Math.min(commandHud.picked, found.length - 1));
+      const list = operationsMake("div", "cd-found");
+      list.append(operationsMake("h4", "", found.length ? "Results" : "Nothing found"), ...found.map((entry, index) => { const tile = commandButton("cd-tile" + (index === commandHud.picked ? " is-on" : ""), entry.label, () => { commandDrawer(true); Object.assign(commandHud, { query: "" }); drawer.querySelector("input").value = ""; commandRun(entry); }, commandIcon(entry.id, entry.space), commandText(entry.label), operationsMake("small", "", entry.space)); return tile; }));
+      body.replaceChildren(list);
+      return;
+    }
+    const key = JSON.stringify([pins, commandHud.pinning, commandHud.space, commandHud.menu, commandHud.others, liveCardDragged, operationsViewOnly, loneWolfName, wolfRecord()?.event, [...liveClients.keys()],
+      snapshots.map((snap) => [snap.name, snap.level]), [...controlStates.values()].map((state) => [state.name, state.paused, state.stopped, state.storage, state.running])]);
+    if (commandHud.keys.body === key) {
+      snapshots.forEach((snap) => {
+        const node = body.querySelector(`[data-state-of="${CSS.escape(snap.name)}"]`), text = liveClients.has(snap.name) ? "You play" : String(snap.status || "Idle").split("|")[0].trim();
+        if (node && node.textContent !== text) node.textContent = text;
+      });
+      return;
+    }
+    commandHud.keys = { body: key };
+    const scroll = body.scrollTop, parts = [], head = (text, ...more) => { const node = operationsMake("h4", "", text); node.append(...more); parts.push(node); };
+    if (operationsViewOnly) parts.push(operationsMake("p", "cd-note", "You can look at everything. Sign in to control characters."));
+    head(commandHud.pinning ? "Choose up to six" : "Pinned", ...(commandHud.pinning ? [commandButton("cd-tile", "Finish", () => { commandHud.pinning = false; commandHudRefresh(); }, "Done")] : []));
+    const grid = operationsMake("div", "cd-grid");
+    if (commandHud.pinning) panels.forEach((entry) => grid.append(commandTile(entry)));
+    else {
+      pins.map((id) => panels.find((entry) => entry.id === id)).filter(Boolean).forEach((entry) => grid.append(commandTile(entry, true)));
+      grid.append(commandButton("cd-tile is-add", "Choose what is pinned", () => { commandHud.pinning = true; commandHudRefresh(); }, "＋ Pin"));
+    }
+    parts.push(grid);
+    if (!commandHud.pinning) {
+      head(`Active team (${snapshots.length})`);
+      snapshots.forEach((snap) => parts.push(commandRow(snap, controlStates.get(snap.name))));
+      if (others.length) {
+        head("Other characters", commandButton("cd-tile", "", () => { commandHud.others = !commandHud.others; commandHudRefresh(); }, commandHud.others ? "Hide" : `Show ${others.length}`));
+        if (commandHud.others) others.forEach((state) => parts.push(commandRow(null, state)));
+      }
+      head("Workspaces");
+      const spaces = operationsMake("div", "cd-grid two");
+      let waiting = null;
+      commandWorkspaces().forEach(([name, icon, entries], index) => {
+        const open = commandHud.space === name;
+        spaces.append(commandButton("cd-tile" + (open ? " is-on" : ""), name, () => { commandHud.space = open ? "" : name; commandHudRefresh(); }, commandIcon(name), commandText(name), operationsMake("small", "", open ? "▴" : "▾")));
+        if (open) {
+          waiting = operationsMake("div", "cd-inside");
+          waiting.append(...entries.map(([id, label, , run]) => commandTile({ id, label, space: name, run: run || (() => operationsOpenScriptDashboard(id, label)) })));
+        }
+        if (waiting && index % 2) { spaces.append(waiting); waiting = null; }
+      });
+      parts.push(spaces);
+    }
+    body.replaceChildren(...parts);
+    body.scrollTop = scroll;
+  }
+
+  function commandDockPaint(dock, snapshots) {
+    const panels = commandPanels(), selected = snapshots.find((snap) => snap.name === document.querySelector(".clive-left-stack")?.dataset.character) || snapshots[0], manual = selected && liveClients.has(selected.name), windows = commandWindows();
+    const key = JSON.stringify([commandPins().slice(0, 3), manual && selected.name, windows.map(({ panel, label }) => [label, panel.classList.contains("caracal-minimized")]), commandHud.unread, operationsViewOnly, commandHud.pop, commandHud.open]);
+    const place = selected ? String(selected.location || "—").split(/[ (]/)[0].replace(/^./, (letter) => letter.toUpperCase()) : "";
+    const tele = selected ? [place, String(selected.status || "Idle").split("|")[0].trim(), [selected.server, String(selected.ping || "").replace(/\s+/g, "")].filter((text) => text && text !== "—").join(" "), selected.goldRate && selected.goldRate !== "—" ? `${selected.goldRate}/hr` : ""].filter(Boolean).join(" · ") : "";
+    if (commandHud.dockKey === key) {
+      const node = dock.querySelector(".hud-tele span:last-child");
+      if (node && !manual && node.textContent !== tele) node.textContent = tele;
+      return;
+    }
+    commandHud.dockKey = key;
+    const left = operationsMake("div", "hud-left"), middle = operationsMake("div"), right = operationsMake("div", "hud-right");
+    left.append(commandButton("hud-bare", "Open or close the menu", () => commandDrawer(!commandHud.open), commandIcon("menu")), commandButton("", "Search everything", () => commandDrawer(true, true), commandIcon("search"), "Search", operationsMake("kbd", "", "Ctrl+K")), operationsMake("span", "hud-line"),
+      ...commandPins().slice(0, 3).map((id) => panels.find((entry) => entry.id === id)).filter(Boolean).map((entry) => commandButton("hud-pin", entry.label, () => commandRun(entry), commandIcon(entry.id, entry.space), commandText(COMMAND_PIN_LABELS[entry.id] || entry.label))));
+    if (manual) {
+      const giveBack = commandButton("hud-main", `Give ${selected.name} back to the scripts`, (button) => liveClientReturn(selected.name, button), "↩ Return to CaracAL+");
+      giveBack.dataset.characterName = selected.name;
+      middle.append(operationsMake("div", "hud-tele", `🎮 Manual: ${selected.name}`), commandButton("", "Reconnect the client", () => { liveClientFrame(selected.name)?.remove(); operationsRequestLiveRender(); }, "↻ Reload"), giveBack);
+    } else if (selected) {
+      const pill = operationsMake("div", "hud-tele");
+      pill.title = String(selected.status || "");
+      pill.append(commandText("●"), commandText(tele));
+      middle.append(pill);
+    }
+    const chips = operationsMake("div", "hud-chips");
+    windows.forEach(({ panel, label, id, space }) => {
+      const small = panel.classList.contains("caracal-minimized"), front = windows.every((other) => (Number(other.panel.style.zIndex) || 0) <= (Number(panel.style.zIndex) || 0));
+      chips.append(commandButton(small ? "is-min" : "", `${small ? "Show" : "Bring to the front or minimize"} ${label}`, () => { if (small || !front) commandRaise(panel); else panel.classList.add("caracal-minimized"); commandHudRefresh(); }, commandIcon(id, space), commandText(label)));
+    });
+    const pop = (name) => () => { commandHud.pop = commandHud.pop === name ? "" : name; if (name === "alerts") commandHud.unread = 0; commandHudRefresh(); };
+    const bell = commandButton("hud-bare hud-bell", "Alerts", pop("alerts"), commandIcon("alerts"), ...(commandHud.unread ? [operationsMake("b", "", String(Math.min(99, commandHud.unread)))] : []));
+    right.append(chips, commandButton("hud-bare hud-arrange", "Arrange the windows", pop("windows"), commandIcon("grid")), bell, commandButton("hud-user", operationsViewOnly ? "Sign in" : "Account", pop("user"), commandIcon("alts")));
+    const parts = [left, middle, right];
+    if (commandHud.pop) {
+      const box = operationsMake("div", "hud-pop"), item = (label, run) => box.append(commandButton("", "", () => { commandHud.pop = ""; run(); commandHudRefresh(); }, label));
+      if (commandHud.pop === "windows") {
+        item("▦ Arrange", commandArrange);
+        item("— Minimize all", () => windows.forEach(({ panel }) => panel.classList.add("caracal-minimized")));
+        item("× Close all", () => { if (!windows.some(({ panel }) => panel.querySelector(".pi-dirty")) || window.confirm("Close all windows? Unsaved changes are lost.")) windows.forEach(({ panel }) => panel.remove()); });
+      } else if (commandHud.pop === "alerts") {
+        if (!commandHud.alerts.length) box.append(operationsMake("p", "", "No alerts yet."));
+        commandHud.alerts.slice(0, 20).forEach(({ at, text }) => { const line = operationsMake("p", "", text); line.prepend(operationsMake("small", "", liveLogClock.format(at) + " ")); box.append(line); });
+        item("Choose alerts", () => alertsOpen());
+      } else {
+        item("🎨 Appearance", () => liveUiSettingsOpen());
+        item(operationsViewOnly ? "Sign in" : "Sign out", () => { if (operationsViewOnly) operationsOpenLoginModal(); else void operationsPerformLogout(operationsMake("button")); });
+      }
+      parts.push(box);
+    }
+    dock.replaceChildren(...parts);
+  }
+
+  /** The Command HUD theme: a drawer at the left and a dock at the bottom in place of the Controls window and the bottom bar. Both live outside the dashboard, which is redrawn all the time. */
+  function commandHudRefresh() {
+    if (!commandOn()) return;
+    commandStyle();
+    if (operationsLiveControlsModalOpen) { operationsLiveControlsModalOpen = false; commandHud.open = true; }
+    let dock = document.getElementById("caracal-command-dock"), drawer = document.getElementById("caracal-command-drawer");
+    if (!dock) {
+      dock = operationsMake("nav");
+      dock.id = "caracal-command-dock";
+      dock.setAttribute("aria-label", "CaracAL+ dock");
+      drawer = operationsMake("aside");
+      drawer.id = "caracal-command-drawer";
+      drawer.setAttribute("aria-label", "Command drawer");
+      const head = operationsMake("div", "cd-head"), mark = operationsMake("div", "cd-mark"), title = operationsMake("div"), find = operationsMake("div", "cd-find"), input = operationsMake("input");
+      mark.innerHTML = COMMAND_MARK;
+      title.append(operationsMake("strong", "", "CaracAL+"), operationsMake("small", "", "Command Drawer"));
+      head.append(mark, title, commandButton("", "Close the drawer", () => commandDrawer(false), "⌄"));
+      input.type = "text";
+      input.placeholder = "Jump to panel, character, or action...";
+      input.setAttribute("aria-label", "Search");
+      input.addEventListener("input", () => { commandHud.query = input.value; commandHud.picked = 0; commandHudRefresh(); });
+      input.addEventListener("keydown", (event) => {
+        const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+        if (step && commandHud.query.trim()) { event.preventDefault(); commandHud.picked = Math.max(0, Math.min((commandHud.found?.length || 1) - 1, commandHud.picked + step)); commandHudRefresh(); }
+        if (event.key === "Enter" && commandHud.found?.[commandHud.picked] && commandHud.query.trim()) { const entry = commandHud.found[commandHud.picked]; commandDrawer(false); commandRun(entry); }
+      });
+      find.append(commandIcon("search"), input, operationsMake("kbd", "", "Ctrl+K"));
+      drawer.append(head, find, operationsMake("div", "cd-body"));
+      document.body.append(drawer, dock);
+    }
+    const snapshots = commandSnapshots();
+    drawer.classList.toggle("is-open", commandHud.open);
+    document.body.classList.toggle("caracal-drawer-open", commandHud.open && window.innerWidth >= 1300);
+    const input = drawer.querySelector("input");
+    if (input.value !== commandHud.query) input.value = commandHud.query;
+    if (commandHud.open) commandDrawerPaint(drawer, snapshots);
+    commandDockPaint(dock, snapshots);
+  }
+  document.addEventListener("keydown", (event) => {
+    if (!commandOn()) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") { event.preventDefault(); commandDrawer(true, true); }
+    else if (event.key === "Escape" && (commandHud.open || commandHud.pop)) { commandHud.pop = ""; commandDrawer(false); }
+  });
+  document.addEventListener("click", (event) => {
+    const before = commandHud.pop + commandHud.menu;
+    if (!event.target.closest?.("#caracal-command-dock")) commandHud.pop = "";
+    if (!event.target.closest?.(".cd-menu, .cd-more")) commandHud.menu = "";
+    if (commandHud.pop + commandHud.menu !== before) setTimeout(commandHudRefresh, 0);
+  }, true);
+  window.caracalCommand = (open = true) => commandDrawer(open, true);
+
+  const LIVE_THEMES = [["default", "Default", "#0e1014", "#15181d", "#dfff4f"], ["command", "Command HUD", "#0b1017", "#192231", "#c9f24b"], ["cyber", "Cyberpunk", "#13112b", "#ff2a85", "#00f0ff"], ["tavern", "Tavern Brass", "#1c1510", "#4a3420", "#c9a14a"], ["glass", "Frosted Glass", "#142030", "#48657f", "#7dd3fc"],
     ["crt", "CRT Terminal", "#050b07", "#f5b942", "#22ff88"], ["night", "Night", "#09101c", "#1b2f48", "#59c2ff"], ["zzz", "ZZZ", "#0b0d10", "#ff9d1e", "#e6ff3c"], ["moo", "Font", "#16181c", "#ff6a14", "#e6ff3c"], ["cows", "Moo", "#0e1014", "#f4f4f4", "#dfff4f"]];
   const liveAccent = () => getComputedStyle(document.documentElement).getPropertyValue("--clive-accent").trim() || "#dfff4f";
 
@@ -13959,6 +14436,7 @@
     operationsLiveTheme = theme;
     opsWriteStorage(LIVE_THEME_KEY, theme);
     document.documentElement.dataset.caracalLiveTheme = theme;
+    commandHudRefresh();
     document.querySelectorAll(".clive-hub-frame, #caracal-live-clients iframe").forEach((frame) => { liveCowModelsSync(frame, frame.classList.contains("is-active")); });
     operationsRequestLiveRender();
   }
@@ -14892,9 +15370,7 @@
     expandBtn.type = "button";
     expandBtn.title = "Open the whole caracAL log";
     expandBtn.addEventListener("click", () => {
-      operationsLiveLogModalOpen = true;
-      dashboard.dataset.layoutKey = "";
-      renderOperationsDashboard();
+      logWindowOpen();
     });
     logsHead.append(operationsMake("span", "clive-panel-title", "caracAL thread's logs"), expandBtn);
     const logsBody = operationsMake("div", "clive-logs-body");
@@ -14985,7 +15461,7 @@
     if (operationsLiveSidebarTab === "bank") {
       const search = operationsMake("input", "clive-search");
       search.type = "search";
-      search.placeholder = "search by item id or name";
+      search.placeholder = "Search item name or id...";
       search.value = operationsLiveBankSearch;
       search.addEventListener("input", () => {
         operationsLiveBankSearch = search.value;
@@ -14997,7 +15473,21 @@
       const bankUsed = bankTabs.reduce((sum, t) => sum + (t.used || 0), 0);
       const bankCap = bankTabs.reduce((sum, t) => sum + (t.capacity || 42), 0);
       const bankGoldVal = opsParseNum(bank.gold ?? bank.accountGold ?? operationsAccountGold(snapshots).bankGold, 0);
-      mainBody.append(search, operationsMake("div", "clive-char-gold", `${operationsFormatInteger(bankGoldVal)} gold · ${bankUsed}/${bankCap} slots`));
+      const bags = operationsStorageBags();
+      const pills = operationsMake("div", "clive-pills");
+      [["all", "All", "Everything"], ["gear", "Gear", "Weapons, armor and jewelry"], ["mats", "Mats", "Materials, scrolls and everything else"], ["potions", "Potions", "Potions and elixirs"], ...(bags.length ? [["alts", "Alts", "The bags of your storage characters"]] : [])].forEach(([id, label, title]) => {
+        const pill = operationsMake("button", operationsLiveBankKind === id ? "is-active" : "", label);
+        pill.type = "button";
+        pill.title = title;
+        pill.setAttribute("aria-pressed", String(operationsLiveBankKind === id));
+        pill.addEventListener("click", () => { operationsLiveBankKind = id; operationsRequestLiveRender(); });
+        pills.append(pill);
+      });
+      const goldLine = operationsMake("div", "clive-bank-gold"), full = operationsMake("div", "clive-bank-full"), fullPart = operationsMake("i");
+      goldLine.append(operationsMake("strong", "", operationsFormatInteger(bankGoldVal)), ` gold · ${bankUsed} / ${bankCap} slots`);
+      fullPart.style.width = `${bankCap ? Math.min(100, bankUsed / bankCap * 100) : 0}%`;
+      full.append(fullPart);
+      mainBody.append(search, pills, goldLine, full);
       if (!operationsViewOnly) {
         const actions = operationsMake("div", "clive-bank-actions");
         const sort = operationsMake("button", "clive-ui-btn clive-sort-bank");
@@ -15015,15 +15505,20 @@
         paintBankSort(actions);
       }
       const q = operationsLiveBankSearch.trim().toLowerCase();
-      const bags = operationsStorageBags();
-      mainBody.dataset.signature = JSON.stringify([q, bags, operationsViewOnly, selected?.name, selected?.equipment, bankUsed, bankCap, bankTabs.map((tab) => [tab.name, tab.slots])]);
+      const kind = operationsLiveBankKind;
+      const ofKind = (item) => {
+        if (kind === "all" || kind === "alts") return true;
+        const known = window.G?.items?.[item?.name], type = String(known?.type || "");
+        const found = /pot|elixir/.test(type) ? "potions" : known?.upgrade || known?.compound || /^(weapon|shield|source|quiver|misc_offhand|helmet|chest|pants|gloves|shoes|cape|ring|earring|amulet|belt|orb)$/.test(type) ? "gear" : "mats";
+        return found === kind;
+      };
+      mainBody.dataset.signature = JSON.stringify([q, kind, bags, operationsViewOnly, selected?.name, selected?.equipment, bankUsed, bankCap, bankTabs.map((tab) => [tab.name, tab.slots])]);
       const previousBank = keepRight && sameTab && oldRight.querySelector(".clive-tab-body");
       const redraw = previousBank?.dataset?.signature !== mainBody.dataset.signature;
-      if (redraw) bankTabs.forEach((tab) => {
-        const filtered = q
-          ? (tab.items || []).filter((it) => String(it?.name || "").toLowerCase().includes(q))
-          : (tab.slots || []);
-        if (q && !filtered.length) return;
+      const matches = (item) => item?.name && ofKind(item) && (!q || item.name.toLowerCase().includes(q) || operationsCatalogLabel(item.name, item.name).toLowerCase().includes(q));
+      if (redraw && kind !== "alts") bankTabs.forEach((tab) => {
+        const some = q || kind !== "all", filtered = some ? (tab.items || []).filter(matches) : (tab.slots || []);
+        if (some && !filtered.length) return;
         mainBody.appendChild(operationsMake("div", "clive-section-label", tab.name || "ITEMS"));
         const g = operationsMake("div", "clive-slot-grid-7");
         filtered.forEach(item => {
@@ -15043,8 +15538,8 @@
         mainBody.appendChild(g);
       });
       if (redraw) bags.forEach((character) => {
-        const items = q ? character.items.filter((item) => item.name.toLowerCase().includes(q)) : character.items;
-        if (q && !items.length) return;
+        const items = character.items.filter(matches);
+        if ((q || kind !== "all" && kind !== "alts") && !items.length) return;
         mainBody.appendChild(operationsMake("div", "clive-section-label", `${character.name} · ${character.items.length}/${character.size}`));
         const grid = operationsMake("div", "clive-slot-grid-7");
         items.forEach((item) => {
@@ -15073,20 +15568,26 @@
       const impacts = selected.shared?.state?.impactSummary;
       const dps10s = selSpFrame && performance.now() - selSpFrame._receivedAt < 5000
         ? selSpFrame.self?.dps10s : null;
-      mainBody.append(
-        operationsMake("div", "clive-section-label", selected.name),
-        statGrid([
-          ["Gold/hr", selected.goldRate], ["XP/hr", selected.xpRate], ["TTLU", selected.ttl], ["CC", selected.cc],
-          ["Gold mod", selected.mods?.gold], ["XP mod", selected.mods?.xp], ["Luck mod", selected.mods?.luck], ["DPS", selected.dps],
-          ["DPS (10s)", Number.isFinite(dps10s) ? dps10s : "—"],
-          ...(impacts ? [
-            ["Recent impacts", impacts.samples], ["Avg HP error", impacts.meanHpError],
-            ["Est. overheal", impacts.estimatedOverheal], ["Missed low HP", impacts.emergencyMisses],
-            ["Expired shots", impacts.expired],
-            ...(/warrior/i.test(selected.role) ? [["Pull holds", impacts.pressureEnabled ? impacts.pressureHolds : "Off"]] : []),
-          ] : []),
-        ]),
-      );
+      const role = String(selected.ctype || selected.role || "").toLowerCase(), title = operationsMake("div", "clive-kpi-title"), kpis = operationsMake("div", "clive-kpis"), mods = operationsMake("div", "clive-kpi clive-kpi-mods"), more = operationsMake("details", "clive-diagnostics");
+      title.append(operationsMake("span", "", INGAME_SCRIPT_DASHBOARDS.find((entry) => entry.id === `trio-${role}-options`)?.icon || (role === "merchant" ? "🏪" : "👤")), colorName(operationsMake("strong", "", selected.name), selected.name));
+      [["Gold / hr", selected.goldRate, "is-gold"], ["XP / hr", selected.xpRate, "is-xp"], ["Time to level", selected.ttl, ""], ["Live DPS (10s)", Number.isFinite(dps10s) ? operationsFormatInteger(dps10s) : selected.dps, ""]].forEach(([label, value, tone]) => {
+        const card = operationsMake("div", "clive-kpi " + tone);
+        card.append(operationsMake("span", "", label), operationsMake("strong", "", String(value ?? "—")));
+        kpis.append(card);
+      });
+      mods.append(operationsMake("span", "", "Modifiers"), operationsMake("div", "", [["Gold", selected.mods?.gold], ["XP", selected.mods?.xp], ["Luck", selected.mods?.luck], ["CC", selected.cc]].map(([label, value]) => `${label} ${value ?? "—"}`).join(" · ")));
+      more.open = operationsLiveDiagnostics;
+      more.append(operationsMake("summary", "", "Combat Diagnostics (advanced)"), statGrid([
+        ["DPS (session)", selected.dps],
+        ...(impacts ? [
+          ["Recent impacts", impacts.samples], ["Avg HP error", impacts.meanHpError],
+          ["Est. overheal", impacts.estimatedOverheal], ["Missed low HP", impacts.emergencyMisses],
+          ["Expired shots", impacts.expired],
+          ...(/warrior/i.test(selected.role) ? [["Pull holds", impacts.pressureEnabled ? impacts.pressureHolds : "Off"]] : []),
+        ] : []),
+      ]));
+      more.addEventListener("toggle", () => { if (more.isConnected) operationsLiveDiagnostics = more.open; });
+      mainBody.append(title, kpis, mods, more);
       const rawMState = selected.shared?.state && typeof selected.shared.state === "object" ? selected.shared.state : {};
       const isMerchant = selected.ctype === "merchant" || selected.name === MERCHANT_NAME || "courierPhase" in rawMState || "sessionMluckTrio" in rawMState;
       if (isMerchant) operationsEnsureLiveMerchantState(selected.name);
@@ -15351,62 +15852,6 @@
       else if (oldBody.innerHTML !== newBody.innerHTML) oldBody.replaceChildren(...after);
       scrollBack(oldModal, places);
     };
-    const opsLiveLogNameColor = (charName) => {
-      const n = String(charName || "").toLowerCase();
-      if (n.includes("war")) return "#f87171";
-      if (n.includes("rng") || n.includes("rang")) return "#4ade80";
-      if (n.includes("clr") || n.includes("pri")) return "#f472b6";
-      if (n.includes("mch") || n.includes("merc")) return "#facc15";
-      if (n.includes("mag") || n.includes("wiz")) return "#60a5fa";
-      return "var(--clive-accent)";
-    };
-    if (operationsLiveLogModalOpen) {
-      const backdrop = operationsMake("div", "clive-modal-backdrop");
-      const closeModal = () => {
-        operationsLiveLogModalOpen = false;
-        operationsRequestLiveRender();
-      };
-      backdrop.addEventListener("click", (evt) => {
-        if (evt.target === backdrop) closeModal();
-      });
-      const modal = operationsMake("div", "clive-modal");
-      const mHead = operationsMake("div", "clive-panel-head");
-      const closeBtn = operationsMake("button", "clive-icon-btn", "×");
-      closeBtn.type = "button";
-      closeBtn.addEventListener("click", closeModal);
-      mHead.append(operationsMake("span", "clive-panel-title", "caracAL log"), closeBtn);
-      const filterRow = operationsMake("div", "clive-tabs");
-      ["All", ...snapshots.map((s) => s.name)].forEach((name) => {
-        const btn = operationsMake("button", `clive-tab${operationsLiveLogFilter === name ? " is-active" : ""}`, name);
-        btn.type = "button";
-        btn.addEventListener("click", () => {
-          operationsLiveLogFilter = name;
-          operationsRequestLiveRender();
-        });
-        filterRow.appendChild(btn);
-      });
-      const mBody = operationsMake("div", "clive-modal-body");
-      operationsActivity
-        .filter((ev) => operationsLiveLogFilter === "All" || ev.name === operationsLiveLogFilter)
-        .slice(0, 1000)
-        .forEach((ev) => {
-          const row = operationsMake("div", "clive-log-row");
-          const ts = ev.time instanceof Date ? liveLogClock.format(ev.time) : "";
-          const nameEl = operationsMake("span", "clive-log-name", ev.name || "caracAL");
-          nameEl.style.color = opsLiveLogNameColor(ev.name);
-          colorName(nameEl, ev.name);
-          row.append(
-            operationsMake("span", "clive-log-time", ts),
-            nameEl,
-            operationsMake("span", "", ev.message || ""),
-          );
-          mBody.appendChild(row);
-        });
-      modal.append(mHead, filterRow, mBody);
-      backdrop.appendChild(modal);
-      showModal("logs", backdrop);
-    }
-
     if (operationsLiveTrackerModalOpen) {
       const backdrop = operationsMake("div", "clive-modal-backdrop");
       const closeTracker = () => {
@@ -15607,7 +16052,7 @@
       showModal("ledger", backdrop);
     }
 
-    if (operationsLiveControlsModalOpen) {
+    if (operationsLiveControlsModalOpen && !commandOn()) {
       const backdrop = operationsMake("div", "clive-modal-backdrop");
       const closeCtrl = () => {
         operationsLiveControlsModalOpen = false;
@@ -15968,7 +16413,7 @@
         const unchanged = next === mainBody && sameTab && signature && previous.dataset.signature === signature;
         if (next === mainBody) previous.dataset.signature = signature;
         if (unchanged) {
-          previous.querySelector(".clive-char-gold").textContent = next.querySelector(".clive-char-gold").textContent;
+          previous.querySelector(".clive-bank-gold")?.replaceWith(next.querySelector(".clive-bank-gold"));
           return;
         }
         const scroll = next === mainBody && !sameTab ? 0 : liveScrollTop(previous);
@@ -16000,6 +16445,7 @@
       dashboard.replaceChildren(bgNode, ...children);
     }
     dashboard._caracalSnapshots = snapshots;
+    commandHudRefresh();
     if (activeUnitHint) {
       const anchor = [...dashboard.querySelectorAll("[data-live-hint]")].find(el => el.dataset.liveHint === activeUnitHint.key);
       if (anchor) renderUnitHint(anchor); else closeUnitHint();
