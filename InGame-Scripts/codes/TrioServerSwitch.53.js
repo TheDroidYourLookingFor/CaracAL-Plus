@@ -502,6 +502,7 @@ function maintainParty() {
 
 var GRINCH_LIST_URL = "https://aldata.earthiverse.ca/monsters/grinch";
 var GRINCH_FIGHT_MS = 6 * 60000;
+var GRINCH_UNSEEN_MS = 12 * 60000;
 var GRINCH_WAIT_MS = 19 * 60000;
 var GRINCH_WAY_MS = 90000;
 var GRINCH_STAY_MS = 6 * 60000;
@@ -527,10 +528,10 @@ function askForGrinch() {
     }).catch(function () { });
 }
 
-/** The list drops a server when he appears there and shows him again only when somebody reports him: until then he counts as there. */
+/** The list drops a server when he appears there and shows him again only when somebody reports him: until then he counts as there, for twelve minutes, since a fight can take that long. */
 function grinchKeepFresh(before, rows) {
     return rows.concat(before.filter(function (old) {
-        return !old.hp && old.spawn && old.spawn <= now() + 60000 && old.spawn > now() - GRINCH_FIGHT_MS &&
+        return !old.hp && old.spawn && old.spawn <= now() + 60000 && old.spawn > now() - GRINCH_UNSEEN_MS &&
             !rows.some(function (row) { return row.region === old.region && row.id === old.id; });
     }));
 }
@@ -556,8 +557,8 @@ function grinchServerBarred(id) {
 /** What a visit to a server is worth, 0 when he cannot be reached: as many kills as possible, so the one that is dead soonest comes first. */
 function grinchWorth(row, place) {
     var realm = row.region + row.id, here = realm === place.here, starts = row.hp ? 0 : row.spawn - now();
-    if (grinchServerBarred(row.id) || !row.hp && !(row.spawn > now() - GRINCH_FIGHT_MS && starts <= (place.away ? GRINCH_FATIGUE_MS : GRINCH_WAIT_MS)) || row.hp && now() - row.seen > 150000) return 0;
-    var left = row.hp ? grinchMsLeft(realm, row.hp, row.seen) : starts + GRINCH_FIGHT_MS;
+    if (grinchServerBarred(row.id) || !row.hp && !(row.spawn > now() - GRINCH_UNSEEN_MS && starts <= (place.away ? GRINCH_FATIGUE_MS : GRINCH_WAIT_MS)) || row.hp && now() - row.seen > 150000) return 0;
+    var left = row.hp ? grinchMsLeft(realm, row.hp, row.seen) : Math.max(180000, starts + GRINCH_FIGHT_MS);
     if (left < (here ? 0 : GRINCH_WAY_MS + 30000)) return 0;
     return 1 / Math.max(180000, left) * (here ? 1.5 : 1);
 }
@@ -633,6 +634,11 @@ function trioGrinchTick() {
     if (spawn) known[here] = spawn;
     if (status && status.live) { delete known[here]; grinchNoteHp(here, status.hp, now()); }
     var rows = grinchList.rows.filter(function (row) { return row.region + row.id !== here && homeServerSyncServerForKey(row.region + row.id); });
+    Object.keys(known).forEach(function (realm) {
+        var place = homeServerSyncServerForKey(realm);
+        if (place && realm !== here && known[realm] <= now() + 60000 && known[realm] > now() - GRINCH_UNSEEN_MS &&
+            !rows.some(function (row) { return row.region + row.id === realm; })) rows.push({ region: place.region, id: place.id, hp: 0, spawn: known[realm], seen: 0 });
+    });
     if (status) rows.push({ region: server.region, id: server.id, hp: status.live ? status.hp || 1 : 0, spawn: spawn, seen: now() });
     if (wanted) grinchNoteNext(rows, known);
     var best = wanted ? grinchChoice(rows, known, { here: here, away: away }) : null;
