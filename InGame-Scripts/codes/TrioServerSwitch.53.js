@@ -309,6 +309,10 @@ function ensureWarriorServer() {
 
     if (targetRegion && targetId &&
         (server.region !== targetRegion || server.id !== targetId)) {
+        if (trip && !switchRequest) {
+            set_message("Waiting for Warrior");
+            return false;
+        }
         set_message(pontySweep ? "Holding the Trio on its home server" : "Joining Warrior server");
 
         if ((switchRequest || CONFIG.autoJoinWarriorServer) && !serverChangeRequested) {
