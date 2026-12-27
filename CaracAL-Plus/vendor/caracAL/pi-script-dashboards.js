@@ -495,6 +495,7 @@
   const dirtyWindows = new Set();
   /** Whether this window has changes that are not saved. Changes in one window do not hold up the others. */
   const unsavedIn = (id) => settingsDirty && (!dirtyWindows.size || dirtyWindows.has(id));
+  window.caracalUnsaved = unsavedIn;
   ["input", "change", "click"].forEach((name) => document.addEventListener(name, (event) => {
     const id = event.target?.closest?.("." + WINDOW_CLASS)?.dataset.piDashboardId || "";
     window.setTimeout(() => {
@@ -2084,9 +2085,25 @@
        #${WINDOW_ID} .stor-sides{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px 20px;margin-top:12px}#${WINDOW_ID} .stor-left{flex:0 0 auto;padding:11px 13px 13px;border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card)}#${WINDOW_ID} .stor-right{flex:1 1 320px;min-width:0}
        #${WINDOW_ID} .stor-title{margin-bottom:8px;font:700 14px/1.3 var(--gx-font);color:var(--gx-text)}#${WINDOW_ID} .stor-title select{font:13px var(--gx-font)}#${WINDOW_ID} .stor-banks{display:flex;flex-wrap:wrap;gap:4px 20px}#${WINDOW_ID} .stor-banks .pi-bank-tab{border-top:0}
        #${WINDOW_ID} .stor-char{margin-top:10px}#${WINDOW_ID} .stor-head{display:flex;align-items:center;gap:9px;font-size:13px}#${WINDOW_ID} .stor-head b{color:var(--gx-lime)}#${WINDOW_ID} .stor-head button{margin-left:auto}
-       #${WINDOW_ID} .sec-tabs{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;gap:3px;margin:0 0 12px;padding:4px;border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card)}
-       #${WINDOW_ID} .sec-tabs>button{flex:1 1 auto;padding:8px 11px;border:0;border-radius:7px;background:none;color:var(--gx-dim);font:600 13px/1.2 var(--gx-font);white-space:nowrap;cursor:pointer}
-       #${WINDOW_ID} .sec-tabs>button:hover{color:var(--gx-text)}#${WINDOW_ID} .sec-tabs>button.on{background:var(--gx-lime);color:var(--gx-ink)}
+       #${WINDOW_ID} .set-wrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:start}#${WINDOW_ID} .set-nav{position:sticky;top:0;display:grid;gap:9px;padding-right:14px;border-right:1px solid var(--gx-line);min-height:300px;align-content:start}
+       #${WINDOW_ID} .set-find{box-sizing:border-box;width:100%;padding:8px 10px!important;border:1px solid var(--gx-edge);border-radius:7px;background:rgba(0,0,0,.25);color:var(--gx-text);font:13px/1.3 var(--gx-font)}#${WINDOW_ID} .set-list{display:grid;gap:2px}
+       #${WINDOW_ID} .set-list>button{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--gx-text);font:500 13.5px/1.3 var(--gx-font);text-align:left;text-transform:none;letter-spacing:0;cursor:pointer}
+       #${WINDOW_ID} .set-list>button:hover{background:rgba(148,163,196,.09)}#${WINDOW_ID} .set-list>button.on{background:rgba(148,163,196,.17);box-shadow:inset 2px 0 var(--gx-lime);font-weight:650}#${WINDOW_ID} .set-list>button.dirty::after{content:"";width:8px;height:8px;border-radius:50%;background:#f0b94a}
+       #${WINDOW_ID} .set-pane{min-width:0}#${WINDOW_ID} .set-miss{display:none!important}#${WINDOW_ID} .set-none{margin:20px 0;color:var(--gx-dim)}#${WINDOW_ID} .set-pane .sec-page+.sec-page{margin-top:16px!important}
+       #${WINDOW_ID} .set-pane :is(.pi-form-title,.m3-title){margin:4px 0 9px;color:var(--gx-dim);font:600 12px/1.3 var(--gx-font);letter-spacing:.05em;text-transform:uppercase}
+       #${WINDOW_ID} .set-pane :is(.pi-form-grid,.m3-grid){display:block;padding:3px 14px;border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card)}
+       #${WINDOW_ID} .set-pane :is(.pi-field,.m3-field,.m3-check){display:flex!important;flex-direction:row;align-items:center;justify-content:space-between;gap:14px;min-height:42px;margin:0!important;padding:5px 0!important;border-bottom:1px solid var(--gx-line);color:var(--gx-text);cursor:pointer}#${WINDOW_ID} .set-pane .m3-check{flex-direction:row-reverse}#${WINDOW_ID} .set-pane :is(.pi-field,.m3-field,.m3-check):last-child{border-bottom:0}
+       #${WINDOW_ID} .set-pane :is(.pi-field,.m3-field) :is(input[type=number],select){box-sizing:border-box;width:170px!important;padding:7px 10px!important;border:1px solid var(--gx-edge);border-radius:7px;background:rgba(0,0,0,.28);color:var(--gx-text);text-align:right}#${WINDOW_ID} .set-pane select{text-align:left}#${WINDOW_ID} .set-pane .pi-field>span:last-child:not(:first-child) input{width:110px!important}
+       #${WINDOW_ID} .set-pane :is(.pi-field,.m3-check) input[type=checkbox]{flex:none;appearance:none;position:relative;width:36px!important;height:20px!important;margin:0;padding:0!important;border:0;border-radius:10px;background:rgba(148,163,196,.32);cursor:pointer}#${WINDOW_ID} .set-pane :is(.pi-field,.m3-check) input[type=checkbox]::before{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#e6eaf3}#${WINDOW_ID} .set-pane :is(.pi-field,.m3-check) input[type=checkbox]:checked{background:var(--gx-lime)}#${WINDOW_ID} .set-pane :is(.pi-field,.m3-check) input[type=checkbox]:checked::before{left:19px;background:var(--gx-ink)}#${WINDOW_ID} .set-pane input:focus-visible{outline:2px solid var(--gx-lime);outline-offset:2px}
+       #${WINDOW_ID} .set-note{flex:1 1 180px;color:var(--gx-dim);font:13px/1.35 var(--gx-font)}#${WINDOW_ID} .set-note:not(:empty)::before{content:"●";margin-right:8px;color:#f0b94a;font-size:11px}#${WINDOW_ID} .pi-actions [hidden]{display:none!important}#${WINDOW_ID} .pi-actions:has(.set-note){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin:0!important;padding:11px 16px!important}#${WINDOW_ID} .pi-actions:has(.set-note)>button{padding:8px 14px!important;font:600 13px/1.25 var(--gx-font)!important;text-transform:none!important;letter-spacing:0!important}#${WINDOW_ID} .pi-actions:has(.set-note)>button:last-child{background:var(--gx-lime)!important;color:var(--gx-ink)!important}
+       #${WINDOW_ID} .set-json{margin-bottom:18px}#${WINDOW_ID} .set-json-head{display:flex;align-items:center;justify-content:space-between}#${WINDOW_ID} .set-views{display:flex;gap:2px;padding:2px;border-radius:8px;background:rgba(148,163,196,.13)}#${WINDOW_ID} .set-views button{padding:4px 10px;border:0;border-radius:6px;background:none;color:var(--gx-dim);font:600 12px/1.3 var(--gx-font);cursor:pointer}#${WINDOW_ID} .set-views button[aria-pressed=true]{background:rgba(148,163,196,.3);color:var(--gx-text)}
+       #${WINDOW_ID} .set-table{margin-top:7px;padding:12px;border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card)}#${WINDOW_ID} .set-table[hidden],#${WINDOW_ID} .m3-area[hidden]{display:none}#${WINDOW_ID} .set-table table{width:100%;border-collapse:collapse;font:13px/1.3 var(--gx-font)}#${WINDOW_ID} .set-table :is(th,td){padding:3px 6px;border:1px solid var(--gx-line);text-align:left}#${WINDOW_ID} .set-table th{padding:7px 9px;color:var(--gx-dim);font-weight:600}#${WINDOW_ID} .set-table th:is(:nth-child(2),:nth-child(3)){width:70px}#${WINDOW_ID} .set-table th:last-child{width:32px}
+       #${WINDOW_ID} .set-table td input{box-sizing:border-box;width:100%;padding:6px 5px!important;border:0;border-radius:5px;background:none;color:var(--gx-text);font:13px/1.3 ui-monospace,Consolas,monospace}#${WINDOW_ID} .set-table td input:focus{background:rgba(0,0,0,.3)}#${WINDOW_ID} .set-table .set-empty{padding:11px 9px;color:var(--gx-dim)}#${WINDOW_ID} .set-drop{border:0;background:none;color:var(--gx-dim);cursor:pointer;font-size:14px}#${WINDOW_ID} .set-drop:hover{color:#f87171}#${WINDOW_ID} .set-add{margin-top:10px;padding:7px 12px;border:1px solid var(--gx-edge);border-radius:7px;background:none;color:var(--gx-text);font:600 13px/1.25 var(--gx-font);cursor:pointer}
+       @media(max-width:620px){#${WINDOW_ID} .set-wrap{grid-template-columns:1fr}#${WINDOW_ID} .set-nav{position:static;min-height:0;padding:0 0 10px;border:0;border-bottom:1px solid var(--gx-line)}#${WINDOW_ID} .set-list{display:flex;flex-wrap:wrap}}
+       #${WINDOW_ID} button.pi-win{flex:none;width:30px!important;height:30px!important;margin:0!important;padding:0!important;border:1px solid transparent!important;border-radius:8px!important;background:transparent!important;color:var(--gx-dim)!important;font:16px/1 system-ui!important}#${WINDOW_ID} button.pi-win:hover{border-color:var(--gx-line)!important;color:var(--gx-text)!important}
+       #${WINDOW_ID}.pi-max{left:12px!important;top:12px!important;right:auto!important;width:calc(100vw - 24px)!important;height:calc(100vh - 84px)!important;max-width:none!important;max-height:none!important;transform:none!important}#${WINDOW_ID}.pi-rolled{height:auto!important;min-height:0!important;resize:none!important}#${WINDOW_ID}.pi-rolled>:not(.pi-head){display:none!important}
+       #${WINDOW_ID}:not(.gx-window):has(>.pi-head>.is-hub){display:flex;flex-direction:column}#${WINDOW_ID}:not(.gx-window):has(>.pi-head>.is-hub)>.pi-content{flex:1;height:auto;min-height:0;overflow:auto}#${WINDOW_ID}:not(.gx-window):has(>.pi-head>.is-hub)>:not(.pi-content){flex:none}
+       #${WINDOW_ID}:not(.pi-merchant-dashboard-window) .pi-head:has(>.is-hub){flex-wrap:wrap;row-gap:9px}#${WINDOW_ID} .pi-head:has(>.is-hub) .pi-win:last-of-type{font-size:20px!important}#${WINDOW_ID} .pi-head>.is-hub{flex:1 0 100%;max-width:100%;margin:0;overflow-x:auto;scrollbar-width:thin}#${WINDOW_ID}.pi-merchant-dashboard-window .pi-head>.is-hub{flex:none}#${WINDOW_ID} .is-hub>button{flex:none}
        #${WINDOW_ID} .sec-page[hidden]{display:none!important}#${WINDOW_ID} .sec-page{margin-top:0!important;padding-top:0!important;border-top:0!important}
        #${WINDOW_ID}:is(.pi-trio-options-window,.pi-merchant-config-window) :is(.pi-field,.m3-field,.m3-check){font:13.5px/1.35 var(--gx-font);color:var(--gx-text)}
        #${WINDOW_ID}:is(.pi-trio-options-window,.pi-merchant-config-window) :is(.pi-field input,.pi-field select,.m3-field input,.m3-field select){font:13.5px/1.3 var(--gx-font)}
@@ -2135,14 +2152,14 @@
       (trioOptions ? " pi-trio-options-window" : "") + (trioHunt ? " pi-trio-hunt-window" : "") + (trioHuntMenu ? " pi-trio-hunt-menu-window" : "") + (trioHuntSub ? " pi-trio-hunt-sub-window" : "") +
       (trioInventory ? " pi-trio-inventory-window" : "") + (trioRuntime ? " pi-trio-runtime-window" : "") +
       (trioStats ? " pi-trio-stats-window" : "") + (trioGraphs ? " pi-trio-graphs-window" : "") + (companionPanel ? " pi-companion-window" : "");
-    const width = ["catalog", "skills", "drop-calculator"].includes(dashboardId) ? "min(1040px, calc(100vw - 30px))" : TRIO_PANELS[dashboardId] ? `min(${TRIO_PANELS[dashboardId][1]}px, calc(100vw - 30px))` : gearTiers ? "min(1060px, calc(100vw - 30px))" : dashboardId === "bestiary" ? "min(1040px, calc(100vw - 30px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(540px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
+    const width = ["catalog", "skills", "drop-calculator"].includes(dashboardId) ? "min(1040px, calc(100vw - 30px))" : TRIO_PANELS[dashboardId] ? `min(${TRIO_PANELS[dashboardId][1]}px, calc(100vw - 30px))` : gearTiers ? "min(1060px, calc(100vw - 30px))" : dashboardId === "bestiary" ? "min(1040px, calc(100vw - 30px))" : trioLog ? "min(650px, calc(100vw - 30px))" : trioOptions ? "min(780px, calc(100vw - 30px))" : trioHuntSub ? "min(620px, calc(100vw - 30px))" : trioHunt ? "min(560px, calc(100vw - 30px))" : trioHuntMenu ? "min(460px, calc(100vw - 30px))" :
       trioInventory ? "max-content" : trioRuntime ? "min(610px, calc(100vw - 30px))" : trioStats ? "min(640px, calc(100vw - 30px))" : trioGraphs ? "min(1100px, calc(100vw - 30px))" :
-      merchantConfig ? "min(720px, calc(100vw - 30px))" : merchantLoot ? "min(430px, calc(100vw - 30px))" :
+      merchantConfig ? "min(880px, calc(100vw - 30px))" : merchantLoot ? "min(430px, calc(100vw - 30px))" :
       merchantPonty ? "min(680px, calc(100vw - 30px))" : dashboardId === "merchant-route" ? "min(640px, calc(100vw - 30px))" : merchantUpgrade ? "min(760px, calc(100vw - 30px))" :
       merchantAnniversary ? "min(740px, calc(100vw - 30px))" : merchantDeliver ? "min(680px, calc(100vw - 30px))" : merchantLog ? "min(650px, calc(100vw - 30px))" :
       marketTrendWindow ? "min(1200px, calc(100vw - 30px))" : playerMarketWindow ? "min(980px, calc(100vw - 30px))" : merchant ? "min(500px, calc(100vw - 30px))" : native ? (wide ? "min(900px, calc(100vw - 30px))" : "min(500px, calc(100vw - 30px))") : "min(900px, calc(100vw - 24px))";
     const height = gearTiers ? "min(80vh, calc(100vh - 24px))" : dashboardId === "bestiary" ? "min(84vh, calc(100vh - 60px))" : trioLog ? "min(480px, calc(100vh - 30px))" : marketTrendWindow ? "min(92vh, calc(100vh - 30px))" : playerMarketWindow ? "min(88vh, calc(100vh - 60px))" : trioOptions || trioHunt || trioHuntMenu || trioHuntSub || trioInventory || trioRuntime || trioStats || TRIO_PANELS[dashboardId] ? "auto" : trioGraphs ? "min(78vh, calc(100vh - 50px))" :
-      merchantConfig || merchantAnniversary || merchantDeliver || dashboardId === "merchant-route" ? "min(82vh, calc(100vh - 110px))" :
+      merchantConfig ? "min(640px, calc(100vh - 110px))" : merchantAnniversary || merchantDeliver || dashboardId === "merchant-route" ? "min(82vh, calc(100vh - 110px))" :
       merchantLoot || merchantPonty || merchantUpgrade ? "min(78vh, calc(100vh - 110px))" :
       merchantLog ? "min(480px, calc(100vh - 110px))" : merchant ? "min(820px, calc(100vh - 110px))" :
       native ? "min(820px, calc(100vh - 110px))" : "min(760px, calc(100vh - 90px))";
@@ -2158,7 +2175,7 @@
     if (trioRuntime) { panel.style.left = "auto"; panel.style.right = "25%"; panel.style.top = "20px"; }
     if (trioStats) { panel.style.left = "auto"; panel.style.right = "70px"; panel.style.top = "120px"; }
     if (marketTrendWindow || playerMarketWindow) { const width = Math.min(playerMarketWindow ? 980 : 1200, Math.max(0, window.innerWidth - 30)); panel.style.left = Math.max(15, (window.innerWidth - width) / 2) + "px"; panel.style.top = "15px"; }
-    panel._layoutName = layoutName + (GX_WINDOWS[dashboardId] ? ":gx" : "");
+    panel._layoutName = layoutName + (GX_WINDOWS[dashboardId] ? ":gx" : merchantConfig || trioOptions ? ":nav" : "");
     const saved = parseJson(window.localStorage.getItem(layoutKeyOf(panel)) || "null");
     if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) { panel.style.right = "auto"; panel.style.bottom = "auto"; panel.style.left = Math.max(0, Math.min(saved.left, window.innerWidth - 80)) + "px"; panel.style.top = Math.max(0, Math.min(saved.top, window.innerHeight - 60)) + "px"; }
     if (saved && Number.isFinite(saved.width)) panel.style.width = Math.min(window.innerWidth - 16, Math.max(260, saved.width)) + "px";
@@ -2206,7 +2223,12 @@
     document.body.append(panel);
     if (GX_WINDOWS[dashboardId]) gxDress(panel, dashboardId);
     const group = window.caracalWindowTabs?.(dashboardId, panel);
-    if (group) { heading.textContent = group.title; heading.style.flex = "none"; heading.after(group); }
+    if (group) { heading.textContent = group.title; if (group.classList.contains("is-hub")) header.append(group); else { heading.style.flex = "none"; heading.after(group); } }
+    const small = make("button", { type: "button", class: "pi-tb pi-win", title: "Minimize", "aria-label": "Minimize", text: "–", "data-visitor-may": "" }), large = make("button", { type: "button", class: "pi-tb pi-win", title: "Maximize", "aria-label": "Maximize", text: "□", "data-visitor-may": "" });
+    small.addEventListener("click", () => { panel.classList.remove("pi-max"); if (!window.caracalMinimize?.(panel)) panel.classList.toggle("pi-rolled"); });
+    large.addEventListener("click", () => { panel.classList.remove("pi-rolled"); const on = panel.classList.toggle("pi-max"); large.textContent = on ? "❐" : "□"; large.title = on ? "Back to its size" : "Maximize"; focusDashboardWindow(panel); });
+    close.classList.add("pi-win");
+    close.before(small, large);
     scaleWithWidth(panel, dashboardId, GX_WINDOWS[dashboardId] ? `min(${GX_WINDOWS[dashboardId][2]}px, calc(100vw - 30px))` : width);
     focusDashboardWindow(panel);
     return panel;
@@ -2234,7 +2256,7 @@
         width = panel.clientWidth;
         panel.style.width = chosen;
       }
-      set(panel.clientWidth / width);
+      if (panel.clientWidth) set(panel.classList.contains("pi-max") ? Math.min(1.25, panel.clientWidth / width) : panel.clientWidth / width);
     }).observe(panel);
   }
   function focusDashboardWindow(panel) {
@@ -2251,7 +2273,7 @@
   function layoutKeyOf(panel) { const id = panel.dataset.piDashboardId; return LAYOUT_KEY + ":" + (panel._layoutName || id) + (id === "merchant-market-trends" || id === "merchant-market" ? ":v3" : ""); }
   /** Where the window is and how big. A size that follows the content is left out. */
   function persistLayout(panel) {
-    if (!panel?.isConnected) return;
+    if (!panel?.isConnected || panel.matches(".pi-max, .pi-rolled, .caracal-minimized")) return;
     const size = window.getComputedStyle(panel);
     window.localStorage.setItem(layoutKeyOf(panel), JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop, width: panel.style.width === "max-content" ? null : parseFloat(size.width), height: panel.style.height === "auto" ? null : parseFloat(size.height) }));
   }
@@ -4271,24 +4293,92 @@
     }
     const input = make("input", { type: field.type === "boolean" ? "checkbox" : "number" }); if (field.type === "boolean") input.checked = Boolean(value); else { input.value = value === undefined || value === null ? "" : String(Math.round(number(value) / (field.factor || 1) * 1000) / 1000); input.min = field.min; input.max = field.max; input.step = field.step; } input.dataset.optionKey = field.key; input.addEventListener("input", () => { settingsDirty = true; }); return input; }
   const sectionTab = {};
-  /** Shows the sections of a form one at a time, chosen by tabs at the top. All of them stay in the form, so saving still covers everything. */
-  function sectionTabs(id, form, sections) {
-    if (sections.length < 2) return;
-    const bar = make("div", { class: "sec-tabs", role: "tablist" });
+  /** Forgets the changes of this window only, or keeps another window's changes marked as they are. */
+  function forgetChanges(panel) {
+    dirtyWindows.delete(panel.dataset.piDashboardId);
+    settingsDirty = dirtyWindows.size > 0;
+  }
+  /** Shows the sections of a form one at a time, chosen from a list at the left that can be searched and marks what was changed. All of them stay in the form, so saving still covers everything. Returns the line about unsaved changes and the Discard button for the footer. */
+  function sectionNav(id, form, sections, panel) {
+    const note = make("span", { class: "set-note", role: "status" }), discard = themedButton("Discard", () => { forgetChanges(panel); renderActive(panel); }), search = make("input", { type: "search", class: "set-find", placeholder: "Filter settings...", "aria-label": "Filter settings" });
+    const list = make("div", { class: "set-list", role: "tablist" }), nav = make("div", { class: "set-nav" }, search, list), pane = make("div", { class: "set-pane" }), nothing = make("p", { class: "set-none", text: "No setting has that name.", hidden: true });
+    const inputs = (node) => Array.from(node.querySelectorAll("input,select,textarea")).filter((input) => !input.closest(".set-table") && !("noSave" in input.dataset)), valueOf = (input) => input.type === "checkbox" ? String(input.checked) : input.value;
+    const saved = new Map(), dirty = () => sections.filter(([, node]) => inputs(node).some((input) => saved.has(input) && saved.get(input) !== valueOf(input))).map(([label]) => label);
     const show = (label) => {
-      sectionTab[id] = label;
-      sections.forEach(([name, node]) => { node.hidden = name !== label; });
-      Array.from(bar.children).forEach((button) => { const on = button.textContent === label; button.classList.toggle("on", on); button.setAttribute("aria-selected", String(on)); });
+      const wanted = search.value.trim().toLowerCase();
+      let found = 0;
+      if (label) sectionTab[id] = label;
+      sections.forEach(([name, node]) => {
+        const fields = Array.from(node.querySelectorAll(".pi-field,.m3-field,.m3-check"));
+        const hits = fields.filter((field) => { const hit = !wanted || name.toLowerCase().includes(wanted) || field.textContent.toLowerCase().includes(wanted); field.classList.toggle("set-miss", !hit); return hit; }).length;
+        node.hidden = wanted ? !hits : name !== sectionTab[id];
+        found += hits;
+      });
+      nothing.hidden = !wanted || found > 0;
+      Array.from(list.children).forEach((button) => { const on = !wanted && button.dataset.section === sectionTab[id]; button.classList.toggle("on", on); button.setAttribute("aria-selected", String(on)); });
     };
+    const mark = () => {
+      const changed = dirty();
+      Array.from(list.children).forEach((button) => button.classList.toggle("dirty", changed.includes(button.dataset.section)));
+      note.textContent = changed.length ? "Unsaved changes in: " + changed.join(", ") : "";
+      discard.hidden = !changed.length;
+    };
+    sections[0][1].before(make("div", { class: "set-wrap" }, nav, pane));
     sections.forEach(([label, node]) => {
-      const button = make("button", { type: "button", role: "tab", text: label });
-      button.addEventListener("click", () => { show(label); const scroll = form.closest(".pi-content"); if (scroll) scroll.scrollTop = 0; });
-      bar.append(button);
+      const button = make("button", { type: "button", role: "tab", text: label, "data-section": label });
+      button.addEventListener("click", () => { search.value = ""; show(label); const scroll = form.closest(".pi-content"); if (scroll) scroll.scrollTop = 0; });
+      list.append(button);
       node.classList.add("sec-page");
+      pane.append(node);
+      inputs(node).forEach((input) => saved.set(input, valueOf(input)));
     });
-    form.prepend(bar);
-    form.addEventListener("invalid", (event) => { const page = sections.find(([, node]) => node.contains(event.target)); if (page) show(page[0]); }, true);
+    pane.append(nothing);
+    search.addEventListener("input", (event) => { event.stopPropagation(); show(); });
+    search.addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
+    form.addEventListener("input", mark);
+    form.addEventListener("change", mark);
+    form.addEventListener("invalid", (event) => { const page = sections.find(([, node]) => node.contains(event.target)); if (page) { search.value = ""; show(page[0]); } }, true);
     show(sections.some(([label]) => label === sectionTab[id]) ? sectionTab[id] : sections[0][0]);
+    mark();
+    return [note, discard];
+  }
+  /** A list of items kept as JSON in the text field, shown as a table that can be edited. What a row has besides its name, level, quantity and price stays. */
+  function jsonTable(area, label, one) {
+    const table = make("div", { class: "set-table" }), views = make("span", { class: "set-views" });
+    const read = () => { try { const rows = JSON.parse(area.value || "[]"); return Array.isArray(rows) && rows.every(isObject) ? rows : null; } catch (_) { return null; } };
+    const write = (rows) => { area.value = JSON.stringify(rows, null, 2); area.dispatchEvent(new Event("input", { bubbles: true })); };
+    const draw = () => {
+      const rows = read() || [];
+      const line = (row, index) => {
+        const cell = (key, kind, title) => {
+          const input = make("input", { type: kind, value: row[key] ?? "", "aria-label": title + ", row " + (index + 1), ...(kind === "number" ? { min: key === "quantity" ? 1 : 0, step: 1 } : { placeholder: "item id" }) });
+          input.addEventListener("change", () => {
+            if (kind === "number" && input.value === "") delete row[key];
+            else row[key] = kind === "number" ? Number(input.value) : input.value.trim();
+            write(rows);
+          });
+          return make("td", {}, input);
+        };
+        const remove = make("button", { type: "button", class: "set-drop", title: "Remove this row", "aria-label": "Remove row " + (index + 1), text: "✕" });
+        remove.addEventListener("click", () => { rows.splice(index, 1); write(rows); draw(); });
+        return make("tr", {}, cell("name", "text", "Item"), cell("level", "number", "Level"), cell("quantity", "number", "Quantity"), cell("price", "number", "Price"), make("td", {}, remove));
+      };
+      const add = make("button", { type: "button", class: "set-add", text: "＋ Add " + one });
+      add.addEventListener("click", () => { rows.push({ name: "", level: 0, quantity: 1, price: 0 }); write(rows); draw(); table.querySelector("tbody tr:last-child input")?.focus(); });
+      table.replaceChildren(make("table", {}, make("thead", {}, make("tr", {}, ...["Item", "Lv", "Qty", "Price", ""].map((text) => make("th", { text })))), make("tbody", {}, ...(rows.length ? rows.map(line) : [make("tr", {}, make("td", { colspan: 5, class: "set-empty", text: "Nothing here yet." }))]))), add);
+    };
+    const show = (raw) => {
+      if (!raw && !read()) return void area.setCustomValidity("This is not a list of items. Fix the text first."), area.reportValidity();
+      area.setCustomValidity("");
+      area.hidden = !raw;
+      table.hidden = raw;
+      if (!raw) draw();
+      Array.from(views.children).forEach((button, index) => button.setAttribute("aria-pressed", String(Boolean(index) === raw)));
+    };
+    ["Table", "Raw JSON"].forEach((text, index) => { const button = make("button", { type: "button", text }); button.addEventListener("click", () => show(Boolean(index))); views.append(button); });
+    area.addEventListener("input", () => area.setCustomValidity(""));
+    show(!read());
+    return make("div", { class: "set-json" }, make("div", { class: "set-json-head" }, make("div", { class: "m3-title", text: label }), views), table, area);
   }
   function renderOptionGroup(group, values) {
     const wrapper = make("section", { class: "pi-form-section" }, make("div", { class: "pi-form-title", text: group.title }));
@@ -4435,12 +4525,13 @@
   function renderTrioOptions(content, panel) {
     const warrior = stateFor(LEADER_NAME); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
     form.addEventListener("submit", async (event) => { event.preventDefault(); try { statusNode(panel, "Sending Trio Options to Warrior..."); await sendTrioControl(panel, "options", { options: mergeTrioOptionValues(form, TRIO_SESSION_OPTION_GROUPS) }); } catch (error) { statusNode(panel, error.message, true); } });
-    form.append(make("div", { class: "pi-sub", text: "Shared by all Trio characters and applied immediately. Potions, retreat, multi-target attacks, server joining and maintenance are set in each class's own window under Trio Dashboards. Cave, live events and monster hunts are on Trio Hunt." }));
+    form.append(make("div", { class: "pi-sub", text: "Shared by all Trio characters and applied immediately. Potions, retreat, multi-target attacks, server joining and maintenance are set in each class's own window under Hunt Dashboards. Cave, live events and monster hunts are on Trio Hunt." }));
     const pages = TRIO_SESSION_OPTION_GROUPS.map((group) => [group.tab || group.title, renderOptionGroup(group, values)]);
     form.append(...pages.map(([, page]) => page));
     const actions = make("section", { class: "pi-form-section" }, make("div", { class: "pi-form-title", text: "Actions" }));
     const memberSelect = make("select", { "data-join-warrior-member": "" });
     TRIO.forEach((member) => memberSelect.append(make("option", { value: member.name, text: member.name })));
+    memberSelect.dataset.noSave = "";
     memberSelect.value = TRIO[1]?.name || LEADER_NAME;
     const joinRow = make("div", { class: "pi-join-warrior-row" }, make("span", { class: "pi-muted", text: "Character to move" }), memberSelect,
       themedButton("JOIN WARRIOR SERVER", () => sendTrioJoinWarrior(panel, memberSelect.value), "primary"));
@@ -4448,8 +4539,8 @@
     Object.assign(actionButtons.firstChild.style, { background: "#4a3518", color: "#ffd98a", borderColor: "#ccaa22" });
     actions.append(actionButtons, make("div", { class: "pi-muted", text: "Reset Auto Tier clears learned kill results and recalculates from the Trio's current strength." }));
     form.append(actions);
-    sectionTabs("trio-options", form, [...pages, ["Actions", actions]]);
-    footer(panel, themedButton("APPLY", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"), themedButton("RESET DEFAULTS", () => sendTrioControl(panel, "options", { options: trioSubsetDefaults(TRIO_SESSION_OPTION_GROUPS) })), make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" }));
+    const [note, discard] = sectionNav("trio-options", form, [...pages, ["Actions", actions]], panel);
+    footer(panel, note, make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" }), themedButton("Reset Defaults", () => sendTrioControl(panel, "options", { options: trioSubsetDefaults(TRIO_SESSION_OPTION_GROUPS) })), discard, themedButton("Apply & Save", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"));
     content.append(form);
   }
   function renderTrioClassOptions(content, panel, roleLabel, ctype, groups, description) {
@@ -4475,12 +4566,11 @@
     if (!targetChar) form.append(make("div", { class: "pi-sub", text: description }));
     const pages = [...groups.map((group) => [group.tab || group.title, renderOptionGroup(group, values)]), ...classGroups.map((group) => [group.tab || group.title, renderOptionGroup(group, trioClassValues(warrior, ctype, targetChar))])];
     form.append(...pages.map(([, page]) => page));
-    sectionTabs("class-" + ctype, form, pages);
-    footer(panel,
-      themedButton("APPLY", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"),
-      targetChar ? themedButton("USE " + roleLabel.toUpperCase() + " SETTINGS", () => sendTrioControl(panel, "options", { options: { ...trioSharedValues(), characterOptions: { [targetChar]: {} } } }))
-        : themedButton("RESET DEFAULTS", () => sendTrioControl(panel, "options", { options: buildPayload(Object.fromEntries(classGroups.flatMap((group) => group.fields.map((field) => [field.key, TRIO_DEFAULTS[field.key]]))), trioSubsetDefaults(groups)) })),
-      make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" }));
+    const [note, discard] = sectionNav("class-" + ctype, form, pages, panel);
+    footer(panel, note, make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" }),
+      targetChar ? themedButton("Use " + roleLabel + " Settings", () => sendTrioControl(panel, "options", { options: { ...trioSharedValues(), characterOptions: { [targetChar]: {} } } }))
+        : themedButton("Reset Defaults", () => sendTrioControl(panel, "options", { options: buildPayload(Object.fromEntries(classGroups.flatMap((group) => group.fields.map((field) => [field.key, TRIO_DEFAULTS[field.key]]))), trioSubsetDefaults(groups)) })),
+      discard, themedButton("Apply & Save", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"));
     content.append(form);
   }
   const DUNGEON_KEY_BY_LABEL = {
@@ -7794,20 +7884,19 @@
       form.append(block);
       pages.push([group.tab, block]);
     });
-    const market = make("section", { class: "m3-section" }, make("div", { class: "m3-title", text: "MARKET DATA" }));
-    const addJson = (path, label) => {
+    const market = make("section", { class: "m3-section" });
+    const addJson = (path, label, one) => {
       const area = make("textarea", { class: "m3-area", "data-merchant-json-path": path, "aria-label": label });
       const value = getPath(settings, path);
       area.value = JSON.stringify(Array.isArray(value) ? value : [], null, 2);
       area.addEventListener("input", () => { settingsDirty = true; });
-      market.append(make("label", { class: "m3-field" }, make("span", { text: label }), area));
+      market.append(jsonTable(area, label, one));
     };
-    addJson("market.listings", "Listings JSON");
-    addJson("market.wishlists", "Wishlists JSON");
-    market.append(make("div", { class: "m3-help", text: 'Use arrays such as [{"name":"coat","level":0,"quantity":1,"price":10000}].' }));
+    addJson("market.listings", "Market listings", "listing");
+    addJson("market.wishlists", "Wishlist", "wish");
     form.append(market);
     const io = make("section", { class: "m3-section" }, make("div", { class: "m3-title", text: "SCRIPT STORAGE" }));
-    const ioArea = make("textarea", { class: "m3-area", spellcheck: false, "aria-label": "Import script storage JSON" });
+    const ioArea = make("textarea", { class: "m3-area", spellcheck: false, "aria-label": "Import script storage JSON", "data-no-save": "" });
     const ioStatus = make("div", { class: "m3-help" });
     const exportAll = themedButton("EXPORT ALL", async () => {
       const dump = merchantConfigStorageExport();
@@ -7829,14 +7918,13 @@
     });
     io.append(make("div", { class: "m3-help", text: "Exports and imports script-owned shared storage, skipping credentials and one-shot requests, like the in-game EXPORT ALL / IMPORT ALL controls." }), make("div", { class: "m3-actions" }, exportAll, importClipboard), ioArea, make("div", { class: "m3-actions" }, importAll), ioStatus);
     form.append(io);
-    const actions = make("div", { class: "m3-actions" });
-    const apply = themedButton("APPLY AND SAVE", () => form.requestSubmit(), "primary"); apply.className += " m3-primary";
-    const reset = themedButton("RESET V3 DEFAULTS", async () => {
-      try { const ack = await sendMerchantSettingsApply(panel, "configuration", "resetDefaults"); if (ack?.ok) { activeSnapshot = await readSnapshot(); settingsDirty = false; renderActive(panel); statusNode(panel, "Merchant V3 defaults restored and applied to the Merchant runtime."); } } catch (error) { statusNode(panel, error.message || "Unable to reset Merchant V3 defaults.", true); }
-    }); reset.className += " m3-secondary";
-    const close = themedButton("CLOSE", () => { panel.remove(); stopRefresh(panel); }); close.className += " m3-secondary";
-    actions.append(apply, reset, close); form.append(actions); content.append(form);
-    sectionTabs("merchant-config", form, [...pages, ["Market data", market], ["Script storage", io]]);
+    const reset = themedButton("Reset Defaults", async () => {
+      if (!window.confirm("Put every Merchant setting back to its default?")) return;
+      try { const ack = await sendMerchantSettingsApply(panel, "configuration", "resetDefaults"); if (ack?.ok) { activeSnapshot = await readSnapshot(); settingsDirty = false; renderActive(panel); statusNode(panel, "Merchant defaults restored and applied to the Merchant runtime."); } } catch (error) { statusNode(panel, error.message || "Unable to reset the Merchant defaults.", true); }
+    });
+    content.append(form);
+    const [note, discard] = sectionNav("merchant-config", form, [...pages, ["Market data", market], ["Script storage", io]], panel);
+    footer(panel, note, reset, discard, themedButton("Apply & Save", () => form.requestSubmit(), "primary"));
   }
   function mapGeometryBounds(geom) {
     if (!geom) return null;
@@ -10419,7 +10507,7 @@
      activeDashboard = dashboardId;
      const content = panel.querySelector("[data-pi-dashboard-content]");
      if (!content) return;
-     if (["trio-options", "trio-warrior-options", "trio-priest-options", "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-hunt-menu", "trio-ai"].includes(dashboardId)) panel.querySelector(".pi-actions")?.remove();
+     if (["trio-options", "trio-warrior-options", "trio-priest-options", "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-hunt-menu", "trio-ai", "merchant-config", "merchant-settings"].includes(dashboardId)) panel.querySelector(".pi-actions")?.remove();
      if (dashboardId === "merchant-upgrade") {
        const rules = content.querySelector(".m3-upgrade-rules");
        const results = content.querySelector(".m3-upgrade-results");

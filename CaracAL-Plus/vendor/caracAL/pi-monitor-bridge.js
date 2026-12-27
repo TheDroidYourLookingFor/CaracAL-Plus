@@ -2710,6 +2710,9 @@
         width: 22px; height: 22px;
         box-sizing: border-box;
       }
+      .clive-ui-settings .clive-ui-split { display:grid; grid-template-columns:122px minmax(0,1fr); flex:1; min-height:0; overflow:hidden; } .clive-ui-split > .clive-ui-body { min-height:0; overflow:auto; } .clive-ui-split [hidden] { display:none !important; }
+      body.caracal-live-layout #caracal-ui-settings { width:min(620px,calc(100vw - 24px)); }
+      .clive-ui-nav { display:grid; align-content:start; gap:2px; padding:10px 8px; border-right:1px solid var(--clive-border-dim); } .clive-ui-nav button { width:auto; height:auto; padding:8px 10px; border:0; border-radius:7px; background:none; color:inherit; font:500 13px/1.3 system-ui,sans-serif; text-align:left; cursor:pointer; } .clive-ui-nav button:hover { background:rgba(148,163,196,.1); } .clive-ui-nav button.is-active { background:rgba(148,163,196,.18); box-shadow:inset 2px 0 var(--clive-accent); font-weight:650; }
       .clive-pills { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 0; }
       .clive-pills button { width:auto; height:auto; margin:0; padding:4px 11px; border:1px solid var(--clive-border-dim); border-radius:999px; background:none; color:var(--clive-text); font:12px/1.35 system-ui,sans-serif; cursor:pointer; }
       .clive-pills button:hover { border-color:var(--clive-accent); } .clive-pills button.is-active { border-color:var(--clive-accent); background:var(--clive-accent); color:var(--clive-accent-ink); font-weight:700; } .clive-pills i { font-style:normal; } .clive-pills > span { width:1px; height:18px; background:var(--clive-border-dim); }
@@ -13872,14 +13875,16 @@
   setInterval(() => { void alertsTick(); }, 5000);
 
   const WINDOW_GROUPS = [
+    { title: "⚔️ Trio Hub", hub: true, tabs: [["trio-hunt", "Hunt"], ["trio-combat", "Combat & XP"], ["trio-dungeons", "Cave & Crypt"], ["trio-ai", "Party AI"], ["trio-options", "Session Options"], ["trio-log", "Activity"]] },
+    { title: "🏪 Merchant Hub", hub: true, tabs: [["merchant-dashboard", "Overview"], ["merchant-loot", "Loot"], ["merchant-upgrade", "Upgrades"], ["merchant-ponty", "Ponty"], ["merchant-craft", "Craft"], ["merchant-route", "Patrol"], ["merchant-deliver", "Deliver"], ["merchant-config", "Settings"]] },
     { title: "📚 Compendium", tabs: [["bestiary", "Bestiary"], ["catalog", "Catalog"], ["drop-calculator", "Drops"], ["skills", "Skills"]] },
     { title: "🛡️ Gear", tabs: [["trio-gear", "Equipped"], ["gear-tiers", "Gear Tiers"]] },
     { title: "🧳 Characters & Storage", tabs: [["alts", "Characters"], ["logistics", "Logistics"]] },
     { title: "UI & Alerts", tabs: [["ui", "Appearance & HUD", () => liveUiSettingsOpen(), "caracal-ui-settings"], ["alerts", "Alerts & Rules", () => alertsOpen(), "caracal-alerts"]] },
     { title: "System", tabs: [["resources", "Resources", () => openResourcePanel(), "pi-resource-panel"], ["update", "Updates", () => openClientUpdateCheck(), "pi-client-update-panel"], ["script-storage", "Storage"]] },
   ];
-  /** Puts the window of another tab in the place of this one, just as big. */
-  async function switchWindow(panel, [id, label, opener, elementId]) {
+  /** Puts the window of another tab in the place of this one, just as big. The windows of a hub keep their own sizes, since a long table and a short form differ too much. */
+  async function switchWindow(panel, [id, label, opener, elementId], ownSize) {
     const find = () => elementId ? document.getElementById(elementId) : document.querySelector(`.pi-script-dashboard-window[data-pi-dashboard-id="${id}"]`);
     const { left, top, width, height } = panel.getBoundingClientRect();
     find()?.remove();
@@ -13891,6 +13896,12 @@
       next = find();
     }
     if (!next) return;
+    if (ownSize) {
+      const wide = next.offsetWidth, tall = Math.min(next.offsetHeight, innerHeight - 90);
+      Object.assign(next.style, { transform: "none", right: "auto", bottom: "auto", margin: "0", left: Math.max(8, Math.min(left, innerWidth - wide - 8)) + "px", top: Math.max(8, Math.min(top, innerHeight - tall - 70)) + "px" });
+      panel.remove();
+      return;
+    }
     Object.assign(next.style, { transform: "none", right: "auto", bottom: "auto", margin: "0", left: left + "px", top: top + "px", width: width + "px", height: height + "px" });
     const now = next.getBoundingClientRect();
     Object.assign(next.style, { width: 2 * width - now.width + "px", height: 2 * height - now.height + "px" });
@@ -13909,7 +13920,7 @@
       sheet.id = "caracal-window-tabs";
       document.head.append(sheet);
     }
-    const strip = operationsMake("div", "caracal-tabs");
+    const strip = operationsMake("div", "caracal-tabs" + (group.hub ? " is-hub" : ""));
     strip.setAttribute("role", "tablist");
     strip.title = group.title;
     for (const tab of group.tabs) {
@@ -13919,7 +13930,7 @@
       button.dataset.windowTab = tab[0];
       button.setAttribute("role", "tab");
       button.setAttribute("aria-selected", String(tab[0] === id));
-      button.addEventListener("click", () => { if (tab[0] !== id) void switchWindow(panel, tab); });
+      button.addEventListener("click", () => { if (tab[0] !== id && (!window.caracalUnsaved?.(id) || window.confirm("Leave this tab? Its unsaved changes are lost."))) void switchWindow(panel, tab, group.hub); });
       strip.append(button);
     }
     return strip;
@@ -14135,12 +14146,12 @@
       #caracal-command-dock button, #caracal-command-drawer button { cursor:pointer; } #caracal-command-drawer button:disabled { opacity:.42; cursor:not-allowed; }
       #caracal-command-dock :focus-visible, #caracal-command-drawer :focus-visible { outline:2px solid var(--clive-accent); outline-offset:1px; }
       #caracal-command-dock { z-index:2147483644; left:12px; right:12px; bottom:12px; height:48px; align-items:center; gap:8px; padding:0 12px; background:var(--clive-panel); border:1px solid var(--clive-border); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.5);
-        & > div { display:flex; align-items:center; gap:8px; min-width:0; } & .hud-left { flex:1 0 auto; } & .hud-right { flex:1 1 0; } & .hud-right { justify-content:flex-end; }
+        & > div { display:flex; align-items:center; gap:8px; min-width:0; } & .hud-left { flex:1 0 auto; } & .hud-right { flex:1 1 auto; } & .hud-mid { flex:0 8 auto; min-width:150px; } & .hud-right { justify-content:flex-end; }
         & button { display:inline-flex; flex:none; align-items:center; gap:7px; height:32px; padding:0 12px; border:1px solid var(--clive-border); border-radius:8px; background:var(--clive-window-2); white-space:nowrap; }
         & button:hover { border-color:var(--clive-accent); } & .hud-bare { border-color:transparent; background:none; padding:0 8px; font-size:16px; } & .hud-main { border-color:transparent; background:var(--clive-accent); color:var(--clive-accent-ink); font-weight:700; }
         & kbd { padding:1px 6px; border-radius:5px; background:rgba(148,163,196,.18); color:var(--clive-muted); font:11px/1.5 system-ui; } & .hud-line { width:1px; height:20px; background:var(--clive-border); }
         & .hud-tele { display:flex; align-items:center; gap:8px; height:32px; padding:0 14px; border:1px solid var(--clive-border); border-radius:8px; background:var(--clive-window); color:var(--clive-accent); font:12.5px/1 ui-monospace,Consolas,monospace; white-space:nowrap; overflow:hidden; min-width:0; max-width:30vw; }
-        & .hud-tele span:last-child { overflow:hidden; text-overflow:ellipsis; } & .hud-chips { overflow-x:auto; scrollbar-width:none; } & .hud-chips button { max-width:170px; } & .hud-chips button > span { overflow:hidden; text-overflow:ellipsis; } & .hud-chips button.is-min { opacity:.55; border-style:dashed; }
+        & .hud-tele span:last-child { overflow:hidden; text-overflow:ellipsis; } & .hud-chips { max-width:34vw; overflow-x:auto; scrollbar-width:none; } & .hud-chips button { max-width:170px; } & .hud-chips button > span { overflow:hidden; text-overflow:ellipsis; } & .hud-chips button.is-min { opacity:.55; border-style:dashed; }
         & .hud-bell { position:relative; } & .hud-bell b { position:absolute; top:0; right:0; min-width:16px; padding:0 4px; border-radius:8px; background:#f4511e; color:#fff; font:700 10px/16px system-ui; } & .hud-user { border-radius:50%; width:32px; padding:0; justify-content:center; font-weight:700; } }
       .hud-pop { position:absolute; right:12px; bottom:56px; display:grid; gap:4px; width:min(320px,calc(100vw - 40px)); max-height:50vh; overflow:auto; padding:10px; border:1px solid var(--clive-border); border-radius:10px; background:var(--clive-window); box-shadow:0 12px 34px rgba(0,0,0,.6);
         & button { width:100%; justify-content:flex-start; } & small { color:var(--clive-muted); } & p { margin:0; padding:7px 4px; border-bottom:1px solid var(--clive-border-dim); } }
@@ -14336,7 +14347,7 @@
       return;
     }
     commandHud.dockKey = key;
-    const left = operationsMake("div", "hud-left"), middle = operationsMake("div"), right = operationsMake("div", "hud-right");
+    const left = operationsMake("div", "hud-left"), middle = operationsMake("div", "hud-mid"), right = operationsMake("div", "hud-right");
     left.append(commandButton("hud-bare", "Open or close the menu", () => commandDrawer(!commandHud.open), commandIcon("menu")), commandButton("", "Search everything", () => commandDrawer(true, true), commandIcon("search"), "Search", operationsMake("kbd", "", "Ctrl+K")), operationsMake("span", "hud-line"),
       ...commandPins().slice(0, 3).map((id) => panels.find((entry) => entry.id === id)).filter(Boolean).map((entry) => commandButton("hud-pin", entry.label, () => commandRun(entry), commandIcon(entry.id, entry.space), commandText(COMMAND_PIN_LABELS[entry.id] || entry.label))));
     if (manual) {
@@ -14426,6 +14437,13 @@
     if (!event.target.closest?.(".cd-menu, .cd-more")) commandHud.menu = "";
     if (commandHud.pop + commandHud.menu !== before) setTimeout(commandHudRefresh, 0);
   }, true);
+  /** Puts a window away into the dock of the Command HUD. False when there is no dock, so the window rolls up instead. */
+  window.caracalMinimize = (panel) => {
+    if (!commandOn()) return false;
+    panel.classList.add("caracal-minimized");
+    commandHudRefresh();
+    return true;
+  };
   window.caracalCommand = (open = true) => commandDrawer(open, true);
 
   const LIVE_THEMES = [["default", "Default", "#0e1014", "#15181d", "#dfff4f"], ["command", "Command HUD", "#0b1017", "#192231", "#c9f24b"], ["cyber", "Cyberpunk", "#13112b", "#ff2a85", "#00f0ff"], ["tavern", "Tavern Brass", "#1c1510", "#4a3420", "#c9a14a"], ["glass", "Frosted Glass", "#142030", "#48657f", "#7dd3fc"],
@@ -14589,13 +14607,35 @@
       reset.type = "button";
       reset.addEventListener("click", () => { liveUi = liveUiMerge(LIVE_UI_DEFAULTS, null); fill(); operationsRequestLiveRender(); });
       foot.append(test, reset);
-      panel.replaceChildren(head, body, foot);
-      update();
+      const nav = operationsMake("div", "clive-ui-nav"), sections = [];
+      Array.from(body.children).forEach((node) => {
+        if (node.matches(".clive-ui-title")) sections.push([node.textContent, []]);
+        sections.at(-1)[1].push(node);
+      });
+      const show = (wanted) => {
+        const chosen = sections.some(([label]) => label === wanted) ? wanted : sections[0][0];
+        panel.dataset.section = chosen;
+        sections.forEach(([label, nodes]) => nodes.forEach((node) => { node.hidden = label !== chosen; }));
+        Array.from(nav.children).forEach((button) => { button.classList.toggle("is-active", button.textContent === chosen); button.setAttribute("aria-selected", String(button.textContent === chosen)); });
+        update();
+      };
+      nav.setAttribute("role", "tablist");
+      sections.forEach(([label]) => {
+        const button = operationsMake("button", "", label);
+        button.type = "button";
+        button.setAttribute("role", "tab");
+        button.addEventListener("click", () => { body.scrollTop = 0; show(label); });
+        nav.append(button);
+      });
+      const split = operationsMake("div", "clive-ui-split");
+      split.append(nav, body);
+      panel.replaceChildren(head, split, foot);
+      show(panel.dataset.section);
       body.scrollTop = scroll;
     };
     document.body.appendChild(panel);
     fill();
-    resizableWindow(panel, head, "caracal-window-ui-settings");
+    resizableWindow(panel, head, "caracal-window-ui-settings-2");
   }
 
   /** Mounts wanted clients, drops ones CaracAL+ has taken back, and shows the selected one. */
@@ -17829,7 +17869,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-168";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-169";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
