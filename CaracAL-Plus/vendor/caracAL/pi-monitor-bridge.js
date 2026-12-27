@@ -13658,7 +13658,7 @@
     if (!record.name) return { off: true, now: "Lone Wolf is off. Start it with 🐺 next to a fighter in Controls.", people: [], steps: [], wrong: [] };
     const visiting = Boolean(record.event), trio = record.trio || [], settled = now - (record.since || 0) > 120000, wrong = [];
     const due = record.events.filter((entry) => entry.on && entry.hunted && entry.at !== null).sort((left, right) => left.at - right.at);
-    const event = visiting ? due.find((entry) => entry.at - entry.lead * 60000 <= now + (record.stayGapMin || 20) * 60000) || null : due[0] || null;
+    const event = visiting ? due.find((entry) => entry.at - entry.lead * 60000 <= now + (record.stayGapMin || 5) * 60000) || null : due[0] || null;
     const person = (name, wanted, role) => {
       const state = stateOf(name), fresh = Boolean(state && now - state.updatedAt < 90000);
       const control = controls.get(name) || (state && { connected: fresh, enabled: fresh, realm: `${state.serverRegion || ""}${state.serverId || ""}` }), on = Boolean(control && !control.stopped && control.enabled !== false), old = !state || now - state.updatedAt > 120000;
@@ -13725,7 +13725,7 @@
       .crw .crw-next { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 8px 11px; border-radius: 7px; background: color-mix(in srgb, currentColor 7%, transparent); font-size: 13.5px; } .crw .crw-next::before { content: "●"; color: var(--crw-accent); } .crw .crw-next > span { flex: 1; } .crw .crw-next b { color: var(--crw-accent); font-variant-numeric: tabular-nums; } .crw .crw-next.is-info, .crw .crw-next.is-info b, .crw .crw-next.is-info::before { color: #63b8ff; } .crw .crw-next.is-warn, .crw .crw-next.is-warn b, .crw .crw-next.is-warn::before { color: #f5a940; }
       .crw .crw-tabs { display: flex; gap: 2px; margin: 0 0 4px; border-bottom: 1px solid var(--crw-line); overflow-x: auto; scrollbar-width: thin; } .crw .crw-tabs > button { flex: none; padding: 9px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--crw-dim); font: 600 13.5px/1.3 inherit; font-family: inherit; cursor: pointer; } .crw .crw-tabs > button[aria-selected=true] { border-color: var(--crw-accent); color: inherit; } .crw .crw-tabs i { margin-left: 5px; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, currentColor 14%, transparent); font-style: normal; font-size: 11.5px; }
       .crw select { box-sizing: border-box; min-width: 0; padding: 6px 8px; border: 1px solid var(--crw-line); border-radius: 7px; background: var(--clive-window, #10131b); color: inherit; font: 13.5px/1.3 inherit; font-family: inherit; } .crw select:disabled { opacity: .5; } .crw input[type=checkbox] { width: 17px; height: 17px; margin: 0; accent-color: var(--crw-accent); }
-      .crw .crw-rules { display: grid; grid-template-columns: minmax(130px, 1.3fr) minmax(150px, 1fr) 76px minmax(140px, 1fr); align-items: center; column-gap: 12px; } .crw .crw-rules > * { padding: 5px 0; } .crw .crw-rules > hr { grid-column: 1 / -1; width: 100%; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--crw-line); }
+      .crw .crw-rules { display: grid; grid-template-columns: minmax(130px, 1.3fr) minmax(150px, 1fr) 92px minmax(140px, 1fr); align-items: center; column-gap: 12px; } .crw .crw-rules > * { padding: 5px 0; } .crw .crw-rules > hr { grid-column: 1 / -1; width: 100%; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--crw-line); }
       .crw .crw-title { color: var(--crw-accent); font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; } .crw .crw-rules label { display: flex; align-items: center; gap: 10px; cursor: pointer; } .crw .crw-rules .is-off { opacity: .5; } .crw .crw-rules label.is-off span { text-decoration: line-through; }
       .crw .crw-scope { display: flex; gap: 5px; } .crw .crw-scope select { flex: 1; } .crw .crw-match { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; } .crw .is-pvp { color: #ff8080 !important; } .crw .is-amber { color: #f5a940; }
       .crw .crw-bar { position: relative; height: 15px; margin: 10px 0 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 10%, transparent); overflow: hidden; } .crw .crw-bar > i { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 2px; background: var(--crw-accent); } .crw .crw-hours { display: flex; justify-content: space-between; }
@@ -13862,7 +13862,7 @@
       if (!off) {
         row.append(locked(roleButton(paused ? visiting ? "Let the Trio Go" : "Resume Schedule" : visiting ? "Hold Trio" : "Pause Schedule", () => save({ paused: !paused }), paused)),
           locked(visiting ? roleButton("Return to Lone Wolf", () => swap("wolf", `Log the Trio out and let ${name} go on alone now?${stay && first.from <= Date.now() ? ` What is up or due now is skipped for an hour: ${stay.items.filter((entry) => entry.from <= Date.now()).map((entry) => entry.name).join(", ")}.` : ""}`))
-            : roleButton("Swap to Trio", () => swap("trio", `Log ${name} out and bring the Trio in now? It stays until you send it back. A swap costs up to 5 minutes of the bonus.`))));
+            : roleButton("Swap to Trio", () => swap("trio", `Log ${name} out and bring the Trio in now? It stays until you send it back.`))));
       }
       card.append(row);
       if (!off && stay) {
@@ -13896,7 +13896,7 @@
             scope.append(choose([["home", `Home (${placeName(record.home)})`], ["all_pve", "All PvE"], ["all_pvp", "All + PvP"], ["custom", entry.scope === "custom" ? `Custom (${entry.servers.length})` : "Custom…"]], entry.scope, (value) => { if (value === "custom") pickServers(entry); else void save({ rules: { [entry.kind]: { scope: value } } }); }));
             if (entry.scope === "custom") scope.append(locked(Object.assign(roleButton("✎", () => pickServers(entry)), { title: "Choose the servers" })));
           }
-          const lead = choose([0, 3, 6, 10, 15, 20, 30].concat(entry.lead).filter((value, index, all) => all.indexOf(value) === index).sort((a, b) => a - b).map((value) => [value, `${value}m`]), entry.lead, (value) => save({ rules: { [entry.kind]: { lead: Number(value) } } }));
+          const lead = choose([...(entry.kind === "snowman" ? [-3] : []), 0, 3, 6, 10, 15, 20, 30].concat(entry.lead).filter((value, index, all) => all.indexOf(value) === index).sort((a, b) => a - b).map((value) => [value, value < 0 ? `${-value}m after` : `${value}m`]), entry.lead, (value) => save({ rules: { [entry.kind]: { lead: Number(value) } } }));
           if (!entry.on) { match.textContent = "off"; match.classList.add("is-off"); lead.classList.add("is-off"); }
           else if (record.respectTrio && !entry.hunted) { match.textContent = "off in Trio options"; match.classList.add("is-amber"); match.title = "The Trio itself does not go there: tick it in the Hunt window or in the Trio's options."; }
           else if (entry.at === undefined) match.textContent = "…";
@@ -13933,7 +13933,7 @@
       hours.append(...["Now", "+6h", "+12h", "+18h", "+24h"].map((label) => make("span", "", label)));
       card.append(make("b", "", "Next 24 hours"), make("span", "crw-dim", "  coloured: the Trio is in"), bar, hours);
       title.append(make("b", "crw-grow", "Planned swaps"));
-      if (saved) title.append(make("span", "crw-title", `Chaining saves ${saved} swap${saved === 1 ? "" : "s"}, up to ${saved * 5}m of bonus`));
+      if (saved) title.append(make("span", "crw-title", `Chaining saves ${saved} swap${saved === 1 ? "" : "s"}`));
       const parts = [card, title];
       if (!stays.length) parts.push(make("div", "crw-dim", "No ticked boss has a known time in the next 24 hours."));
       for (const stay of stays) {
@@ -13942,7 +13942,7 @@
         box.append(top);
         for (const entry of stay.items) {
           const row = make("div", "crw-item");
-          row.append(make("span", "", entry.name), make("span", `crw-tag${/PVP$/i.test(entry.place) ? " is-pvp" : ""}`, placeName(entry.place)), make("small", "", entry.at ? `appears ${wolfHour.format(new Date(entry.spawn))} · ${entry.lead}m lead` : "now"));
+          row.append(make("span", "", entry.name), make("span", `crw-tag${/PVP$/i.test(entry.place) ? " is-pvp" : ""}`, placeName(entry.place)), make("small", "", entry.at ? `appears ${wolfHour.format(new Date(entry.spawn))} · ${entry.lead < 0 ? `${-entry.lead}m after, when his shield is nearly gone` : `${entry.lead}m lead`}` : "now"));
           box.append(row);
         }
         parts.push(box);
@@ -13998,7 +13998,7 @@
       count.textContent = String(stays.length);
       content.replaceChildren(...parts[tab]());
       body.scrollTop = scroll;
-      foot.replaceChildren(make("span", "crw-dim", `${active} rule${active === 1 ? "" : "s"} active · ${stays.length} stay${stays.length === 1 ? "" : "s"} of the Trio in the next 24h`), make("span", "crw-dim", "Each swap costs up to 5 min of bonus."));
+      foot.replaceChildren(make("span", "crw-dim", `${active} rule${active === 1 ? "" : "s"} active · ${stays.length} stay${stays.length === 1 ? "" : "s"} of the Trio in the next 24h`), make("span", "crw-dim", "Each swap costs about 15 seconds."));
     };
     const timer = setInterval(fill, 1000);
     fill();

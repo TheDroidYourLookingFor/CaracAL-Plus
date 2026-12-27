@@ -8,7 +8,7 @@ const SEASONAL = ["wabbit", "pinkgoo", "mrpumpkin", "mrgreen", "slenderman", "dr
 const JOINED = ["snowman", "rudolph", "wabbit", "pinkgoo", "goobrawl", "abtesting"];
 const HOME_ONLY = ["cave", "witchcipher", "goobrawl", "abtesting"];
 const SCOPES = ["home", "all_pve", "all_pvp", "custom"];
-const LEAD = { grinch: 20, cave: 0, snowman: 0, rudolph: 3 };
+const LEAD = { grinch: 20, cave: 0, snowman: -3, rudolph: 3 };
 const CAVE_BEFORE_GRINCH = 45 * MINUTE;
 const RAIDS = ["franky", "icegolem", "crabxx"];
 const DAY = 24 * 60 * MINUTE;
@@ -27,9 +27,9 @@ function wolfRules(saved, ticked = ["grinch", "cave"]) {
     rules[kind] = { on: typeof rule.on === "boolean" ? rule.on : ticked.includes(kind),
       scope: home ? "home" : SCOPES.includes(rule.scope) ? rule.scope : kind === "grinch" ? "all_pve" : "home",
       servers: home || !Array.isArray(rule.servers) ? [] : [...new Set(rule.servers.map(String))].filter((realm) => /^[A-Z]{2,8}[A-Z0-9]{1,8}$/i.test(realm)).slice(0, 30),
-      lead: clamp(rule.lead, 0, 30, LEAD[kind] ?? 6) };
+      lead: clamp(rule.lead, -5, 30, LEAD[kind] ?? 6) };
   }
-  return { paused: given.paused === true, stayGapMin: clamp(given.stayGapMin, 5, 60, 20), respectTrio: given.respectTrio !== false, autoReturn: given.autoReturn !== false, rules };
+  return { paused: given.paused === true, stayGapMin: clamp(given.stayGapMin, 5, 60, 5), respectTrio: given.respectTrio !== false, autoReturn: given.autoReturn !== false, rules };
 }
 
 /** The schedule after a change from the window: only what the change names is different. */
@@ -121,7 +121,7 @@ function upcoming({ rows = [], known = new Map(), others = new Map(), realms = [
  * missing() the characters that should be in the game and are not, history() what was logged before a restart.
  */
 function createWolfSchedule(ports, clock = Date.now) {
-  const known = new Map(), others = new Map(), skipped = new Map(), waiting = new Map(), servers = new Set(), idOf = ({ kind, place }) => kind + "@" + place;
+  const known = new Map(), others = new Map(), skipped = new Map(), waiting = new Map(), appeared = new Map(), servers = new Set(), idOf = ({ kind, place }) => kind + "@" + place;
   const started = clock();
   let busy = false, shown = "", note = "", noted = "", arriving = null, asked = null;
   const history = [...(ports.history?.() || [])].slice(0, 40);
@@ -176,7 +176,9 @@ function createWolfSchedule(ports, clock = Date.now) {
       else if (!waiting.has(id)) waiting.set(id, now);
       else if (entry.kind !== "grinch" && now - waiting.get(id) > 60 * MINUTE) skipped.set(id, now + 60 * MINUTE);
     }
-    const swapIn = ({ kind, at }) => at - schedule.rules[kind].lead * MINUTE, standAt = ({ kind, place }) => kind === "grinch" || HOME_ONLY.includes(kind) ? home : place;
+    for (const entry of next) if (entry.at <= now && !appeared.has(idOf(entry))) appeared.set(idOf(entry), now);
+    for (const id of appeared.keys()) if (!next.some((entry) => entry.at <= now && idOf(entry) === id)) appeared.delete(id);
+    const swapIn = (entry) => (schedule.rules[entry.kind].lead < 0 && appeared.get(idOf(entry)) || entry.at) - schedule.rules[entry.kind].lead * MINUTE, standAt = ({ kind, place }) => kind === "grinch" || HOME_ONLY.includes(kind) ? home : place;
     const wanted = next.filter(({ kind }) => schedule.rules[kind].on && (!schedule.respectTrio || hunts(kind, leader)));
     const open = () => wanted.filter((entry) => !skipped.has(idOf(entry))).sort((left, right) => (swapIn(right) <= now && right.kind === "grinch") - (swapIn(left) <= now && left.kind === "grinch") || Math.max(now, swapIn(left)) - Math.max(now, swapIn(right)));
     const manual = asked;
