@@ -164,12 +164,12 @@
 
   /**
    * The slanted HP and MP bars of one party member as an SVG text. The top edge climbs to the right, the bottom is level, the MP bar is fused underneath
-   * and level and XP sit in the corner beside it. Everything is measured in pixels of a bar 316 wide (252 when the member is not selected).
+   * and level and XP sit in the corner beside it. It has the outline of the classic bars: 320 by 34 pixels, 256 wide when the member is not selected.
    */
   function partyBarsSvg({ id, style, role, hp, mp, xp, level, hpText, mpText, selected, low, dead, manual, trail, trailAge }) {
-    const wide = selected ? 316 : 252, mpEnd = selected ? 204 : 154, dock = mpEnd + 88, bottom = 41, gilded = style === "gilded", glass = style === "glass", crest = style === "crest", cells = style === "cells", blade = style === "blade";
-    const n = (value) => Math.round(value * 100) / 100, top = (x) => 19 - 18 * x / wide, seam = (x) => 30 - 9 * x / wide, lean = (x, y, base) => x + (base - y) * 0.36, poly = (points, attributes) => `<path d="M${points.map(([x, y]) => n(x) + " " + n(y)).join("L")}Z" ${attributes}/>`;
-    const clamp = (value) => Math.max(0, Math.min(1, value)), start = gilded ? 19 : blade ? 9 : crest ? 5 : 4, parts = [], down = 41;
+    const wide = selected ? 319 : 255, mpEnd = selected ? 207 : 165, dock = mpEnd + 79, gilded = style === "gilded", glass = style === "glass", crest = style === "crest", cells = style === "cells", blade = style === "blade";
+    const n = (value) => Math.round(value * 100) / 100, top = (x) => 8.6 - 7.4 * x / wide, seam = () => 18.8, bottom = (x) => 27.6 + 5.4 * Math.min(1, x / mpEnd), lean = (x, y, base) => x + (base - y) * 0.36, poly = (points, attributes) => `<path d="M${points.map(([x, y]) => n(x) + " " + n(y)).join("L")}Z" ${attributes}/>`;
+    const clamp = (value) => Math.max(0, Math.min(1, value)), start = gilded ? 16 : blade ? 8 : crest ? 3 : 4, parts = [];
     /** One slanted piece of a bar between two heights, inset by a little on every side. */
     const piece = (from, to, high, deep, inset) => {
       const corner = (x, edge) => { const y = edge(x) + (edge === high ? inset : -inset); return [lean(x, y, deep(x)), y]; };
@@ -189,36 +189,36 @@
         if (gilded) parts.push(poly(piece(a, a + (b - a) * full, (x) => high(x) + (deep(x) - high(x)) * 0.72, deep, inset), `fill="#000" opacity=".26"`));
       }
     };
-    const left = crest ? -46 : 0, dockIn = !blade;
+    const left = -53, dockIn = !blade;
     const outline = [
-      ...(crest ? [[-34, top(0) - 14], [9, top(0) - 17], [5, top(5)]] : gilded ? [[14, top(14)]] : [[blade ? 7 : 3, top(3)]]),
-      [wide, 1], [wide - 7, seam(wide)],
-      ...(dockIn ? [[dock + 3, seam(dock)], [dock - 4, bottom]] : [[mpEnd + 5, seam(mpEnd)], [mpEnd - 2, bottom]]),
-      ...(crest ? [[-1, bottom], [-3, bottom + 4], [left, bottom + 4]] : gilded ? [[14, bottom]] : [[0, bottom]]),
+      ...(crest ? [[-43, -7], [5, -9], [1, top(1)]] : gilded ? [[11, top(11)]] : [[blade ? 5 : 2.5, top(3)]]),
+      [wide, top(wide)], [wide - 6, seam(wide)],
+      ...(dockIn ? [[dock + 3, seam(dock)], [dock - 3, bottom(dock)], [mpEnd, bottom(mpEnd)]] : [[mpEnd + 5, seam(mpEnd)], [mpEnd - 1, bottom(mpEnd)]]),
+      ...(crest ? [[-3, bottom(0)], [-6, 37], [left, 37]] : gilded ? [[11, bottom(11)]] : [[1, bottom(0)]]),
     ];
     const rim = low ? "#ff4d55" : selected ? "var(--clive-accent)" : gilded ? "#a7774a" : cells || crest ? "#56616e" : glass ? "#ffffff59" : "#0b0d10", metal = gilded && !low;
-    parts.push(poly(outline, `fill="${glass ? "#0b1220b8" : "#12161b"}" stroke="#07090b" stroke-width="${selected || low ? 6 : 4.4}" stroke-linejoin="round"`));
-    parts.push(poly(outline, `fill="${glass ? "none" : "#12161b"}" stroke="${metal ? `url(#${id}-g)` : rim}" stroke-width="${selected || low ? 2.6 : gilded ? 2.2 : 1.6}" stroke-linejoin="round"${selected || low ? ` class="pb-rim"` : ""}`));
-    if (crest) parts.push(poly([[-31, top(0) - 11], [4, top(0) - 13], [-7, bottom + 1], [left + 4, bottom + 1]], `fill="url(#${id}-p)"`), poly([[-34, top(0) - 12], [-29.5, top(0) - 12], [left + 6, bottom + 2], [left + 1.5, bottom + 2]], `fill="var(--unit)"`));
-    if (blade) parts.push(poly([[6.5, top(3) + 1], [10, top(3) + .8], [5, bottom - 1.4], [1.4, bottom - 1.4]], `fill="var(--unit)"`));
-    if (glass) parts.push(`<rect x="-7" y="${n(top(0) + 1)}" width="3" height="${n(bottom - top(0) - 1)}" rx="1.5" fill="${selected ? "var(--clive-accent)" : "var(--unit)"}" class="pb-spine"/>`);
+    parts.push(poly(outline, `fill="${glass ? "#0b1220b8" : "#12161b"}" stroke="#07090b" stroke-width="${selected || low ? 4.6 : 3.4}" stroke-linejoin="round"`));
+    parts.push(poly(outline, `fill="${glass ? "none" : "#12161b"}" stroke="${metal ? `url(#${id}-g)` : rim}" stroke-width="${selected || low ? 2.2 : gilded ? 1.8 : 1.3}" stroke-linejoin="round"${selected || low ? ` class="pb-rim"` : ""}`));
+    if (crest) parts.push(poly([[-40, -4.6], [1.6, -6.4], [-8, 34.6], [left + 3, 34.6]], `fill="url(#${id}-p)"`), poly([[-42, -5.6], [-38, -5.8], [left + 5.5, 35.6], [left + 1.5, 35.6]], `fill="var(--unit)"`));
+    if (blade) parts.push(poly([[5.2, top(3) + 1], [8.2, top(3) + .9], [5, bottom(0) - 1], [2, bottom(0) - 1]], `fill="var(--unit)"`));
+    if (glass) parts.push(`<rect x="-5" y="${n(top(0) + 1)}" width="3" height="${n(bottom(0) - top(0) - 1)}" rx="1.5" fill="${selected ? "var(--clive-accent)" : "var(--unit)"}" class="pb-spine"/>`);
     const chip = selected && (cells || gilded || blade), hpEnd = wide - 6 - (chip && !blade ? 98 : 0), mpStop = mpEnd - 3 - (chip && !blade ? 74 : 0);
-    bar("h", hp, 10, start, hpEnd, (x) => top(x) + 1.6, (x) => seam(x) - .5, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
-    bar("m", mp, cells ? 5 : gilded ? 7 : glass ? 1 : 5, start - (blade ? 4 : 1), mpStop, (x) => seam(x) + .8, () => bottom - 1.6, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
-    if (gilded) parts.push(`<g transform="translate(9 ${n((top(0) + bottom) / 2 + 1)})"><path d="M0-15 15 0 0 15-15 0Z" fill="#07090b"/><path d="M0-13 13 0 0 13-13 0Z" fill="url(#${id}-g)"/><path d="M0-10 10 0 0 10-10 0Z" fill="#1a1512"/><path d="M0-10 10 0 0 10-10 0Z" fill="var(--unit)" opacity=".42"/><path d="${PARTY_BAR_SIGNS[role] || PARTY_BAR_SIGNS.warrior}" fill="#ffe6a8" fill-rule="evenodd" transform="scale(.82)"/></g>`);
+    bar("h", hp, 10, start, hpEnd, (x) => top(x) + 1.3, (x) => seam(x) - .3, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
+    bar("m", mp, cells ? 5 : gilded ? 7 : glass ? 1 : 5, start - (blade ? 2 : 1), mpStop, (x) => seam(x) + .6, (x) => bottom(x) - 1.3, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
+    if (gilded) parts.push(`<g transform="translate(7 ${n((top(0) + bottom(0)) / 2 + .5)}) scale(.86)"><path d="M0-15 15 0 0 15-15 0Z" fill="#07090b"/><path d="M0-13 13 0 0 13-13 0Z" fill="url(#${id}-g)"/><path d="M0-10 10 0 0 10-10 0Z" fill="#1a1512"/><path d="M0-10 10 0 0 10-10 0Z" fill="var(--unit)" opacity=".42"/><path d="${PARTY_BAR_SIGNS[role] || PARTY_BAR_SIGNS.warrior}" fill="#ffe6a8" fill-rule="evenodd" transform="scale(.82)"/></g>`);
     const text = (x, y, value, size, attributes = "") => `<text x="${n(x)}" y="${n(y)}" font-size="${size}" ${attributes}>${String(value).replace(/[<&]/g, "")}</text>`;
-    if (dockIn) parts.push(poly([[mpEnd + 6, seam(mpEnd) + 1], [dock, seam(dock) + 1], [dock - 5.5, bottom - 1.4], [mpEnd - 1, bottom - 1.4]], `fill="${glass ? "#0f172ab0" : "#171c22"}"`));
-    else parts.push(`<rect x="${mpEnd + 6}" y="${n(seam(mpEnd) + 2)}" width="82" height="18" rx="6" fill="#05070a" opacity=".5" filter="url(#${id}-b)"/>`);
-    parts.push(`<text class="pb-level" x="${mpEnd + 9}" y="${bottom - 6.4}" font-size="11.5"><tspan class="pb-lv">Lv.${level}</tspan><tspan dx="5">${(xp * 100).toFixed(1)}%</tspan></text>`);
-    if (!cells && !gilded) parts.push(`<rect x="${mpEnd + 7}" y="${bottom - 3.6}" width="70" height="1.7" fill="#fff" opacity=".2"/><rect x="${mpEnd + 7}" y="${bottom - 3.6}" width="${n(70 * clamp(xp))}" height="1.7" fill="var(--pb-xp, #ffc83d)"/>`);
+    if (dockIn) parts.push(poly([[mpEnd + 6, seam(mpEnd) + 1], [dock, seam(dock) + 1], [dock - 4, bottom(dock) - 1.2], [mpEnd + 1, bottom(mpEnd) - 1.2]], `fill="${glass ? "#0f172ab0" : "#171c22"}"`));
+    else parts.push(`<rect x="${mpEnd + 6}" y="${n(seam(mpEnd) + 2)}" width="70" height="12" rx="5" fill="#05070a" opacity=".5" filter="url(#${id}-b)"/>`);
+    parts.push(`<text class="pb-level" x="${mpEnd + 9}" y="29"><tspan class="pb-lv">Lv.${level}</tspan><tspan dx="4">${(xp * 100).toFixed(1)}%</tspan></text>`);
+    if (!cells && !gilded) parts.push(`<rect x="${mpEnd + 7}" y="30.6" width="64" height="1.3" fill="#fff" opacity=".2"/><rect x="${mpEnd + 7}" y="30.6" width="${n(64 * clamp(xp))}" height="1.3" fill="var(--pb-xp, #ffc83d)"/>`);
     if (selected) {
-      const slope = `transform="rotate(-2.4 ${wide - 14} 15)"`;
-      if (blade) parts.push(poly([[wide - 103, top(wide - 103) + 3], [wide - 9, top(wide - 9) + 3], [wide - 14, seam(wide) - 2], [wide - 108, seam(wide - 108) - 2]], `fill="#0a0c0fb8"`), poly([[mpEnd - 74, seam(mpEnd - 74) + 2.4], [mpEnd - 1, seam(mpEnd) + 2.4], [mpEnd - 5, bottom - 3], [mpEnd - 78, bottom - 3]], `fill="#0a0c0fa8"`));
-      parts.push(text(wide - 14, 16.4, hpText, 13, `class="pb-num" text-anchor="end" ${slope}`), text(mpEnd - 8, bottom - 4.6, mpText, 12, `class="pb-num" text-anchor="end"`));
+      const slope = `transform="rotate(-1.4 ${wide - 12} 15)"`;
+      if (blade) parts.push(poly([[wide - 103, top(wide - 103) + 2.4], [wide - 7, top(wide - 7) + 2.4], [wide - 14, seam(wide) - 2], [wide - 108, seam(wide - 108) - 2]], `fill="#0a0c0fb8"`), poly([[mpEnd - 74, seam(mpEnd - 74) + 2.4], [mpEnd - 1, seam(mpEnd) + 2.4], [mpEnd - 5, bottom(mpEnd) - 2.4], [mpEnd - 78, bottom(mpEnd - 78) - 2.4]], `fill="#0a0c0fa8"`));
+      parts.push(text(wide - 12, 15, hpText, 13, `class="pb-num" text-anchor="end" ${slope}`), text(mpEnd - 7, 30.2, mpText, 12, `class="pb-num" text-anchor="end"`));
     }
     const stops = (list) => list.map(([at, tone]) => `<stop offset="${at}" style="stop-color:${tone}"/>`).join("");
     const across = (name, to, list) => `<linearGradient id="${id}-${name}" gradientUnits="userSpaceOnUse" x1="${start}" x2="${to}" y1="0" y2="0">${stops(list)}</linearGradient>`;
-    return `<svg class="pb pb-${style}${dead ? " is-dead" : ""}${manual ? " is-manual" : ""}" viewBox="0 0 316 43" aria-hidden="true"><defs>${low ? across("h", wide, [[0, "#b3121d"], [1, "#ff4d55"]]) : across("h", wide, [[0, "var(--pb-h1, #d9202b)"], [.55, "var(--pb-h2, #f0851c)"], [1, "var(--pb-h3, #ffd02e)"]])}${across("m", mpEnd, [[0, "var(--pb-m1, #1f56d8)"], [1, "var(--pb-m2, #38b6ff)"]])}`
+    return `<svg class="pb pb-${style}${dead ? " is-dead" : ""}${manual ? " is-manual" : ""}" viewBox="0 0 320 34" aria-hidden="true"><defs>${low ? across("h", wide, [[0, "#b3121d"], [1, "#ff4d55"]]) : across("h", wide, [[0, "var(--pb-h1, #d9202b)"], [.55, "var(--pb-h2, #f0851c)"], [1, "var(--pb-h3, #ffd02e)"]])}${across("m", mpEnd, [[0, "var(--pb-m1, #1f56d8)"], [1, "var(--pb-m2, #38b6ff)"]])}`
       + `<linearGradient id="${id}-g" x1="0" x2="0" y1="0" y2="1">${stops(selected ? [[0, "#fff0b0"], [.45, "#e0a93f"], [1, "#8a5a1c"]] : [[0, "#d9a878"], [.5, "#8c6240"], [1, "#4e3524"]])}</linearGradient><linearGradient id="${id}-p" x1="0" x2="0" y1="0" y2="1">${stops([[0, "#3a4654"], [1, "#161b22"]])}</linearGradient><filter id="${id}-b" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="3"/></filter></defs>${parts.join("")}</svg>`;
   }
   const partyBarHealth = new Map();
@@ -3333,36 +3333,28 @@
         padding: 2px 5px; background: var(--clive-accent); color: var(--clive-accent-ink); text-shadow: none;
       }
       html[data-caracal-live-theme] body.caracal-live-layout .clive-party-list.has-bars {
-        max-width: min(386px, 100%);
-        &.is-gear-mode { max-width: none; }
-        & .clive-pcard-top { align-items: flex-start; }
-        & .clive-pcard-avatar { position: relative; z-index: 1; margin-top: 12px; }
-        & .clive-pcard-info { max-width: 316px; }
+        & .clive-pcard-avatar { position: relative; z-index: 1; }
+        & .clive-pcard-info { max-width: 320px; }
         & .clive-member-bars { line-height: 0; }
-        & .clive-party-card .clive-pcard-head {
-          width: 79.75%; margin: 0; padding: 0 3px; box-sizing: border-box; align-items: flex-end; transform: rotate(-3.3deg); transform-origin: right bottom;
-        }
+        & .clive-party-card .clive-pcard-head { width: 80%; margin-bottom: 0; transform: rotate(-1.6deg); transform-origin: right bottom; }
         & .clive-party-card.is-selected .clive-pcard-head { width: 100%; }
-        & .clive-pcard-name { font-size: 15px; line-height: 1.2; }
-        & .clive-pcard-ping { margin-left: auto; font-size: 11px; line-height: 1.35; white-space: nowrap; }
+        & .clive-pcard-ping { margin-left: auto; white-space: nowrap; }
         & .clive-pcard-pin { margin: 0 4px; }
-        & .clive-pcard-server { font-size: 11px; }
-        & .clive-effect-strip { margin-top: 5px; }
-        & .clive-low-sign { flex: none; width: 14px; height: 14px; margin-bottom: 2px; border-radius: 3px; background: #ff4d55; color: #fff; font: 900 11px/14px system-ui; text-align: center; text-shadow: none; }
+        & .clive-low-sign { flex: none; width: 12px; border-radius: 3px; background: #ff4d55; color: #fff; font: 900 10px/12px system-ui; text-align: center; text-shadow: none; }
         & .is-low-hp .clive-pcard-avatar { filter: drop-shadow(0 0 5px #ff4d55); }
-        & .clive-down-tag { padding: 2px 6px; background: #7f1d24; color: #ffd9db; text-shadow: none; transform: skewX(-14deg); }
+        & .clive-down-tag { padding: 1px 6px; background: #7f1d24; color: #ffd9db; text-shadow: none; }
         & .is-manual .clive-member-bars { opacity: .5; }
         & .is-dead .clive-member-bars { filter: grayscale(.8); }
-        &.bars-crest .clive-pcard-avatar { width: 40px; margin: 10px -1px 0 7px; }
         &.bars-crest .is-selected .clive-pcard-avatar { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .85)); }
-        &.bars-crest .clive-pcard-head { padding-left: 14px; }
-        &.bars-crest .clive-effect-strip { margin-left: 4px; }
-        &.bars-glass .clive-pcard-ping:not(.clive-manual-tag, .clive-down-tag) { padding: 1px 6px; border-radius: 4px; background: rgba(11, 18, 32, .72); text-shadow: none; }
+        &.bars-crest .clive-pcard-head { box-sizing: border-box; padding-left: 9px; }
+        &.bars-glass .clive-pcard-ping:not(.clive-manual-tag, .clive-down-tag) { padding: 1px 5px; border-radius: 4px; background: rgba(11, 18, 32, .72); text-shadow: none; }
         &.bars-glass .clive-pcard-ping:not(.clive-manual-tag, .clive-down-tag)::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 4px; border-radius: 50%; background: #34d36b; vertical-align: 1px; }
       }
+      html[data-caracal-live-theme="moo"] .clive-party-list .pb-level { font-size: 11.5px; }
       .pb {
-        display: block; width: 100%; max-width: 316px; height: auto; overflow: visible;
-        & text { font-family: system-ui, sans-serif; font-weight: 800; fill: #fff; paint-order: stroke; stroke: #0b0d10; stroke-width: 2.4px; stroke-linejoin: round; }
+        display: block; width: 100%; max-width: 320px; height: auto; overflow: visible;
+        & text { font-family: system-ui, sans-serif; font-weight: 800; fill: #fff; paint-order: stroke; stroke: #0b0d10; stroke-width: 2.2px; stroke-linejoin: round; }
+        & .pb-level { font-size: 10.5px; }
         & .pb-lv { fill: var(--pb-xp, #ffc83d); }
         & .pb-trail { fill: #fff1c9; animation: pb-trail .7s ease-out both; }
       }
