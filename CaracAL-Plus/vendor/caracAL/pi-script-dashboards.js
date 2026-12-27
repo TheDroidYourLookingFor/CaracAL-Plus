@@ -2191,6 +2191,12 @@
        #${WINDOW_ID} button.pi-win{flex:none;width:30px!important;height:30px!important;margin:0!important;padding:0!important;border:1px solid transparent!important;border-radius:8px!important;background:transparent!important;color:var(--gx-dim)!important;font:16px/1 system-ui!important}#${WINDOW_ID} button.pi-win:hover{border-color:var(--gx-line)!important;color:var(--gx-text)!important}
        #${WINDOW_ID}.pi-max{left:12px!important;top:12px!important;right:auto!important;width:calc(100vw - 24px)!important;height:calc(100vh - 84px)!important;max-width:none!important;max-height:none!important;transform:none!important}#${WINDOW_ID}.pi-rolled{height:auto!important;min-height:0!important;resize:none!important}#${WINDOW_ID}.pi-rolled>:not(.pi-head){display:none!important}
        #${WINDOW_ID}:not(.gx-window):has(>.pi-head>.is-hub){display:flex;flex-direction:column}#${WINDOW_ID}:not(.gx-window):has(>.pi-head>.is-hub)>.pi-content{flex:1;height:auto;min-height:0;overflow:auto}#${WINDOW_ID}:not(.gx-window):has(>.pi-head>.is-hub)>:not(.pi-content){flex:none}
+       #${WINDOW_ID}>.pi-head:has(>.is-hub){zoom:1;padding:14px 18px!important;gap:9px;flex:none}
+       #${WINDOW_ID}>.pi-head:has(>.is-hub) .pi-title{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+       #${WINDOW_ID} .pi-head>.is-hub{box-sizing:border-box;min-width:0}
+       #${WINDOW_ID}>.pi-head:has(>.is-hub)>.m-actions,#${WINDOW_ID}>.pi-head:has(>.is-hub)>.gx-side{order:2;flex:0 0 auto;min-width:0;width:100%;max-width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}
+       #${WINDOW_ID}>.pi-head:has(>.is-hub)>.gx-side:empty{display:none}
+       #${WINDOW_ID}>.pi-head:has(>.is-hub)>.m-actions>*,#${WINDOW_ID}>.pi-head:has(>.is-hub)>.gx-side>*{flex:none}
        #${WINDOW_ID}:not(.pi-merchant-dashboard-window) .pi-head:has(>.is-hub){flex-wrap:wrap;row-gap:9px}#${WINDOW_ID} .pi-head:has(>.is-hub) .pi-win:last-of-type{font-size:20px!important}#${WINDOW_ID} .pi-head>.is-hub{flex:1 0 100%;max-width:100%;margin:0;overflow-x:auto;scrollbar-width:thin}#${WINDOW_ID}.pi-merchant-dashboard-window .pi-head>.is-hub{flex:none}#${WINDOW_ID} .is-hub>button{flex:none}
        #${WINDOW_ID} .sec-page[hidden]{display:none!important}#${WINDOW_ID} .sec-page{margin-top:0!important;padding-top:0!important;border-top:0!important}
        #${WINDOW_ID}:is(.pi-trio-options-window,.pi-merchant-config-window) :is(.pi-field,.m3-field,.m3-check){font:13.5px/1.35 var(--gx-font);color:var(--gx-text)}
@@ -2263,7 +2269,9 @@
     if (trioRuntime) { panel.style.left = "auto"; panel.style.right = "25%"; panel.style.top = "20px"; }
     if (trioStats) { panel.style.left = "auto"; panel.style.right = "70px"; panel.style.top = "120px"; }
     if (marketTrendWindow || playerMarketWindow) { const width = Math.min(playerMarketWindow ? 980 : 1200, Math.max(0, window.innerWidth - 30)); panel.style.left = Math.max(15, (window.innerWidth - width) / 2) + "px"; panel.style.top = "15px"; }
-    panel._layoutName = layoutName + (GX_WINDOWS[dashboardId] ? ":gx" : merchantConfig || trioOptions ? ":nav" : "");
+    const group = window.caracalWindowTabs?.(dashboardId, panel);
+    const hub = group?.classList.contains("is-hub");
+    panel._layoutName = hub ? dashboardId.split("-")[0] + "-hub" : layoutName + (GX_WINDOWS[dashboardId] ? ":gx" : merchantConfig || trioOptions ? ":nav" : "");
     const saved = parseJson(window.localStorage.getItem(layoutKeyOf(panel)) || "null");
     if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) { panel.style.right = "auto"; panel.style.bottom = "auto"; panel.style.left = Math.max(0, Math.min(saved.left, window.innerWidth - 80)) + "px"; panel.style.top = Math.max(0, Math.min(saved.top, window.innerHeight - 60)) + "px"; }
     if (saved && Number.isFinite(saved.width)) panel.style.width = Math.min(window.innerWidth - 16, Math.max(260, saved.width)) + "px";
@@ -2310,7 +2318,6 @@
     panel.addEventListener("mouseup", () => persistLayout(panel)); panel.addEventListener("mousedown", () => focusDashboardWindow(panel));
     document.body.append(panel);
     if (GX_WINDOWS[dashboardId]) gxDress(panel, dashboardId);
-    const group = window.caracalWindowTabs?.(dashboardId, panel);
     if (group) { heading.textContent = group.title; if (group.classList.contains("is-hub")) header.append(group); else { heading.style.flex = "none"; heading.after(group); } }
     const small = make("button", { type: "button", class: "pi-tb pi-win", title: "Minimize", "aria-label": "Minimize", text: "–", "data-visitor-may": "" }), large = make("button", { type: "button", class: "pi-tb pi-win", title: "Maximize", "aria-label": "Maximize", text: "□", "data-visitor-may": "" });
     small.addEventListener("click", () => { panel.classList.remove("pi-max"); if (!window.caracalMinimize?.(panel)) panel.classList.toggle("pi-rolled"); });
@@ -2318,8 +2325,21 @@
     close.classList.add("pi-win");
     close.before(small, large);
     scaleWithWidth(panel, dashboardId, GX_WINDOWS[dashboardId] ? `min(${GX_WINDOWS[dashboardId][2]}px, calc(100vw - 30px))` : width);
+    if (hub) fitHub(panel, saved, dashboardId.startsWith("merchant-") ? 940 : 760);
     focusDashboardWindow(panel);
     return panel;
+  }
+  /** Fit all tabs of a hub to a single resizable frame, including after a viewport change between visits. */
+  function fitHub(panel, saved, preferredWidth) {
+    const maxW = Math.max(1, window.innerWidth - 24), maxH = Math.max(1, window.innerHeight - 24);
+    const width = Math.min(maxW, Math.max(360, saved?.width || preferredWidth));
+    const height = Math.min(maxH, Math.max(320, saved?.height || Math.min(760, Math.round(window.innerHeight * 0.86))));
+    const left = Math.min(window.innerWidth - width - 12, Math.max(12, saved?.left ?? (window.innerWidth - width) / 2));
+    const top = Math.min(window.innerHeight - height - 12, Math.max(12, saved?.top ?? (window.innerHeight - height) / 2));
+    Object.assign(panel.style, { boxSizing: "border-box", width: width + "px", height: height + "px",
+      minWidth: "min(360px, 100vw - 24px)", minHeight: "min(320px, 100vh - 24px)",
+      maxWidth: "calc(100vw - 24px)", maxHeight: "calc(100vh - 24px)",
+      left: left + "px", top: top + "px", right: "auto", bottom: "auto", transform: "none", margin: "0" });
   }
   const UNSCALED_DASHBOARDS = new Set(["catalog", "logs", "script-storage", "merchant-market-trends", "trio-graphs", "trio-log", "merchant-log"]);
   /** Everything in a window grows and shrinks with its width, measured against the width it has by default. More height only shows more. The unscaled ones show more columns or longer lines instead. */

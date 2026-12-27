@@ -13937,8 +13937,8 @@
     { title: "UI & Alerts", tabs: [["ui", "Appearance & HUD", () => liveUiSettingsOpen(), "caracal-ui-settings"], ["alerts", "Alerts & Rules", () => alertsOpen(), "caracal-alerts"]] },
     { title: "System", tabs: [["resources", "Resources", () => openResourcePanel(), "pi-resource-panel"], ["update", "Updates", () => openClientUpdateCheck(), "pi-client-update-panel"], ["script-storage", "Storage"]] },
   ];
-  /** Puts the window of another tab in the place of this one, just as big. The windows of a hub keep their own sizes, since a long table and a short form differ too much. */
-  async function switchWindow(panel, [id, label, opener, elementId], ownSize) {
+  /** Keep the frame in place while swapping the tab's dashboard. */
+  async function switchWindow(panel, [id, label, opener, elementId], hub) {
     const find = () => elementId ? document.getElementById(elementId) : document.querySelector(`.pi-script-dashboard-window[data-pi-dashboard-id="${id}"]`);
     const { left, top, width, height } = panel.getBoundingClientRect();
     find()?.remove();
@@ -13950,9 +13950,16 @@
       next = find();
     }
     if (!next) return;
-    if (ownSize) {
-      const wide = next.offsetWidth, tall = Math.min(next.offsetHeight, innerHeight - 90);
-      Object.assign(next.style, { transform: "none", right: "auto", bottom: "auto", margin: "0", left: Math.max(8, Math.min(left, innerWidth - wide - 8)) + "px", top: Math.max(8, Math.min(top, innerHeight - tall - 70)) + "px" });
+    if (hub) {
+      const maximized = panel.classList.contains("pi-max");
+      const frame = maximized ? panel.style : { left: left + "px", top: top + "px", width: width + "px", height: height + "px" };
+      Object.assign(next.style, { left: frame.left, top: frame.top, width: frame.width, height: frame.height, right: "auto", bottom: "auto", transform: "none", margin: "0" });
+      if (maximized) next.querySelector('[aria-label="Maximize"]')?.click();
+      const strip = next.querySelector(".is-hub");
+      if (strip) {
+        strip.scrollLeft = panel.querySelector(".is-hub")?.scrollLeft || 0;
+        strip.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
       panel.remove();
       return;
     }
@@ -17951,7 +17958,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-171";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-172";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
