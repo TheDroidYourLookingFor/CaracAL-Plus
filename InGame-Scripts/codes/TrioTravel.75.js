@@ -849,6 +849,28 @@ function trioFreshWarriorTargetPosition(leader) {
     };
 }
 
+/** Maintain attack range while following a visible leader past the near edge of a pack. */
+function trioCloseCombatGap(position) {
+    if (character.cave || CONFIG.kiteEnabled || !(character.range > 140) ||
+        TRIO_RAID_BOSS_TYPES.indexOf(position.type) !== -1 ||
+        TRIO_HOPPING_EVENT_TYPES.indexOf(position.type) !== -1) return false;
+    var anchor = trioVisiblePlayer(CONFIG.leader);
+    if (!anchor || anchor.rip || anchor.map !== character.map || anchor.in !== character.in ||
+        position.leader?.scriptPaused || position.leader?.resting) return false;
+    var gap = Math.hypot(anchor.x - character.x, anchor.y - character.y);
+    if (!(gap > 70)) return false;
+    var desired = Math.min(120, trioFollowerAnchorDistance());
+    if (gap <= desired + 30) return false;
+    var monster = G.monsters[position.type];
+    if (!monster || monster.aggro > 0.9 || monster.rage > 0.9) return false;
+    var x = anchor.x + (character.x - anchor.x) * desired / gap;
+    var y = anchor.y + (character.y - anchor.y) * desired / gap;
+    if (Math.hypot(position.x - x, position.y - y) > character.range - 15 ||
+        !can_move_to(x, y)) return false;
+    if (is_moving(character)) return Math.hypot(character.going_x - x, character.going_y - y) < TRIO_WALK_RETARGET_PX;
+    return trySmartMove(x, y, TRIO_WALK_RETARGET_PX) === "moved";
+}
+
 function trioRouteFollowerToWarriorTarget(position) {
     if (!position || trioLeads) return "waiting";
     if (is_transporting(character) || (character.c && character.c.town)) return "waiting";
@@ -873,6 +895,7 @@ function trioRouteFollowerToWarriorTarget(position) {
         (turn ? Math.hypot(character.x - position.x, character.y - position.y) :
             distance(character, { x: position.x, y: position.y })) <= stopDistance;
     if (inRange) {
+        if (!turn && trioCloseCombatGap(position)) return "closing";
         if (smart.moving || travelPromise || is_moving(character)) holdTrioPosition();
         trioFollowerMoveTargetChanged(null);
         return "arrived";

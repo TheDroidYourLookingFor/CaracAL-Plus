@@ -848,7 +848,7 @@ function mainLoop() {
             return;
         }
         var targetRoute = stack ? "arrived" : trioRouteFollowerToWarriorTarget(sharedTargetPosition);
-        if (targetRoute !== "arrived") {
+        if (targetRoute !== "arrived" && targetRoute !== "closing") {
             set_message(targetRoute === "instance" ? "Waiting for Warrior target instance" :
                 "Pathing to Warrior target " + sharedTargetPosition.type);
             return;
@@ -862,7 +862,7 @@ function mainLoop() {
         } else if (is_moving(character) || smart.moving || travelPromise) holdTrioPosition();
     } else if (bossTargetActive) {
         if (is_in_range(target)) holdTrioPosition();
-    } else if (is_in_range(target) && !mageKite(target)) {
+    } else if (targetRoute !== "closing" && is_in_range(target) && !mageKite(target)) {
         holdTrioPosition();
     }
 
