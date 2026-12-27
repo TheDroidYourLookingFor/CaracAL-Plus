@@ -18454,13 +18454,14 @@
     function showTraffic(network) {
       const lines = [], drawing = characterLatencyPanel.drawing, rate = (bytes) => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB/s" : (bytes / 1024).toFixed(1) + " KB/s";
       if (network) lines.push("Data sent, before compression: Live view " + rate(network.streamBytesPerSec) + " · saved data " + rate(network.storageBytesPerSec) + " · other " + rate(network.otherBytesPerSec) + " · " + network.viewers + (network.viewers === 1 ? " viewer" : " viewers") + (network.pendingViewers ? ", " + network.pendingViewers + " with a slow connection" : ""));
-      if (drawing && Date.now() - drawing.at < 15000) lines.push("Game view: usually " + drawing.medianMs + " ms between pictures, 95% within " + drawing.p95Ms + " ms" + (drawing.wakeMs == null ? "" : " · " + drawing.wakeMs + " ms to come back after a pause"));
+      if (drawing && Date.now() - drawing.at < 15000) lines.push("Game view: " + (drawing.medianMs > 0 ? "≈" + Math.round(1000 / drawing.medianMs) + " FPS · " : "") + "usually " + drawing.medianMs + " ms between pictures, 95% within " + drawing.p95Ms + " ms" + (drawing.wakeMs == null ? "" : " · " + drawing.wakeMs + " ms to come back after a pause"));
       if (drawing?.visible != null && Date.now() - drawing.at < 15000) lines.push("Selected view · received since load · active " +
         (drawing.visible / 1024).toFixed(1) + " KB · background " + (drawing.hidden / 1024).toFixed(1) + " KB (WebSocket payloads)");
       traffic.hidden = !lines.length;
       traffic.textContent = "";
       for (const line of lines) traffic.append(Object.assign(document.createElement("div"), { textContent: line }));
     }
+    const memory = new Map();
     function render(rows, network) {
       const fragment = document.createDocumentFragment();
       const compact = box.clientWidth < 680;
@@ -18476,6 +18477,15 @@
         age.textContent = row.offline ? "Disconnected · last reading" : row.loading ? "Connecting" : row.stale ? "Stale · waiting for data" : !row.count ? "Waiting for ping" :
           row.count + (row.count === 1 ? " reply" : " replies") + " · " + Math.floor(row.ageMs / 1000) + "s ago";
         who.append(name, age);
+        if (row.rssMiB && !row.stale) {
+          const samples = (memory.get(row.name) || []).filter(s => Date.now() - s.at <= 120000);
+          samples.push({ at: Date.now(), value: row.rssMiB });
+          memory.set(row.name, samples);
+          const change = row.rssMiB - samples[0].value;
+          const rss = style(document.createElement("div"), { fontSize: "11px", marginTop: "3px" });
+          rss.textContent = "RSS " + row.rssMiB + " MiB" + (samples.length > 1 ? " · " + (change > 0 ? "+" : "") + change + " over " + Math.round((Date.now() - samples[0].at) / 1000) + "s" : "");
+          who.append(rss);
+        }
         if (row.reports) {
           const history = style(document.createElement("div"), { gridColumn: "1 / -1", order: "1", fontSize: "11px", color: "var(--clive-muted,#98a1b6)" });
           history.textContent = "2 min · " + row.reports + " loop reports · avg " + serverLatencyValue(row.recentLoopMs) +
@@ -18499,7 +18509,7 @@
           if (p.crossed) lines.push("Crossed " + p.crossed.from + " → " + p.crossed.map + " in " + time(p.crossed.seconds) + " at " + new Date(p.crossed.at).toLocaleTimeString());
           if (p.arrival) {
             const a = p.arrival;
-            const times = rows.map(r => r.paths?.arrival).filter(b => b?.map === a.map && Math.abs(a.at-b.at) < 60000 && Math.hypot(a.x-b.x,a.y-b.y) <= 60).map(b => b.at);
+            const times = rows.filter(r => !r.stale).map(r => r.paths?.arrival).filter(b => b?.map === a.map && Math.abs(a.at-b.at) < 60000 && Math.hypot(a.x-b.x,a.y-b.y) <= 60).map(b => b.at);
             lines.push("Arrived " + a.map + " (" + a.x + ", " + a.y + ") at " + new Date(a.at).toLocaleTimeString() + " after " + time(a.seconds) +
               (times.length > 1 ? " · " + times.length + " nearby arrivals within " + time(((Math.max(...times)-Math.min(...times))/1000).toFixed(1)) : ""));
           }

@@ -1533,7 +1533,10 @@ async function make_game(proc_args, reusedVisit = false) {
         if (process.connected === false) return;
         bindSpectatorSocket();
         const sample = latency.tick();
-        if (sample) reportPathfinding(sample, extensions.runner);
+        if (sample) {
+          sample.rssMiB = Math.round(process.memoryUsage.rss() / 1048576);
+          reportPathfinding(sample, extensions.runner);
+        }
         const ch = game_context.character;
         if (!ch || !ch.name) {
           if (sample) process.send({ type: "pi_latency", latency: { ...sample, loading: true } }, () => {});

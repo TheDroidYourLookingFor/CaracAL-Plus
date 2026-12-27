@@ -1494,8 +1494,9 @@ function local_storage_snapshot(local_storage, storage_mode = SHARED_STORAGE_MOD
 }
 
 /** The dashboard windows' share of the storage: no joined metrics, no replaced formats, and one long history per character only while a window with graphs is open. */
-function window_storage_entries(entries, metrics) {
+function window_storage_entries(entries, metrics, logs = 7) {
   return Object.fromEntries(Object.entries(entries).filter(([key]) => {
+    if (!(logs & 1) && key.endsWith(".MerchantActivityLog.entries") || !(logs & 2) && key.endsWith(".MerchantPontyLog.entries") || !(logs & 4) && key.endsWith(".TrioBase.activityLog")) return false;
     const old = /^(.*CaracAL\.\w+)\.v1$/.exec(key);
     if (old && entries[old[1] + ".v2"] || /(?:^|\.)CaracAL\.TrioMetrics\.v\d$/.test(key)) return false;
     const history = /^(.+)\.(?:CaracAL\.Metrics\.v\d|Trio\.metricsData)$/.exec(key);
@@ -1549,18 +1550,20 @@ const storage_versions = {
 /** Share one synchronous projection per storage generation, never across accounts, permissions or view types. */
 function create_storage_reader(publicEntries) {
   const versions = { known: new Map(), changes: storage_versions.changes };
-  const projections = new Map();
+  const projections = new Map(), bases = new Map();
   let source, mode, account, generation;
   return (store, storageMode, owner, authenticated, query) => {
     if (source !== store || mode !== storageMode || account !== owner) {
       versions.known.clear();
+      bases.clear();
       projections.clear();
       source = store;
       mode = storageMode;
       account = owner;
     }
     const view = query.lite === "1" ? "lite" : query.metrics === undefined ? "full" : query.metrics === "1" ? "metrics" : "windows";
-    const scope = (authenticated ? "private:" : "public:") + view + ":";
+    const compact = (view === "windows" || view === "metrics") && /^[0-7]$/.test(query.logs);
+    const scope = (authenticated ? "private:" : "public:") + view + ":" + (compact ? query.logs : "");
     const current = store.generation;
     let previous;
     if (!Number.isSafeInteger(current) || generation !== current) {
@@ -1573,7 +1576,7 @@ function create_storage_reader(publicEntries) {
       snapshot = local_storage_snapshot(store, storageMode, entries => {
         if (view === "lite") entries = lite_storage_entries(entries);
         if (!authenticated) entries = publicEntries(entries);
-        return view === "metrics" || view === "windows" ? window_storage_entries(entries, view === "metrics") : entries;
+        return view === "metrics" || view === "windows" ? window_storage_entries(entries, view === "metrics", compact ? Number(query.logs) : 7) : entries;
       });
       projections.set(scope, snapshot);
     }
@@ -1581,7 +1584,43 @@ function create_storage_reader(publicEntries) {
       const { entries, ...metadata } = snapshot;
       return { ok: true, ...metadata, changed: false };
     }
-    return { ok: true, ...snapshot, ...versions.changes(snapshot, query.since, scope, previous), changed: true };
+    const delta = versions.changes(snapshot, query.since, scope, previous);
+    if (compact) {
+      const base = bases.get(scope);
+      if (delta && base?.revision === delta.base) {
+        for (const [key, raw] of Object.entries(delta.entries)) {
+          if (!base.entries[key]) continue;
+          try {
+            const old = JSON.parse(base.entries[key]), next = JSON.parse(raw);
+            if (!old || !next || Array.isArray(next) || typeof next !== "object") continue;
+            const patch = { fields: {}, remove: Object.keys(old).filter(k => !Object.hasOwn(next, k)) };
+            for (const k of Object.keys(next)) {
+              if (k === "entries" && Array.isArray(next.entries) && Array.isArray(old.entries) && next.entries.length) {
+                const offset = old.entries.findIndex(row => row?.at === next.entries[0]?.at);
+                let count = 0;
+                while (offset >= 0 && count < next.entries.length && offset + count < old.entries.length &&
+                  JSON.stringify(old.entries[offset + count]) === JSON.stringify(next.entries[count])) count++;
+                if (count) {
+                  patch.rows = [offset, count, next.entries.slice(count)];
+                  continue;
+                }
+              }
+              if (JSON.stringify(old[k]) !== JSON.stringify(next[k])) patch.fields[k] = next[k];
+            }
+            if (JSON.stringify(patch).length >= raw.length) continue;
+            (delta.patches ||= {})[key] = patch;
+            delete delta.entries[key];
+          } catch {}
+        }
+      }
+      if (base?.revision !== snapshot.revision) {
+        bases.delete(scope);
+        bases.set(scope, { revision: snapshot.revision, entries: Object.fromEntries(Object.entries(snapshot.entries)
+          .filter(([key]) => /\.(Trio\.state|TrioBase\.activityLog|Merchant(Activity|Ponty)Log\.entries)$/.test(key))) });
+        if (bases.size > 2) bases.delete(bases.keys().next().value);
+      }
+    }
+    return { ok: true, ...snapshot, ...delta, changed: true };
   };
 }
 
@@ -3021,6 +3060,7 @@ function read_trio_map_details(map_id) {
     result.stdout.pipe(process.stdout);
     result.stderr.pipe(process.stderr);
     char_block.instance = result;
+    char_block.liveProcess = null;
     let hopTimeout;
     if (visit) result.tryPontyHop = patch => {
       if (!patch.realm || Object.keys(patch).length !== 1 || !char_block.connected ||
@@ -3124,6 +3164,7 @@ function read_trio_map_details(map_id) {
         case "pi_spectator_frame":
           if (m.frame && typeof m.frame === "object" && m.frame.self && m.frame.self.name) {
             if (char_block.instance === result) {
+              if (m.frame.self.name === char_name) char_block.liveProcess = result.pid;
               if (m.latency) recordLatency(latencyReports, char_name, m.latency);
               spectatorFeed.publish(char_name, m.frame);
               if (m.gear) spectatorFeed.wear(char_name, m.gear);
@@ -3131,6 +3172,7 @@ function read_trio_map_details(map_id) {
           }
           break;
         case "connected":
+          if (char_block.instance !== result) break;
           clearTimeout(hopTimeout);
           char_block.connected = true;
           char_block.switching = false;
@@ -3178,6 +3220,23 @@ function read_trio_map_details(map_id) {
             break;
           }
           const trg_store = m.ident == "ls" ? localStorage : sessionStorage;
+          if (m.op === "restoreState" && m.ident === "ls" && typeof m.key === "string" && m.key.endsWith(".Trio.state")) {
+            const value = trg_store.get(m.key);
+            if (typeof value === "string") safe_send(result, { ...m, op: "set", data: { [m.key]: value } });
+            break;
+          }
+          let outgoing = m;
+          if (m.op === "set" && m.ident === "ls" && Object.keys(m.data).length === 1) {
+            const key = char_name + ".Trio.state", value = m.data[key];
+            if (typeof value === "string" && value.length > 3000) {
+              const offset = value.indexOf(',"courier":{'), before = trg_store.get(key);
+              if (offset > 0 && typeof before === "string" && before.endsWith(value.slice(offset))) {
+                const tail = value.slice(offset);
+                outgoing = { type: "stor", ident: "ls", storage_mode, op: "statePrefix", key,
+                  prefix: value.slice(0, offset), length: tail.length, digest: crypto.createHash("sha256").update(tail).digest("base64") };
+              }
+            }
+          }
           switch (m.op) {
             case "set":
               for (let key in m.data) {
@@ -3214,7 +3273,7 @@ function read_trio_map_details(map_id) {
             storageReaders(m, char_name, character_manage)
               .filter((x) => x.instance)
               .forEach((block) => {
-                safe_send(block.instance, m);
+                safe_send(block.instance, outgoing);
               });
           }
           break;
@@ -3476,7 +3535,7 @@ function read_trio_map_details(map_id) {
     try {
       require("../../../scripts/setup-core").save({ TEAM_MERCHANT: process.env.TEAM_MERCHANT, TEAM_TRIO: process.env.TEAM_TRIO }, { managed: !process.env.CARACAL_LAUNCHER });
     } catch (error) {
-      console.error("Could not save the new team", error);
+      throw new Error("Could not save the new team: " + error.message);
     }
     console.log(`Team is now ${process.env.TEAM_TRIO}`);
   }
@@ -3504,9 +3563,43 @@ function read_trio_map_details(map_id) {
         if (!character_manage[merchant].instance) start_char(merchant);
       });
     }
+    const expected = [...names];
+    if (is_switched_on(merchant)) expected.push(merchant);
+    const failed = new Map();
     for (const name of names) {
-      if (character_manage[name]) await resume_character(name).catch((error) => console.error(`Could not start ${name}`, error));
+      try { await resume_character(name); }
+      catch (error) { failed.set(name, error.message); }
     }
+    const limit = 80 + 20 * expected.length;
+    for (let tick = 0; tick <= limit; tick++) {
+      const missing = expected.filter(name => {
+        const block = character_manage[name];
+        return !block?.instance || !block.connected || block.liveProcess !== block.instance.pid;
+      });
+      if (!missing.length) return;
+      if (tick === limit) throw new Error("Team startup failed: " + missing.map(name => name + " (" + (failed.get(name) || "no connection heartbeat") + ")").join(", "));
+      if (tick === 20) for (const name of missing) {
+        if (character_manage[name]?.instance || !failed.has(name) && !is_switched_on(name)) continue;
+        try { await resume_character(name); failed.delete(name); }
+        catch (error) { failed.set(name, error.message); }
+      }
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+  }
+
+  /** Restores the previous team and its active subset after an unsuccessful switch. */
+  function team_recovery(merchant, members) {
+    const running = playing_fighters(), wolf = pi_monitor_settings.lone_wolf && { ...pi_monitor_settings.lone_wolf };
+    const realms = Object.fromEntries(Object.entries(character_manage).map(([name, block]) => [name, block.realm]));
+    return async error => {
+      for (const name of playing_fighters()) await stop_character(name);
+      if (wolf) pi_monitor_settings.lone_wolf = wolf;
+      else delete pi_monitor_settings.lone_wolf;
+      for (const name of Object.keys(realms)) character_manage[name].realm = realms[name];
+      try { await start_team(merchant, members, running); }
+      catch (restore) { throw new Error(error.message + ". Recovery failed: " + restore.message); }
+      throw new Error(error.message + ". Previous team restored");
+    };
   }
 
   /** The fighters who come in for an event: those who played before Lone Wolf, or the whole team when everybody was switched off then. */
@@ -3519,6 +3612,7 @@ function read_trio_map_details(map_id) {
     const wolf = pi_monitor_settings.lone_wolf;
     if (!wolf || lone_wolf_change || Boolean(event) === Boolean(wolf.event) || storage_alts && storage_alts.record().order) return false;
     const { merchant, members } = JSON.parse(process.env.CARACAL_TEAM), block = character_manage[wolf.name];
+    const recover = team_recovery(merchant, members);
     lone_wolf_change = true;
     try {
       const fighters = playing_fighters();
@@ -3532,6 +3626,8 @@ function read_trio_map_details(map_id) {
         Object.assign(wolf, { members, running: fighters.length && wolf.running.length ? fighters : wolf.running });
         await start_team(merchant, [wolf.name], [wolf.name], realm);
       }
+    } catch (error) {
+      await recover(error);
     } finally {
       lone_wolf_change = false;
     }
@@ -3559,10 +3655,12 @@ function read_trio_map_details(map_id) {
     if (wolf?.event) refuse("The Trio is in for an event. Change the team when it is over.", 409);
     if (storage_alts && storage_alts.record().order) refuse("A storage trip is running. Try again when the Merchant is back.", 409);
     const same = (left, right) => [...left].sort().join() === [...right].sort().join();
+    const recover = team_recovery(merchant, members);
+    const active = (previous, running) => trio.filter(name => previous.includes(name) ? running.includes(name) : running.length > 0);
     lone_wolf_change = true;
     try {
       if (wolf) {
-        if (!same(wolf.members, trio)) Object.assign(wolf, { members: trio, running: wolf.running.length ? trio : [] });
+        if (!same(wolf.members, trio)) Object.assign(wolf, { members: trio, running: active(wolf.members, wolf.running) });
         for (const name of trio) if (!character_manage[name].script) ready_fighter(name, [merchant, ...members]);
         if (wolf_name && wolf_name !== wolf.name) {
           const playing = is_switched_on(wolf.name);
@@ -3575,10 +3673,12 @@ function read_trio_map_details(map_id) {
         const playing = playing_fighters();
         for (const name of playing) await stop_character(name);
         for (const name of trio) if (!members.includes(name)) ready_fighter(name, [merchant, ...members]);
-        await start_team(merchant, trio, playing.length ? trio : []);
+        await start_team(merchant, trio, active(members, playing));
       }
       if (wolf_name) pi_monitor_settings.lone_wolf_name = wolf_name;
       write_pi_monitor_settings(pi_monitor_settings);
+    } catch (error) {
+      await recover(error);
     } finally {
       lone_wolf_change = false;
     }
@@ -3604,6 +3704,7 @@ function read_trio_map_details(map_id) {
       write_pi_monitor_settings(pi_monitor_settings);
       return character_control_state(char_name, block);
     }
+    const recover = team_recovery(merchant, members);
     lone_wolf_change = true;
     try {
       for (const name of on ? fighters : [before.name]) if (is_switched_on(name)) await stop_character(name);
@@ -3613,6 +3714,8 @@ function read_trio_map_details(map_id) {
         ready_fighter(char_name, [merchant, ...members]);
       } else delete pi_monitor_settings.lone_wolf;
       await start_team(merchant, on ? [char_name] : before.members, on ? [char_name] : before.running);
+    } catch (error) {
+      await recover(error);
     } finally {
       lone_wolf_change = false;
     }

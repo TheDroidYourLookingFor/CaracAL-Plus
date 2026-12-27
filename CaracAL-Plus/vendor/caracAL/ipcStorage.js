@@ -63,6 +63,13 @@ function make_IPC_storage(ident, options = {}) {
   };
   const onMessage = (m) => {
     if (m.type == "stor" && m.ident == ident) {
+      if (m.op === "statePrefix") {
+        const tail = items.get(m.key)?.slice(-m.length);
+        if (tail && require("crypto").createHash("sha256").update(tail).digest("base64") === m.digest) {
+          items.set(m.key, m.prefix + tail);
+        } else process.send({ type: "stor", op: "restoreState", ident, storage_mode, key: m.key });
+        return;
+      }
       if (m.op == "set") {
         for (let key in m.data) {
           items.set(key, m.data[key]);

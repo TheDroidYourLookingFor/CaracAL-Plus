@@ -272,7 +272,7 @@ ${indent}\t\tvar _alpfReport = null, _alpfPeers = _trioPeers;
 ${indent}\t\tvar _alpfFrom = function (x, y) { return __caracalALPathfind(
 ${indent}\t\t\t{ map: character.map, in: character.in, x: x, y: y },
 ${indent}\t\t\t{ map: smart.map, in: smart.in, x: smart.x, y: smart.y },
-${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, targets: character.targets, unlocked: _guard.unlocked, peers: _trioPeers, routeMaps: smart.flags && smart.flags.trioRoute, waypoint: smart.flags && smart.flags.trioWaypoint, getWithin: smart.edge, canLeave: true, townSeconds: _guard.seconds("town"), doorSeconds: _guard.seconds("door"), reportRoute: function (report) { _alpfReport = report; }, canStep: typeof can_move_to === "function" ? can_move_to : null }
+${indent}\t\t\t{ speed: character.speed, useTown: smart.use_town, targets: character.targets, unlocked: _guard.unlocked, peers: _trioPeers, routeMaps: smart.flags && smart.flags.trioRoute, routeDoor: smart.flags && smart.flags.trioDoor, waypoint: smart.flags && smart.flags.trioWaypoint, getWithin: smart.edge, canLeave: true, townSeconds: _guard.seconds("town"), doorSeconds: _guard.seconds("door"), reportRoute: function (report) { _alpfReport = report; }, canStep: typeof can_move_to === "function" ? can_move_to : null }
 ${indent}\t\t); };
 ${indent}\t\tvar _alpfWalks = function (x, y, step) { return step.town || step.transport || step.map !== character.map ||
 ${indent}\t\t\tcan_move({ map: character.map, x: x, y: y, going_x: step.x, going_y: step.y, base: character.base }); };

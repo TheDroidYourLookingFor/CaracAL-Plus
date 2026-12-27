@@ -373,7 +373,6 @@ function ownState() {
         bossFallbackMonster: trioLeads ? bossFallbackMonster : null,
         interruptBossTypes: trioLeads ? interruptBossTypes : null,
         bossInterruptActive: trioLeads ? (bossInterruptState ? bossInterruptState.type : null) : null,
-        sessionOptions: trioLeads ? sessionOptionSnapshot() : null,
         monsterHunt: typeof monsterHuntPublicState === "function" ? monsterHuntPublicState() : null,
         scriptPaused: scriptPaused,
         travelPlan: trioLeads ? regroupTravelPlan : null,
@@ -381,6 +380,54 @@ function ownState() {
         travelDiagnostics: trioTravelDiagnosticsSnapshot(stateTime),
         regroupAtTownId: regroupAtTownId,
         town: !!(character.c && character.c.town),
+        destination: trioLeads && setupComplete && !maintenanceActive &&
+            !scriptPaused && !character.rip && (visitingDaisy || coordinatedHuntDestination ||
+            (!is_transporting(character) && !(character.c && character.c.town))) ? (function () {
+                var destination = visitingDaisy ? monsterHuntDaisy() : coordinatedHuntDestination || (smart.moving ? {
+                    map: smart.map,
+                    x: smart.x,
+                    y: smart.y,
+                    instance: smart.instance !== undefined ? smart.instance :
+                        (smart.in !== undefined ? smart.in : undefined),
+                    z: smart.z
+                } : null);
+                if (!destination) return null;
+                var snapshot = {
+                    map: destination.map,
+                    x: destination.x,
+                    y: destination.y
+                };
+                if (smart.moving && smart.found && smart.map === destination.map &&
+                    character.map !== smart.map && Array.isArray(smart.plot) &&
+                    (!is_transporting(character) || smart.town || character.c?.town) && !trioCaveUnderway()) {
+                    var route = [character.map], doors = [], approach = null;
+                    for (var step of smart.plot) {
+                        if (!step.transport) { approach = step.town ? null : step; continue; }
+                        if (route.length >= 12 || route.includes(step.map) && route[route.length - 2] !== step.map || /^zone_/.test(step.map)) break;
+                        doors.push([step.s || 0, approach?.x, approach?.y]);
+                        approach = null;
+                        route.push(step.map);
+                    }
+                    if (route[route.length - 1] === smart.map) {
+                        snapshot.routeMaps = route;
+                        snapshot.routeDoors = doors;
+                        snapshot.routeRevision = route.join(">") + ":" + doors.map(d => d[0]).join(",");
+                    }
+                }
+                if (destination.instance !== undefined) snapshot.instance = destination.instance;
+                else if (destination.in !== undefined) snapshot.instance = destination.in;
+                else if (destination.map === character.map && character.in !== undefined) {
+                    snapshot.instance = character.in;
+                }
+                if (destination.z !== undefined && destination.z !== null) snapshot.z = destination.z;
+                else if (destination.map === character.map) {
+                    if (character.z !== undefined && character.z !== null) snapshot.z = character.z;
+                    else if (character.in !== undefined) snapshot.z = character.in;
+                }
+                return snapshot;
+            })() : null,
+        travelId: CONFIG.synchronizedTravel && trioLeads ? coordinatedTravelId : null,
+        updatedAt: stateTime,
         courier: {
 
             enabled: CONFIG.courierEnabled || nearlyFull,
@@ -423,48 +470,7 @@ function ownState() {
         },
         equipment: cachedStateEquipment,
 
-        destination: trioLeads && setupComplete && !maintenanceActive &&
-            !scriptPaused && !character.rip && (visitingDaisy || coordinatedHuntDestination ||
-            (!is_transporting(character) && !(character.c && character.c.town))) ? (function () {
-                var destination = visitingDaisy ? monsterHuntDaisy() : coordinatedHuntDestination || (smart.moving ? {
-                    map: smart.map,
-                    x: smart.x,
-                    y: smart.y,
-                    instance: smart.instance !== undefined ? smart.instance :
-                        (smart.in !== undefined ? smart.in : undefined),
-                    z: smart.z
-                } : null);
-                if (!destination) return null;
-                var snapshot = {
-                    map: destination.map,
-                    x: destination.x,
-                    y: destination.y
-                };
-                if (smart.moving && smart.found && smart.map === destination.map &&
-                    character.map !== smart.map && Array.isArray(smart.plot) &&
-                    (!is_transporting(character) || smart.town || character.c?.town) && !trioCaveUnderway()) {
-                    var route = [character.map];
-                    for (var step of smart.plot) {
-                        if (!step.transport) continue;
-                        if (route.length >= 12 || route.includes(step.map) && route[route.length - 2] !== step.map || /^zone_/.test(step.map)) break;
-                        route.push(step.map);
-                    }
-                    if (route[route.length - 1] === smart.map) snapshot.routeMaps = route;
-                }
-                if (destination.instance !== undefined) snapshot.instance = destination.instance;
-                else if (destination.in !== undefined) snapshot.instance = destination.in;
-                else if (destination.map === character.map && character.in !== undefined) {
-                    snapshot.instance = character.in;
-                }
-                if (destination.z !== undefined && destination.z !== null) snapshot.z = destination.z;
-                else if (destination.map === character.map) {
-                    if (character.z !== undefined && character.z !== null) snapshot.z = character.z;
-                    else if (character.in !== undefined) snapshot.z = character.in;
-                }
-                return snapshot;
-            })() : null,
-        travelId: CONFIG.synchronizedTravel && trioLeads ? coordinatedTravelId : null,
-        updatedAt: stateTime
+        sessionOptions: trioLeads ? sessionOptionSnapshot() : null
     };
 }
 

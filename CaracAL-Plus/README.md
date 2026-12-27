@@ -198,6 +198,12 @@ For a keyed dungeon, a missing key ends the trip with `missing_key`. With the ke
 
 Open **Ping** to see pathfinding counts for each character. Plans counts route searches. Rejected counts routes that failed collision or waypoint checks before use. Lost counts steps the game refused during travel. Stalls counts six seconds without meaningful movement on a planned route. Native fallbacks counts searches handed to the game's built-in planner. Recovered counts trips that resumed moving after a problem, including a map change or at least 12 units of movement. Counts reset when the character runner restarts.
 
+Ping estimates FPS from the median frame interval of the selected Hub view. Each character shows resident memory (RSS) in MiB and the change over up to two minutes while the panel is open. Shared memory can be counted in multiple processes.
+
+Team switches check that each expected character connects and reports live game state. A failed switch attempts to restore the previous team. Editing roles preserves paused fighters who remain on the team.
+
+Dashboard windows share a refresh cycle. Hidden and minimized windows suspend automatic refresh. Log windows request only the history they use and receive incremental updates when available.
+
 Ping shows the latest crossing and arrival, pack waits and up to three recent native fallbacks. The arrival spread compares latest destinations within 60 units on the same map and under a minute apart. Separate trips can overlap. The selected Hub view counts WebSocket payload bytes while active and in the background, starting when its socket is detected. These totals exclude wire overhead and reset on reload.
 
 The two-minute summary keeps rolling loop readings across server changes, including readings while connecting. It shows how many reports arrived and the age of the last one. Connection gaps contribute no samples. Ping history resets on each switch.

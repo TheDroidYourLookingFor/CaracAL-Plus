@@ -249,7 +249,8 @@ function selectSmartPlot(from, to, options, G, report) {
   const maps = options?.routeMaps;
   if (Array.isArray(maps) && validCorridor(maps, from, to, G)) {
     const restricted = corridorSettings(options, maps, G);
-    const aligned = plotWithWaypoint(from, to, restricted, G, speed);
+    let aligned = plotWithWaypoint(from, to, restricted, G, speed);
+    if (options.routeDoor) aligned = matchExit(aligned, options.routeDoor, from, to, restricted, G) || aligned;
     if (aligned && !maps.some((m, i) => i >= 2 && maps[i - 2] === m)) return aligned;
     const shortcut = aligned || viaShortcut(from, to, restricted, G, speed);
     options = { ...options, routeMaps: undefined, waypoint: undefined };
@@ -354,11 +355,18 @@ function teamPlot(from, to, options, G, speed, direct, report) {
     members.push({ from: peer, speed: peer.speed, options: settings, plot, index });
   }
   const choices = new Map();
+  function candidate(plot, maps) {
+    const i = plot.findIndex(step => step.transport);
+    const step = plot[i], previous = plot[i - 1];
+    const door = [step?.s || 0, previous?.x, previous?.y];
+    const key = maps.join(">") + ":" + door[0];
+    if (!choices.has(key) || !Number.isFinite(choices.get(key).door[1])) choices.set(key, { maps, door });
+    return key;
+  }
   for (const member of members) {
     const maps = [from.map, ...member.plot.filter(s => s.transport).map(s => s.map)];
     if (!validCorridor(maps, from, to, G)) return direct;
-    member.key = maps.join(">");
-    choices.set(member.key, maps);
+    member.key = candidate(member.plot, maps);
   }
   if (choices.size > 1) {
     const center = { ...from, x: 0, y: 0 };
@@ -369,17 +377,20 @@ function teamPlot(from, to, options, G, speed, direct, report) {
     const probe = computeRoute(center, to, { ...options, canStep: undefined, useTown: members.every(m => m.options.useTown) }, G);
     if (probe) {
       const maps = [from.map, ...probe.filter(s => s.transport).map(s => s.map)];
-      if (validCorridor(maps, from, to, G)) choices.set(maps.join(">"), maps);
+      if (validCorridor(maps, from, to, G)) candidate(probe, maps);
     }
   }
   if (choices.size < 2 && !report) return direct;
   let best = direct, last = Infinity, total = Infinity;
-  for (const [key, maps] of choices) {
+  for (const [key, { maps, door }] of choices) {
     let lead, slowest = 0, sum = 0, slowIndex = -1;
     for (const member of members) {
       const settings = member.key === key ? null : corridorSettings(member.options, maps, G);
-      const plot = !settings ? member.plot : fastestIndependentPlot(member.from, to, settings, G, member.speed) ||
+      let plot = !settings ? member.plot : fastestIndependentPlot(member.from, to, settings, G, member.speed) ||
         viaShortcut(member.from, to, settings, G, member.speed);
+      if (plot && settings && (plot.find(step => step.transport)?.s || 0) !== door[0]) {
+        plot = matchExit(plot, door, member.from, to, settings, G);
+      }
       if (!plot) { slowest = Infinity; break; }
       const seconds = routeSeconds(plot, member.from, member.speed, member.options);
       if (seconds > slowest) slowIndex = member.index;
@@ -388,6 +399,7 @@ function teamPlot(from, to, options, G, speed, direct, report) {
       if (!lead) lead = plot;
       if (slowest > last) break;
     }
+    if (!Number.isFinite(slowest)) continue;
     if (slowest < last || (slowest === last && sum < total)) {
       best = lead;
       last = slowest;
@@ -400,7 +412,28 @@ function teamPlot(from, to, options, G, speed, direct, report) {
       }
     }
   }
+  if (report && !Number.isFinite(last)) report.reason = "no common exit";
   return best;
+}
+
+/** Reach the shared exit through a collision-checked approach without inventing transport actions. */
+function matchExit(plot, door, from, to, settings, G) {
+  const exit = plot?.find(step => step.transport);
+  if (!exit || (exit.s || 0) === door[0]) return plot;
+  let [, x, y] = door;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    const map = G.maps[from.map];
+    const gate = map?.doors?.find(d => d[4] === exit.map && (d[5] || 0) === door[0] && !d[7]);
+    const pos = gate && map.spawns?.[gate[6]];
+    if (!pos) return null;
+    [x, y] = pos;
+  }
+  const approach = { map: from.map, x, y };
+  const walk = computeRoute(from, approach, { ...settings, routeMaps: [from.map], getWithin: 0 }, G);
+  if (!walk?.length) return null;
+  const rest = computeRoute(approach, to, { ...settings, canStep: undefined, useTown: false }, G);
+  const shared = rest?.find(step => step.transport);
+  return shared && (shared.s || 0) === door[0] ? walk.concat(rest) : null;
 }
 
 function plotWithWaypoint(from, to, options, G, speed) {

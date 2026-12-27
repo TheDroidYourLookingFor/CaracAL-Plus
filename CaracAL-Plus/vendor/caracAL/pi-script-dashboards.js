@@ -548,7 +548,8 @@
   let dashboardWindowZIndex = 2147483000;
   let activeDashboard = null;
   let activeSnapshot = null;
-  const refreshTimers = new WeakMap();
+  const refreshTimers = new Map();
+  let pollTimer, polling = false;
   let settingsDirty = false;
   const dirtyWindows = new Set();
   /** Whether this window has changes that are not saved. Changes in one window do not hold up the others. */
@@ -723,8 +724,20 @@
     }
     return result;
   }
-  function entry(key) { const entries = activeSnapshot?.entries; return entries && Object.hasOwn(entries, key) ? visibleEntries({ entries: { [key]: entries[key] } })[0] || null : null; }
-  function entrySuffix(suffix) { const entries = visibleEntries(activeSnapshot).filter((item) => item.key.endsWith(suffix)); return entries.find((item) => item.key.startsWith(MERCHANT_NAME)) || entries[0] || null; }
+  const parsedRecords = new WeakMap();
+  function entry(key) {
+    const entries = activeSnapshot?.entries;
+    if (!entries || !Object.hasOwn(entries, key) || !SAFE_KEY_PATTERN.test(key) || HIDDEN_KEY_PATTERN.test(key)) return null;
+    let cache = parsedRecords.get(entries);
+    if (!cache) parsedRecords.set(entries, cache = new Map());
+    const raw = entries[key];
+    if (!cache.has(key) || cache.get(key).raw !== raw) cache.set(key, { key, raw, value: parseJson(raw) });
+    return cache.get(key);
+  }
+  function entrySuffix(suffix) {
+    const keys = Object.keys(activeSnapshot?.entries || {}).filter(key => key.endsWith(suffix)).sort((a,b) => a.localeCompare(b));
+    return keys.filter(key => key.startsWith(MERCHANT_NAME)).map(entry).find(Boolean) || keys.map(entry).find(Boolean) || null;
+  }
   function publisherEntry(name, record, fallback = []) { return entry(name + ".CaracAL." + record) || fallback.map((key) => entry(key)).find(Boolean) || null; }
   function stateFor(name) { const item = entry(name === MERCHANT_NAME ? MERCHANT_STATE_KEY : name + ".Trio.state"); return isObject(item?.value) ? item.value : {}; }
   function trioRosterStatus() {
@@ -796,18 +809,32 @@
   }
   const METRICS_DASHBOARDS = new Set(["trio-combat", "trio-stats", "trio-graphs", "trio-timeline"]);
   let snapshotSeen = null;
-  let snapshotSequence = 0, onStorageSnapshot;
+  let snapshotSequence = 0, onStorageSnapshot, acceptedSequence = 0;
   async function readSnapshot() {
-    const sequence = ++snapshotSequence, had = snapshotSeen, open = Array.from(document.querySelectorAll("." + WINDOW_CLASS), (panel) => panel.dataset.piDashboardId), query = new URLSearchParams();
+    const sequence = ++snapshotSequence, had = snapshotSeen, open = Array.from(document.querySelectorAll("." + WINDOW_CLASS)).filter(panel => !panel.matches?.(".pi-rolled, .caracal-minimized")).map(panel => panel.dataset.piDashboardId), query = new URLSearchParams();
     if (!open.includes("script-storage")) query.set("metrics", open.some((id) => METRICS_DASHBOARDS.has(id)) ? "1" : "0");
+    if (query.has("metrics")) query.set("logs", String((open.some(id => ["merchant-log", "logs"].includes(id)) ? 1 : 0) |
+      (open.includes("merchant-ponty") ? 2 : 0) | (open.includes("trio-log") ? 4 : 0)));
     if (had) query.set("since", had.revision);
-    const response = await fetch(STORAGE_ENDPOINT + "?" + query, { cache: "no-store" });
+    const response = await fetch(STORAGE_ENDPOINT + "?" + query, { cache: "no-store", signal: globalThis.AbortSignal?.timeout?.(12000) });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.ok) throw new Error(payload.error || "Shared script storage is unavailable");
+    if (sequence < acceptedSequence) return { ...snapshotSeen, entries: { ...snapshotSeen.entries } };
     if (payload.base) {
+      if (payload.base !== had?.revision) throw new Error("Storage revision changed");
+      for (const [key, patch] of Object.entries(payload.patches || {})) {
+        const value = { ...JSON.parse(had.entries[key]), ...patch.fields };
+        for (const field of patch.remove) delete value[field];
+        if (patch.rows) {
+          const [offset, count, add] = patch.rows;
+          value.entries = value.entries.slice(offset, offset + count).concat(add);
+        }
+        payload.entries[key] = JSON.stringify(value);
+      }
       payload.entries = { ...had.entries, ...payload.entries };
       (payload.removed || []).forEach((key) => { delete payload.entries[key]; });
     }
+    acceptedSequence = sequence;
     snapshotSeen = { revision: payload.revision, entries: { ...payload.entries } };
     onStorageSnapshot?.(payload, sequence);
     return payload;
@@ -2336,9 +2363,60 @@
     const size = window.getComputedStyle(panel);
     window.localStorage.setItem(layoutKeyOf(panel), JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop, width: panel.style.width === "max-content" ? null : parseFloat(size.width), height: panel.style.height === "auto" ? null : parseFloat(size.height) }));
   }
-   function stopRefresh(panel) { if (!panel) return; const timer = refreshTimers.get(panel); if (timer) window.clearInterval(timer); refreshTimers.delete(panel); }
+  function stopRefresh(panel) {
+    refreshTimers.delete(panel);
+    if (!refreshTimers.size && pollTimer) {
+      window.clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", refreshPanels);
+      pollTimer = null;
+    }
+  }
+  async function refreshPanels() {
+    if (polling || document.hidden) return;
+    polling = true;
+    try {
+      const jobs = [];
+      for (const [panel, refresh] of refreshTimers) {
+        if (!panel.isConnected) { stopRefresh(panel); continue; }
+        if (!panel.matches(".pi-rolled, .caracal-minimized") &&
+            !unsavedIn(panel.dataset.piDashboardId) && panel.dataset.piDashboardId !== "script-storage") jobs.push([panel, refresh]);
+      }
+      if (!jobs.length) return;
+      const snapshot = await readSnapshot();
+      if (document.hidden) return;
+      activeSnapshot = snapshot;
+      await Promise.all(jobs.map(([panel, refresh]) => refreshTimers.get(panel) === refresh && refresh()));
+    } catch {} finally { polling = false; }
+  }
     function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (unsavedIn(dashboardId)) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
-   function startRefresh(panel) { stopRefresh(panel); const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (STATIC_DASHBOARDS.has(dashboardId)) return; const timer = window.setInterval(async () => { if (!panel.isConnected) { stopRefresh(panel); return; } if (unsavedIn(dashboardId) || dashboardId === "script-storage") return; try { activeDashboard = dashboardId; activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState(); if (dashboardId === "trio-bosses" && Date.now() - bossRadar.players > 60000) { bossRadar.players = Date.now(); await readMerchantLiveState().catch(() => {}); } if (dashboardId === "merchant-stand") { await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId); if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {}); if (dashboardId === "mail") await readMail(); if (["logs", "merchant-log"].includes(dashboardId)) await readActivity(); if (["bank", "logistics"].includes(dashboardId) && bankUnchanged(panel)) return; if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return; if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return; if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return; if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return; if (!dashboardEditorActive(panel)) renderActive(panel); } catch (_) { } }, 3000); refreshTimers.set(panel, timer); }
+  function startRefresh(panel) {
+    stopRefresh(panel);
+    const dashboardId = panel?.dataset?.piDashboardId || activeDashboard;
+    if (STATIC_DASHBOARDS.has(dashboardId)) return;
+    if (!pollTimer) {
+      pollTimer = window.setInterval(refreshPanels, 3000);
+      document.addEventListener("visibilitychange", refreshPanels);
+    }
+    refreshTimers.set(panel, async () => {
+      try {
+        activeDashboard = dashboardId;
+        if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) await readMerchantLiveState();
+        if (dashboardId === "trio-bosses" && Date.now() - bossRadar.players > 60000) { bossRadar.players = Date.now(); await readMerchantLiveState().catch(() => {}); } if (dashboardId === "merchant-stand") { await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId);
+        if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {});
+        if (dashboardId === "mail") await readMail();
+        if (["logs", "merchant-log"].includes(dashboardId)) await readActivity();
+        if (["bank", "logistics"].includes(dashboardId) && bankUnchanged(panel)) return;
+        if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return;
+        if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return;
+        if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return;
+        if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return;
+        if (panel.isConnected && !unsavedIn(dashboardId) && !dashboardEditorActive(panel)) {
+          activeDashboard = dashboardId;
+          renderActive(panel);
+        }
+      } catch {}
+    });
+  }
   function section(title, className = "pi-section") { return make("section", { class: className }, make("div", { class: "pi-section-title", text: title })); }
   function bar(labelText, value, maximum, color, display) { const percent = Math.max(0, Math.min(100, maximum ? number(value) / number(maximum, 1) * 100 : 0)); return make("div", { class: "pi-bar" }, make("div", { class: "pi-bar-fill", style: { width: percent + "%", background: color } }), make("div", { class: "pi-bar-text", text: labelText + ": " + (display ?? (formatNumber(value) + "/" + formatNumber(maximum))) })); }
   function valueFrom(object, paths, fallback = "—") { for (const path of paths) { const value = getPath(object, path); if (value !== undefined && value !== null && value !== "") return value; } return fallback; }

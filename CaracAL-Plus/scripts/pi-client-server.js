@@ -376,10 +376,18 @@ function installHubNameplates() {
 function installHubGround() {
   const frames = [];
   let ground, picture, shown = null, tiles = null, tried = null, left = 0, top = 0, wide = 0, high = 0;
+  function trimFrames(keep) {
+    for (let i = 0; i < frames.length; i++) {
+      if (!frames[i] || i === keep) continue;
+      frames[i].texture.destroy?.(true);
+      frames[i] = null;
+    }
+  }
   /** Gives the tiles back before the game takes them out of the map or puts them in again. */
   function release() {
     if (ground?.children.length) ground.removeChildren();
     if (picture?.parent) picture.parent.removeChild(picture);
+    if (window.__piViewPaused || !window.water_tiles?.length) trimFrames(shown);
     shown = tiles = tried = null;
   }
   /** Takes the tiles the game has just laid out of the map and puts the picture in their place. */
@@ -405,7 +413,14 @@ function installHubGround() {
   }
   /** Shows the picture of the current water frame and draws it if the ground has changed since. */
   function show() {
-    const index = window.water_tiles.length ? window.last_water_frame : 0;
+    const animated = window.water_tiles.length > 0;
+    const index = animated ? window.last_water_frame : 0;
+    const single = !animated || wide * high * 3 > 4096 * 4096;
+    if (single && !frames[index] && shown != null && frames[shown]) {
+      frames[index] = frames[shown];
+      frames[shown] = null;
+      frames[index].fresh = false;
+    }
     let frame = frames[index];
     if (frame?.fresh && shown === index) return;
     if (!frame) frame = frames[index] = { texture: PIXI.RenderTexture.create(wide, high, PIXI.SCALE_MODES.NEAREST, 1), fresh: false };
@@ -416,6 +431,7 @@ function installHubGround() {
     }
     picture.texture = frame.texture;
     shown = index;
+    if (single) trimFrames(index);
   }
   /** Follows after the game has looked at its tiles, on every frame. */
   function update() {
@@ -428,6 +444,7 @@ function installHubGround() {
     clearInterval(timer);
     if (window.renderer.type !== PIXI.RENDERER_TYPE.WEBGL || window.mdraw_mode !== "redraw") return;
     window.piGround = { release, update };
+    window.document?.addEventListener("visibilitychange", () => { if (window.document.hidden) trimFrames(shown); });
     if (window.piViewerFiles?.["/js/game.js"]) return;
     const detach = window.detach_map_tiles, retile = window.retile_the_map;
     window.detach_map_tiles = function () {

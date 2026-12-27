@@ -1169,7 +1169,7 @@ function trioAlignRoute(leader) {
     var goal = leader && leader.destination;
     var maps = goal && goal.routeMaps;
     if (!Array.isArray(maps) || maps.length < 2 || maps.length > 12 || !smart.moving ||
-        !smart.flags || smart.flags.trioRoute || smart.map !== goal.map || smart.map === character.map ||
+        !smart.flags || smart.flags.trioRoute && smart.flags.routeRevision === goal.routeRevision || smart.map !== goal.map || smart.map === character.map ||
         maps[maps.length - 1] !== smart.map || smart.town || (character.c && character.c.town) ||
         is_transporting(character) || trioCaveUnderway() || typeof __caracalALPathfind !== "function") return;
     if (smart.flags.trioRecheckedAt && leader.updatedAt <= smart.flags.trioRecheckedAt) return;
@@ -1181,6 +1181,9 @@ function trioAlignRoute(leader) {
         if (firstDoor && firstDoor.map === leader.map) return;
     }
     smart.flags.trioRoute = maps.slice(index);
+    smart.flags.routeRevision = goal.routeRevision;
+    smart.flags.trioDoor = goal.routeDoors?.[index];
+    delete smart.flags.trioWaypoint;
     var travel = leader.travelDiagnostics;
     if (travel && travel.nativeMoving && !travel.transporting && !travel.town &&
         leader.map === character.map && leader.instance === character.in &&
@@ -1200,7 +1203,9 @@ function trioAlignRoute(leader) {
         return;
     }
     for (var step of smart.plot) {
-        if (!step.transport || step.map === maps[++index]) continue;
+        if (!step.transport) continue;
+        var expected = goal.routeDoors?.[index];
+        if (step.map === maps[++index] && (!expected || expected[0] === (step.s || 0))) continue;
         smart.plot = [];
         smart.searching = smart.found = false;
         break;
