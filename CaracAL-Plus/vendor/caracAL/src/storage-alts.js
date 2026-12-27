@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const HOLD_LIMIT_MS = 45 * 60 * 1000;
 const WORK_LIMIT_MS = 8 * 60 * 1000;
 const START_LIMIT_MS = 3 * 60 * 1000;
-const MAX_ITEMS = 40;
+const MAX_ITEMS = 40, BAG_SIZE = 42;
 const MAX_QUEUE = 6;
 const BAG_AGE_MS = 30 * 60 * 1000;
 const NEED_AGE_MS = 10 * 60 * 1000;
@@ -58,8 +58,9 @@ function createStorageAlts(file, ports, clock = Date.now) {
   }
   function publish() { if (ports.publish) ports.publish(record()); }
 
+  /** A bag with little in it arrives as a short list, but every character has 42 slots. */
   function keepBag(name, inventory) {
-    bags.set(name, { at: clock(), size: inventory.length, items: inventory.map((item, slot) => item && { ...item, slot }).filter(Boolean) });
+    bags.set(name, { at: clock(), size: Math.max(BAG_SIZE, inventory.length), items: inventory.map((item, slot) => item && { ...item, slot }).filter(Boolean) });
   }
 
   /** Reads the saved bags that are missing or old. */

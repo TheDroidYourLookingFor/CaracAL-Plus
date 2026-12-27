@@ -7,7 +7,7 @@
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const until = async (test, ms) => { for (const end = Date.now() + ms; Date.now() < end; await pause(150)) if (test()) return true; return Boolean(test()); };
   const same = (wanted) => (item) => item && item.name === wanted.name && Number(item.level || 0) === wanted.level && Number(item.q || 1) === wanted.q;
-  const free = () => character.items.filter((item) => !item).length;
+  const free = () => Math.max(character.isize || 42, character.items.length) - character.items.filter(Boolean).length;
   const floorOf = (pack) => bank_packs[pack] && bank_packs[pack][0] || "bank";
   const count = (wanted) => character.items.reduce((sum, item) => sum + (item && item.name === wanted.name && Number(item.level || 0) === wanted.level ? Number(item.q || 1) : 0), 0);
 

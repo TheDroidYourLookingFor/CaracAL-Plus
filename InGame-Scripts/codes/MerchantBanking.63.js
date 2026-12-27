@@ -137,7 +137,7 @@ function merchantListKind(item) {
 }
 
 function merchantWaitingMaterial(item) {
-    if (!item || !MERCHANT_CONFIG.bank.enabled || item.l || item.b || !merchantListKind(item) || reservedForReturn(item)) return false;
+    if (!item || !MERCHANT_CONFIG.bank.enabled || item.l || item.b || typeof merchantSnowStaff === "function" && merchantSnowStaff(item) || !merchantListKind(item) || reservedForReturn(item)) return false;
     if (typeof courierRequestedGearItem === "function" && courierRequestedGearItem(item)) return false;
     if (MERCHANT_CONFIG.market.listings.some(function (listing) { return listing.name === item.name; })) return false;
     var busy = cachedResult("waitingMaterialBusy", 500, smartUpgradeBusySlots);

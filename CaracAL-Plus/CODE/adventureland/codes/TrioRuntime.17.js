@@ -363,8 +363,8 @@ function mainLoop() {
 
     if (ensureCourierServer()) return;
 
-    if (typeof merchantGrinchSnowDue === "function" && merchantGrinchSnowDue()) {
-        startAction("Grinch snowballs", runMerchantGrinchSnowballs);
+    if (typeof merchantSnowFightDue === "function" && merchantSnowFightDue()) {
+        startAction("Boss snowballs", runMerchantSnowFight);
         return;
     }
 

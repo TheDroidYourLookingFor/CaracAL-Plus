@@ -265,6 +265,7 @@ var MERCHANT_CONFIG = {
 
     bossHunt: {
         snowballs: true,
+        snowBosses: { grinch: true, rudolph: true, snowman: true, icegolem: true, franky: true, crabxx: true, dragold: false, mrpumpkin: false, mrgreen: false },
         enabled: false,
         goldPerBoss: 0,
         reserveGold: 500000,
