@@ -68,6 +68,7 @@ function merchantTrioControlRequest(type, payload) {
     var request = payload || {};
     request.id = character.name + ":" + now() + ":" + Math.floor(Math.random() * 1000000);
     request.type = type;
+    if (alTeam().loneWolf) request.wolfOwner = alTeam().leader;
     request.requestedAt = now();
     set(MERCHANT_TRIO_DASHBOARD_CONTROL_KEY, request);
     return request;
@@ -139,9 +140,9 @@ function merchantTrioDashboardTarget(warriorState) {
     };
 }
 
-var MERCHANT_TRIO_TRAINING_STATS_KEY = alStorageKey(MERCHANT_TEAM[0], alTeam().loneWolf ? "LoneWolf" : "Trio", "trainingStats", [MERCHANT_TEAM[0] + ".Combat." + "trainingStats", "droid_training_stats_v3"]);
+var MERCHANT_TRIO_TRAINING_STATS_KEY = alStorageKey(MERCHANT_TEAM[0], alTeam().loneWolf ? "LoneWolf" : "Trio", "trainingStats", alTeam().loneWolf ? MERCHANT_TEAM[0] + "_LoneWolf.Combat.trainingStats" : [MERCHANT_TEAM[0] + ".Combat." + "trainingStats", "droid_training_stats_v3"]);
 
-var MERCHANT_TRIO_TARGET_PERFORMANCE_KEY = alStorageKey(MERCHANT_TEAM[0], alTeam().loneWolf ? "LoneWolf" : "Trio", "targetPerformance", [MERCHANT_TEAM[0] + ".Combat." + "targetPerformance", "droid_target_performance_v1"]);
+var MERCHANT_TRIO_TARGET_PERFORMANCE_KEY = alStorageKey(MERCHANT_TEAM[0], alTeam().loneWolf ? "LoneWolf" : "Trio", "targetPerformance", alTeam().loneWolf ? MERCHANT_TEAM[0] + "_LoneWolf.Combat.targetPerformance" : [MERCHANT_TEAM[0] + ".Combat." + "targetPerformance", "droid_target_performance_v1"]);
 
 function merchantTrioOptionFields(callback) {
     MERCHANT_TRIO_OPTION_GROUPS.forEach(function (group) {

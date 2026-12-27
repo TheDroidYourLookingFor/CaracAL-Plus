@@ -27,6 +27,7 @@ function merchantTrioRosterCompute() {
     var maxAge = merchantTrioRosterMaxAgeMs();
     var team = MERCHANT_TEAM.slice();
     var rogue = null, leftOut = null;
+    if (alTeam().loneWolf) return { at: timestamp, team: team, rogue: null, leftOut: null };
 
     var presence = null;
     try { if (typeof ROGUE_PRESENCE_KEY !== "undefined") presence = get(ROGUE_PRESENCE_KEY); } catch (_) { }
@@ -84,7 +85,9 @@ var MERCHANT_TRIO_RUNTIME_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "TrioRunt
 
 var MERCHANT_TRIO_STATE_LEGACY_PREFIX = "droid_trio_state_v2_";
 
-var MERCHANT_TRIO_DASHBOARD_CONTROL_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "Trio", alTeam().loneWolf ? "dashboardControlWolf" : "dashboardControl", "droid_trio_dashboard_control_v1");
+var MERCHANT_TRIO_DASHBOARD_CONTROL_KEY = alTeam().loneWolf ?
+    alStorageKey(alTeam().leader, "Trio", "dashboardControlWolf") :
+    alStorageKey(MERCHANT_CONFIG.merchant, "Trio", "dashboardControl", "droid_trio_dashboard_control_v1");
 
 var MERCHANT_TRIO_METRICS_STATE_LEGACY_PREFIX = "droid_trio_metrics_state_v1_";
 

@@ -182,8 +182,8 @@ function trioRogueTick() {
     trioRogueRefreshMembership();
 }
 
-trioRogueRefreshMembership();
-
-trioRoguePublishPresence(true);
-
-trioInterval(trioRogueTick, 1000);
+if (typeof TRIO_ROLE === "undefined" || TRIO_ROLE !== "LoneWolf") {
+    trioRogueRefreshMembership();
+    trioRoguePublishPresence(true);
+    trioInterval(trioRogueTick, 1000);
+}

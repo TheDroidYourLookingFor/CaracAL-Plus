@@ -17225,9 +17225,10 @@
   let teamLoading = false;
 
   /** After a swap the open page gets the new team: the server is asked who plays now, and what is drawn is drawn again. Only another Merchant needs a new page. */
-  function followNewTeam(members) {
+  function followNewTeam(members, solo) {
     const own = window.CARACAL_TEAM?.members;
-    if (teamLoading || !Array.isArray(members) || !Array.isArray(own) || [...members].sort().join() === [...own].sort().join()) return false;
+    if (teamLoading || !Array.isArray(members) || !Array.isArray(own) ||
+        (solo === undefined || solo === Boolean(window.CARACAL_TEAM.loneWolf)) && [...members].sort().join() === [...own].sort().join()) return false;
     teamLoading = true;
     const known = document.createElement("script");
     known.src = `/pi-site.js?team=${Date.now()}`;
@@ -17288,7 +17289,7 @@
         controlStates.set(state.name, state);
         noteLeaving(before, state);
       });
-      followNewTeam(payload.team);
+      followNewTeam(payload.team, payload.loneWolfActive);
       document.querySelectorAll("[" + CHARACTER_CONTROL_ATTR + "]").forEach(updateCharacterControlButton);
       document.querySelectorAll("[" + CHARACTER_STOP_ATTR + "]").forEach(updateCharacterStopButton);
       renderCharacterControls();
@@ -18368,7 +18369,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-176";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-177";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

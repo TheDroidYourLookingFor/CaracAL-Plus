@@ -2442,11 +2442,13 @@ function install_monitor_wrapper(
   wrapper.get("/pi-control/state", (req, res) => {
     const controls = get_monitor_controls && get_monitor_controls();
     if (!controls) return res.status(503).json({ ok: false, error: "Controls are not ready" });
+    const activeTeam = JSON.parse(process.env.CARACAL_TEAM || "{}");
     return res.json({
       ok: true,
       characters: controls.list(),
       slots: typeof controls.slots === "function" ? controls.slots() : undefined,
-      team: JSON.parse(process.env.CARACAL_TEAM || "{}").members,
+      team: activeTeam.members,
+      loneWolfActive: activeTeam.loneWolf === true,
       loneWolf: controls.lone_wolf(),
     });
   });

@@ -489,7 +489,9 @@ var MERCHANT_TRIO_INVENTORY_REQUEST_TYPE = "merchant_trio_inventory_request_v1";
 
 var MERCHANT_TRIO_INVENTORY_RESPONSE_TYPE = "merchant_trio_inventory_response_v1";
 
-var MERCHANT_TRIO_DASHBOARD_CONTROL_KEY = alStorageKey(TRIO_MERCHANT_NAME, "Trio", alTeam().loneWolf ? "dashboardControlWolf" : "dashboardControl", "droid_trio_dashboard_control_v1");
+var MERCHANT_TRIO_DASHBOARD_CONTROL_KEY = alTeam().loneWolf ?
+    alStorageKey(alTeam().leader, "Trio", "dashboardControlWolf") :
+    alStorageKey(TRIO_MERCHANT_NAME, "Trio", "dashboardControl", "droid_trio_dashboard_control_v1");
 
 var MERCHANT_STATE_V3_KEY = alStorageKey(TRIO_MERCHANT_NAME, "MerchantEvents", "stateV3", "droid_merchant_state_v3");
 
@@ -508,13 +510,19 @@ var trioLeads = character.name === CONFIG.leader;
 function trioLoneWolfStart() {
     var key = trioRoleKey("loneWolfSetup", "Trio");
     if (!alTeam().loneWolf || !trioLeads || get(key)) return;
-    ["joinLiveEvents", "grinchHop", "witchCipher", "dailyCave", "monsterHuntsEnabled"].forEach(function (name) { CONFIG[name] = false; });
-    CONFIG.allowMultiTargetSkills = true;
-    if (TRIO_CLASS_OPTIONS[character.ctype]) TRIO_CLASS_OPTIONS[character.ctype].allowMultiTargetSkills = true;
-    if (TRIO_CHARACTER_OPTIONS[character.name]) TRIO_CHARACTER_OPTIONS[character.name].allowMultiTargetSkills = true;
+    var savedOptions = get(TRIO_SESSION_OPTIONS_KEY);
+    if (!savedOptions) {
+        ["joinLiveEvents", "grinchHop", "witchCipher", "dailyCave", "monsterHuntsEnabled"].forEach(function (name) { CONFIG[name] = false; });
+    }
+    if (!savedOptions && !get(alStorageKey(character.name, TRIO_ROLE, "options"))) {
+        CONFIG.allowMultiTargetSkills = true;
+        if (TRIO_CLASS_OPTIONS[character.ctype]) TRIO_CLASS_OPTIONS[character.ctype].allowMultiTargetSkills = true;
+        if (TRIO_CHARACTER_OPTIONS[character.name]) TRIO_CHARACTER_OPTIONS[character.name].allowMultiTargetSkills = true;
+    }
     trioSavePersistedSessionOptions();
-    set(MONSTER_MODE_KEY, "crab");
-    set(SELECTED_MONSTER_KEY, "crab");
+    var mode = get(MONSTER_MODE_KEY), selected = get(SELECTED_MONSTER_KEY);
+    if (!mode) set(MONSTER_MODE_KEY, selected || "crab");
+    if (!selected && mode !== "auto") set(SELECTED_MONSTER_KEY, mode || "crab");
     set(key, true);
 }
 

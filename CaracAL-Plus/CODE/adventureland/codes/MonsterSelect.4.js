@@ -1005,6 +1005,7 @@ function applyMerchantDashboardControl() {
     try { request = get(MERCHANT_TRIO_DASHBOARD_CONTROL_KEY); } catch (_) { return; }
     if (!request || typeof request !== "object" || Array.isArray(request) ||
         typeof request.id !== "string" || !request.id || request.id === lastMerchantDashboardControlId) return;
+    if (request.wolfOwner && request.wolfOwner !== character.name) return;
     var timestamp = now();
     if (typeof request.requestedAt !== "number" || !Number.isFinite(request.requestedAt) ||
         request.requestedAt <= 0 || request.requestedAt > timestamp ||
@@ -1057,10 +1058,10 @@ function applyMerchantDashboardControl() {
             game_log("Auto tier reset requested from CaracAL+.", "green");
         }
     } else if (request.type === "regroup") {
-        var busy = character.rip ? "The Warrior is down." : character.cave || trioInArena() ? "Not possible inside the cave or the arena." :
-            bossInterruptState ? "A boss fight is in progress." : regroupTravelPlan ? "The Trio is already regrouping." : !selectedMonster ? "No hunt target is chosen." : "";
+        var busy = character.rip ? "The leader is down." : character.cave || trioInArena() ? "Not possible inside the cave or the arena." :
+            bossInterruptState ? "A boss fight is in progress." : regroupTravelPlan ? "The return trip is already underway." : !selectedMonster ? "No hunt target is chosen." : "";
         if (!busy) beginRegroupTravel(selectedMonster);
-        acknowledgeMerchantDashboardControl(request, busy ? "rejected" : "applied", busy || "The Trio meets in town, then goes back to its target.");
+        acknowledgeMerchantDashboardControl(request, busy ? "rejected" : "applied", busy || "Returning to town before resuming the hunt.");
         publishOwnState(ownState());
     } else if (request.type === "metrics") {
 

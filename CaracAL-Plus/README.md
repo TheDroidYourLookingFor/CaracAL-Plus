@@ -75,6 +75,8 @@ The setup page asks for your Adventure Land login, your characters, a login for 
 
 ## Your team
 
+In Combat Hub, select **Trio** or **Lone Wolf** before editing a hunt or class options. Each solo fighter has a separate target and settings queue. You can set a target before the first solo run. Team actions follow the active roster, including temporary event swaps. If a role changes while a form is open, check the selected role before saving.
+
 One merchant and up to three fighters play at a time, the limit of the game. Any mix works: a merchant with three Mages, a Warrior and a Priest, or a single character without a merchant.
 
 - A Warrior leads and takes the hits. Without one, the first fighter of the list chooses the targets.
