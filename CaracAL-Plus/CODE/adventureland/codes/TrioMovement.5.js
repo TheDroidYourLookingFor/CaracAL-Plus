@@ -463,6 +463,8 @@ var trioCombatWakeTimer = null;
 var TRIO_COMBAT_PLAN_MAX_AGE_MS = 700;
 
 var trioRaidWalk = null;
+var trioEngagedKind = "";
+var trioEngagedAt = 0;
 
 /**
  * The Trio stacks on the melee group, not at each class's attack radius.
@@ -911,7 +913,9 @@ function mainLoop() {
         if (target.mtype === "cutebee") {
             trioActivity("combat", "Cute Bee spotted; switching Trio focus to entity " + target.id +
                 " at " + target.map + " (" + Math.round(target.x) + ", " + Math.round(target.y) + ").", "success");
-        } else {
+        } else if (target.mtype !== trioEngagedKind || now() - trioEngagedAt > 60000) {
+            trioEngagedKind = target.mtype;
+            trioEngagedAt = now();
             trioActivity("combat", "Engaging " + target.mtype + " entity " + target.id + ".", "success");
         }
     }

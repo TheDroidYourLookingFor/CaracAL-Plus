@@ -63,10 +63,11 @@ function trioVisiblePlayer(name) {
     return (_trioVisiblePlayersCache && _trioVisiblePlayersCache[name]) || null;
 }
 
+var monsterObservationsUnsaved = false;
+
 function rememberVisibleMonsterStats() {
     if (!trioLeads) return;
 
-    var changed = false;
     trioVisibleEntities().forEach(function (entity) {
         if (!entity || entity.type !== "monster" || !entity.mtype) return;
 
@@ -88,11 +89,12 @@ function rememberVisibleMonsterStats() {
         if (observation.level !== previous.level || observation.max_hp !== previous.max_hp ||
             observation.attack !== previous.attack || observation.xp !== previous.xp) {
             monsterObservations[entity.mtype] = observation;
-            changed = true;
+            monsterObservationsUnsaved = true;
         }
     });
 
-    if (changed && now() - lastMonsterObservationPersistAt >= 5000) {
+    if (monsterObservationsUnsaved && now() - lastMonsterObservationPersistAt >= 5000) {
+        monsterObservationsUnsaved = false;
         lastMonsterObservationPersistAt = now();
         set(MONSTER_OBSERVATIONS_KEY, monsterObservations);
     }
