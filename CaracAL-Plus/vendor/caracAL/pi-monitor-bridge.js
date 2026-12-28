@@ -65,7 +65,7 @@
   let operationsLiveViewMode = opsReadStorage(LIVE_VIEW_MODE_KEY, "map");
   let operationsLiveBgMode = opsReadStorage(LIVE_BG_MODE_KEY, "hub");
   let operationsLiveTheme = opsReadStorage(LIVE_THEME_KEY, "default");
-  let operationsLiveSidebarCollapsed = opsReadStorage(LIVE_SIDEBAR_COLLAPSED_KEY, "0") === "1";
+  let operationsLiveSidebarCollapsed = opsReadStorage(LIVE_SIDEBAR_COLLAPSED_KEY, window.innerWidth < 700 ? "1" : "0") === "1";
   const liveListHidden = {
     nearby: opsReadStorage("caracal-live-nearby-hidden", "0") === "1",
     fighting: opsReadStorage("caracal-live-fighting-hidden", "0") === "1",
@@ -642,10 +642,12 @@
       input.type = type;
       input.required = true;
       input.autocomplete = autocomplete;
+      Object.assign(input, { autocapitalize: "none", spellcheck: false });
+      input.setAttribute("autocorrect", "off");
       Object.assign(input.style, {
         width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: "6px",
         border: "1px solid rgba(255,255,255,0.22)", background: "rgba(8, 10, 16, 0.9)",
-        color: "#f8fafc", fontSize: "13px", outline: "none",
+        color: "#f8fafc", fontSize: "16px", outline: "none",
       });
       label.appendChild(input);
       return { label, input };
@@ -4168,6 +4170,8 @@
         body.caracal-detailed-layout .caracal-det-sidebar { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid #232833; }
         body.caracal-live-layout .clive-right { width: min(320px, 92vw); }
         body.caracal-live-layout .clive-left-stack { width: calc(100vw - 20px); bottom: 52px; }
+        body.caracal-live-layout.caracal-live-layout .clive-right { bottom: 64px; }
+        body.caracal-live-layout.caracal-live-layout .clive-bottom-bar { max-width: calc(100vw - 24px); overflow-x: auto; }
       }
 
       body.caracal-monitor-page #${OPERATIONS_DASHBOARD_ID} {

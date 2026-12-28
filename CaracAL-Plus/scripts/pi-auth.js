@@ -11,10 +11,12 @@ const path = require("node:path");
 const { URL } = require("node:url");
 
 const AUTH_COOKIE = process.env.PI_AUTH_COOKIE || "pi_auth";
-const configured_auth_ttl_seconds = Number(process.env.PI_AUTH_TTL_SECONDS || 12 * 60 * 60);
+const DEFAULT_AUTH_TTL_SECONDS = 30 * 24 * 60 * 60;
+const AUTH_RENEW_SECONDS = 24 * 60 * 60;
+const configured_auth_ttl_seconds = Number(process.env.PI_AUTH_TTL_SECONDS || DEFAULT_AUTH_TTL_SECONDS);
 const AUTH_TTL_SECONDS = Number.isFinite(configured_auth_ttl_seconds)
   ? Math.max(300, Math.floor(configured_auth_ttl_seconds))
-  : 12 * 60 * 60;
+  : DEFAULT_AUTH_TTL_SECONDS;
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 8;
 const LOGIN_MAX_BUCKETS = 4096;
@@ -105,7 +107,7 @@ function create_token(username) {
   return `${payload}.${sign(payload, config.secret)}`;
 }
 
-function token_user(token) {
+function token_payload(token) {
   const config = auth_config();
   if (!token || !config.secret) return null;
   const parts = String(token).split(".");
@@ -113,14 +115,30 @@ function token_user(token) {
   try {
     const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
     if (!payload || payload.user !== config.user || Number(payload.expires) <= Math.floor(Date.now() / 1000)) return null;
-    return payload.user;
+    return payload;
   } catch (_) {
     return null;
   }
 }
 
+function request_token(request) {
+  return token_payload(parse_cookies(request.headers && request.headers.cookie)[AUTH_COOKIE]);
+}
+
 function authenticated(request) {
-  return Boolean(token_user(parse_cookies(request.headers && request.headers.cookie)[AUTH_COOKIE]));
+  return Boolean(request_token(request));
+}
+
+/** Somebody who uses the page stays signed in: a session that is a day old gets its full time again. */
+function renewed_session(request) {
+  const payload = request_token(request);
+  const left = payload ? Number(payload.expires) - Math.floor(Date.now() / 1000) : Infinity;
+  return left < AUTH_TTL_SECONDS - Math.min(AUTH_RENEW_SECONDS, AUTH_TTL_SECONDS / 2) ? { "set-cookie": set_cookie_header(create_token(payload.user)) } : {};
+}
+
+/** Phones like to start a name with a capital letter or add a space. */
+function right_name(username, config) {
+  return String(username).trim().toLowerCase() === config.user.toLowerCase();
 }
 
 function is_private_proxy_address(value) {
@@ -289,7 +307,7 @@ label{display:block;margin:14px 0 6px;color:#ccc;font-size:13px}input{width:100%
 button{width:100%;margin-top:18px;padding:10px;border:1px solid #999;border-radius:4px;background:#353535;color:#fff;cursor:pointer;font:inherit}.error{margin:12px 0;padding:9px;border:1px solid #b55;border-radius:4px;background:#321;color:#ffadad;font-size:13px}
 </style></head><body><main><h1>CaracAL+</h1><p>Sign in to access the monitor, client, Hub, APIs, and character tools.</p>${error}
 <form method="post" action="/login"><input type="hidden" name="next" value="${escape_html(next)}">
-<label for="username">Username</label><input id="username" name="username" autocomplete="username" required>
+<label for="username">Username</label><input id="username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
 <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
 <button type="submit">Sign in</button></form></main></body></html>`;
 }
@@ -357,7 +375,7 @@ async function handle_node_auth(request, response) {
   if (url.pathname === "/pi-auth/state" && (request.method === "GET" || request.method === "HEAD")) {
     const is_authenticated = authenticated(request);
     const body = JSON.stringify({ ok: true, authenticated: is_authenticated, viewOnly: !is_authenticated, canWrite: is_authenticated });
-    response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+    response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...renewed_session(request) });
     response.end(request.method === "HEAD" ? undefined : body);
     return true;
   }
@@ -392,7 +410,7 @@ async function handle_node_auth(request, response) {
         response.end(body);
         return true;
       }
-      if (username !== config.user || !verify_password(password, config.password_hash)) {
+      if (!right_name(username, config) || !verify_password(password, config.password_hash)) {
         record_login_failure(request, username);
         const message = "Invalid username or password.";
         const body = jsonMode ? JSON.stringify({ ok: false, error: message }) : login_page(message, next);
@@ -404,7 +422,7 @@ async function handle_node_auth(request, response) {
       if (jsonMode) {
         response.writeHead(200, {
           "content-type": "application/json; charset=utf-8",
-          "set-cookie": set_cookie_header(create_token(username)),
+          "set-cookie": set_cookie_header(create_token(config.user)),
           "cache-control": "no-store",
         });
         response.end(JSON.stringify({ ok: true, authenticated: true, viewOnly: false, canWrite: true }));
@@ -412,7 +430,7 @@ async function handle_node_auth(request, response) {
       }
       response.writeHead(302, {
         location: next,
-        "set-cookie": set_cookie_header(create_token(username)),
+        "set-cookie": set_cookie_header(create_token(config.user)),
         "cache-control": "no-store",
       });
       response.end();
@@ -485,7 +503,7 @@ async function handle_express_auth(request, response) {
           "cache-control": "no-store",
         });
       }
-      if (username !== config.user || !verify_password(password, config.password_hash)) {
+      if (!right_name(username, config) || !verify_password(password, config.password_hash)) {
         record_login_failure(request, username);
         const message = "Invalid username or password.";
         return send(401, jsonMode ? JSON.stringify({ ok: false, error: message }) : login_page(message, next), {
@@ -497,11 +515,11 @@ async function handle_express_auth(request, response) {
       if (jsonMode) {
         return send(200, JSON.stringify({ ok: true, authenticated: true, viewOnly: false, canWrite: true }), {
           "content-type": "application/json; charset=utf-8",
-          "set-cookie": set_cookie_header(create_token(username)),
+          "set-cookie": set_cookie_header(create_token(config.user)),
           "cache-control": "no-store",
         });
       }
-      return redirect(next, { "set-cookie": set_cookie_header(create_token(username)) });
+      return redirect(next, { "set-cookie": set_cookie_header(create_token(config.user)) });
     }
   }
   if (url.pathname === "/logout") {
@@ -519,6 +537,7 @@ async function handle_express_auth(request, response) {
     return send(200, JSON.stringify({ ok: true, authenticated: is_authenticated, viewOnly: !is_authenticated, canWrite: is_authenticated }), {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      ...renewed_session(request),
     });
   }
   if (authenticated(request)) return false;
