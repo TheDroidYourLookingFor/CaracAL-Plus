@@ -133,14 +133,17 @@ const GAME_RECORDS = new RegExp("^(?:" + [
   "CrabFarm\\.presence", "FarmMetrics\\.deaths", "(?:LeoCraft|StatScroll|UpgradeGoal|MerchantStand)\\.(?:request|status)", "LuckySlotCalibration\\.(?:hunt|huntRequest|observed|status)",
   "MerchantActivityLog\\.entries", "MerchantBankUI\\.BankSnapshot\\.v1", "MerchantBoss\\.v1", "MerchantConfigUI\\.(?:lootRules|settings|patrolPresets)", "MerchantDeliver\\.(?:lastResult|queueRequest)",
   "MerchantDonationLog\\.(?:entries|rates)", "MerchantMluck\\.lastPatrol", "MerchantOps\\.craftLedger", "MerchantPontyLog\\.(?:entries|spent)", "MerchantPontyServerCycle\\.(?:lastSweep|state)",
-  "MerchantTrioUI\\.(?:equipment|inventoryResponse)", "StorageAlt\\.bags", "Trio\\.(?:dashboardControl(?:Wolf)?|monsterHunt|sessionOptions)", "TrioBase\\.activityLog", "TrioMovement\\.position", "TrioRuntime\\.(?:runtime|watchdogState|watchdogLog)",
+  "MerchantTrioUI\\.(?:equipment|inventoryResponse)", "StorageAlt\\.bags", "Trio\\.(?:dashboardControl(?:Wolf)?|monsterHunt|monsterHuntLog|sessionOptions)", "TrioBase\\.activityLog", "TrioMovement\\.position", "TrioRuntime\\.(?:runtime|watchdogState|watchdogLog)",
 ].join("|") + ")$");
 const STATE_PARTS = "targets resting speed interruptBossTypes sessionOptions monsterHunt travelPlan impactSummary courier vitalityElixirCount vitalityElixirFallbackName vitalityElixirFallbackCount version craftSafety gold craftingFund freeSlots stand busy gathering".split(" ");
 const known = new Map();
+let turn = 0;
 
+/** Each kind of view brings its own share of the records, so what one of them leaves out is remembered for a while. */
 function filter_public_storage_entries(entries) {
   const result = {};
-  for (const key of known.keys()) if (!entries || typeof entries[key] !== "string") known.delete(key);
+  turn += 1;
+  for (const [key, last] of known) if (turn - last.turn > 50) known.delete(key);
   for (const [key, raw] of Object.entries(entries || {})) {
     let project;
     const match = /^([A-Za-z0-9_-]{1,32})\.(Trio\.state|MerchantEvents\.stateV3|CaracAL\.Dashboard\.v2|CaracAL\.Metrics\.v2|TrioRuntime\.status)$/.exec(key);
@@ -157,12 +160,13 @@ function filter_public_storage_entries(entries) {
     if (free) project = game;
     if (!project || typeof raw !== "string") continue;
     const before = known.get(key);
+    if (before) before.turn = turn;
     if (before && before.raw === raw) { if (before.text) result[key] = before.text; continue; }
     let value;
     try { value = JSON.parse(raw); } catch (_) { continue; }
     if (!free && (!value || typeof value !== "object" || Array.isArray(value))) continue;
     const text = JSON.stringify(project(value));
-    known.set(key, { raw, text });
+    known.set(key, { raw, text, turn });
     if (text) result[key] = text;
   }
   return result;

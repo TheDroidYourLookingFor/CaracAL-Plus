@@ -1522,10 +1522,15 @@ function storage_print(key, value) {
   return print;
 }
 
+/** Leaves out the logs that no open window shows: 1 the Merchant's, 2 Ponty's, 4 the fighters'. */
+function without_logs(entries, logs) {
+  return Object.fromEntries(Object.entries(entries).filter(([key]) =>
+    !(!(logs & 1) && key.endsWith(".MerchantActivityLog.entries") || !(logs & 2) && key.endsWith(".MerchantPontyLog.entries") || !(logs & 4) && key.endsWith(".TrioBase.activityLog"))));
+}
+
 /** The dashboard windows' share of the storage: no joined metrics, no replaced formats, and one long history per character only while a window with graphs is open. */
 function window_storage_entries(entries, metrics, logs = 7) {
-  return Object.fromEntries(Object.entries(entries).filter(([key]) => {
-    if (!(logs & 1) && key.endsWith(".MerchantActivityLog.entries") || !(logs & 2) && key.endsWith(".MerchantPontyLog.entries") || !(logs & 4) && key.endsWith(".TrioBase.activityLog")) return false;
+  return Object.fromEntries(Object.entries(without_logs(entries, logs)).filter(([key]) => {
     const old = /^(.*CaracAL\.\w+)\.v1$/.exec(key);
     if (old && entries[old[1] + ".v2"] || /(?:^|\.)CaracAL\.TrioMetrics\.v\d$/.test(key)) return false;
     const history = /^(.+)\.(?:CaracAL\.Metrics\.v\d|Trio\.metricsData)$/.exec(key);
@@ -1604,9 +1609,12 @@ function create_storage_reader(publicEntries) {
     let snapshot = projections.get(scope);
     if (!snapshot) {
       snapshot = local_storage_snapshot(store, storageMode, entries => {
+        const logs = compact ? Number(query.logs) : 7;
         if (view === "lite") entries = lite_storage_entries(entries);
+        if (view === "windows") entries = window_storage_entries(entries, false, logs);
+        if (view === "metrics") entries = without_logs(entries, logs);
         if (!authenticated) entries = publicEntries(entries);
-        return view === "metrics" || view === "windows" ? window_storage_entries(entries, view === "metrics", compact ? Number(query.logs) : 7) : entries;
+        return view === "metrics" ? window_storage_entries(entries, true, logs) : entries;
       });
       projections.set(scope, snapshot);
     }
