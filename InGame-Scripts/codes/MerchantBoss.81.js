@@ -193,7 +193,7 @@ async function runMerchantBoss() {
     }
 }
 
-var MERCHANT_SNOW_BOSSES = ["grinch", "rudolph", "icegolem", "franky", "crabxx", "dragold", "mrpumpkin", "mrgreen"];
+var MERCHANT_SNOW_BOSSES = ["grinch", "franky", "icegolem", "crabxx", "dragold", "mrpumpkin", "mrgreen", "rudolph"];
 var MERCHANT_SNOW_CALM = { grinch: true, rudolph: true };
 var MERCHANT_SNOW_DISTANCE = { grinch: 110, rudolph: 110, icegolem: 500, dragold: 500, franky: 60 };
 var MERCHANT_SNOW_PILE = { franky: true };
@@ -237,18 +237,18 @@ function merchantSnowStaff(item) {
     return !!item && item.name === "froststaff" && (MERCHANT_CONFIG.bossHunt || {}).snowballs !== false;
 }
 
-/** What he always carries for the bosses: the best Frost Staff and one stack of snowballs. */
+/** What he always carries for the bosses: the best Frost Staff and two stacks of snowballs, enough for a long fight. */
 function merchantSnowGear(item) {
     if (!item || (MERCHANT_CONFIG.bossHunt || {}).snowballs === false || item.name !== "froststaff" && item.name !== "snowball") return false;
-    return item === character.items.filter(function (other) { return other && other.name === item.name; }).sort(function (a, b) {
+    return character.items.filter(function (other) { return other && other.name === item.name; }).sort(function (a, b) {
         return item.name === "froststaff" ? itemLevel(b) - itemLevel(a) : (b.q || 1) - (a.q || 1);
-    })[0];
+    }).slice(0, item.name === "snowball" ? 2 : 1).indexOf(item) !== -1;
 }
 
-/** What is missing of the staff and the 200 snowballs and lies in the bank, or null. */
+/** What is missing of the staff and the 400 snowballs and lies in the bank, or null. */
 function merchantSnowGearMissing() {
     var needs = {}, balls = merchantTotalItemQuantity("snowball"), worn = character.slots.mainhand && character.slots.mainhand.name === "froststaff";
-    if (balls < 150 && holidayExchangeStock("snowball") - balls >= 50) needs.snowball = Math.min(200, holidayExchangeStock("snowball"));
+    if (balls < 300 && holidayExchangeStock("snowball") - balls >= 50) needs.snowball = Math.min(400, holidayExchangeStock("snowball"));
     if (!worn && merchantTotalItemQuantity("froststaff") < 1 && holidayExchangeStock("froststaff") > 0) needs.froststaff = 1;
     return Object.keys(needs).length ? needs : null;
 }
@@ -273,13 +273,15 @@ async function merchantWearFrostStaff(owner) {
     if (best >= 0) await merchantAwait("Frost Staff", equip(best, "mainhand"), owner);
 }
 
-/** Snowballs for a fight, and the Frost Staff when it lies in the bank. */
+/** Snowballs for a fight, and the Frost Staff when it lies in the bank. In town he also sells what the loot policy sells, so that the bag has room for the drops. */
 async function merchantSnowSupplies() {
     if (!MERCHANT_CONFIG.bank.enabled) return;
     var worn = character.slots.mainhand && character.slots.mainhand.name === "froststaff", needs = {};
     if (merchantTotalItemQuantity("snowball") < 5) needs.snowball = Math.min(400, holidayExchangeStock("snowball"));
     if (!worn && merchantTotalItemQuantity("froststaff") < 1 && holidayExchangeStock("froststaff") > 0) needs.froststaff = 1;
-    if (Object.keys(needs).length) await merchantFetchBankItems(needs, "banking");
+    var fetch = Object.keys(needs).length > 0;
+    if (fetch) await merchantFetchBankItems(needs, "banking");
+    if ((fetch || character.map === "main") && typeof doExplicitSell === "function" && explicitSellCandidates().length) await doExplicitSell();
 }
 
 function merchantSnowReport(state, name) {
@@ -323,6 +325,21 @@ function merchantCircleBoss(target, wanted) {
         if (way[0]) state.side = way[0] > 0 ? 1 : -1;
         Promise.resolve(move(x, y)).catch(function () { });
         return;
+    }
+}
+
+/** After the kill he stays a moment for the chests and opens every one near him. */
+async function merchantBossLoot() {
+    for (var until = now() + 12000; now() < until && !character.rip && character.hp >= character.max_hp * 0.4; await sleep(400)) {
+        merchantSnowFight.pileUntil = now() + 1500;
+        var ids = Object.keys(parent.chests || {}), far = null;
+        ids.forEach(function (id) {
+            var chest = parent.chests[id];
+            if (chest.map && chest.map !== character.map) return;
+            if (Math.hypot(chest.x - character.x, chest.y - character.y) < 300) parent.open_chest(id);
+            else far = far || chest;
+        });
+        if (far && !is_moving(character) && can_move_to(far.x, far.y)) Promise.resolve(move(far.x, far.y)).catch(function () { });
     }
 }
 
@@ -382,5 +399,8 @@ async function runMerchantSnowFight() {
         }
     }
     if (failed < 5) state.retryAt = 0;
-    if (!merchantSnowEvent(boss)) merchantSnowReport(state, name);
+    if (!merchantSnowEvent(boss) && state.thrown) {
+        if (!character.rip) await merchantBossLoot();
+        merchantSnowReport(state, name);
+    }
 }
