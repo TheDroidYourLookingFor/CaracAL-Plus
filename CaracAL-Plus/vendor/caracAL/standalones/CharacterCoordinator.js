@@ -3211,6 +3211,7 @@ function read_trio_map_details(map_id) {
               if (m.gear) spectatorFeed.wear(char_name, m.gear);
               if (m.totals) farm_records.learn(char_name, m.totals);
               if (m.bank) farm_records.bank(char_name, m.bank);
+              if (m.records) farm_records.character(char_name, m.records);
             }
           }
           break;

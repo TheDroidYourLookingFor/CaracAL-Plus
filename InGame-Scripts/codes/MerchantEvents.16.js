@@ -98,6 +98,10 @@ function on_party_request(name) {
     if (isTrusted(name)) accept_party_request(name);
 }
 
-merchantInterval(function () {
-    if (character.party && trioCaveUnderway()) leave_party();
-}, 5000);
+var merchantPartyLeftAt = 0;
+/** The cave takes three, so he leaves the party while the Trio gathers for it. Called by the main loop, also while he is busy. */
+function merchantLeavesForCave() {
+    if (!character.party || now() - merchantPartyLeftAt < 5000 || !trioCaveUnderway()) return;
+    merchantPartyLeftAt = now();
+    Promise.resolve(leave_party()).catch(function () { });
+}

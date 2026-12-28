@@ -266,6 +266,7 @@ function productionGoalsMet() {
 
 function mainLoop() {
     mrt.lastMainLoopAt = now();
+    merchantLeavesForCave();
     if (character.map === "jail" && !character.rip) {
         checkMerchantEmergency();
         return;

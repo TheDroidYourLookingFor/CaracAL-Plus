@@ -2,7 +2,7 @@
 
 const WORN = ["helmet", "chest", "pants", "shoes", "gloves", "mainhand", "offhand", "amulet", "ring1", "ring2", "belt", "earring1", "earring2", "cape", "orb", "elixir"];
 
-/** One item in the form of the stored dashboard (caracalV2Item in CaracALPublisher.98.js), so that the page reads both alike. */
+/** One item in the form of the stored dashboard, so that the page reads both alike. */
 function gearItem(item, slot, G) {
   if (!item || typeof item !== "object" || !item.name) return null;
   const { name, skin, q, level, l, b, p, ...metadata } = item;
@@ -49,4 +49,4 @@ function bankWatch(now = Date.now) {
   };
 }
 
-module.exports = { gearWatch, bankWatch };
+module.exports = { gearItem, gearWatch, bankWatch };

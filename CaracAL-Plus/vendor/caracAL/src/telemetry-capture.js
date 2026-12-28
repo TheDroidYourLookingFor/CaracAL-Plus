@@ -13,7 +13,7 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   const totals = { damage: 0, base: 0, burn: 0, blast: 0, cleave: 0, damageReturn: 0, reflect: 0, heal: 0, manaSteal: 0, xp: 0, gold: 0, kills: 0, deaths: 0, chests: 0, largestGold: 0, mobs: {}, items: {} };
   const visit = now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   const chests = new Map();
-  let last = null, dead = false, loot = [];
+  let last = null, dead = false, loot = [], struck = null, died = [];
   const player = (id) => (id && id === game.character?.name ? game.character : id ? game.entities?.[id] : null);
   const fighter = (id) => { const who = player(id); return who === game.character || who?.type === "character" ? who : null; };
   const missing = (who, field) => (who ? Math.max(0, (who["max_" + field] || 0) - (who[field] || 0)) : 0);
@@ -23,6 +23,7 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   function hit(data) {
     const me = game.character?.name;
     if (!data || !me) return;
+    if (data.id === me && data.hid && amount(data.damage)) struck = String(game.entities?.[data.hid]?.mtype || data.hid);
     if (data.id === me && !fighter(data.hid)) {
       totals.damageReturn += amount(data.dreturn);
       totals.reflect += amount(data.reflect);
@@ -82,7 +83,10 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     const current = { xp: me.xp, level: me.level, max: me.max_xp };
     if (last) totals.xp += gained(last, current);
     last = current;
-    if (me.rip && !dead) totals.deaths++;
+    if (me.rip && !dead) {
+      totals.deaths++;
+      died.push({ at: now(), map: me.map, x: Math.round(me.real_x ?? me.x), y: Math.round(me.real_y ?? me.y), by: struck });
+    }
     dead = Boolean(me.rip);
   }
 
@@ -100,9 +104,10 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   /** Everything so far, how he stands, and what he received since the last report. */
   function report() {
     look();
-    const me = game.character || {}, fresh = loot;
+    const me = game.character || {}, fresh = loot, fallen = died;
     loot = [];
-    return { visit, at: now(), ...totals, coop: coop(), loot: fresh.length ? fresh.slice(-200) : undefined,
+    died = [];
+    return { visit, at: now(), ...totals, coop: coop(), loot: fresh.length ? fresh.slice(-200) : undefined, died: fallen.length ? fallen : undefined,
       me: { ctype: me.ctype, map: me.map, level: me.level, xp: me.xp, maxXp: me.max_xp, gold: me.gold } };
   }
 

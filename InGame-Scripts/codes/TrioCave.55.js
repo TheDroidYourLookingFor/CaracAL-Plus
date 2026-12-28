@@ -195,6 +195,14 @@ function cavePartyComplete() {
     return names.length === 3 && TEAM.every(function (name) { return names.indexOf(name) !== -1; });
 }
 
+var caveKickedAt = 0;
+/** Dorr only takes a party of three, so whoever else is still in it at the door is put out. */
+function caveSendsOutsidersAway() {
+    if (now() - caveKickedAt < 5000 || typeof kick_party_member !== "function") return;
+    caveKickedAt = now();
+    (parent.party_list || []).forEach(function (name) { if (TEAM.indexOf(name) === -1) caveQuiet(kick_party_member(name)); });
+}
+
 function gatherForCave() {
     if (!walkToDorr()) { set_message("To the cave"); return; }
     var chaser = trioVisibleEntities().filter(function (entity) {
@@ -207,7 +215,8 @@ function gatherForCave() {
         var mate = name === character.name ? character : trioVisiblePlayer(name);
         return mate && !mate.rip && distance(mate, CAVE_DORR) < 130;
     });
-    if (!here || !cavePartyComplete()) return;
+    if (!here) return;
+    if (!cavePartyComplete()) { caveSendsOutsidersAway(); return; }
     caveEnterBusy = true;
     caveEnterTries++;
     cave_enter().then(function () { caveLog("Entered the cave.", "success"); }).catch(function (error) {

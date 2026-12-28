@@ -1482,6 +1482,8 @@ async function make_game(proc_args, reusedVisit = false) {
     const chestsSeen = require("./chest-watch")();
     const telemetry = require("./telemetry-capture")(game_context);
     const bankChange = require("./live-gear").bankWatch();
+    const records = require("./character-records")(game_context);
+    game_context.caracalNative.hurry = records.hurry;
     let telemetryAt = 0;
     const spectatorEvents = [];
     const rollingDps = createRollingDps();
@@ -1641,6 +1643,7 @@ async function make_game(proc_args, reusedVisit = false) {
           gear: gearChange(ch, game_context.G),
           totals: totalsDue ? telemetry.report() : undefined,
           bank: bankChange(ch, game_context.G),
+          records: records.report(),
           frame: { at: Date.now(), self, entities: ents, events, chests: chestsSeen.list(self.map) },
         }, () => {});
       } catch (_) {}

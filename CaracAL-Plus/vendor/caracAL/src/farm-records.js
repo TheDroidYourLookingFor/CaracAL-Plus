@@ -108,6 +108,12 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     const before = member.visit === report.visit ? member.report : null;
     if (before && report.at <= before.at) return false;
     Object.assign(member, { visit: report.visit, report, me: report.me, changed: true });
+    if (report.died?.length) {
+      const key = name + ".FarmMetrics.deaths";
+      let before = null;
+      try { before = JSON.parse(read(key)); } catch (_) {}
+      write(key, JSON.stringify([...report.died].reverse().concat(Array.isArray(before) ? before : []).slice(0, 40)));
+    }
     if (report.me.ctype === "merchant") return true;
     const more = (field) => Math.max(0, known(report[field]) - known(before?.[field]));
     const { farm } = member, gold = more("gold"), items = growth(report.items, before?.items), fight = farm.damage[name];
@@ -270,5 +276,14 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     if (isObject(seen.raw)) share("MerchantBankUI.BankSnapshot.v1", JSON.stringify({ ...seen.raw, __refresh: { status: "ready", seenAt: at, error: null } }));
   }
 
-  return { learn, publish, log, saveLogs, saveLedger, saveTotals, bank };
+  /** What a character's process read from the game client. A closed stand shows no listings, although they are kept, so the last known ones stay. */
+  function character(name, records) {
+    for (const [kind, record] of Object.entries(records)) {
+      if (!/^(?:Dashboard\.v2|(?:Stand|Market|Mail|Tracktrix|Exchange)\.v1)$/.test(kind) || !isObject(record)) continue;
+      if (kind === "Stand.v1" && !record.open && !record.listings?.length) record.listings = parse(read("CaracAL.Stand.v1"))?.listings || [];
+      write((kind === "Dashboard.v2" ? name + "." : "") + "CaracAL." + kind, JSON.stringify(record));
+    }
+  }
+
+  return { learn, publish, log, saveLogs, saveLedger, saveTotals, bank, character };
 };
