@@ -385,6 +385,44 @@ function rogueFan(target) {
     return pack.length >= (ratio(character.mp, character.max_mp) < 0.5 ? 3 : 2) && castRoleCombatSkill("fanofknives", pack);
 }
 
+var rogueRoamAt = 0;
+
+/**
+ * On a small field of weak monsters he does not run after single ones. He keeps walking to the spot from which the knives reach most of them,
+ * a short way being worth more than a long one, and hits what is in reach meanwhile. False when this does not apply or nothing is in reach; then he goes to his target.
+ */
+function rogueRoam(target) {
+    var skill = G.skills.fanofknives, belt = character.slots && character.slots.belt;
+    if (role !== "rogue" || !skill || !trioLeads || character.cave || CONFIG.useFan === false || !multiTargetSkillsAllowed() || character.level < skill.level ||
+        !belt || belt.name !== "knifebelt" || target.mtype !== selectedMonster || !harmlessBystander(target) || smart.moving || travelPromise) return false;
+    var field = findTrainingDestination(selectedMonster), edge = field && field.map === character.map && field.boundary;
+    if (!edge || edge[2] - edge[0] > skill.range * 3 || edge[3] - edge[1] > skill.range * 3 ||
+        character.x < edge[0] - 60 || character.x > edge[2] + 60 || character.y < edge[1] - 60 || character.y > edge[3] + 60) return false;
+    var free = trioVisibleEntities().filter(function (entity) {
+        return entity && entity.type === "monster" && entity.mtype === selectedMonster && (!entity.target || isCurrentPartyMember(entity.target)) && monsterIsSafeToClaim(entity, entity.mtype);
+    });
+    var near = free.filter(function (entity) { return is_in_range(entity, "fanofknives"); }).sort(function (a, b) { return distance(character, a) - distance(character, b); });
+    var swing = near.length && is_in_range(near[0]);
+    if (!swing && (near.length < 2 || availableCombatMp() < skill.mp)) return false;
+    if (now() - rogueRoamAt >= 250) {
+        rogueRoamAt = now();
+        var spot = null, middleX = (edge[0] + edge[2]) / 2, middleY = (edge[1] + edge[3]) / 2;
+        for (var x = edge[0] + 15; x < edge[2]; x += 30) for (var y = edge[1] + 15; y < edge[3]; y += 30) {
+            var reached = 0;
+            for (var i = 0; i < free.length; i++) if (Math.hypot(free[i].x - x, free[i].y - y) < skill.range - 10) reached++;
+            var score = Math.min(5, reached) - Math.hypot(character.x - x, character.y - y) / 80 - Math.hypot(middleX - x, middleY - y) / 100;
+            if ((!spot || score > spot.score) && can_move_to(x, y)) spot = { x: x, y: y, score: score };
+        }
+        if (spot && Math.hypot(character.x - spot.x, character.y - spot.y) > 15 && !(is_moving(character) && Math.hypot(character.going_x - spot.x, character.going_y - spot.y) < 15)) {
+            var moved = move(spot.x, spot.y);
+            if (moved && moved.catch) moved.catch(function () {});
+        }
+    }
+    if (swing) plainStrike(near[0]);
+    else rogueFan(near[0]);
+    return true;
+}
+
 var trioSwiftAt = 0;
 
 /** Rogue Swiftness lasts 45 minutes and makes attacks and steps faster. The Rogue keeps it on himself first, then on the team and the Merchant beside him. */
@@ -1565,6 +1603,7 @@ function leaderCombat(target) {
             return;
         }
     }
+    if (rogueRoam(target)) return;
     if (!is_in_range(target)) {
         if (role === "rogue") rogueFan(target);
         moveToward(target, Math.max(10, character.range * (character.range > 60 ? 0.85 : 0.65)), true);
