@@ -504,6 +504,14 @@ function msToNextAttack() {
     return Math.max(0, ms || 0, (combatRetryAt.attack || 0) - now());
 }
 
+var trioOwnCooldowns = { warrior: ["cleave", "stomp"], ranger: ["supershot"], priest: ["curse"], rogue: ["mentalburst", "quickstab", "quickpunch"] };
+var trioSkillRestUntil = 0;
+
+/** A damage skill with a cooldown of its own does not wait for the next swing. When it finds nothing to do it looks again a tenth of a second later; the swing never waits for that. */
+function trioSkillWaiting() {
+    return now() >= trioSkillRestUntil && (trioOwnCooldowns[role] || []).some(function (name) { return skillReady(name, character.mp_cost || 0); });
+}
+
 function trioCombatTick() {
     var plan = trioCombatPlan;
     if (!plan && !character.rip && !scriptPaused && now() - trioFillAt < 500 && msToNextAttack() <= 0) clearBystanders(null);
@@ -518,11 +526,12 @@ function trioCombatTick() {
         }
         if (role !== "priest" && !is_in_range(target) && !(role === "rogue" && trioLeads && multiTargetSkillsAllowed())) return;
     }
-    if (msToNextAttack() > 0 || now() < trioCombatRestUntil ||
-        Object.prototype.hasOwnProperty.call(pendingCombatActions, "attack")) return;
+    var swing = msToNextAttack() <= 0 && now() >= trioCombatRestUntil && !Object.prototype.hasOwnProperty.call(pendingCombatActions, "attack");
+    if (!swing && !(target && trioSkillWaiting())) return;
     var before = pendingCombatActionCount;
     runRoleCombat(target);
-    if (pendingCombatActionCount === before) trioCombatRestUntil = now() + 100;
+    trioSkillRestUntil = now() + 100;
+    if (swing && pendingCombatActionCount === before) trioCombatRestUntil = now() + 100;
 }
 
 function trioCombatLoop() {
