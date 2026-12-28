@@ -381,9 +381,9 @@ function trioLoot() {
 
 var trioBoosterRetryAt = 0;
 
-/** The boosters switched on for this character. Both are off unless the user ticks them. */
+/** The boosters switched on for this character. All are off unless the user ticks them. */
 function trioBoostersWanted() {
-    return [CONFIG.xpBooster && "xpbooster", CONFIG.luckBooster && "luckbooster"].filter(Boolean);
+    return [CONFIG.xpBooster && "xpbooster", CONFIG.luckBooster && "luckbooster", CONFIG.goldBooster && "goldbooster"].filter(Boolean);
 }
 
 function trioBoosterSlot(test) {

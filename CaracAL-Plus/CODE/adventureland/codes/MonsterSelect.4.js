@@ -603,7 +603,7 @@ function trioRaidLeaveHp(boss) {
     var hit = (Number(boss.attack || definition.attack) || 0) *
         after(definition.damage_type === "magical" ? character.resistance || 0 : character.armor || 0);
     var frost = definition.abilities && definition.abilities.multi_freeze;
-    var ball = frost ? (Number(frost.damage) || 0) * after(character.resistance || 0) : 0;
+    var ball = frost ? (Number(G.skills.frostball && G.skills.frostball.damage) || Number(frost.damage) || 0) * after(character.resistance || 0) : 0;
     return Math.max(0.3, Math.min(0.7, (2 * hit + 2.5 * ball) / character.max_hp)) * character.max_hp;
 }
 

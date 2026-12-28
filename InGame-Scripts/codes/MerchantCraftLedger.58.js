@@ -425,16 +425,28 @@ function craftMaterialStock(name) {
     return merchantTotalItemQuantity(name) + (typeof courierVitalityBankStock === "function" ? Number(courierVitalityBankStock(name)) || 0 : 0);
 }
 
-/** The rule to use for exactly these items: Auto rules come back with their scroll and offering filled in, others unchanged. */
+/** True for a piece with a title such as Shiny or Lucky. Items found in the cave and old ones carry a mark as well, but are nothing special. */
+function craftTitled(item) {
+    return !!item && !!item.p && item.p !== "legacy" && item.p !== "cavefound";
+}
+
+/** The lowest chance for a titled piece: that of its rule, but at least the one set for titled items. */
+function craftTitledChance(rule) {
+    var policy = MERCHANT_CONFIG.production.policy || {}, wanted = policy.titledMinChance === undefined ? 0.99 : Number(policy.titledMinChance);
+    return Math.max(rule.minChance === undefined ? 1 : Number(rule.minChance) || 0, Math.min(1, Math.max(0, wanted || 0)));
+}
+
+/** The rule to use for exactly these items: Auto rules come back with their scroll and offering filled in, others unchanged. Titled pieces get the careful chance. */
 function craftRuleFor(kind, items, rule) {
-    var first = items && items[0];
+    var first = items && items[0], titled = rule && craftTitled(first), given = rule;
+    if (titled) rule = Object.assign({}, rule, { source: rule, minChance: craftTitledChance(rule) });
     if (!first || !rule || rule.scroll || Number(rule.higherScrollAt) > 0 || (!craftRuleIsAuto(rule) && !rule.offering)) return rule;
     var prefix = kind === "compound" ? "cscroll" : "scroll", needed = Math.max(0, item_grade(first));
     if (needed > 2) return rule;
     var offering = rule.offering || (craftRareItem(first.name) ? CRAFT_OFFERINGS.find(function (name) {
         return G.items[name] && craftOfferingAllowed(name) && craftMaterialStock(name) > 0;
     }) || CRAFT_PRIMLING : null);
-    var cheap = CRAFT_CHEAP_ITEMS.indexOf(first.name) !== -1;
+    var cheap = !titled && CRAFT_CHEAP_ITEMS.indexOf(first.name) !== -1;
     var minChance = cheap ? 0 : rule.minChance === undefined ? 1 : Number(rule.minChance), plan = null;
     var better = cheap ? craftCheapScrollGrade(kind, prefix, itemLevel(first)) : itemLevel(first) >= 3 ? 1 : 0;
     for (var g = Math.max(needed, better); g <= 2; g++) {
@@ -446,7 +458,7 @@ function craftRuleFor(kind, items, rule) {
         if (plan.chance === null || plan.chance >= minChance) break;
     }
     if (!plan) return rule;
-    var resolved = Object.assign({}, rule, { source: rule, scroll: plan.scroll, chance: plan.chance });
+    var resolved = Object.assign({}, rule, { source: given, scroll: plan.scroll, chance: plan.chance });
     if (cheap) resolved.minChance = 0;
     if (plan.offering) resolved.offering = plan.offering; else delete resolved.offering;
     return resolved;
@@ -518,7 +530,7 @@ async function craftStackPrimlings(index, scrollIndex, offeringIndex, minChance,
 /** Safety settings of the Upgrade & Compound window, and rules waiting for an offering that is neither in the bag nor known to be in the bank. */
 function craftRuleBlocked(kind, items, rule) {
     var first = items[0];
-    if (kind === "upgrade" && first.p) return true;
+    if (kind === "upgrade" && first.p && !craftTitled(first)) return true;
     if (item_grade(first) > 2) return true;
     var scroll = productionScrollFor(kind, items, rule);
     if (craftIsRareScroll(scroll) && !craftRareAllowed(kind)) return true;

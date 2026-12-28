@@ -160,7 +160,7 @@ var mrt = {
     lastStartupPotionAttempt: 0,
     lastSalvageCheck: 0,
     lastBoosterCheck: 0,
-    lastBoosterAction: 0,
+    lastBoosterTrip: 0,
     lastSeasonalCheck: 0,
     lastMarketParcelActionAt: 0,
     lastHolidayExchangeAt: 0,
@@ -708,7 +708,7 @@ function hasProductionRule(item) {
 
 function shouldKeep(item, forCourierSpace) {
     if (typeof merchantSnowGear === "function" && merchantSnowGear(item)) return true;
-    if (!item || item.l || item.b || item.name === "xptome" || courierHoldsBooster(item) || reservedForReturn(item)) return true;
+    if (!item || item.l || item.b || item.name === "xptome" || courierHoldsBooster(item) || typeof merchantOwnBooster === "function" && merchantOwnBooster(item) || reservedForReturn(item)) return true;
     if (typeof statScrollHolds === "function" && statScrollHolds(item)) return true;
     if (typeof upgradeGoalHolds === "function" && upgradeGoalHolds(item)) return true;
     if (typeof standJobHolds === "function" && standJobHolds(item)) return true;

@@ -426,6 +426,11 @@ function mainLoop() {
         return;
     }
 
+    if (merchantBoosterDue()) {
+        startAction("Buying boosters", function () { return runFiniteTask(runMerchantBooster); });
+        return;
+    }
+
     if (typeof merchantDonationDue === "function" && merchantDonationDue()) {
         startAction("Donating", function () { return runFiniteTask(runMerchantDonation); });
         return;
@@ -635,12 +640,6 @@ function mainLoop() {
             startAction("Market", runMarketWithBackoff);
             return;
         }
-    }
-
-    if (MERCHANT_CONFIG.booster.enabled && MERCHANT_CONFIG.booster.autoMode) {
-        Promise.resolve(setBoosterMode(MERCHANT_CONFIG.booster.preferredMode)).catch(function (e) {
-            logError("Idle booster mode", e, "survival");
-        });
     }
 
     if (mrt.action === "Starting") {

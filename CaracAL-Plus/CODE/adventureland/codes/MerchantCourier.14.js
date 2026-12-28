@@ -20,10 +20,6 @@ function lootChests() {
     for (var _cid in chests) { hasChests = true; break; }
     if (!hasChests) return;
     if (freeSlots() <= 2) return;
-    if (MERCHANT_CONFIG.booster.enabled && MERCHANT_CONFIG.booster.autoMode) {
-        Promise.resolve(setBoosterMode(MERCHANT_CONFIG.booster.lootMode)).catch(function (e) { logError("Loot booster", e); });
-    }
-
     loot();
 }
 

@@ -722,7 +722,17 @@ function warriorDamage(target) {
     }
 }
 
+/** Hits warm the frozen Reindeer up instead of hurting it, and the healing earns the points. A Heal gives it 2.5 times what an attack does. */
+function priestWarmsUp(target) {
+    var definition = G.monsters[target.mtype];
+    if (!definition || !definition.rescue) return false;
+    var cost = character.mp_cost || 0;
+    if (availableCombatMp() >= CONFIG.priestHealingReserveMp + cost && can_attack(target)) performCombatAction("heal", function () { return heal(target); }, cost);
+    return true;
+}
+
 function priestDamage(target) {
+    if (priestWarmsUp(target)) return;
     var boss = isTrioListedBossType(target.mtype) || TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1;
     var reserve = Math.max(CONFIG.priestHealingReserveMp, boss ? 0.4 * character.max_mp : 0) + (character.mp_cost || 0);
     if (ratio(character.mp, character.max_mp) > 0.80 && ratio(character.hp, character.max_hp) > 0.80 &&

@@ -198,47 +198,60 @@ async function runSalvage() {
     return true;
 }
 
-function boosterItems() {
-    return (character.items || []).map(function (item, index) {
-        var def = item && G.items && G.items[item.name];
-        return item && def && def.type === "booster" ? { item: item, index: index } : null;
-    }).filter(function (entry) { return !!entry; });
+/** The boosters switched on for the Merchant himself. All are off unless the user ticks them. */
+function merchantBoostersWanted() {
+    var config = MERCHANT_CONFIG.booster || {};
+    return COURIER_BOOSTERS.filter(function (name) { return config[name] === true; });
 }
 
-function activeBooster() {
-    var items = boosterItems();
-    for (var i = 0; i < items.length; i++) if (items[i].item.expires) return items[i];
-    return null;
+/** A booster he uses or is about to start: it is never banked, sold or delivered. */
+function merchantOwnBooster(item) {
+    return !!item && COURIER_BOOSTERS.indexOf(item.name) !== -1 && (!!item.expires || merchantBoostersWanted().indexOf(item.name) !== -1);
 }
 
-async function setBoosterMode(mode) {
-    var config = MERCHANT_CONFIG.booster;
-    if (!config.enabled || !config.autoMode || !mode || now() - mrt.lastBoosterAction < config.actionCooldownMs) return false;
-    var active = activeBooster();
-    if (!active || active.item.name === mode || typeof shift !== "function") return false;
-    merchantCheckpoint();
-    var result = await Promise.resolve(shift(active.index, mode));
-    if (result && (result.failed || result.success === false)) throw result;
-    mrt.lastBoosterAction = now();
-    merchantActivity("survival", "Switched active booster to " + mode + ".", "info");
-    return true;
+function merchantBoosterSlot(test) {
+    return character.items.findIndex(function (item) { return !!item && !item.l && !item.b && COURIER_BOOSTERS.indexOf(item.name) !== -1 && test(item); });
 }
 
+/** A booster of his own that is not wanted any more and can become another one. Those bought for a fighter are left alone. */
+function merchantSpareBooster(wanted) {
+    return merchantBoosterSlot(function (item) { return wanted.indexOf(item.name) === -1 && !courierHoldsBooster(item); });
+}
+
+/** Turns a booster that is not wanted into one that is, and starts the 30 days of a new one. */
 async function manageBooster() {
-    var config = MERCHANT_CONFIG.booster;
-    if (!config.enabled || now() - mrt.lastBoosterCheck < config.checkEveryMs) return false;
+    var wanted = merchantBoostersWanted();
+    if (!wanted.length || character.rip || now() - mrt.lastBoosterCheck < 5000) return false;
     mrt.lastBoosterCheck = now();
-    if (!activeBooster() && config.autoActivate && typeof activate === "function") {
-        var available = boosterItems()[0];
-        if (available) {
-            merchantCheckpoint();
-            var result = await Promise.resolve(activate(available.index));
-            if (result && (result.failed || result.success === false)) throw result;
-            mrt.lastBoosterAction = now();
-            merchantActivity("survival", "Activated " + available.item.name + ".", "success");
-        }
+    for (var name of wanted) {
+        var slot = merchantBoosterSlot(function (item) { return item.name === name; }), spare = slot >= 0 ? -1 : merchantSpareBooster(wanted);
+        if (spare < 0 && (slot < 0 || character.items[slot].expires)) continue;
+        mrt.lastBoosterCheck = now() + 60000;
+        var result = await Promise.resolve(spare >= 0 ? shift(spare, name) : activate(slot));
+        if (result && (result.failed || result.success === false)) throw result;
+        merchantActivity("survival", (spare >= 0 ? "Switched to " : "Activated ") + G.items[name].name + ".", "success");
+        return true;
     }
-    return !!activeBooster();
+    return false;
+}
+
+/** Boosters he is set to use and neither has nor can make from another one, as a request like those of the fighters. */
+function merchantBoosterRequest() {
+    var wanted = merchantBoostersWanted();
+    if (!wanted.length || merchantSpareBooster(wanted) >= 0) return null;
+    var request = { courier: { boostersMissing: wanted.filter(function (name) { return merchantBoosterSlot(function (item) { return item.name === name; }) < 0; }) } };
+    return courierBoostersNeeded(request).length ? request : null;
+}
+
+function merchantBoosterDue() {
+    return now() - (mrt.lastBoosterTrip || 0) > 300000 && freeSlots() >= 1 && !!merchantBoosterRequest();
+}
+
+/** Gets his own boosters out of the bank or from the premium shop. */
+async function runMerchantBooster() {
+    mrt.lastBoosterTrip = now();
+    var request = merchantBoosterRequest();
+    if (request) await courierBuyPremium([request], merchantOperationOwner());
 }
 
 function gatheringSkill() {

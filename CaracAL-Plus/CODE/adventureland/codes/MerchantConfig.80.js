@@ -65,7 +65,7 @@ var MERCHANT_CONFIG = {
         localChanceChecks: true,
 
         smartUpgrades: false,
-        policy: { allowRareScroll: false, allowRareCompoundScroll: false, offerings: { offeringp: true, offering: false, offeringx: false } },
+        policy: { titledMinChance: 0.99, allowRareScroll: false, allowRareCompoundScroll: false, offerings: { offeringp: true, offering: false, offeringx: false } },
 
         minimumGold: 100_000,
         minimumLevel: 0,
@@ -168,13 +168,9 @@ var MERCHANT_CONFIG = {
     },
 
     booster: {
-        enabled: false,
-        autoActivate: false,
-        autoMode: false,
-        preferredMode: "xpbooster",
-        lootMode: "goldbooster",
-        checkEveryMs: 60 * 1000,
-        actionCooldownMs: 5000
+        xpbooster: false,
+        luckbooster: false,
+        goldbooster: false
     },
 
     anniversary: {

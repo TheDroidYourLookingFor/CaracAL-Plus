@@ -471,11 +471,9 @@
       { key: "strongMana", label: "Use large MP potions (500 MP, 100 gold each)", type: "boolean" },
       { key: "elixir", label: "Elixir", type: "weapon", choices: [["hotchocolate", "Hot Chocolate (defense)"], ["elixirluck", "Liquid Luck (+16 luck, 240K / 12 h)"], ["pumpkinspice", "Pumpkin Spice Latte (from the bank)"], ["cipherdraught", "Cipher Draught (from the bank)"]] },
     ]},
-    { title: "Tome of Protection and boosters", tab: "Tomes & boosters", fields: [
+    { title: "Tome of Protection", tab: "Tomes", fields: [
       { key: "useTomes", label: "Carry Tomes of Protection", type: "boolean" },
       { key: "xpTomeTarget", label: "Tomes to carry (3.2M each)", min: 0, max: 5, step: 1, integer: true },
-      { key: "xpBooster", label: "XP Booster +20% (80M / 30 days)", type: "boolean" },
-      { key: "luckBooster", label: "Luck Booster +20% (80M / 30 days)", type: "boolean" },
     ]},
     { title: "Party and maintenance", tab: "Maintenance", fields: [
       { key: "autoJoinWarriorServer", label: "Auto-join leader server", type: "boolean" },
@@ -484,7 +482,8 @@
       { key: "junkSellMinValue", label: "Minimum junk value", min: 0, max: 1000000000, step: 1, integer: true },
     ]},
   ];
-  const TRIO_PER_CLASS_KEYS = TRIO_PER_CLASS_OPTION_GROUPS.flatMap((group) => group.fields.map((field) => field.key));
+  const TRIO_BOOSTERS = [["xpBooster", "XP", "xpbooster"], ["luckBooster", "Luck", "luckbooster"], ["goldBooster", "Gold", "goldbooster"]];
+  const TRIO_PER_CLASS_KEYS = TRIO_PER_CLASS_OPTION_GROUPS.flatMap((group) => group.fields.map((field) => field.key)).concat(TRIO_BOOSTERS.map(([key]) => key));
   const TRIO_SESSION_OPTION_GROUPS = [
     { title: "Training and safety", tab: "Training", fields: [
       { key: "maxQuickKillSeconds", label: "Maximum kill time", min: 0.1, max: 600, step: 0.5, unit: "sec" },
@@ -550,7 +549,7 @@
     vitalityElixirRestockAt: 10, vitalityElixirTarget: 10, useTomes: true, xpTomeTarget: 1,
     courierEnabled: true, autoEquipCourierUpgrades: true,
     courierCriticalPotionCount: 10, courierTopOffTolerance: 500,
-    xpBooster: false, luckBooster: false, autoJoinWarriorServer: true, maintenanceGoldReserve: 50000,
+    xpBooster: false, luckBooster: false, goldBooster: false, autoJoinWarriorServer: true, maintenanceGoldReserve: 50000,
     sellJunkDuringMaintenance: true, junkSellMinValue: 1,
     monsterHuntsEnabled: false, monsterHuntMaxMs: 1320000,
   };
@@ -1569,7 +1568,7 @@
       #${WINDOW_ID} .pi-body{color:var(--gx-text);font:12px var(--gx-font)}#${WINDOW_ID} .pi-headline{color:var(--gx-lime);font-size:16px;font-weight:bold;border-bottom:1px solid var(--gx-edge);padding-bottom:7px;margin-bottom:8px}#${WINDOW_ID} .pi-sub{color:var(--gx-dim);font-size:10px;line-height:1.4;margin-bottom:9px}#${WINDOW_ID} .pi-section{border-top:1px solid var(--gx-edge);padding-top:9px;margin-top:10px}#${WINDOW_ID} .pi-section-title{color:var(--gx-lime);font-size:13px;margin-bottom:6px}
       #${WINDOW_ID} .pi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#${WINDOW_ID} .pi-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID} .pi-card{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:7px;padding:8px;min-width:0}#${WINDOW_ID} .pi-metric{background:var(--gx-card);border:1px solid var(--gx-edge);border-radius:6px;padding:7px;min-width:0}#${WINDOW_ID} .pi-label{color:var(--gx-dim);font-size:10px}#${WINDOW_ID} .pi-value{color:var(--gx-text);font-size:14px;font-weight:bold;overflow-wrap:anywhere;margin-top:2px}
       #${WINDOW_ID} .pi-current{background:var(--gx-tint);border:1px solid var(--gx-tint-edge);border-left:4px solid var(--gx-lime);border-radius:7px;padding:10px;margin:9px 0;overflow-wrap:anywhere}#${WINDOW_ID} .pi-current-label{color:var(--gx-lime);font-size:10px}#${WINDOW_ID} .pi-current-value{color:#fff;font-size:15px;font-weight:bold;margin-top:3px}#${WINDOW_ID} .pi-bar{height:18px;position:relative;background:var(--gx-bg);border:1px solid var(--gx-edge);margin-top:4px;overflow:hidden}#${WINDOW_ID} .pi-bar-fill{height:100%;position:absolute;left:0;top:0}#${WINDOW_ID} .pi-bar-text{position:absolute;z-index:1;left:0;right:0;top:1px;text-align:center;color:#fff;font-weight:bold;font-size:11px;text-shadow:-1px 0 #000,0 1px #000,1px 0 #000,0 -1px #000}
-      #${WINDOW_ID} .pi-role{font-size:9px;padding:1px 4px;border-radius:3px;color:#fff;margin-left:4px}#${WINDOW_ID} .pi-muted{color:var(--gx-dim);font-size:10px;line-height:1.4}#${WINDOW_ID} .pi-form-section{border-top:1px solid var(--gx-edge);padding-top:10px;margin-top:10px}#${WINDOW_ID} .pi-form-title{color:var(--gx-lime);font-size:12px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px}#${WINDOW_ID} .pi-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#${WINDOW_ID} .pi-field{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;align-items:center;color:#aaa;font-size:11px}#${WINDOW_ID} .pi-field.full{grid-column:1/-1}
+      #${WINDOW_ID} .pi-role{font-size:9px;padding:1px 4px;border-radius:3px;color:#fff;margin-left:4px}#${WINDOW_ID} .set-pane .booster-row.pi-form-grid{display:grid;grid-template-columns:minmax(120px,1.4fr) repeat(3,minmax(90px,1fr));gap:10px;align-items:center;margin-top:8px}#${WINDOW_ID} .booster-who small{display:block;color:var(--gx-dim)}#${WINDOW_ID} .pi-muted{color:var(--gx-dim);font-size:10px;line-height:1.4}#${WINDOW_ID} .pi-form-section{border-top:1px solid var(--gx-edge);padding-top:10px;margin-top:10px}#${WINDOW_ID} .pi-form-title{color:var(--gx-lime);font-size:12px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px}#${WINDOW_ID} .pi-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#${WINDOW_ID} .pi-field{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;align-items:center;color:#aaa;font-size:11px}#${WINDOW_ID} .pi-field.full{grid-column:1/-1}
        #${WINDOW_ID} input,#${WINDOW_ID} select,#${WINDOW_ID} textarea{background:var(--gx-card);color:#eee;border:1px solid var(--gx-edge);border-radius:4px;padding:5px 6px;font:11px var(--gx-font);max-width:100%}#${WINDOW_ID} input[type=checkbox]{width:18px;height:18px;accent-color:var(--gx-lime);justify-self:start}#${WINDOW_ID} textarea{width:100%;min-height:110px;resize:vertical}#${WINDOW_ID} .pi-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--gx-edge)}#${WINDOW_ID} .pi-source{color:var(--gx-dim);font-size:9px;overflow-wrap:anywhere;margin-top:7px}#${WINDOW_ID} .pi-action-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}#${WINDOW_ID} .pi-action-grid button{padding:5px 2px}
        #${WINDOW_ID}.pi-native-window{background:var(--gx-bg);border-color:var(--gx-lime);border-radius:10px;box-shadow:0 0 30px color-mix(in srgb,var(--gx-lime) 25%,transparent);font-family:var(--gx-font)}
        #${WINDOW_ID}.pi-native-window .pi-head{padding:8px 12px;border-radius:8px 8px 0 0;background:linear-gradient(135deg,var(--gx-card),var(--gx-bg))}
@@ -4716,6 +4715,33 @@
     if (charName) Object.assign(values, pending.characterOptions?.[charName] ?? saved.characterOptions?.[charName]);
     return values;
   }
+  /** What a character has of his own, apart from his class. */
+  function trioOwnOptions(state, charName) {
+    const request = recentTrioRequest(), pending = request && Number(request.requestedAt) > Number(state?.updatedAt || 0) ? request.options : {};
+    return { ...(pending.characterOptions?.[charName] ?? state?.sessionOptions?.characterOptions?.[charName]) };
+  }
+  /** One row for each character of the chosen role and one for the Merchant, with a box for each kind of booster. */
+  function boosterPage(state) {
+    const roles = teamRoles(), names = huntPlan() === "wolf" ? [roles.wolf] : roles.trio, merchant = merchantSettingsValue(entry(MERCHANT_SETTINGS_KEY) || entrySuffix(".MerchantConfigUI.settings")).booster || {};
+    const rows = names.filter(Boolean).map((name) => { const ctype = stateFor(name).ctype || state?.ctype; return { name, ctype, on: trioClassValues(state, ctype, name) }; });
+    if (MERCHANT_NAME !== "no-merchant") rows.push({ name: MERCHANT_NAME, ctype: "merchant", on: Object.fromEntries(TRIO_BOOSTERS.map(([key, , item]) => [key, merchant[item] === true])) });
+    const page = make("section", { class: "pi-form-section" }, make("div", { class: "pi-form-title", text: "Boosters" }),
+      make("div", { class: "pi-muted", text: "Each gives +20% for 30 days, only to the character who carries it. The Merchant takes a missing one from the bank or buys it for about 80M gold. One that you switch off is turned into another that you switch on." }));
+    rows.forEach(({ name, ctype, on }) => page.append(make("div", { class: "pi-form-grid booster-row", "data-booster-row": name }, make("div", { class: "booster-who" }, make("b", { text: name }), make("small", { text: className(ctype) || "" })),
+      ...TRIO_BOOSTERS.map(([key, label]) => { const input = make("input", { type: "checkbox", "data-booster": key, "aria-label": label + " Booster for " + name }); input.checked = Boolean(on[key]); input.dataset.was = String(input.checked); return make("label", { class: "pi-field" }, make("span", { text: label + " Booster" }), input); }))));
+    return page;
+  }
+  /** The characters whose boxes were changed, each with all three values. */
+  function boosterChanges(page) {
+    return Object.fromEntries(Array.from(page.querySelectorAll("[data-booster-row]")).map((row) => [row.dataset.boosterRow, Array.from(row.querySelectorAll("[data-booster]"))])
+      .filter(([, inputs]) => inputs.some((input) => String(input.checked) !== input.dataset.was)).map(([name, inputs]) => [name, Object.fromEntries(inputs.map((input) => [input.dataset.booster, input.checked]))]));
+  }
+  async function saveMerchantBoosters(panel, on) {
+    const current = entry(MERCHANT_SETTINGS_KEY) || entrySuffix(".MerchantConfigUI.settings"), wrapper = isObject(current?.value) ? clone(current.value) : { version: 1 };
+    const settings = { ...merchantSettingsValue(current), booster: Object.fromEntries(TRIO_BOOSTERS.map(([key, , item]) => [item, on[key]])) };
+    await writeEntries({ [MERCHANT_SETTINGS_KEY]: { ...wrapper, updatedAt: Date.now(), settings } });
+    return sendMerchantSettingsApply(panel, "configuration");
+  }
   function trioClassGroups(ctype) {
     return TRIO_PER_CLASS_OPTION_GROUPS.map((group) => ({ ...group, fields: group.fields.filter((field) => (!field.classes || field.classes.includes(ctype)) && (ctype !== "warrior" || field.key !== "autoJoinWarriorServer")) })).filter(group => group.fields.length);
   }
@@ -4854,9 +4880,11 @@
   }
   function renderTrioOptions(content, panel) {
     const warrior = planState(); const values = trioValues(warrior); const form = make("form", { class: "pi-body" });
-    form.addEventListener("submit", async (event) => { event.preventDefault(); try { statusNode(panel, "Saving combat options..."); await sendTrioControl(panel, "options", { options: mergeTrioOptionValues(form, TRIO_SESSION_OPTION_GROUPS) }); } catch (error) { statusNode(panel, error.message, true); } });
+    form.addEventListener("submit", async (event) => { event.preventDefault(); try { statusNode(panel, "Saving combat options..."); const { [MERCHANT_NAME]: merchant, ...changed } = boosterChanges(boosters), options = mergeTrioOptionValues(form, TRIO_SESSION_OPTION_GROUPS); if (merchant) await saveMerchantBoosters(panel, merchant); if (Object.keys(changed).length) options.characterOptions = Object.fromEntries(Object.entries(changed).map(([name, on]) => [name, { ...trioOwnOptions(warrior, name), ...on }])); await sendTrioControl(panel, "options", { options }); } catch (error) { statusNode(panel, error.message, true); } });
     form.append(planPicker(panel), make("div", { class: "pi-sub", text: "These settings belong to the selected role. Potions, retreat, multi-target attacks, server joining and maintenance are set in each class's own window under Hunt Dashboards. Cave, live events and monster hunts are on the Hunt tab." }));
     const pages = TRIO_SESSION_OPTION_GROUPS.map((group) => [group.tab || group.title, renderOptionGroup(group, values)]);
+    const boosters = boosterPage(warrior);
+    pages.push(["Boosters", boosters]);
     form.append(...pages.map(([, page]) => page));
     const actions = make("section", { class: "pi-form-section" }, make("div", { class: "pi-form-title", text: "Actions" }));
     const memberSelect = make("select", { "data-join-warrior-member": "" });
@@ -4881,7 +4909,8 @@
     /** A character keeps only what differs from his class, so later changes of the class still reach him. */
     const ownValues = (values) => {
       const common = trioClassValues(planState(), ctype);
-      return Object.fromEntries(Object.entries(values).filter(([key, value]) => typeof value === "number" ? Math.abs(value - Number(common[key])) > 1e-6 : value !== common[key]));
+      const own = trioOwnOptions(planState(), targetChar), boosters = Object.fromEntries(TRIO_BOOSTERS.filter(([key]) => typeof own[key] === "boolean").map(([key]) => [key, own[key]]));
+      return Object.assign(boosters, Object.fromEntries(Object.entries(values).filter(([key, value]) => typeof value === "number" ? Math.abs(value - Number(common[key])) > 1e-6 : value !== common[key])));
     };
     const buildPayload = (classVals, groupVals) => (targetChar
       ? { ...groupVals, characterOptions: { [targetChar]: ownValues(classVals) } }
@@ -4900,7 +4929,7 @@
     form.append(...pages.map(([, page]) => page));
     const [note, discard] = sectionNav("class-" + ctype, form, pages, panel);
     footer(panel, note, make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" }),
-      targetChar ? themedButton("Use " + roleLabel + " Settings", () => sendTrioControl(panel, "options", { options: { ...trioSharedValues(), characterOptions: { [targetChar]: {} } } }))
+      targetChar ? themedButton("Use " + roleLabel + " Settings", () => sendTrioControl(panel, "options", { options: { ...trioSharedValues(), characterOptions: { [targetChar]: ownValues({}) } } }))
         : themedButton("Reset Defaults", () => sendTrioControl(panel, "options", { options: buildPayload(Object.fromEntries(classGroups.flatMap((group) => group.fields.map((field) => [field.key, TRIO_CLASS_DEFAULTS[ctype]?.[field.key] ?? TRIO_DEFAULTS[field.key]]))), trioSubsetDefaults(groups)) })),
       discard, themedButton("Apply & Save", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"));
     content.append(form);
@@ -5821,6 +5850,7 @@
   const MERCHANT_UPGRADE_POLICY_DEFAULTS = {
     allowRareScroll: false,
     allowRareCompoundScroll: false,
+    titledMinChance: 0.99,
     offerings: { offeringp: true, offering: false, offeringx: false },
     upgradeMinScroll: { 5: 2 },
     compoundMinScroll: {},
@@ -5868,6 +5898,8 @@
     }
     return iconEl;
   }
+  /** Shiny, Lucky and the like. Items found in the cave and old ones carry a mark as well, but are nothing special. */
+  function pieceTitle(item) { const id = item.p || item.property; return typeof id === "string" && id && id !== "legacy" && id !== "cavefound" ? id : ""; }
   function merchantUpgradeOwnedCounts() {
     const counts = new Map();
     const bump = (item, loc) => {
@@ -5875,7 +5907,7 @@
       const cur = counts.get(item.name) || { bag: 0, bank: 0, items: [] };
       const qty = Math.max(1, Number(item.q || 1));
       cur[loc] += qty;
-      cur.items.push({ name: item.name, level: Number(item.level) || 0, loc, q: qty });
+      cur.items.push({ name: item.name, level: Number(item.level) || 0, loc, q: qty, title: pieceTitle(item) });
       counts.set(item.name, cur);
     };
     const bank = (entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2"))?.value;
@@ -6077,6 +6109,7 @@
     settings.production.policy = {
       allowRareScroll: Boolean(draft.policy?.allowRareScroll),
       allowRareCompoundScroll: Boolean(draft.policy?.allowRareCompoundScroll),
+      titledMinChance: Math.max(0, Math.min(1, number(draft.policy?.titledMinChance ?? 0.99))),
       offerings: Object.fromEntries(MERCHANT_OFFERINGS.map(([id]) => [id, Boolean(draft.policy?.offerings?.[id])])),
       upgradeMinScroll: isObject(draft.policy?.upgradeMinScroll) ? clone(draft.policy.upgradeMinScroll) : {},
       compoundMinScroll: isObject(draft.policy?.compoundMinScroll) ? clone(draft.policy.compoundMinScroll) : {},
@@ -6266,9 +6299,9 @@
     }).catch(() => { });
   }
   /** The next step of an item the way the Merchant does it: his scroll, the offering, the chance, and what holds it up. Follows craftRuleFor in MerchantCraftLedger.58.js. */
-  function labStep(kind, id, level, rule, policy, stock) {
+  function labStep(kind, id, level, rule, policy, stock, title = "") {
     const meta = merchantItemMeta(id), grade = meta.grades.filter((from) => level >= from).length, base = MERCHANT_CRAFT_CHANCES[kind][meta.gradeAtZero][level] || 0;
-    const auto = merchantUpgradeIsAuto(rule), cheap = MERCHANT_CHEAP_ITEMS.includes(id) && auto, minimum = cheap ? 0 : number(rule.minChance ?? 1) * 100, rareOk = policy[kind === "compound" ? "allowRareCompoundScroll" : "allowRareScroll"];
+    const auto = merchantUpgradeIsAuto(rule), cheap = !title && MERCHANT_CHEAP_ITEMS.includes(id) && auto, minimum = cheap ? 0 : Math.max(number(rule.minChance ?? 1), title ? number(policy.titledMinChance ?? 0.99) : 0) * 100, rareOk = policy[kind === "compound" ? "allowRareCompoundScroll" : "allowRareScroll"];
     const offering = rule.offering && !auto ? rule.offering : meta.gradeAtZero >= 2 ? MERCHANT_OFFERINGS.map(([name]) => name).find((name) => policy.offerings[name] && stock(name)) || "offeringp" : "", chance = (scroll) => Math.min(100, scroll > grade ? base * 1.2 + 1 : base);
     let scroll = Math.max(grade, cheap && level >= 2 ? (level >= 3 && kind === "compound" && rareOk && stock("cscroll2") ? 2 : 1) : auto || offering ? (level >= 3 ? 1 : 0) : chance(grade) < number(rule.higherScrollAt) * 100 ? grade + 1 : grade);
     while (auto && scroll < 2 && chance(scroll) < minimum && (scroll + 1 < 2 || rareOk)) scroll += 1;
@@ -6286,11 +6319,11 @@
     merchantUpgradeOwnedCounts().forEach((own, id) => own.items.forEach((item) => {
       const rule = rules.get(id);
       if (!rule || item.level >= number(rule.maxLevel) || !merchantItemMeta(id)) return;
-      const key = id + "+" + item.level, job = found.get(key) || { key, id, level: item.level, rule, kind, bag: 0, bank: 0 };
+      const key = id + "+" + item.level + (item.title && "+" + item.title), job = found.get(key) || { key, id, title: item.title, level: item.level, rule, kind, bag: 0, bank: 0 };
       job[item.loc] += item.q;
       found.set(key, job);
     }));
-    return [...found.values()].map((job) => ({ ...job, count: kind === "compound" ? Math.floor((job.bag + job.bank) / 3) : job.bag + job.bank, step: labStep(kind, job.id, job.level, job.rule, draft.policy, stock) }))
+    return [...found.values()].map((job) => ({ ...job, count: kind === "compound" ? Math.floor((job.bag + job.bank) / 3) : job.bag + job.bank, step: labStep(kind, job.id, job.level, job.rule, draft.policy, stock, job.title) }))
       .filter((job) => job.count > 0).sort((a, b) => Number(Boolean(a.step.hold)) - Number(Boolean(b.step.hold)) || b.step.chance - a.step.chance || merchantLootItemLabel(a.id).localeCompare(merchantLootItemLabel(b.id)));
   }
   const labActivity = () => { const status = savedRecord(MERCHANT_NAME + ".CaracAL.Dashboard.v2")?.status || publisherEntry(MERCHANT_NAME, "Dashboard.v2")?.value?.status; return isObject(status) ? status.text || status.phase : status; };
@@ -6330,7 +6363,7 @@
     const kind = merchantLabTab === "compound" ? "compound" : "upgrade", jobs = labQueue(kind, draft), goal = entry(UPGRADE_GOAL_STATUS_KEY)?.value, running = isObject(goal) && !goal.finishedAt ? goal : null;
     const history = (merchantReadUpgraderStats()?.history || []).filter((item) => item.k === kind), last = history[history.length - 1], fresh = last && Date.now() - number(last.t) < 90000 ? last : null;
     const busy = (job) => running ? running.name === job.id && kind === "upgrade" : fresh && fresh.n === job.id && (fresh.l === job.level || fresh.ok && fresh.l + 1 === job.level), working = jobs.find(busy), rows = working ? [working, ...jobs.filter((job) => job !== working)] : jobs;
-    const chosen = rows.find((job) => job.key === merchantLabPick[merchantLabTab]) || rows[0], tier = (job) => "T" + job.step.scroll, name = (job) => merchantLootItemLabel(job.id);
+    const chosen = rows.find((job) => job.key === merchantLabPick[merchantLabTab]) || rows[0], tier = (job) => "T" + job.step.scroll, name = (job) => (job.title ? job.title[0].toUpperCase() + job.title.slice(1) + " " : "") + merchantLootItemLabel(job.id);
     const bench = make("section", { class: "gx-card", style: { display: "grid", gap: "11px" } }, make("div", { class: "gx-h", text: "Active workbench" })), list = make("section", { class: "gx-card", style: { display: "grid", gap: "8px" } }, make("div", { class: "gx-h", text: `Queue (${jobs.length} item${jobs.length === 1 ? "" : "s"})` }));
     if (!chosen) bench.append(make("div", { class: "gx-label", text: "Nothing in the bank or the bags is ready for your rules. New finds appear here by themselves." }));
     else {
@@ -6347,8 +6380,8 @@
       offering.title = "Saved at once for this item";
       const bar = gxBar(chance, "linear-gradient(90deg,#4ade80,var(--gx-lime))");
       bench.append(offering, make("div", {}, make("div", { style: { marginBottom: "6px" } }, make("span", { class: "t-dim", text: "Success chance: " }), make("b", { text: "about " + chance.toFixed(1) + "%" }), lucky ? make("span", { class: "t-green", text: " (+2% lucky slot)" }) : null, step.offering ? make("span", { class: "t-green", text: " + " + merchantLootItemLabel(step.offering) }) : null), bar));
-      if (step.hold) bench.append(make("div", { class: "t-gold", text: { "T2 IS OFF": "This step needs a Rare scroll. Allow them in Goals & Rules.", "UNDER MIN %": `Under the ${Math.round(step.minimum)}% you set for it, so the Merchant leaves it.`, "NEED T2": "The Merchant buys the Rare scroll he needs, with gold from the bank." }[step.hold] || "Legendary scrolls are never used." }));
-      const banked = kind === "upgrade" ? upgradeGoalBanked().find((item) => item.name === id && item.from === level && level + 1 <= item.top) : null, once = gxButton("Upgrade Once", () => {
+      if (step.hold) bench.append(make("div", { class: "t-gold", text: { "T2 IS OFF": "This step needs a Rare scroll. Allow them in Goals & Rules.", "UNDER MIN %": `Under the ${Math.round(step.minimum)}% you set for ${chosen.title ? "titled items" : "it"}, so the Merchant leaves it.`, "NEED T2": "The Merchant buys the Rare scroll he needs, with gold from the bank." }[step.hold] || "Legendary scrolls are never used." }));
+      const banked = kind === "upgrade" && !chosen.title ? upgradeGoalBanked().find((item) => item.name === id && item.from === level && level + 1 <= item.top) : null, once = gxButton("Upgrade Once", () => {
         const cap = Math.ceil(upgradeGoalBankEstimate(banked, level + 1).gold * 3 / 10000) * 10000;
         if (window.confirm(`Upgrade one ${name(chosen)} from +${level} to +${level + 1} now? The chance is about ${chance.toFixed(0)}%, a failure destroys it. Scrolls cost at most ${formatNumber(cap)} gold.`)) void upgradeGoalSend(panel, { op: "start", name: id, banked: true, from: level, level: level + 1, count: 1, maxGold: cap });
       }, "go");
@@ -6363,7 +6396,7 @@
     rows.slice(0, 60).forEach((job) => {
       const [tone, text] = busy(job) ? ["lime", "UPGRADING"] : !on ? ["", "PAUSED"] : job.step.hold ? ["gold", job.step.hold] : ["blue", "QUEUED"];
       const row = make("button", { type: "button", class: "gx-item" + (job === chosen ? " pick" : "") }, gxPicture(job.id, 36), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: name(job) + (job.count > 1 || kind === "compound" ? ` (x${kind === "compound" ? job.count * 3 : job.count})` : "") }), make("small", { text: `+${job.level} → +${job.level + 1}` })),
-        gxLine(gxPill(`${kind === "compound" ? "Compound " : ""}${tier(job)}${job.step.offering ? " + " + (job.step.offering === "offeringp" ? "Prim." : "Off.") : ""}`, "blue"), gxPill(text, tone)));
+        gxLine(job.title ? gxPill("TITLED", "gold") : null, gxPill(`${kind === "compound" ? "Compound " : ""}${tier(job)}${job.step.offering ? " + " + (job.step.offering === "offeringp" ? "Prim." : "Off.") : ""}`, "blue"), gxPill(text, tone)));
       row.addEventListener("click", () => { merchantLabPick[merchantLabTab] = job.key; renderActive(panel); });
       list.append(row);
     });
@@ -6514,6 +6547,7 @@
       grid.append(
         fieldCard("Upgrade min scroll by level", "level:grade (0=Normal, 1=High, 2=Rare). Example: 5:2 uses Rare from +5.", upgMinInp),
         fieldCard("Compound min scroll by level", "level:grade (0=Normal, 1=High, 2=Rare). Example: 2:1 uses High from +2.", cmpMinInp),
+        fieldCard("Titled items: lowest chance %", "Shiny, Lucky and other titled pieces are only upgraded or compounded at this chance or better, never mixed with plain ones. The better scrolls you allow are used to reach it.", mkNum(Math.round(number(p.titledMinChance ?? 0.99) * 1000) / 10, 0, 100, (v) => { p.titledMinChance = Math.max(0, Math.min(100, Number(v) || 0)) / 100; })),
         fieldCard("Restock scrolls below", "Buy more scrolls when inventory drops below this count.", mkNum(p.scrollMin, 0, 999, (v) => { p.scrollMin = Number(v) || 0; })),
         fieldCard("Scrolls bought per trip", "Max scrolls purchased in a single restock trip.", mkNum(p.scrollBuy, 1, 999, (v) => { p.scrollBuy = Number(v) || 10; })),
         fieldCard("Max scroll purchase budget", "Gold cap for a single scroll restock purchase.", mkNum(p.scrollBudget, 0, 1000000000, (v) => { p.scrollBudget = Number(v) || 0; })),
@@ -10672,7 +10706,7 @@
     const shared = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup({ title: "Whole team", fields }, values));
     form.append(planPicker(panel), make("div", { class: "pi-sub", text: "The switches used most, in one place. Every number and the weapons are in the class windows." }), shared);
     const classes = (huntPlan() === "wolf" ? [teamRoles().wolf] : teamRoles().trio).map((name) => ({ name, ctype: stateFor(name).ctype })).filter((member) => member.ctype).map((member) => {
-      const group = { title: member.name, fields: trioClassGroups(member.ctype).flatMap((item) => item.fields).filter((field) => field.type === "boolean" && !["xpBooster", "luckBooster"].includes(field.key)) };
+      const group = { title: member.name, fields: trioClassGroups(member.ctype).flatMap((item) => item.fields).filter((field) => field.type === "boolean") };
       const own = trioClassValues(planState(), member.ctype), box = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup(group, own));
       form.append(box);
       return { ...member, group, own, box };

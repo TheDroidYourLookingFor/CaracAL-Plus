@@ -743,12 +743,11 @@ function trioChasesHoppingEvent() {
     return !!(bossInterruptState && bossInterruptState.event && TRIO_HOPPING_EVENT_TYPES.indexOf(bossInterruptState.type) !== -1);
 }
 
-var TRIO_RAID_FINISH_MS = 30000;
 var trioRaidSamples = {};
 
 /**
  * True for a boss nobody can get away from: the Ice Golem's frostballs reach every corner of its closed island, and each hit ends
- * the Town cast, which needs three seconds.
+ * the Town cast, which needs three seconds. A frostball does 800 before resistance, which potions and the Priest make good.
  */
 function trioRaidIsTrap(monsterType) {
     var definition = G.monsters[monsterType];
@@ -770,13 +769,12 @@ function trioRaidMsToDeath(monsterType) {
     return last.hp / ((first.hp - last.hp) / (last.at - first.at)) - (now() - last.at);
 }
 
-/** A raid boss is joined once others hold it and have it going, one without a way out only for the finish. */
+/** A raid boss is joined once others hold it and have it going. */
 function trioRaidUnderway(monsterType) {
     if (TRIO_RAID_BOSS_TYPES.indexOf(monsterType) === -1) return true;
     var status = parent.S && parent.S[monsterType];
     return !!(status && status.live && status.target && !isCurrentPartyMember(status.target) &&
-        status.max_hp > 0 && status.hp < status.max_hp * 0.97 &&
-        (!trioRaidIsTrap(monsterType) || trioRaidMsToDeath(monsterType) <= TRIO_RAID_FINISH_MS));
+        status.max_hp > 0 && status.hp < status.max_hp * 0.97);
 }
 
 function trioStaticBossDestination(monsterType) {

@@ -470,7 +470,7 @@ function courierTomeNeed(request) {
     return now() >= courierTomeRetryAt && character.gold + craftBankGold() - need * price >= MERCHANT_CONFIG.production.reserveGold ? need : 0;
 }
 
-var COURIER_BOOSTERS = ["xpbooster", "luckbooster"];
+var COURIER_BOOSTERS = ["xpbooster", "luckbooster", "goldbooster"];
 var courierBoosterHeldUntil = 0;
 
 /** A booster bought for a fighter stays in the bag until it is handed over. */
