@@ -108,7 +108,7 @@
   let operationsLiveLedgerTxFilter = "all";
   let operationsLiveLedgerSearch = "";
   let operationsLiveLedgerCategory = "";
-  const operationsLiveLedger = { range: null, data: null, askedAt: 0, asking: false };
+  const operationsLiveLedger = { range: null, data: null, askedAt: 0, asking: false, lines: new Map(), from: Infinity, newest: 0 };
   const operationsLiveGear = new Map();
   let operationsLiveGearTimer = null;
   let operationsLiveControlsModalOpen = false;
@@ -11338,7 +11338,8 @@
   }
 
   const LEDGER_SVG = "http://www.w3.org/2000/svg";
-  const ledgerUi = { character: "", open: new Set(), minor: new Set(), sort: "time", down: true, dust: opsReadStorage("caracal-ledger-dust", "") === "1", batch: opsReadStorage("caracal-ledger-batch", "1") === "1" };
+  const LEDGER_PAGE = 250;
+  const ledgerUi = { shown: LEDGER_PAGE, character: "", open: new Set(), minor: new Set(), sort: "time", down: true, dust: opsReadStorage("caracal-ledger-dust", "") === "1", batch: opsReadStorage("caracal-ledger-batch", "1") === "1" };
 
   function ledgerNode(name, attributes, parent) {
     const node = document.createElementNS(LEDGER_SVG, name);
@@ -11525,8 +11526,8 @@
     const part = (label, text, tone) => { const node = operationsMake("span", "", label); node.append(operationsMake("b", tone, text)); return node; }, net = income - spending;
     strip.replaceChildren(part("Showing ", operationsFormatInteger(rows.length), ""), part((ledger?.count || 0) > loaded ? `of the newest ${operationsFormatInteger(loaded)} entries · Income: ` : "entries · Income: ", `+${operationsFormatCompact(income)}`, "in"), part("· Spending: ", `-${operationsFormatCompact(spending)}`, "out"), part("· Filtered Net: ", ledgerSigned(net), net >= 0 ? "in" : "out"));
     list.replaceChildren();
-    if (!rows.length) return void list.append(operationsMake("div", "clive-pcard-ping clive-lg-none", ledger ? "No gold transactions match this filter in the selected range." : "Reading the ledger..."));
-    const byTime = ledgerUi.sort === "time", sorted = rows.slice().sort((a, b) => (byTime ? a.last - b.last : a.gold - b.gold) * (ledgerUi.down ? -1 : 1)), shown = (byTime && ledgerUi.batch ? ledgerBatches(sorted) : sorted).slice(0, 250);
+    if (!rows.length) return void list.append(operationsMake("div", "clive-pcard-ping clive-lg-none", ledger?.rows ? "No gold transactions match this filter in the selected range." : "Reading the ledger..."));
+    const byTime = ledgerUi.sort === "time", sorted = rows.slice().sort((a, b) => (byTime ? a.last - b.last : a.gold - b.gold) * (ledgerUi.down ? -1 : 1)), shown = (byTime && ledgerUi.batch ? ledgerBatches(sorted) : sorted).slice(0, ledgerUi.shown);
     const history = operationsGoldBalanceHistory(operationsLiveLedger.snapshots || [], 0, "accountGold") || [], today = new Date().toDateString();
     let day = "";
     const line = (row, inside) => {
@@ -11551,7 +11552,12 @@
       list.append(line(row));
       if (row.batch && ledgerUi.open.has(row.key)) row.batch.forEach((entry) => list.append(line(entry, true)));
     }
-    if (rows.length > 250) list.append(operationsMake("div", "clive-pcard-ping clive-lg-none", "The first 250 are shown. The export holds all that match."));
+    if (rows.length > shown.reduce((count, row) => count + (row.batch?.length || 1), 0)) {
+      const more = operationsMake("button", "clive-range-btn clive-lg-more", `Show ${LEDGER_PAGE} more`);
+      more.type = "button";
+      more.addEventListener("click", () => { ledgerUi.shown += LEDGER_PAGE; ledgerFill(list, strip); });
+      list.append(more);
+    }
   }
 
   function ledgerTransactions(body, ledger) {
@@ -11616,15 +11622,29 @@
     body.append(cards, ledgerJobs(ledger, true), operationsMake("div", "clive-pcard-ping", "Only gold that came in while a job ran counts. Pieces that are kept or worn show as spending."));
   }
 
-  /** Asks the server for the ledger of a time range. It is the server that keeps it, so nothing scrolls away. */
+  /** Puts new and changed lines to the ones this page has, and returns all of a range, the newest first. */
+  function ledgerLines(ledger, rows, since) {
+    for (const row of rows) {
+      ledger.lines.set([row.at, row.name, row.category, row.income, row.item, row.level, row.partner].join("|"), row);
+      ledger.newest = Math.max(ledger.newest, row.last);
+    }
+    return [...ledger.lines.values()].filter((row) => row.last >= since).sort((a, b) => b.last - a.last);
+  }
+
+  /** Asks the server for the ledger of a time range. It is the server that keeps it, so nothing scrolls away. The lines come whole once, and only while they are looked at. */
   async function operationsLoadLedger(range, since) {
-    const ledger = operationsLiveLedger;
-    if (ledger.asking || (ledger.range === range && Date.now() - ledger.askedAt < 5000)) return;
+    const ledger = operationsLiveLedger, listed = operationsLiveLedgerTab === "transactions", whole = listed && since < ledger.from;
+    if (ledger.asking || (ledger.range === range && !whole && Date.now() - ledger.askedAt < 5000)) return;
     ledger.asking = true;
     ledger.askedAt = Date.now();
     try {
-      const { response, payload } = await operationsFetchJsonDeadline(`${OPERATIONS_STATS_ENDPOINT}?ledger=${since}`, { cache: "no-store", credentials: "same-origin" });
+      const { response, payload } = await operationsFetchJsonDeadline(`${OPERATIONS_STATS_ENDPOINT}?ledger=${since}&after=${!listed ? "none" : whole ? 0 : ledger.newest}`, { cache: "no-store", credentials: "same-origin" });
       if (!response.ok || !payload?.ok) throw new Error(payload?.error || "The ledger could not be read");
+      if (whole) {
+        ledger.lines.clear();
+        Object.assign(ledger, { from: since, newest: 0 });
+      }
+      payload.rows = listed || since >= ledger.from ? ledgerLines(ledger, payload.rows, since) : null;
       Object.assign(ledger, { range, data: payload });
     } catch (error) { console.warn("Ledger:", error?.message || error); }
     ledger.asking = false;

@@ -232,6 +232,14 @@ function scrollShoppingList(upgradeJobs, compoundJobs) {
     return needed;
 }
 
+/** He is about to go into the bank for scrolls: what belongs there goes along. The elixirs for a courier trip stay in the bag. */
+async function merchantUnloadOnTheWay() {
+    if (bankItemStorageBlocked() || !hasBankableItems(false) && character.gold <= merchantCarryGold()) return;
+    var held = mrt.courierSuppliesHeld;
+    mrt.courierSuppliesHeld = true;
+    try { await doBank(); mrt.unloadedAt = now(); } finally { mrt.courierSuppliesHeld = held; }
+}
+
 async function buyScrollBatch(scrollList) {
     if (craftLedger.pending) return false;
     setMerchantStep("Preparing scrolls for upgrades and compounds");
@@ -243,6 +251,7 @@ async function buyScrollBatch(scrollList) {
     }
     if (Object.keys(bankNeeds).length && MERCHANT_CONFIG.bank.enabled) {
         try {
+            await merchantUnloadOnTheWay();
             await merchantFetchBankItems(bankNeeds, "production");
             merchantCheckpoint();
             if (!character.bank) return false;

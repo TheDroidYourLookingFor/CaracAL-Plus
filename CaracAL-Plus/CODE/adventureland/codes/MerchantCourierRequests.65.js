@@ -321,7 +321,7 @@ function requestMluckPatrol() {
     var canStartImmediately = !mrt.busy && !mrt.escapePromise && !mrt.cancelRequested &&
         !character.rip && !hasQueue() && !gatheringChannel();
     if (canStartImmediately && startAction("Mluck patrol", function () {
-        return runFiniteTask(runMluckPatrol, { allowTownReturn: true });
+        return runFiniteTask(runMluckPatrol);
     })) {
         mrt.forceMluckPatrol = false;
         game_log("Starting newbie-area Merchant's Luck patrol from the dashboard.", "#e1c7ff");

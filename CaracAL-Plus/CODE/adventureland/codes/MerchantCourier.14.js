@@ -993,8 +993,9 @@ async function runCourierTrip(operationOwner) {
 
 function courierPostCleanupBankNeeded() {
     if (!MERCHANT_CONFIG.bank.enabled) return false;
-    if (mrt.forceBank || character.gold > merchantCarryGold()) return true;
-    return !bankItemStorageBlocked() && hasBankableItems(false);
+    if (mrt.forceBank) return true;
+    var stacks = bankItemStorageBlocked() ? 0 : merchantBankableStacks(false);
+    return stacks > 0 && now() - (mrt.unloadedAt || 0) > 120000 || merchantBankTripWorth(stacks);
 }
 
 var grinchCourierDone = false;
@@ -1044,7 +1045,6 @@ async function executeCourierTrip() {
     var deliveriesBefore = mrt.sessionDeliveries;
     var courierServicesBefore = mrt.courierServiceCount || 0;
     var courierTripsBefore = mrt.sessionCourierTrips;
-    var courierReturnState = { townUsed: false, townMap: null };
     var courierWasServiced = false;
     var urgentPickupBacklog = false;
     mrt.courierTownCastUsedThisTrip = false;
@@ -1076,14 +1076,11 @@ async function executeCourierTrip() {
             } else if (!wasInterrupted) {
                 mrt.nextCourierAt = Math.max(mrt.nextCourierAt, now() + MERCHANT_CONFIG.courier.tripCooldownMs);
             }
-            courierReturnState = {
-                townUsed: mrt.courierTownCastUsedThisTrip,
-                townMap: mrt.courierTownCastMap
-            };
         }
         merchantOperationCheckpoint(operationOwner);
-        if (!urgentPickupBacklog) await merchantOperationAwait(returnToIdleAfterTask(courierWasServiced ||
-            mrt.sessionCourierTrips > courierTripsBefore, courierReturnState), operationOwner);
+        if (character.map === MERCHANT_CONFIG.idle.map || character.bank) mrt.homeDue = true;
+        else if (!urgentPickupBacklog) await merchantOperationAwait(returnToIdleAfterTask(courierWasServiced ||
+            mrt.sessionCourierTrips > courierTripsBefore), operationOwner);
         merchantOperationCheckpoint(operationOwner);
     }
     merchantOperationCheckpoint(operationOwner);

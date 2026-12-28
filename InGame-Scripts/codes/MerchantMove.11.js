@@ -925,82 +925,22 @@ async function returnFromCourierWithTown() {
     return false;
 }
 
-async function returnToIdleAfterTask(forceCourierTown, courierReturnState, allowTownReturn) {
-    forceCourierTown = !!forceCourierTown;
-    courierReturnState = courierReturnState || {};
-    allowTownReturn = allowTownReturn === undefined ? true : !!allowTownReturn || forceCourierTown;
+/** Home after a job. merchantGo casts Town on the way where that is faster than walking, so never for the few steps from the bank. */
+async function returnToIdleAfterTask(afterCourier) {
     var idle = MERCHANT_CONFIG.idle;
 
-    forceCourierTown = forceCourierTown && !!(idle && idle.townAfterCourier);
-    if (!idle || (!idle.returnAfterTasks && !forceCourierTown) || character.rip ||
+    afterCourier = !!afterCourier && !!(idle && idle.townAfterCourier);
+    if (!idle || (!idle.returnAfterTasks && !afterCourier) || character.rip ||
         mrt.cancelRequested || mrt.escapePromise) return;
-
-    if (!allowTownReturn && character.map === idle.map && distance(character, idle) <= 50) return;
 
     await closeStand();
 
-    if (forceCourierTown || character.map !== idle.map || distance(character, idle) > 50) {
+    if (character.map !== idle.map || distance(character, idle) > 50) {
         mrt.phase = "Returning to idle";
         setMerchantStep("Returning to the waiting spot");
         merchantActivity("system", "Returning to the idle waiting point after task completion.", "info");
 
-        var spawn = { x: 0, y: 0 };
-        var idleNearSpawn = idle.map === "main" && distance(idle, spawn) < 600;
-        var townThreshold = forceCourierTown ? 50 : 400;
-        var courierTownAlreadyUsed = forceCourierTown && !!courierReturnState.townUsed;
-        var courierTownStartedOffIdleMap = courierTownAlreadyUsed && courierReturnState.townMap &&
-            courierReturnState.townMap !== idle.map;
-
-        var courierNeedsFinalSameMapTown = forceCourierTown && courierTownAlreadyUsed &&
-            character.map === idle.map && distance(character, idle) > 50;
-        var shouldTownWarp = (forceCourierTown && (!courierTownAlreadyUsed || courierTownStartedOffIdleMap ||
-            courierNeedsFinalSameMapTown)) ||
-            (allowTownReturn && !forceCourierTown && idleNearSpawn && character.map === idle.map &&
-                distance(character, spawn) > townThreshold && skillOk("use_town"));
-        var crossMapCourierReturn = forceCourierTown && courierTownStartedOffIdleMap;
-        var townCastOnIdleMap = false;
-        if (forceCourierTown && character.map !== idle.map) {
-            crossMapCourierReturn = true;
-            setMerchantStep("Courier complete — walking to the idle map before Town");
-            merchantActivity("courier", "Courier complete; walking only as far as the idle map, then using Town.", "info");
-            var shortcut = await merchantTownShortcut(idle.map, "Courier complete — using Town on the idle map", "the idle map");
-            townCastOnIdleMap = shortcut.townCast;
-            shouldTownWarp = false;
-            if (!shortcut.townCast && character.map === idle.map && distance(character, idle) > 50) {
-                merchantActivity("courier", "Courier return paused because Town could not be used on the idle map.", "warning");
-                if (forceCourierTown) return;
-            }
-        }
-        else if (crossMapCourierReturn) {
-            shouldTownWarp = character.map !== idle.map || distance(character, idle) > 50;
-        }
-        if (shouldTownWarp && !townCastOnIdleMap) {
-            try {
-                if (forceCourierTown) {
-                    setMerchantStep(crossMapCourierReturn ?
-                        "Courier complete — using Town on the idle map" : "Courier complete — using Town skill");
-                    merchantActivity("courier", crossMapCourierReturn ?
-                        "Courier complete; using Town after reaching the idle map." :
-                        "Courier complete; using Town before returning to idle.", "info");
-                }
-                var townResult = await merchantCastTown(crossMapCourierReturn ?
-                    "Courier complete — using Town on the idle map" :
-                    "Returning to the idle town");
-                if (townResult && (townResult.failed || townResult.success === false)) throw townResult;
-            } catch (e) {
-                if (e && e.merchantInterrupted) throw e;
-                logError("returnToIdle town-warp", e);
-                var townError = (e && (e.message || e.reason)) || String(e);
-                merchantActivity("courier", forceCourierTown ?
-                    "Courier return paused because Town could not be used (" + townError + ")." :
-                    "Town skill could not be used (" + townError + "); walking to the idle waiting point instead.", "warning");
-                if (forceCourierTown) return;
-            }
-        }
-
-        if (character.map !== idle.map || distance(character, idle) > 50) {
-            await merchantGo({ map: idle.map, x: idle.x, y: idle.y }, { useTown: false });
-        }
+        await merchantGo({ map: idle.map, x: idle.x, y: idle.y });
     }
 }
 
@@ -1081,11 +1021,20 @@ function startAction(label, fn, options) {
     return true;
 }
 
-async function runFiniteTask(fn, options) {
-    options = options || {};
+/** The way home waits until the main loop finds nothing else to do, so that he does not walk back and forth between two jobs. */
+async function runFiniteTask(fn) {
     try {
         return await fn();
     } finally {
-        await returnToIdleAfterTask(false, null, options.allowTownReturn);
+        mrt.homeDue = true;
     }
+}
+
+/** True when he starts to walk home because nothing else is to be done. */
+function merchantWalksHome() {
+    if (!mrt.homeDue) return false;
+    mrt.homeDue = false;
+    var idle = MERCHANT_CONFIG.idle;
+    if (!idle || !idle.returnAfterTasks || character.map === idle.map && distance(character, idle) <= 50) return false;
+    return startAction("Returning home", function () { return returnToIdleAfterTask(false); }, { quiet: true });
 }

@@ -322,11 +322,12 @@ function mainLoop() {
         }
         if (mrt.forceMluckPatrol || merchantMluckPatrolNeeded()) {
             var pausedPatrolStarted = startAction("Mluck patrol", function () {
-                return runFiniteTask(runMluckPatrol, { allowTownReturn: true });
+                return runFiniteTask(runMluckPatrol);
             });
             if (pausedPatrolStarted) mrt.forceMluckPatrol = false;
             return;
         }
+        if (merchantWalksHome()) return;
         if (isMerchantIdleInTown() && bestMluckTarget(true) && skillOk("mluck")) {
             startAction("Mluck maintenance", function () { return castMluck(true); });
             return;
@@ -535,7 +536,7 @@ function mainLoop() {
 
     if (needsBank()) {
         startAction("Banking", function () {
-            return runFiniteTask(doBank, { allowTownReturn: false });
+            return runFiniteTask(doBank);
         });
         return;
     }
@@ -561,6 +562,8 @@ function mainLoop() {
         return;
     }
 
+    if (merchantWalksHome()) return;
+
     if (isMerchantIdleInTown() && bestMluckTarget(true) && skillOk("mluck")) {
         startAction("Mluck maintenance", function () { return castMluck(true); });
         return;
@@ -568,7 +571,7 @@ function mainLoop() {
 
     if (merchantMluckPatrolNeeded()) {
         var patrolStarted = startAction("Mluck patrol", function () {
-            return runFiniteTask(runMluckPatrol, { allowTownReturn: true });
+            return runFiniteTask(runMluckPatrol);
         });
         if (patrolStarted) mrt.forceMluckPatrol = false;
         return;

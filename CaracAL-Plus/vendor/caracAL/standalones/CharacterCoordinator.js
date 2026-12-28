@@ -2164,7 +2164,7 @@ function install_monitor_wrapper(
         if (goldLedger.outdated()) {
           try { await read_trio_game_data(); goldLedger.refine(trio_game_data_source); } catch (error) { console.warn("Ledger: %s", error.message); }
         }
-        return res.json({ ok: true, ...goldLedger.read(Number(req.query.ledger) || 0) });
+        return res.json({ ok: true, ...goldLedger.read(Number(req.query.ledger) || 0, 1000, req.query.after === undefined ? undefined : Number(req.query.after)) });
       }
       const store = { ...await read_monitor_stats_store() };
       if (Number(req.query.since) > 0) {

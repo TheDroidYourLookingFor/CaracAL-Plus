@@ -359,7 +359,6 @@ async function executeMerchantRogueTrip(trip, mode) {
     var deliveriesBefore = mrt.sessionDeliveries;
     var servicesBefore = mrt.courierServiceCount || 0;
     var tripsBefore = mrt.sessionCourierTrips;
-    var returnState = { townUsed: false, townMap: null };
     var outcome = null;
     var failure = "";
     mrt.courierTownCastUsedThisTrip = false;
@@ -379,7 +378,6 @@ async function executeMerchantRogueTrip(trip, mode) {
             mrt.courierTripId = null;
             mrt.courierCurrentMember = null;
             mrt.courierPhase = "idle";
-            returnState = { townUsed: mrt.courierTownCastUsedThisTrip, townMap: mrt.courierTownCastMap };
             try {
                 if (mode === "prepare") {
                     if (outcome) merchantRogueSetPhase("travelling");
@@ -396,7 +394,7 @@ async function executeMerchantRogueTrip(trip, mode) {
             }
         }
         if (mode === "full") {
-            await returnToIdleAfterTask(serviced || mrt.sessionCourierTrips > tripsBefore, returnState);
+            await returnToIdleAfterTask(serviced || mrt.sessionCourierTrips > tripsBefore);
         }
     }
 }
@@ -501,8 +499,7 @@ function merchantRogueContinueTrip(record) {
             merchantRogueClearTrip();
             if (atHome) {
                 startAction("Rogue courier: back home", function () {
-                    return runFiniteTask(cleanup ? runMerchantRogueHomeCleanup : function () { return Promise.resolve(); },
-                        { allowTownReturn: true });
+                    return runFiniteTask(cleanup ? runMerchantRogueHomeCleanup : function () { return Promise.resolve(); });
                 });
                 return true;
             }

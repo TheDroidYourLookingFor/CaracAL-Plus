@@ -133,8 +133,8 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
     return { from, step, income: income.map(Math.round), spending: spending.map(Math.round) };
   }
 
-  /** Totals of everything since a time, and its newest lines. */
-  function read(since = 0, limit = 1000) {
+  /** Totals of everything since a time, and its newest lines. With `after` all lines that changed since then instead, for a page that has the others; NaN stands for none. */
+  function read(since = 0, limit = 1000, after) {
     const found = load().filter((row) => row.last >= since);
     const sum = { income: {}, spending: {}, characters: {} };
     for (const row of found) {
@@ -144,7 +144,7 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
       if (row.category === LOOT) own.loot += row.gold;
       else own.net += row.income ? row.gold : -row.gold;
     }
-    return { recordedFrom: rows[0]?.at || null, count: found.length, jobs: Object.values(JOBS), ...sum, flow: flow(found, since), rows: found.sort((a, b) => b.last - a.last).slice(0, limit) };
+    return { recordedFrom: rows[0]?.at || null, count: found.length, jobs: Object.values(JOBS), ...sum, flow: flow(found, since), rows: (after === undefined ? found : found.filter((row) => row.last >= after)).sort((a, b) => b.last - a.last).slice(0, after === undefined ? limit : LIMIT) };
   }
 
   return { add, outdated, read, refine, save };

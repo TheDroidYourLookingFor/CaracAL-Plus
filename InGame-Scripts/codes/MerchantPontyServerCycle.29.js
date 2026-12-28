@@ -88,7 +88,7 @@ async function runMerchantPontyQuickCheck() {
     } finally {
         var unchanged = character.map === startMap && !!character.stand === standWasOpen &&
             Math.hypot(Number(character.x) - startX, Number(character.y) - startY) < 5;
-        if (!unchanged) await returnToIdleAfterTask(false, null, undefined);
+        if (!unchanged) await returnToIdleAfterTask(false);
     }
 }
 

@@ -88,7 +88,12 @@ async function merchantRefreshBank(category, operationOwner) {
 
 function bankItemStorageBlocked() { return now() < bankSpaceState.retryAt; }
 
-function merchantBankScrollPlan() {
+/** The normal and High scrolls he works with stay in the bag while there is room, instead of going to the bank and back for every batch. */
+function merchantCarriesScroll(item, forCourierSpace) {
+    return !forCourierSpace && /^c?scroll[01]$/.test(item.name) && freeSlots() > MERCHANT_CONFIG.overflow.targetFreeSlots;
+}
+
+function merchantBankScrollPlan(forCourierSpace) {
     if ((typeof safeCraftState !== "undefined" && safeCraftState && safeCraftState.pending) ||
         (typeof craftLedger !== "undefined" && craftLedger && craftLedger.pending) ||
         character.q && (character.q.upgrade || character.q.compound)) return null;
@@ -112,7 +117,7 @@ function merchantBankScrollPlan() {
         var item = character.items[i];
         if (!item || !G.items || !G.items[item.name]) continue;
         var type = String(G.items[item.name].type || "").toLowerCase();
-        if (type !== "uscroll" && type !== "cscroll") continue;
+        if (type !== "uscroll" && type !== "cscroll" || merchantCarriesScroll(item, forCourierSpace)) continue;
         var stackSize = Math.max(1, Math.floor(Number(item.q) || 1));
         var keep = Number(needed[item.name]) || 0;
         if ((Number(remaining[item.name]) || 0) - stackSize >= keep) {
@@ -155,7 +160,10 @@ function merchantBankMaterials(bank) {
     return found;
 }
 
-/** What is worth taking out: [{ key, kind, take }], sets to combine first. Only work production would really do. */
+/**
+ * What is worth taking out: [{ key, kind, take }], sets to combine first. Only work production would really do. What the lower sets will
+ * turn into counts for the next level, so that everything for a whole row of levels comes along in one visit.
+ */
 function merchantBankCraftSets(bank) {
     if (!MERCHANT_CONFIG.bank.enabled || !productionGoalsMet() || safeCraftState.pending || craftLedger.pending) return [];
     var groups = {};
@@ -165,16 +173,21 @@ function merchantBankCraftSets(bank) {
         var group = groups[craftPropertyKey(item)];
         if (group) group.bag.push(item);
     });
-    return Object.keys(groups).map(function (key) {
-        var group = groups[key], kind = merchantListKind(group.bank[0]), all = group.bag.concat(group.bank), tried = merchantBankCraftTried[key];
+    var coming = {}, level = function (key) { return itemLevel(groups[key].bank[0]); };
+    return Object.keys(groups).sort(function (a, b) { return level(a) - level(b); }).map(function (key) {
+        var group = groups[key], kind = merchantListKind(group.bank[0]), made = coming[key] || [], all = group.bag.concat(made, group.bank), tried = merchantBankCraftTried[key];
         if (tried && tried.total === all.length && now() - tried.at < 30 * 60 * 1000) return null;
-        if (kind === "compound" && (group.bag.length >= 3 || all.length < 3)) return null;
+        if (kind === "compound" && (group.bag.length >= 3 && !made.length || all.length < 3)) return null;
         var items = kind === "compound" ? all.slice(0, 3) : [group.bank[0]], rule = craftRuleFor(kind, items, merchantProductionRule(items[0].name, kind));
         if (!merchantProductionJobAllowed(kind, items, rule, false)) return null;
         if (craftChanceShort(kind, items, rule)) return null;
-        return { key: key, kind: kind, level: itemLevel(items[0]), total: all.length,
-            take: kind === "compound" ? Math.floor(all.length / 3) * 3 - group.bag.length : group.bank.length };
-    }).filter(Boolean).sort(function (a, b) { return a.kind === b.kind ? b.level - a.level : a.kind === "compound" ? -1 : 1; });
+        if (kind === "compound") {
+            var next = Object.assign({}, group.bank[0], { level: itemLevel(items[0]) + 1 });
+            coming[craftPropertyKey(next)] = Array.from({ length: Math.floor(all.length / 3) }, function () { return next; });
+        }
+        return { key: key, kind: kind, level: itemLevel(items[0]), total: all.length - made.length,
+            take: kind === "compound" ? Math.max(0, Math.floor(all.length / 3) * 3 - group.bag.length - made.length) : group.bank.length };
+    }).filter(function (set) { return set && set.take > 0; }).sort(function (a, b) { return a.kind === b.kind ? b.level - a.level : a.kind === "compound" ? -1 : 1; });
 }
 
 /**
@@ -316,17 +329,30 @@ async function runFireDismantle() {
     merchantActivity("inventory", "Dismantled " + done + " plain Fire weapon(s) into Essence of Fire for " + spent.toLocaleString() + " gold.", "success");
 }
 
-function hasBankableItems(forCourierSpace) {
-    var scrollPlan = merchantBankScrollPlan();
-    return character.items.some(function (item) {
+/** How many stacks could be put into the bank. */
+function merchantBankableStacks(forCourierSpace) {
+    var scrollPlan = merchantBankScrollPlan(forCourierSpace);
+    return character.items.filter(function (item, index) {
         if (merchantWaitingMaterial(item)) return true;
         if (!item || !merchantLootPolicyAllowsBank(item)) return false;
-        var index = character.items.indexOf(item);
         var definition = G.items && G.items[item.name];
         var type = String(definition && definition.type || "").toLowerCase();
         if (type === "uscroll" || type === "cscroll") return !!(scrollPlan && scrollPlan[index]);
         return !shouldKeep(item, forCourierSpace);
-    });
+    }).length;
+}
+
+function hasBankableItems(forCourierSpace) { return merchantBankableStacks(forCourierSpace) > 0; }
+
+var MERCHANT_BANK_TRIP_STACKS = 4;
+var MERCHANT_BANK_TRIP_WAIT_MS = 10 * 60 * 1000;
+
+/** A walk to the bank is for four stacks or for half of what he carries in gold. Less waits for the next visit, ten minutes at most. */
+function merchantBankTripWorth(stacks) {
+    var carried = merchantCarryGold(), excess = character.gold - carried;
+    if (!stacks && excess <= 0) { mrt.bankWaitingSince = 0; return false; }
+    if (!mrt.bankWaitingSince) mrt.bankWaitingSince = now();
+    return stacks >= MERCHANT_BANK_TRIP_STACKS || excess >= carried / 2 || now() - mrt.bankWaitingSince >= MERCHANT_BANK_TRIP_WAIT_MS;
 }
 
 function hasProtectedPolicyItemsToBank() {
@@ -346,11 +372,10 @@ function needsBank() {
     if (now() - mrt.lastBankCheck < MERCHANT_CONFIG.bank.checkEveryMs) return false;
     mrt.lastBankCheck = now();
 
-    var hasBankable = !bankItemStorageBlocked() && hasBankableItems(false);
-    return (hasBankable && (freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots ||
-        merchantSurplusScrollsNeedStorage() || character.items.some(merchantWaitingMaterial) ||
-        merchantExplicitBankPolicyItemsNeedStorage())) ||
-        character.gold > merchantCarryGold();
+    var stacks = bankItemStorageBlocked() ? 0 : merchantBankableStacks(false);
+    if (stacks && freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots) return true;
+    var asked = stacks && (merchantSurplusScrollsNeedStorage() || character.items.some(merchantWaitingMaterial) || merchantExplicitBankPolicyItemsNeedStorage());
+    return merchantBankTripWorth(asked ? stacks : 0);
 }
 
 async function doBank(forCourierSpace) {
@@ -389,7 +414,7 @@ async function doBank(forCourierSpace) {
 
     var bankFull = false;
     var failedStores = 0;
-    var scrollPlan = merchantBankScrollPlan();
+    var scrollPlan = merchantBankScrollPlan(forCourierSpace);
     var waiting = character.items.map(merchantWaitingMaterial);
     var storable = character.items.map(function (entry, slot) { return waiting[slot] || !!entry && merchantLootPolicyAllowsBank(entry); });
     for (var i = character.items.length - 1; canStore && i >= 0; i--) {
@@ -430,6 +455,7 @@ async function doBank(forCourierSpace) {
     if (stored && !bankFull) { bankSpaceState.retryAt = 0; saveMerchantBankSpaceState(); }
     if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
     mrt.lastBankCheck = now();
+    mrt.bankWaitingSince = 0;
     if (bankFull) game_log("Bank item storage paused.", "orange");
     else if (failedStores) game_log("Banking completed with " + failedStores + " item storage error(s).", "orange");
     else game_log("Banking complete.", "green");
@@ -735,7 +761,7 @@ async function sellCourierJunk() {
     if (!slots.length) return 0;
 
     merchantOperationCheckpoint(operationOwner);
-    await merchantOperationAwait(merchantGo("town", { useTown: true }), operationOwner);
+    if (!merchantShopInReach()) await merchantOperationAwait(merchantGo("town", { useTown: true }), operationOwner);
     merchantOperationCheckpoint(operationOwner);
     if (MERCHANT_CONFIG.sellToPlayers === true) await sellToStands(operationOwner);
     var sold = 0, soldItems = 0, goldBefore = character.gold, estimatedGold = 0;
@@ -823,7 +849,7 @@ async function doOverflowCleanup(targetSlots, maxSales) {
     var candidates = overflowCandidates();
     if (!candidates.length) return 0;
     merchantOperationCheckpoint(operationOwner);
-    await merchantOperationAwait(merchantGo("town", { useTown: true }), operationOwner);
+    if (!merchantShopInReach()) await merchantOperationAwait(merchantGo("town", { useTown: true }), operationOwner);
     merchantOperationCheckpoint(operationOwner);
     if (MERCHANT_CONFIG.sellToPlayers === true && await sellToStands(operationOwner)) candidates = overflowCandidates();
     var sold = 0;

@@ -355,7 +355,7 @@ async function runMerchantSnowFight() {
         if (reason) merchantActivity("safety", reason, "warning");
         state.away = false;
         state.retryAt = now() + wait;
-        await returnToIdleAfterTask(false, null);
+        await returnToIdleAfterTask(false);
     }
     if (!boss) return leave(null, 0);
     var name = (G.monsters[boss] || {}).name || boss, wanted = MERCHANT_SNOW_DISTANCE[boss] || 250;
