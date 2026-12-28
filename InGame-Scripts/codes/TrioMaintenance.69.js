@@ -235,15 +235,27 @@ function configuredVitalityFallbackElixirName() {
     return name && name !== configuredVitalityElixirName() ? name : "";
 }
 
+/** The elixir chosen for this member when it is not Hot Chocolate, else "". Hot Chocolate stays the stand-in. */
+function trioChosenElixir() {
+    var name = CONFIG.elixir;
+    return name && name !== configuredVitalityElixirName() && G.items[name] && G.items[name].type === "elixir" ? name : "";
+}
+
+/** What the Merchant should bring of the chosen elixir: one spare of those that last half a day, ten of the short ones. */
+function trioElixirMissing() {
+    var name = trioChosenElixir();
+    return name && quantity(name) < 1 ? { name: name, count: G.items[name].duration >= 8 ? 1 : 10 } : null;
+}
+
 /** How many elixirs of either kind this character holds. */
 function vitalityElixirHeld() {
     var fallback = configuredVitalityFallbackElixirName();
     return Math.max(0, quantity(configuredVitalityElixirName())) + (fallback ? Math.max(0, quantity(fallback)) : 0);
 }
 
-/** Hot Chocolate first; the fallback (Elixir of Vitality) only when there is none. */
+/** The chosen one first, then Hot Chocolate; the fallback (Elixir of Vitality) only when there is none. */
 function vitalityElixirInventoryName() {
-    var names = [configuredVitalityElixirName(), configuredVitalityFallbackElixirName()];
+    var names = [trioChosenElixir(), configuredVitalityElixirName(), configuredVitalityFallbackElixirName()];
     for (var n = 0; n < names.length; n++) {
         if (!names[n]) continue;
         for (var i = 0; i < character.items.length; i++) {
@@ -321,9 +333,15 @@ function useTrioBoosters() {
     return false;
 }
 
+/** The chosen elixir is in the bag while a stand-in is still working. */
+function trioBetterElixirWaits() {
+    var chosen = trioChosenElixir(), active = character.slots && character.slots.elixir;
+    return !!chosen && !!active && active.name === configuredVitalityElixirName() && vitalityElixirInventoryName() === chosen;
+}
+
 function useVitalityElixirIfNeeded() {
     if (character.rip || vitalityElixirUseActive || now() < vitalityElixirRetryAt ||
-        vitalityElixirBuffActive()) return false;
+        vitalityElixirBuffActive() && !trioBetterElixirWaits()) return false;
     if (courierTransferActive || courierEquipmentActive || safeCraftPreviewActive ||
         (character.q && (character.q.upgrade || character.q.compound))) return false;
 

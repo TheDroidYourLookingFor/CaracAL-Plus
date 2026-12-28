@@ -469,6 +469,7 @@
       { key: "retreatBelow", label: "Retreat below HP", min: 1, max: 100, step: 1, factor: 0.01, unit: "%" },
       { key: "strongHealth", label: "Use large HP potions (400 HP, 100 gold each)", type: "boolean" },
       { key: "strongMana", label: "Use large MP potions (500 MP, 100 gold each)", type: "boolean" },
+      { key: "elixir", label: "Elixir", type: "weapon", choices: [["hotchocolate", "Hot Chocolate (defense)"], ["elixirluck", "Liquid Luck (+16 luck, 240K / 12 h)"], ["pumpkinspice", "Pumpkin Spice Latte (from the bank)"], ["cipherdraught", "Cipher Draught (from the bank)"]] },
     ]},
     { title: "Tome of Protection and boosters", tab: "Tomes & boosters", fields: [
       { key: "useTomes", label: "Carry Tomes of Protection", type: "boolean" },
@@ -507,6 +508,7 @@
     ...TRIO_RANGER_OPTION_GROUPS,
     ...TRIO_HUNT_ACTIVITY_GROUPS,
   ];
+  const TRIO_CLASS_DEFAULTS = { rogue: { strongMana: true, elixir: "elixirluck" } };
   const TRIO_DEFAULTS = {
     warriorSwap: false,
     farmMain: "original",
@@ -537,7 +539,7 @@
     useMentalBurst: true,
     useQuickSkill: true,
     quickMp: 0.65,
-    useFan: true, strongHealth: false, strongMana: false,
+    useFan: true, strongHealth: false, strongMana: false, elixir: "hotchocolate",
     preferredKillSeconds: 2.5, maxQuickKillSeconds: 45,
     minimumKillsBeforePromotion: 5, maximumProgressionHpMultiplier: 8, requiredReadyMembers: 3,
     minimumCombatMembers: 2, allowMultiTargetSkills: false, pullPressureVeto: false,
@@ -4561,6 +4563,13 @@
   function makeInput(field, value) {
     if (field.type === "weapon") {
       const input = make("select");
+      if (field.choices) {
+        field.choices.forEach(([id, label]) => input.append(make("option", { value: id, text: label })));
+        input.value = value || field.choices[0][0];
+        input.dataset.optionKey = field.key;
+        input.addEventListener("change", () => { settingsDirty = true; });
+        return input;
+      }
       const off = field.key.endsWith("Off");
       const types = off ? ["short_sword","sword","fist","mace","shield","misc_offhand"] : ["short_sword","sword","fist","mace","spear","rapier","bow","axe","scythe","basher","great_sword"];
       const choices = new Map([["original", "Original hand"], ["fireblade","Fiery Blade"], ["ololipop","Lolipop Mace"], ["candycanesword","Candy Cane Sword"]]);
@@ -4690,7 +4699,7 @@
   function trioClassValues(state, ctype, charName = "") {
     const saved = isObject(state?.sessionOptions) ? state.sessionOptions : {}, request = recentTrioRequest();
     const values = {};
-    TRIO_PER_CLASS_KEYS.forEach((key) => { values[key] = saved[key] ?? TRIO_DEFAULTS[key]; });
+    TRIO_PER_CLASS_KEYS.forEach((key) => { values[key] = saved[key] ?? TRIO_CLASS_DEFAULTS[ctype]?.[key] ?? TRIO_DEFAULTS[key]; });
     Object.assign(values, saved.classOptions?.[ctype]);
     const pending = request && Number(request.requestedAt) > Number(state?.updatedAt || 0) ? request.options : {};
     Object.assign(values, pending.classOptions?.[ctype]);
@@ -4882,7 +4891,7 @@
     const [note, discard] = sectionNav("class-" + ctype, form, pages, panel);
     footer(panel, note, make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" }),
       targetChar ? themedButton("Use " + roleLabel + " Settings", () => sendTrioControl(panel, "options", { options: { ...trioSharedValues(), characterOptions: { [targetChar]: {} } } }))
-        : themedButton("Reset Defaults", () => sendTrioControl(panel, "options", { options: buildPayload(Object.fromEntries(classGroups.flatMap((group) => group.fields.map((field) => [field.key, TRIO_DEFAULTS[field.key]]))), trioSubsetDefaults(groups)) })),
+        : themedButton("Reset Defaults", () => sendTrioControl(panel, "options", { options: buildPayload(Object.fromEntries(classGroups.flatMap((group) => group.fields.map((field) => [field.key, TRIO_CLASS_DEFAULTS[ctype]?.[field.key] ?? TRIO_DEFAULTS[field.key]]))), trioSubsetDefaults(groups)) })),
       discard, themedButton("Apply & Save", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"));
     content.append(form);
   }

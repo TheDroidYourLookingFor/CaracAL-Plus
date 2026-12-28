@@ -317,6 +317,7 @@ function isKeepItem(item) {
 
     if (isFallbackVitalityElixir(item)) return !isLegacyVitalityElixir(item);
     if (item.name === "xptome") return CONFIG.useTomes;
+    if (typeof trioChosenElixir === "function" && item.name === trioChosenElixir()) return true;
     return /^(hpot|mpot)/.test(item.name || "") && !trioSurplusPotion(item) ||
         item.name === configuredVitalityElixirName();
 }

@@ -95,6 +95,7 @@ var CONFIG = {
     potionRestockAt: 1500,
     potionTarget: 5000,
 
+    elixir: "hotchocolate",
     vitalityElixirName: "hotchocolate",
     vitalityElixirFallbackName: "elixirvit0",
     vitalityElixirRestockAt: 10,
@@ -218,6 +219,7 @@ var TRIO_CLASS_OPTION_FIELDS = [
     { key: "retreatBelow", min: 1, max: 100, factor: 0.01 },
     { key: "strongHealth", type: "boolean" },
     { key: "strongMana", type: "boolean" },
+    { key: "elixir", type: "weapon" },
     { key: "useTomes", type: "boolean" },
     { key: "xpTomeTarget", min: 0, max: 5, integer: true },
     { key: "xpBooster", type: "boolean" },
@@ -235,6 +237,8 @@ var TRIO_CHARACTER_OPTIONS = Object.create(null);
 });
 TRIO_CLASS_OPTIONS.rogue.strongMana = true;
 if (character.ctype === "rogue") CONFIG.strongMana = true;
+TRIO_CLASS_OPTIONS.rogue.elixir = "elixirluck";
+if (character.ctype === "rogue") CONFIG.elixir = "elixirluck";
 
 /** The mana potion this member restocks. */
 function trioManaPotion() {

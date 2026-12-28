@@ -451,6 +451,7 @@ function ownState() {
                 Math.floor(CONFIG.vitalityElixirTarget || 0)
             ),
             boostersMissing: trioBoostersMissing(),
+            elixirMissing: trioElixirMissing(),
             tomeCount: tomes,
             tomeTarget: CONFIG.useTomes ? Math.max(0, Math.floor(CONFIG.xpTomeTarget || 0)) : 0,
             vitalityElixirTrigger: vitalityNeed > 0,

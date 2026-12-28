@@ -475,7 +475,20 @@ var courierBoosterHeldUntil = 0;
 
 /** A booster bought for a fighter stays in the bag until it is handed over. */
 function courierHoldsBooster(item) {
-    return !item.expires && now() < courierBoosterHeldUntil && COURIER_BOOSTERS.indexOf(item.name) !== -1;
+    return !item.expires && now() < courierBoosterHeldUntil && (COURIER_BOOSTERS.indexOf(item.name) !== -1 || COURIER_ELIXIRS.indexOf(item.name) !== -1);
+}
+
+var COURIER_ELIXIRS = ["elixirluck", "pumpkinspice", "cipherdraught"];
+var COURIER_ELIXIR_SHOPS = { elixirluck: "wbartender" };
+
+/** The elixir chosen for this fighter, when he is out of it: from the bag, the bank, or the NPC that sells it. Null while there is none to be had. */
+function courierElixirNeed(request) {
+    var missing = request && request.courier && request.courier.elixirMissing, name = missing && missing.name;
+    if (!name || COURIER_ELIXIRS.indexOf(name) === -1 || !G.items[name]) return null;
+    var count = Math.max(1, Math.min(10, Math.floor(Number(missing.count) || 1))), stock = craftMaterialStock(name);
+    if (stock > 0) return { name: name, count: Math.min(count, stock) };
+    return COURIER_ELIXIR_SHOPS[name] && now() >= courierTomeRetryAt &&
+        character.gold + craftBankGold() - count * G.items[name].g >= MERCHANT_CONFIG.production.reserveGold ? { name: name, count: count } : null;
 }
 
 /** Boosters this fighter is set to carry and lacks. Those that cannot be paid for now are left out. */
@@ -489,11 +502,13 @@ function courierBoostersNeeded(request) {
     });
 }
 
-/** Everything from the premium shop that this fighter lacks: { name: quantity }. */
+/** Everything bought for this fighter alone that he lacks: tomes, boosters and his own elixir, as { name: quantity }. */
 function courierPremiumNeeds(request) {
     var needs = {}, tomes = courierTomeNeed(request);
     if (tomes) needs[COURIER_TOME] = tomes;
     courierBoostersNeeded(request).forEach(function (name) { needs[name] = 1; });
+    var elixir = courierElixirNeed(request);
+    if (elixir) needs[elixir.name] = elixir.count;
     return needs;
 }
 

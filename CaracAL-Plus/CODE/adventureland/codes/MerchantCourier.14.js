@@ -273,7 +273,7 @@ async function buyCourierPotions(requests, operationOwner) {
     return plan;
 }
 
-/** Gets the tomes and boosters the route needs: boosters from the bank first, the rest from the premium shop, with gold from the bank when the purse is too light. */
+/** Gets the tomes, boosters and chosen elixirs the route needs: from the bank first, the rest from the premium shop or the bartender, with gold from the bank when the purse is too light. */
 async function courierBuyPremium(requests, operationOwner) {
     var wanted = {}, reserve = Number(MERCHANT_CONFIG.production.reserveGold) || 0;
     requests.forEach(function (request) {
@@ -292,7 +292,7 @@ async function courierBuyPremium(requests, operationOwner) {
         names = names.filter(function (name) { return missing(name) > 0; });
         var short = names.reduce(function (sum, name) { return sum + missing(name) * G.items[name].g; }, 0) + reserve - character.gold;
         if (names.length && short > 0 && MERCHANT_CONFIG.bank.enabled) {
-            setMerchantStep("Fetching gold for the premium shop");
+            setMerchantStep("Fetching gold for tomes, boosters and elixirs");
             await merchantOperationAwait(merchantRefreshBank("courier", operationOwner), operationOwner);
             merchantOperationCheckpoint(operationOwner);
             short = Math.min(Math.floor(Number(character.bank && character.bank.gold) || 0), short);
@@ -305,7 +305,7 @@ async function courierBuyPremium(requests, operationOwner) {
             var count = Math.min(missing(name), Math.floor((character.gold - reserve) / price));
             if (count <= 0) throw new Error("not enough gold for " + G.items[name].name);
             setMerchantStep("Buying " + count + " × " + G.items[name].name);
-            await merchantOperationAwait(merchantGoNpc(find_npc("premium"), "premium"), operationOwner);
+            await merchantOperationAwait(merchantGoNpc(find_npc(COURIER_ELIXIR_SHOPS[name] || "premium"), COURIER_ELIXIR_SHOPS[name] || "premium"), operationOwner);
             for (var left = stack ? 1 : count; left > 0; left--) {
                 merchantOperationCheckpoint(operationOwner);
                 var before = missing(name), result = await merchantAwait("Premium purchase", buy(name, stack ? count : 1), operationOwner);
@@ -319,7 +319,7 @@ async function courierBuyPremium(requests, operationOwner) {
         if (error && error.merchantInterrupted) throw error;
         courierTomeRetryAt = now() + 30 * 60 * 1000;
         logError("Premium purchase", error, "courier");
-        merchantActivity("courier", "Could not buy everything from the premium shop; trying again in 30 minutes.", "warning");
+        merchantActivity("courier", "Could not buy every tome, booster or elixir; trying again in 30 minutes.", "warning");
     }
 }
 
