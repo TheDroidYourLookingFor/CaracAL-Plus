@@ -208,9 +208,16 @@ function merchantPontyOwned(key) {
     return Math.max(0, merchantTotalItemQuantity(name) + (typeof courierVitalityBankStock === "function" ? Number(courierVitalityBankStock(name)) || 0 : 0) - titled);
 }
 
+/** True while the bank has fewer than three free places as last seen. What is unknown does not count as full. */
+function merchantBankNearlyFull() {
+    var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null) || {};
+    var packs = Object.keys(bank).filter(function (pack) { return /^items\d+$/.test(pack) && Array.isArray(bank[pack]); });
+    return packs.length > 0 && packs.reduce(function (free, pack) { return free + Math.max(0, 42 - bank[pack].filter(Boolean).length); }, 0) < 3;
+}
+
 /**
  * Which of these listings may be bought: { wanted, skipped: [{ listing, price, reason }] }. Ponty sells a stack only as a whole, so one
- * that would go over a limit is left. "Always" items come first and ignore every limit.
+ * that would go over a limit is left, and everything while the bank is full. "Always" items come first and ignore every limit.
  */
 function merchantPontyPlan(found) {
     var config = MERCHANT_CONFIG.ponty, owned = {}, wanted = [], skipped = [];
@@ -218,13 +225,15 @@ function merchantPontyPlan(found) {
     var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null);
     var bankGold = bank ? Number(bank.gold) : NaN, bankKnown = Number.isFinite(bankGold);
     var purse = Number(config.keepGold) > 0 ? character.gold + (bankKnown ? bankGold : 0) - Number(config.keepGold) : Infinity;
+    var full = merchantBankNearlyFull();
     found.map(function (entry) { return { entry: entry, limit: merchantPontyLimit(merchantPontyKey(entry.listing)) }; }).sort(function (left, right) {
         return Number(!!right.limit.always) - Number(!!left.limit.always) || left.entry.price - right.entry.price;
     }).forEach(function (row) {
         var name = merchantPontyKey(row.entry.listing), quantity = Number(row.entry.listing.q) || 1, price = row.entry.price, reason = "";
         if (owned[name] === undefined) owned[name] = merchantPontyOwned(name);
         if (!row.limit.always) {
-            if (Number(row.limit.keep) > 0 && owned[name] + quantity > Number(row.limit.keep)) reason = "have " + owned[name] + " of " + row.limit.keep;
+            if (full) reason = "the bank is full";
+            else if (Number(row.limit.keep) > 0 && owned[name] + quantity > Number(row.limit.keep)) reason = "have " + owned[name] + " of " + row.limit.keep;
             else if (!(price > 0) && (Number(row.limit.maxPrice) > 0 || day !== Infinity || purse !== Infinity)) reason = "price unknown";
             else if (Number(row.limit.maxPrice) > 0 && price / quantity > Number(row.limit.maxPrice)) reason = "over the price limit";
             else if (price > day) reason = "over the 24-hour limit";
