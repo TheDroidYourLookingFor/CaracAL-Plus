@@ -3829,14 +3829,12 @@
         & .clive-lg-spark { top: 22px; height: 28px; width: 34%; & polyline { stroke: #34d399; } }
         & .clive-lg-key { font-size: 12.5px; &::before { width: 9px; height: 9px; border-radius: 50%; background: #34d399; } &.is-out::before { background: #f87171; } &.is-net::before { width: 9px; height: 9px; vertical-align: baseline; background: var(--clive-accent); } }
         & .clive-lg-plot { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 5px 8px; & > .clive-lg-axis { grid-column: 2; font-size: 11.5px; } }
-        & .clive-lg-scale { position: relative; color: var(--clive-muted); font-size: 11.5px; line-height: 1; & span { position: absolute; right: 0; transform: translateY(-50%); } }
-        & .clive-lg-stage { position: relative; & > svg { height: 230px; } }
-        & .clive-lg-flow svg .area { fill: var(--clive-accent); opacity: .1; }
+        & .clive-lg-scale { display: flex; flex-direction: column; justify-content: space-between; padding: 3px 0; color: var(--clive-muted); font-size: 11.5px; line-height: 1; text-align: right; }
+        & .clive-lg-stage { position: relative; & > svg { height: 150px; } }
         & .clive-lg-layer { position: absolute; inset: 0; display: flex; }
         & .clive-lg-column { position: relative; flex: 1; &:hover { background: rgba(255, 255, 255, .07); } &:hover .clive-lg-tip { display: grid; } }
         & .clive-lg-tip { position: absolute; left: calc(100% + 6px); top: 42%; z-index: 3; display: none; gap: 3px; padding: 8px 11px; border: 1px solid rgba(148, 163, 196, .35); border-radius: 7px; background: #10131c; color: var(--clive-text); font-size: 12.5px; white-space: nowrap; pointer-events: none; & span { display: flex; justify-content: space-between; gap: 16px; } & b { font-weight: 600; } }
         & .clive-lg-column.is-late .clive-lg-tip { left: auto; right: calc(100% + 6px); }
-        & .clive-lg-death { position: absolute; z-index: 2; display: flex; align-items: center; transform: translateX(-50%); font-size: 11px; font-weight: 700; pointer-events: none; text-shadow: 0 0 3px #000, 0 0 3px #000; & i { margin-left: -6px; font-size: 11px; font-style: normal; } & .caracal-party-portrait { width: 20px !important; height: 20px !important; margin: 0 !important; background: none !important; border: 0 !important; } }
         & .clive-lg-line { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; }
         & .clive-lg-open { padding: 0; border: 0; background: none; color: var(--clive-muted); font: inherit; font-size: 11px; text-align: left; cursor: pointer; &:hover { color: var(--clive-accent); } &:disabled { cursor: default; } }
         & .clive-lg-part { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 1px 0 1px 16px; color: var(--clive-muted); font-size: 12.5px; & .clive-lg-icon { width: 20px; height: 20px; } }
@@ -11387,57 +11385,36 @@
     }).sort((a, b) => b.at - a.at);
   }
 
-  /** Income above the middle line, spending below it, and over them the gold of the account with the deaths. Without two notes of the account's gold it is the profit so far. */
-  function ledgerFlowChart(flow, history = [], deaths = []) {
+  /** Income above the middle line, spending below it, and the profit since the start as a line of its own scale. Pointing at a step tells its numbers and deaths. */
+  function ledgerFlowChart(flow, deaths = []) {
     const card = operationsMake("div", "clive-lg-card clive-lg-flow"), head = operationsMake("div", "clive-lg-head");
-    const count = flow?.income?.length || 0, until = count ? flow.from + flow.step * count : 0, account = count ? history.filter((point) => point.time >= flow.from && point.time <= until) : [], known = account.length > 1;
-    head.append(operationsMake("div", "clive-section-label", "Cashflow trend"), operationsMake("span", "clive-lg-key is-in", "Income"), operationsMake("span", "clive-lg-key is-out", "Expense"), operationsMake("span", "clive-lg-key is-net", known ? "Account gold" : "Net so far"));
+    head.append(operationsMake("div", "clive-section-label", "Cashflow trend"), operationsMake("span", "clive-lg-key is-in", "Income"), operationsMake("span", "clive-lg-key is-out", "Expense"), operationsMake("span", "clive-lg-key is-net", "Net so far"));
     card.append(head);
     if (!flow?.income?.some((gold, i) => gold || flow.spending[i])) {
       card.append(operationsMake("div", "clive-pcard-ping", "Nothing recorded in this range yet."));
       return card;
     }
-    const most = Math.max(1, ...flow.income, ...flow.spending), width = 800, height = 210, middle = 148, half = 56, step = width / count;
-    const svg = ledgerNode("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Income, spending and gold over time", preserveAspectRatio: "none" });
+    const count = flow.income.length, most = Math.max(1, ...flow.income, ...flow.spending), width = 800, height = 140, middle = 70, half = 60, step = width / count;
+    const svg = ledgerNode("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Income and spending over time", preserveAspectRatio: "none" });
     [middle - half, middle - half / 2, middle + half / 2, middle + half].forEach((y) => ledgerNode("line", { x1: 0, x2: width, y1: y, y2: y, class: "grid" }, svg));
     ledgerNode("line", { x1: 0, x2: width, y1: middle, y2: middle, class: "axis" }, svg);
     const time = (index) => new Date(flow.from + index * flow.step), long = flow.step * count > 2 * 86400000;
     const label = (date) => long ? date.toLocaleDateString([], { month: "short", day: "numeric" }) : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
     let sum = 0;
-    const profit = flow.income.map((gold, i) => ({ time: flow.from + (i + 0.5) * flow.step, value: sum += gold - flow.spending[i] })), points = known ? account : profit;
-    const low = Math.min(...points.map((point) => point.value)), high = Math.max(...points.map((point) => point.value)), every = Math.max(1, Math.floor(points.length / 200));
-    const lineY = (value) => 74 - (value - low) / (high - low || 1) * 50, lineX = (at) => (at - flow.from) / (until - flow.from) * width;
-    const path = points.filter((point, i) => i % every === 0 || i === points.length - 1).map((point) => `${lineX(point.time).toFixed(1)},${lineY(point.value).toFixed(1)}`);
-    ledgerNode("polygon", { class: "area", points: `${lineX(points[0].time).toFixed(1)},84 ${path.join(" ")} ${lineX(points[points.length - 1].time).toFixed(1)},84` }, svg);
-    ledgerNode("polyline", { class: "net", points: path.join(" ") }, svg);
+    const profit = flow.income.map((gold, i) => sum += gold - flow.spending[i]), low = Math.min(0, ...profit), high = Math.max(0, ...profit);
     flow.income.forEach((gold, i) => {
       const out = flow.spending[i], x = i * step + step * 0.15, bar = step * 0.7;
       if (gold) ledgerNode("rect", { x, width: bar, y: middle - gold / most * half, height: gold / most * half, class: "in" }, svg);
       if (out) ledgerNode("rect", { x, width: bar, y: middle, height: out / most * half, class: "out" }, svg);
     });
-    const layer = operationsMake("div", "clive-lg-layer"), valueAt = (at) => ledgerBalanceAt(points, at) ?? points[0].value;
-    const groups = new Map();
-    for (const death of deaths) {
-      const at = Math.min(count - 1, Math.floor((death.at - flow.from) / flow.step)), key = Math.floor(at / 2) + death.name;
-      if (at < 0) continue;
-      if (!groups.has(key)) groups.set(key, { at, name: death.name, list: [] });
-      groups.get(key).list.push(death);
-    }
-    const stacked = new Map();
-    for (const { at, name, list } of groups.values()) {
-      const spot = Math.floor(at / 2), row = stacked.get(spot) || 0, mark = operationsMake("span", "clive-lg-death", list.length > 1 ? `×${list.length}` : "");
-      stacked.set(spot, row + 1);
-      mark.style.left = `${Math.min(97, (at + 0.5) / count * 100)}%`;
-      mark.style.top = `${Math.max(0, lineY(valueAt(flow.from + (at + 0.5) * flow.step)) / height * 100 - 11) + row * 11}%`;
-      mark.prepend(ledgerFace(name, 20), operationsMake("i", "", "💀"));
-      layer.append(mark);
-    }
+    ledgerNode("polyline", { class: "net", points: profit.map((gold, i) => `${((i + 0.5) * step).toFixed(1)},${(136 - (gold - low) / (high - low || 1) * 132).toFixed(1)}`).join(" ") }, svg);
+    const layer = operationsMake("div", "clive-lg-layer");
     flow.income.forEach((gold, i) => {
       const column = operationsMake("div", `clive-lg-column${i > count / 2 ? " is-late" : ""}`), tip = operationsMake("div", "clive-lg-tip"), line = (text, value, tone) => { const node = operationsMake("span", "", text); node.append(operationsMake("b", tone, value)); tip.append(node); };
       tip.append(operationsMake("strong", "", long ? `${label(time(i))}, ${time(i).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}` : `${label(time(i))} – ${label(time(i + 1))}`));
       line("Income", `+${operationsFormatCompact(gold)}`, "in");
       line("Expense", `-${operationsFormatCompact(flow.spending[i])}`, "out");
-      line(known ? "Account" : "Net so far", operationsFormatCompact(valueAt(flow.from + (i + 1) * flow.step)), "gold");
+      line("Net so far", operationsFormatCompact(profit[i]), "gold");
       for (const name of new Set(deaths.map((death) => death.name))) {
         const own = deaths.filter((death) => death.name === name && Math.min(count - 1, Math.floor((death.at - flow.from) / flow.step)) === i);
         if (own.length) line(`💀 ${name}${own.length > 1 ? ` ×${own.length}` : ""}`, [...new Set(own.map((death) => ledgerMonster(death.by)).filter(Boolean))].slice(0, 2).join(", "), "");
@@ -11448,11 +11425,7 @@
     const axis = operationsMake("div", "clive-lg-axis");
     for (let i = 0; i <= 4; i++) axis.append(operationsMake("span", "", label(time(count * i / 4))));
     const plot = operationsMake("div", "clive-lg-plot"), stage = operationsMake("div", "clive-lg-stage"), scale = operationsMake("div", "clive-lg-scale");
-    for (const [y, text, tone] of [[24, operationsFormatCompact(high), "gold"], [74, operationsFormatCompact(low), "gold"], [middle - half, operationsFormatCompact(most), ""], [middle, "0", ""], [middle + half, `-${operationsFormatCompact(most)}`, ""]]) {
-      const mark = operationsMake("span", tone, text);
-      mark.style.top = `${y / height * 100}%`;
-      scale.append(mark);
-    }
+    [1, .5, 0, -.5, -1].forEach((part) => scale.append(operationsMake("span", "", part ? (part < 0 ? "-" : "") + operationsFormatCompact(Math.abs(most * part)) : "0")));
     stage.append(svg, layer);
     plot.append(scale, stage, axis);
     card.append(plot);
@@ -11706,7 +11679,7 @@
       ledgerCard(`Net change (${range})`, change === null ? "—" : ledgerSigned(change), change === null ? "" : change >= 0 ? "in" : "out", hours >= 0.25 ? `${ledgerSigned(Math.round(change / hours))} / hr` : "", ledgerSparkline(history)),
       ledgerCard("Income tracked", `+${operationsFormatCompact(income)}`, "in", income ? `${Math.max(0, Math.round((income - spending) / income * 100))}% retention` : ""),
       ledgerCard("Spending tracked", `-${operationsFormatCompact(spending)}`, "out", top ? `Top: ${top[0]} (${Math.round(top[1] / spending * 100)}%)` : ""));
-    body.append(cards, ledgerFlowChart(ledger?.flow, history, deaths), pair(ledgerBreakdown("Income", ledger?.income || {}, "in", ledger?.items?.income), ledgerBreakdown("Expense", ledger?.spending || {}, "out", ledger?.items?.spending)), pair(ledgerJobs(ledger), ledgerCharacters(ledger, snapshots, deaths)));
+    body.append(cards, ledgerFlowChart(ledger?.flow, deaths), pair(ledgerBreakdown("Income", ledger?.income || {}, "in", ledger?.items?.income), ledgerBreakdown("Expense", ledger?.spending || {}, "out", ledger?.items?.spending)), pair(ledgerJobs(ledger), ledgerCharacters(ledger, snapshots, deaths)));
     const months = ledgerMonths();
     if (months) body.append(months);
   }
