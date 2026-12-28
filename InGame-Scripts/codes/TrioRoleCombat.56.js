@@ -598,12 +598,17 @@ function warriorCanSwapSkill(name) {
         safeAreaSkillTargets(name).length >= (name === "stomp" ? 1 : 2);
 }
 
+/** With a slow connection a change of weapons never fits between two swings. Right after a swing it costs less than half of the next one, and hitting three or more is worth that. */
+function warriorSlowCleaveWorth() {
+    return msToNextAttack() >= 750 / (character.frequency || 1) && safeAreaSkillTargets("cleave").length >= 3;
+}
+
 /** Only use the time between swings. A defensive stun takes priority when the party is hurt. */
 function warriorTemporary(pair) {
     if (!CONFIG.swapCleave && !CONFIG.swapStomp && !CONFIG.swapSugar) return null;
     var spare = msToNextAttack() - (character.ping || 0) * 2;
     for (var name of ["stomp", "cleave"]) {
-        if (name === "cleave" && spare < (pair[1] ? 480 : 240)) continue;
+        if (name === "cleave" && spare < (pair[1] ? 480 : 240) && !warriorSlowCleaveWorth()) continue;
         if (!warriorCanSwapSkill(name) || skillReady(name)) continue;
         var types = [].concat(G.skills[name].wtype);
         var weapon = warriorBestWeapon(types);
