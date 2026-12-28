@@ -28,9 +28,18 @@ function growth(now, before) {
   return out;
 }
 
+/** Adds counters. False when some had no room any more. */
 function addAll(target, more, limit = 250) {
-  for (const [name, count] of Object.entries(more)) if (Object.hasOwn(target, name) || Object.keys(target).length < limit) target[name] = known(target[name]) + count;
+  let whole = true;
+  for (const [name, count] of Object.entries(more)) {
+    if (Object.hasOwn(target, name) || Object.keys(target).length < limit) target[name] = known(target[name]) + count;
+    else whole = false;
+  }
+  return whole;
 }
+
+/** When a process began counting; its visit starts with that time. */
+const begun = (visit) => parseInt(String(visit), 36) || 0;
 
 /** Adds up several histories: at every time the last known value of each. Starts where all of them have one. */
 function sumSeries(lists, at) {
@@ -83,14 +92,22 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     return ledger = { schema: "CaracAL.LootLedger.v1", months: isObject(saved?.months) ? saved.months : {}, members: {} };
   }
 
-  /** A report holds everything since its process started, so one that comes late or twice adds nothing. The Merchant's farming is not counted, as before. */
+  /**
+   * A report holds everything since its process started, so one that comes late or twice, or from a process that was replaced, adds nothing. When somebody clears
+   * a fighter's totals they start at zero, but what this process had already counted is not counted again. The Merchant's farming is not counted, as before.
+   */
   function learn(name, report) {
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(name) || !report?.visit || !isObject(report.me)) return false;
     let member = members.get(name);
-    if (!member || read(name + ".Trio.metricsData") === undefined && member.saved) members.set(name, member = open(name, report.me, report.at));
+    if (member && begun(report.visit) < begun(member.visit)) return false;
+    if (!member || read(name + ".Trio.metricsData") === undefined && member.saved) {
+      const last = member;
+      members.set(name, member = open(name, report.me, report.at));
+      if (last) Object.assign(member, { visit: last.visit, report: last.report });
+    }
     const before = member.visit === report.visit ? member.report : null;
     if (before && report.at <= before.at) return false;
-    Object.assign(member, { visit: report.visit, report, me: report.me });
+    Object.assign(member, { visit: report.visit, report, me: report.me, changed: true });
     if (report.me.ctype === "merchant") return true;
     const more = (field) => Math.max(0, known(report[field]) - known(before?.[field]));
     const { farm } = member, gold = more("gold"), items = growth(report.items, before?.items), fight = farm.damage[name];
@@ -100,12 +117,12 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     farm.largestGoldDrop = Math.max(farm.largestGoldDrop, known(report.largestGold));
     farm.coop = report.coop || null;
     addAll(farm.mobKills, growth(report.mobs, before?.mobs));
-    addAll(farm.accounting.items, items);
+    if (!addAll(farm.accounting.items, items)) farm.accounting.itemsClipped = true;
     for (const field of FIGHT) fight[field] += more(field);
     for (const share of [month(farm.accounting.months, report.at), month(sharedLedger().months, report.at)]) {
       share.gold = known(share.gold) + gold;
       share.items ??= {};
-      addAll(share.items, items);
+      if (!addAll(share.items, items)) share.itemsClipped = true;
       share.itemCount = known(share.itemCount) + Object.values(items).reduce((sum, count) => sum + count, 0);
     }
     for (const drop of report.loot || []) member.history.items.push({ at: drop.at, item: drop.item, quantity: drop.quantity, source: "CaracAL+", characterName: name, monster: null, receiptId: drop.receipt || null });
@@ -143,9 +160,9 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
       unavailableReason: null };
   }
 
-  /** The sum of the characters that play on the same server as the Merchant, or as the first one when he is not there. */
+  /** The sum of the fighters that play together on one server, and what the Merchant banked when he is there too. While he looks at other servers it goes on without him. */
   function team(rows, at) {
-    const home = (rows.find((row) => row.metrics && row.merchant) || rows.find((row) => row.metrics))?.realm, counted = rows.filter((row) => row.metrics && row.realm === home).map((row) => row.metrics);
+    const home = (rows.find((row) => row.metrics && !row.merchant) || rows.find((row) => row.metrics))?.realm, counted = rows.filter((row) => row.metrics && row.realm === home).map((row) => row.metrics);
     const sum = (field) => counted.reduce((total, metrics) => plus(total, metrics[field] ?? null), null), maps = (field) => { const total = {}; for (const metrics of counted) addAll(total, metrics[field] || {}, 500); return total; };
     const lead = rows.find((row) => row.merchant && row.metrics)?.metrics || counted[0], itemTotals = maps("itemTotals"), history = (field) => sumSeries(counted.map((metrics) => metrics.history[field]), at);
     return { schema: "CaracAL.TrioMetrics.v2", version: 2, updatedAt: at, sessionId: lead?.sessionId ?? null, sessionStartedAt: lead?.sessionStartedAt ?? null, source: { character: null, module: "CaracAL+", area: "farm-records" },
@@ -174,6 +191,16 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
       totals: { gold: all.goldEarned, goldBanked: all.goldBanked, sessionGold: all.sessionGold, items: all.itemTotals }, events, monthly: { month: monthOf(at), ...share, itemsAvailable: true, partial: true, complete: false }, unavailableReason: null }));
   }
 
+  /** The totals of every fighter who gained something, whether his dashboard record is there or not. Also at the end, so that a stop loses nothing. */
+  function saveTotals() {
+    for (const [name, member] of members) {
+      const { me, report } = member;
+      if (!member.changed || me.ctype === "merchant") continue;
+      write(name + ".Trio.metricsData", JSON.stringify({ ...member.farm, role: me.ctype, mode: "headless", updatedAt: report.at, map: me.map, level: me.level, xp: me.xp, maxXp: me.maxXp, gold: me.gold }));
+      Object.assign(member, { changed: false, saved: true });
+    }
+  }
+
   /** Writes the records of everybody who plays. `roster` lists the characters with their server. One whose scripts do not report is left out. */
   function publish(roster) {
     const at = clock(), rows = [];
@@ -183,11 +210,8 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
       rows.push({ name, realm, metrics, merchant: member?.me?.ctype === "merchant", active: dashboard?.alive !== false && dashboard?.status?.paused !== true });
       if (!metrics) continue;
       write(name + ".CaracAL.Metrics.v2", JSON.stringify(metrics));
-      if (member.me.ctype === "merchant") continue;
-      member.saved = true;
-      const { me } = member;
-      write(name + ".Trio.metricsData", JSON.stringify({ ...member.farm, role: me.ctype, mode: "headless", updatedAt: at, map: me.map, level: me.level, xp: me.xp, maxXp: me.maxXp, gold: me.gold }));
     }
+    saveTotals();
     if (!rows.some((row) => row.metrics)) return null;
     const all = team(rows, at);
     write("CaracAL.TrioMetrics.v2", JSON.stringify(all));
@@ -195,14 +219,19 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     return all;
   }
 
+  /** True when somebody else emptied or replaced a stored log. Then that counts, and the lines kept here are forgotten. */
+  function changedOutside(key, book) {
+    return read(key) !== book.raw;
+  }
+
   /** One line of a script's log. The script sends only the new line, never the whole log. */
   function log(name, kind, line) {
     if (!LOGS[kind] || !line?.message) return false;
     const key = name + LOGS[kind];
     let book = logs.get(key);
-    if (!book) {
+    if (!book || changedOutside(key, book)) {
       const entries = (parse(read(key))?.entries || []).filter((entry) => entry?.message).slice(-LOG_LIMIT);
-      logs.set(key, book = { name, entries, id: entries.reduce((max, entry) => Math.max(max, Number(entry.id) || 0), 0), changed: false });
+      logs.set(key, book = { name, entries, id: entries.reduce((max, entry) => Math.max(max, Number(entry.id) || 0), 0), changed: false, raw: read(key) });
     }
     const entry = { id: ++book.id, at: Number.isFinite(line.at) ? line.at : clock(), category: String(line.category || "system").slice(0, 40), message: String(line.message).slice(0, 2000), level: String(line.level || "info").slice(0, 20) };
     book.entries.push(entry);
@@ -212,12 +241,18 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     return true;
   }
 
-  /** The logs in the store, for the dashboards. A log that somebody emptied there starts anew. */
+  /** The logs in the store, for the dashboards. */
   function saveLogs() {
     for (const [key, book] of logs) {
-      if (!book.changed) continue;
-      book.changed = false;
-      write(key, JSON.stringify({ version: 1, entries: book.entries }));
+      if (changedOutside(key, book)) {
+        logs.delete(key);
+        book.entries = parse(read(key))?.entries || [];
+      } else if (!book.changed) continue;
+      else {
+        book.changed = false;
+        book.raw = JSON.stringify({ version: 1, entries: book.entries });
+        write(key, book.raw);
+      }
       const events = book.entries.slice(-25).map((entry) => {
         const outcome = /^\[(bank|loot|courier|craft|upgrade)\]\[(success|error|no-op|warning)\]/.exec(entry.message);
         return { id: String(entry.id), at: entry.at, type: entry.category, message: entry.message, job: outcome?.[1] || null, outcome: outcome?.[2] || null, level: entry.level, map: null, x: null, y: null, target: null, details: entry };
@@ -235,5 +270,5 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     if (isObject(seen.raw)) share("MerchantBankUI.BankSnapshot.v1", JSON.stringify({ ...seen.raw, __refresh: { status: "ready", seenAt: at, error: null } }));
   }
 
-  return { learn, publish, log, saveLogs, saveLedger, bank };
+  return { learn, publish, log, saveLogs, saveLedger, saveTotals, bank };
 };

@@ -15,14 +15,15 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   const chests = new Map();
   let last = null, dead = false, loot = [];
   const player = (id) => (id && id === game.character?.name ? game.character : id ? game.entities?.[id] : null);
+  const fighter = (id) => { const who = player(id); return who === game.character || who?.type === "character" ? who : null; };
   const missing = (who, field) => (who ? Math.max(0, (who["max_" + field] || 0) - (who[field] || 0)) : 0);
   const add = (map, name, count) => { if (NAME.test(name) && !["__proto__", "constructor", "prototype"].includes(name)) map[name] = (Object.hasOwn(map, name) ? map[name] : 0) + count; };
 
-  /** Only his own hits count, so a blow that three fighters see is not counted three times. Thrown back damage belongs to whoever was hit. */
+  /** Only his own hits count, so a blow that three fighters see is not counted three times. Thrown back damage belongs to whoever was hit, when no player struck him. */
   function hit(data) {
     const me = game.character?.name;
     if (!data || !me) return;
-    if (data.id === me && !player(data.hid)) {
+    if (data.id === me && !fighter(data.hid)) {
       totals.damageReturn += amount(data.dreturn);
       totals.reflect += amount(data.reflect);
     }
@@ -40,10 +41,10 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     add(totals.mobs, String(data.mtype), 1);
   }
 
-  /** The server tells everybody his own share of a chest. The same chest told twice counts once. */
+  /** The server tells everybody his own share of a chest. The same chest told twice counts once; a message without gold and items does not use it up. */
   function chest(data) {
     const me = game.character?.name;
-    if (!data || data.gone || !me) return;
+    if (!data || data.gone || !me || !amount(data.gold) && !data.items?.length) return;
     const at = now();
     for (const [id, seen] of chests) if (at - seen > WINDOW_MS || chests.size > CHEST_LIMIT) chests.delete(id); else break;
     if (data.id !== undefined) {
@@ -58,7 +59,7 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     for (const [index, item] of (Array.isArray(data.items) ? data.items : []).entries()) {
       const mine = item && Object.hasOwn(item, "looter") ? item.looter === me : data.opener === me && !data.party && !game.character.party;
       const count = item?.q === undefined ? 1 : item.q;
-      if (!item || !mine || item.lostandfound || !Number.isSafeInteger(count) || count <= 0 || !NAME.test(item.name)) continue;
+      if (!item || !mine || item.lostandfound || !Number.isSafeInteger(count) || count <= 0 || typeof item.name !== "string" || !NAME.test(item.name)) continue;
       add(totals.items, item.name, count);
       loot.push({ at, item: item.name, quantity: count, receipt: data.id === undefined ? null : [game.server_region, game.server_identifier, data.id, index].join(":").slice(0, 200) });
     }

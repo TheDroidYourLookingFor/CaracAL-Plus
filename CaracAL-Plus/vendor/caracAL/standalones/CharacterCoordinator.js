@@ -2817,7 +2817,7 @@ function read_trio_map_details(map_id) {
     try { localStorage.flush(); } catch (error) { console.error("Could not save the live state", error); }
   };
   const farm_records = require("../src/farm-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value), share: (key, value) => { localStorage.set(key, value); broadcast_local_storage({ type: "stor", op: "set", ident: "ls", storage_mode, data: { [key]: value } }); }, append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
-  process.on("exit", () => { farm_records.saveLogs(); farm_records.saveLedger(); save_live_state(); });
+  process.on("exit", () => { farm_records.saveLogs(); farm_records.saveTotals(); farm_records.saveLedger(); save_live_state(); });
   process.on("SIGUSR2", save_live_state);
 
   log.info(
