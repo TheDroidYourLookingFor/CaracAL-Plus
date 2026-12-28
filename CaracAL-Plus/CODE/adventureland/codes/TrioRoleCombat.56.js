@@ -722,6 +722,11 @@ function warriorCombat(target) {
     }
 
     if (!target) return;
+    if (typeof grinchHold === "function" && grinchHold(target)) return;
+    if (typeof grinchLead !== "undefined" && grinchLead) {
+        if (is_in_range(target)) trioBasicStrike(target);
+        return;
+    }
     if (hurtsItself(character, target)) {
         gatherWarriorPack(target);
         if (distance(character, target) > 60) moveToward(target, 40, true);

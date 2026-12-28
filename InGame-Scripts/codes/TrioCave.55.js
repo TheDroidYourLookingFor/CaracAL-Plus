@@ -1469,7 +1469,7 @@ function trioKaneTick(leader) {
     if (!kaneVisit) {
         if (!mark || mark.id === kaneBossId || !(mark.p >= status.max_hp * 0.003) || !spot || !(left < KANE_LONGEST_WAY_MS + 10000)) return false;
         var way = kaneWayMs(spot), boss = parent.entities[mark.id];
-        if (way > KANE_LONGEST_WAY_MS || left > way + 10000 || left < way * 0.7 || left > (now() - kaneFight.at + left) * KANE_MOST_LOST || !boss || isCurrentPartyMember(boss.target)) return false;
+        if (way > KANE_LONGEST_WAY_MS || left > way + 10000 || left < way * 0.7 || left > (now() - kaneFight.at + left) * KANE_MOST_LOST || !boss || type !== "grinch" && isCurrentPartyMember(boss.target)) return false;
         var others = Object.keys(parent.entities).filter(function (id) {
             var player = parent.entities[id];
             return player.type === "character" && !player.npc && !player.rip && !isCurrentPartyMember(player.name) && distance(player, boss) < 500;
@@ -1493,6 +1493,54 @@ function trioKaneTick(leader) {
     kaneVisit.walkAt = now();
     if (smart.moving) cancelSmartTravel();
     if (character.map === spot.map && can_move_to(spot.x, spot.y)) caveQuiet(move(spot.x, spot.y));
+    else caveQuiet(smart_move({ map: spot.map, x: spot.x, y: spot.y }));
+    return true;
+}
+
+var GRINCH_LEAD_MS = 20000;
+var grinchLead = null;
+var grinchHoldAt = 0;
+
+/**
+ * The Grinch lets go of his target about every 20 seconds and picks another player anywhere in the world a second later. Agitate in that moment
+ * makes the Warrior his target, so he stays. Not when it would also wake monsters around that hurt.
+ */
+function grinchHold(target) {
+    var skill = G.skills.agitate;
+    if (role !== "warrior" || !skill || target.mtype !== "grinch" || target.dead || target.target || now() - grinchHoldAt < 400 || character.level < skill.level ||
+        is_on_cooldown("agitate") || character.mp < skill.mp || distance(character, target) > skill.range - 15) return false;
+    var pain = trioVisibleEntities().reduce(function (sum, entity) {
+        if (entity.type !== "monster" || entity === target || entity.dead || entity.target || distance(character, entity) > skill.range + 20) return sum;
+        var stats = G.monsters[entity.mtype] || {};
+        return sum + (entity.attack || stats.attack || 0) * (entity.frequency || stats.frequency || 1);
+    }, 0);
+    if (pain > character.max_hp * 0.05) return false;
+    grinchHoldAt = now();
+    caveQuiet(use_skill("agitate"));
+    return true;
+}
+
+/** A Warrior whom the Grinch is after walks to Kane, whose luck counts for everybody's loot near him. The Grinch teleports to a target that gets away. */
+function grinchLeadTick() {
+    var grinch = role === "warrior" && !character.rip && !scriptPaused && !trioCaveUnderway() && trioHopperInSight(), spot = grinch && kaneSpot();
+    var mine = grinch && grinch.target === character.name, away = spot && spot.map === character.map ? distance(character, spot) : Infinity;
+    if (!grinchLead) {
+        var way = away * 1.3 / Math.max(20, character.speed) * 1000;
+        if (!mine || away < 260 || way > GRINCH_LEAD_MS || trioRaidMsToDeath("grinch") < way * 4) return false;
+        grinchLead = { at: now(), seenAt: now(), walkAt: 0 };
+        trioActivity("movement", "The Grinch is after the Warrior: leading him to Kane for the luck.", "info");
+    }
+    if (mine) grinchLead.seenAt = now();
+    if (away < 120 || away === Infinity || now() - grinchLead.seenAt > 4000 || now() - grinchLead.at > GRINCH_LEAD_MS * 1.5) {
+        grinchLead = null;
+        cancelSmartTravel();
+        return false;
+    }
+    set_message("Leading the Grinch to Kane");
+    if (is_transporting(character) || now() - grinchLead.walkAt < 1500 || smart.moving && now() - grinchLead.walkAt < 8000) return true;
+    grinchLead.walkAt = now();
+    if (smart.moving) cancelSmartTravel();
+    if (can_move_to(spot.x, spot.y)) caveQuiet(move(spot.x, spot.y));
     else caveQuiet(smart_move({ map: spot.map, x: spot.x, y: spot.y }));
     return true;
 }

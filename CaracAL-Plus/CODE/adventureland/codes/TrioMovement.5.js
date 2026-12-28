@@ -686,6 +686,7 @@ function mainLoop() {
     trioGrinchTick();
     if (trioLeads) updateFightObservation();
     if (trioKaneTick(leader)) return;
+    if (typeof grinchLeadTick === "function" && grinchLeadTick()) return;
     if (trioRaidRestTick(leader)) return;
 
     if (!setupComplete) {
