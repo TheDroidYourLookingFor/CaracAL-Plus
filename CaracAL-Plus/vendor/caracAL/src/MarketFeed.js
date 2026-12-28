@@ -42,6 +42,7 @@ function normalize_stands(chars, own_names = []) {
         quantity: number(item.q) > 0 ? Number(item.q) : 1, side: item.b ? "BUY" : "SELL" };
       if (number(item.level) > 0) listing.level = Number(item.level);
       if (item.p) listing.p = item.p;
+      if (item.name === "cxjar" && item.data) listing.data = String(item.data).slice(0, 60);
       listings.push(listing);
     }
     if (!listings.length && !trades.length) continue;

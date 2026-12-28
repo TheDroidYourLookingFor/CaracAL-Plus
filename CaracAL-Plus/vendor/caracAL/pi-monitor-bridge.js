@@ -6428,8 +6428,43 @@
       .replace(/border:\s*2px solid [^;]+;?/g, "border: 0;");
   }
 
+  const JAR_KINDS = { hair: "hair", head: "head", face: "face", makeup: "makeup", a_makeup: "makeup", hat: "hat", a_hat: "hat", beard: "beard", mask: "mask", armor: "outfit", body: "outfit", character: "character", s_wings: "wings", wings: "wings", tail: "tail", gravestone: "gravestone" };
+
+  /** What is in a CX Jar: { id, name, kind }, or null for everything else. An emote has a name of its own, the other looks only have their id. */
+  function jarContent(item) {
+    const id = item?.name === "cxjar" && (item.data ?? item.metadata?.data);
+    if (!id || typeof id !== "string") return null;
+    const skill = window.G?.skills?.[id];
+    if (skill?.emote) return { id, name: skill.name || id, kind: "emote" };
+    if (window.G?.cosmetics?.bundle?.[id]) return { id, name: id, kind: "bundle" };
+    try { window.precompute_image_positions?.(); } catch (_) {}
+    return { id, name: id, kind: JAR_KINDS[window.T?.[id]] || "look" };
+  }
+
+  /** The look in a CX Jar on a plain figure, as in the game; an emote as its icon. Empty when the game's drawing code is not there. */
+  function jarMarkup(item, size) {
+    const content = jarContent(item);
+    if (!content) return "";
+    if (content.kind === "emote") return typeof window.item_container === "function" ? operationsNormalizeItemContainerMarkup(window.item_container({ skin: window.G.skills[content.id].skin, size, draggable: false }), size) : "";
+    const id = content.kind === "bundle" ? window.G.cosmetics.bundle[content.id][0] : content.id, type = window.T?.[id], slot = window.cxtype_to_slot?.[type];
+    if (!type || typeof window.sprite !== "function") return "";
+    const own = ["armor", "body", "character", "full"].includes(type), onHead = ["hair", "head", "face", "makeup", "a_makeup", "hat", "a_hat", "beard", "mask"].includes(type);
+    const cx = { head: "bwhead", ...(slot && !own && { [slot]: id }) }, scale = onHead ? 1.5 : 0.95;
+    const figure = window.sprite(own ? id : "mabw", { cx, scale, width: size, height: onHead ? size * 1.75 : size, j: ["s_wings", "tail"].includes(type) ? 3 : 0, rip: type === "gravestone" });
+    return `<div style="width:${size}px;height:${size}px;overflow:hidden;text-align:center;font-size:0">${figure}</div>`;
+  }
+  window.caracalJar = { content: jarContent, markup: jarMarkup };
+
   function operationsRenderCatalogIcon(target, skin, actual) {
     target.replaceChildren();
+    try {
+      const jar = jarMarkup(actual, 36);
+      if (jar) {
+        target.innerHTML = jar;
+        normalizeGameMarkupImages(target);
+        return true;
+      }
+    } catch (_) { target.replaceChildren(); }
     const visualSkin = String(skin || "");
     if (!visualSkin) return false;
     try {
@@ -7781,7 +7816,7 @@
     if (!item || !icon) return;
     const name = String(item?.name || "item");
     const definition = operationsCatalogDefinition(name);
-    const label = operationsCatalogLabel(name, name);
+    const label = itemFullName(item, operationsCatalogLabel(name, name));
     const upgradeLevel = Number(item?.upgradeLevel) || 0;
     const quantity = Number(item?.quantity);
     const suffix = `${upgradeLevel > 0 ? ` +${upgradeLevel}` : ""}${quantity > 1 ? ` ×${quantity}` : ""}`;
@@ -9935,7 +9970,8 @@
   /** Name of an item with its title in front, as in the game: "Shiny Wanderer's Shoes". */
   function itemFullName(item, name = window.G?.items?.[item?.name]?.name || item?.name || "") {
     const id = itemTitleId(item), title = id && id !== "cavefound" ? window.G?.titles?.[id]?.title || id[0].toUpperCase() + id.slice(1) : "";
-    return title ? title + " " + name : name;
+    const jar = jarContent(item);
+    return (title ? title + " " + name : name) + (jar ? ": " + jar.name : "");
   }
 
   function liveItemCard(item, owner, setSection) {
@@ -9943,6 +9979,8 @@
     const lvl = opsParseNum(item.level ?? item.upgradeLevel, 0);
     const tip = operationsMake("div", "clive-tooltip");
     tip.appendChild(operationsMake("div", "clive-tooltip-title", itemFullName(item) + (lvl > 0 ? ` +${lvl}` : "")));
+    const jar = jarContent(item);
+    if (jar) tip.append(operationsMake("div", "clive-tooltip-stat", jar.kind[0].toUpperCase() + jar.kind.slice(1) + " \u00b7 " + jar.id));
     const statLabels = [
       ["attack", "Attack", "#f87171"], ["dex", "Dexterity", "#4ade80"],
       ["str", "Strength", "#fb923c"], ["int", "Intelligence", "#60a5fa"],
@@ -18872,7 +18910,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-193";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-194";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

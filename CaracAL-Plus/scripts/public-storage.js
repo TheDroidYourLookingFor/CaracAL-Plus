@@ -34,7 +34,7 @@ const position = object(fields("id type map instance x y z updatedAt"));
 const source = object(fields("character module area"));
 const server = object(fields("region id name key"));
 const item = object({ ...fields("name skin slot level quantity q p property price stat_type stat title locked bound achievement"),
-  metadata: object(fields("stat_type stat title achievement v expires")) });
+  metadata: object(fields("stat_type stat title achievement v expires data")) });
 const equipment = object(Object.fromEntries("helmet chest pants shoes gloves mainhand offhand amulet ring1 ring2 belt earring1 earring2 cape orb elixir".split(" ").map(slot => [slot, item])));
 const state = object({
   ...fields("name runtimeMode runtimeActive runtimeHasUi ctype skin level xp max_xp hp max_hp mp max_mp partyShare attack heal range mp_cost rip hpPotionCount mpPotionCount frequency armor resistance apiercing rpiercing crit critdamage damageType serverRegion serverId homeServer homeServerRegion homeServerId map instance x y setupComplete readyForParty partyLeader targetId targetType targetName targetHp targetMaxHp targetLevel targetLive selectedMonster monsterMode autoTargetGoal bossFallbackMonster bossInterruptActive scriptPaused regroupAtTownId town travelId updatedAt phase action currentStep actionStartedAt stepStartedAt courierPhase courierMember sessionCourierTrips sessionDeliveries sessionPickupStacks sessionJunkStacksSold lastCourierService sessionMluckTrio sessionMluckOther goldDelta"),

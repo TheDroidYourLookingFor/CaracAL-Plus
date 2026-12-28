@@ -1498,8 +1498,9 @@
     const visualSkin = resolveGameSkin(skin, actual);
     if (!visualSkin) return node;
     try {
-      let markup = "";
-      if (actual && typeof window.item_container === "function") {
+      let markup = window.caracalJar?.markup(actual, 38) || "";
+      if (markup) node.innerHTML = markup;
+      else if (actual && typeof window.item_container === "function") {
         const itemOptions = { skin: visualSkin, size: 38, draggable: false };
         const itemActual = actual.isSkill
           ? { name: actual.id || actual.name }
@@ -1522,6 +1523,8 @@
     }
     return node;
   }
+  /** ": Make a Wish" for a CX Jar with that emote, nothing for other items. */
+  const jarText = (item) => { const jar = window.caracalJar?.content(item); return jar ? ": " + jar.name : ""; };
   const signedOut = () => typeof window.PiOperationsViewOnly === "function" && window.PiOperationsViewOnly();
   const CHANGING_CALL = /\b(?:send[A-Z]\w*|\w*[a-z]Send\w*|writeEntries|\w*Persist|lootSave|labSave|labToggle|lootImport|standCancel|storageGo|marketSellTo|fightersControl|merchantDeliverClearSaved|clearAllStorage|requestSubmit|dispatchEvent|choose)\(|\/pi-control\//;
   const CHANGING_TEXT = /^(?:apply|save|import|load$|switch$|hop trio|send$|buy$|sell$|stop|reset v3|upgrade once|find the lucky|put |\u{1F680}|\u{1F528})/iu;
@@ -2725,7 +2728,7 @@
   function renderListingCard(item, owner, detail) {
     const catalogItem = gameCatalogItem(item?.name);
     const icon = gameIcon(catalogItem?.skin || item?.skin || item?.name, "m-listing-icon", item);
-    const name = safeText(item?.name || "Unknown item") + (Number(item?.level) > 0 ? " +" + formatNumber(item.level) : "");
+    const name = safeText(item?.name || "Unknown item") + jarText(item) + (Number(item?.level) > 0 ? " +" + formatNumber(item.level) : "");
     return make("article", { class: "m-listing" }, icon, make("div", { style: { minWidth: "0" } }, make("div", { class: "m-listing-name", text: name, title: name }), make("div", { class: "m-listing-meta", text: listingText(item) }), make("div", { class: "m-listing-detail", text: [owner, detail, item?.slot].filter(Boolean).join(" · ") })));
   }
   const STAND_REQUEST_KEY = MERCHANT_NAME + ".MerchantStand.request";
@@ -9033,7 +9036,7 @@
     slot.disabled = !item || !onClick;
     if (!item) { slot.title = title || "Empty slot " + (index + 1); return slot; }
     const level = Number(item.level) || 0, quantity = Number(item.q ?? item.quantity) || 1;
-    slot.title = [title, merchantLootItemLabel(item.name) + (level ? " +" + level : "") + (quantity > 1 ? " \u00d7" + quantity : ""), item.stat_type ? item.stat_type.toUpperCase() + " scroll" : "", item.p || "", item.l ? "locked" : ""].filter(Boolean).join(" \u00b7 ");
+    slot.title = [title, merchantLootItemLabel(item.name) + jarText(item) + (level ? " +" + level : "") + (quantity > 1 ? " \u00d7" + quantity : ""), item.stat_type ? item.stat_type.toUpperCase() + " scroll" : "", item.p || "", item.l ? "locked" : ""].filter(Boolean).join(" \u00b7 ");
     slot.setAttribute("aria-label", slot.title);
     slot.append(gameIcon(gameCatalogItem(item.name)?.skin || item.name, "pi-bank-slot-icon", item));
     if (level) slot.append(make("span", { class: "pi-bank-slot-level", text: "+" + level }));
@@ -10193,7 +10196,7 @@
         const visualSkin = record.skin || catalogItem?.skin || record.name;
         const quantity = record.quantity === undefined ? record.q : record.quantity;
         const level = record.upgradeLevel === undefined ? record.level : record.upgradeLevel;
-        const label = safeText(record.name || "item") + (level ? " +" + level : "") + (Number(quantity) > 1 ? " ×" + quantity : "");
+        const label = safeText(record.name || "item") + jarText(record) + (level ? " +" + level : "") + (Number(quantity) > 1 ? " ×" + quantity : "");
          slot.title = label;
          slot.setAttribute("aria-label", `Bank slot ${index + 1}: ${label}`);
          slot.addEventListener("click", () => sendMerchantAction(panel, "bank", { operation: "retrieve", pack: tab.name || "items" + (tab.index || 0), bankSlot: index }));
