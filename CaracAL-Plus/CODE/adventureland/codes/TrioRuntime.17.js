@@ -426,11 +426,6 @@ function mainLoop() {
         return;
     }
 
-    if (typeof merchantSnowballDue === "function" && merchantSnowballDue()) {
-        startAction("Snowballs", function () { return runFiniteTask(runMerchantSnowballs); });
-        return;
-    }
-
     if (typeof merchantDonationDue === "function" && merchantDonationDue()) {
         startAction("Donating", function () { return runFiniteTask(runMerchantDonation); });
         return;
