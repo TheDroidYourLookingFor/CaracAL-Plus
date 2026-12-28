@@ -3052,9 +3052,9 @@
     return String(Math.round(amount));
   }
   function marketPrice(value, className = "") { return make("span", { class: "mk-gold " + className, title: formatNumber(Math.round(value)) + " gold", text: marketGold(value) }); }
-  const marketKey = (item) => [item.name, Number(item.level) || 0, item.p || ""].join("|");
+  const marketKey = (item) => [item.name, Number(item.level) || 0, item.p || "", ...(item.name === "cxjar" ? [item.data ?? item.metadata?.data ?? ""] : [])].join("|");
   function marketLabel(item) {
-    return (item.p ? String(item.p).replace(/^./, (letter) => letter.toUpperCase()) + " " : "") + merchantLootItemLabel(item.name) + (Number(item.level) > 0 ? " +" + item.level : "");
+    return (item.p ? String(item.p).replace(/^./, (letter) => letter.toUpperCase()) + " " : "") + merchantLootItemLabel(item.name) + jarText(item) + (Number(item.level) > 0 ? " +" + item.level : "");
   }
   /** What an NPC pays for one. The game's own formula, which this page loads for its sprites. */
   function marketVendor(item) {
@@ -3068,7 +3068,7 @@
       const price = Number(item.pricePerItem ?? item.price);
       if (!item.name || item.want || item.giveaway || !Number.isFinite(price)) return;
       const key = marketKey(item);
-      if (!groups.has(key)) groups.set(key, { key, name: item.name, level: Number(item.level) || 0, p: item.p || "", label: marketLabel(item), vendor: marketVendor(item), asks: [], bids: [] });
+      if (!groups.has(key)) groups.set(key, { key, name: item.name, level: Number(item.level) || 0, p: item.p || "", data: item.data, label: marketLabel(item), vendor: marketVendor(item), asks: [], bids: [] });
       groups.get(key)[item.side === "BUY" ? "bids" : "asks"].push({ price, quantity: Math.max(1, Number(item.quantity) || 1), seller: stand.name, server: marketServer(stand),
         place: (stand.map || "?") + " " + stand.x + ", " + stand.y, map: stand.map, x: stand.x, y: stand.y, region: stand.server?.region, realm: stand.server?.id, slot: item.slot, rid: item.rid, seenAt: stand.seenAt || 0 });
     }));
@@ -3209,7 +3209,7 @@
   /** Store only quoted slots, never the rest of the market or executable stand orders. */
   function marketCartRecord(lines) {
     return { updatedAt: Date.now(), items: [...lines.values()].map(({ group, offer, job }) => ({
-      name: group.name, level: group.level, p: group.p, label: group.label, q: job.q,
+      name: group.name, level: group.level, p: group.p, ...(group.data && { data: group.data }), label: group.label, q: job.q,
       seller: offer.seller, region: offer.region, realm: offer.realm, map: offer.map,
       x: offer.x, y: offer.y, price: offer.price,
       listings: offer.listings.map(({ slot, rid, quantity }) => ({ slot, rid, quantity }))
@@ -3227,8 +3227,8 @@
           !Number.isSafeInteger(item.q) || item.q < 1 || !Number.isSafeInteger(item.price) || item.price < 1 ||
           !Number.isSafeInteger(item.price * item.q) || !Array.isArray(item.listings) ||
           item.listings.some(row => !row || !/^trade[0-9]+$/.test(row.slot) || !Number.isSafeInteger(row.quantity) || row.quantity < 1)) continue;
-      const { name, level, p, label, q, ...offer } = item;
-      const group = { name, level, p, label, key: marketKey(item) };
+      const { name, level, p, data, label, q, ...offer } = item;
+      const group = { name, level, p, ...(data && { data }), label, key: marketKey(item) };
       offer.server = offer.region + " " + offer.realm;
       offer.quantity = offer.listings.reduce((sum, listing) => sum + listing.quantity, 0);
       if (q > offer.quantity) continue;
@@ -3536,7 +3536,7 @@
           const edit = themedButton("Edit", () => marketCartEdit(panel, group, offer));
           const remove = themedButton("Remove", () => marketCartSave(panel, marketCartKey(group, offer)));
           list.append(make("div", { class: "mk-order", style: issue ? { borderColor: "#ff947d" } : {} },
-            gameIcon(gameCatalogItem(group.name)?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level }),
+            gameIcon(gameCatalogItem(group.name)?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level, data: group.data }),
             make("div", { class: "mk-name", style: { flex: "1" } }, make("strong", { text: formatNumber(job.q) + " × " + group.label }),
               make("div", { class: "mk-dim", text: job.seller + " · " + formatNumber(job.price) + " each" }),
               issue ? make("div", { class: "mk-cart-issue", style: { color: "#ffab91", whiteSpace: "normal" }, text: issue }) : null),
@@ -3747,7 +3747,7 @@
       const hint = sale ? "Have " + formatNumber(count) + " · Best " + marketGold(best.price) + " each" + (sale.count < count ? " · Can sell " + sale.count : "")
         : deals ? deals.map(deal => deal.text).join(" · ") : offerCount + (marketTab === "asks" ? " sell" : " buy") + (offerCount === 1 ? " offer" : " offers") + (have ? " · Have " + have : "");
       const caption = sale ? "total" : deals ? deals[0].profit ? "+" + marketGold(deals[0].profit) + " profit" : deals[0].text : "each";
-      const icon = () => gameIcon(gameCatalogItem(group.name)?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level });
+      const icon = () => gameIcon(gameCatalogItem(group.name)?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level, data: group.data });
       const row = make("button", { type: "button", class: "mk-item mk-choice" }, icon(),
         make("div", { class: "mk-name" }, make("div", { class: "mk-line" },
           make("strong", { text: group.label }), make("span", { class: "mk-chip", text: best.server }),
@@ -4012,7 +4012,7 @@
       { series: marketSeries(key, "BUY", since), color: "#4cc3ff", label: "Best buyer" },
     ];
     const changeText = (item) => (item.change === null ? "" : Math.abs(item.change) < 0.005 ? "at usual price" : Math.round(Math.abs(item.change) * 100) + "% " + (item.change < 0 ? "below" : "above") + " usual");
-    const icon = (group) => gameIcon(gameCatalogItem(group.name)?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level });
+    const icon = (group) => gameIcon(gameCatalogItem(group.name)?.skin || group.name, "m-listing-icon", { name: group.name, level: group.level, data: group.data });
     const listShell = make("div", { class: "mk-list-shell" });
     listShell.append(make("div", { class: "mk-list-head" }, make("span", {}), make("span", { text: "Item" }), make("span", { class: "mk-col-spark", text: "Trend" }), make("span", { text: "Ask / Bid" })));
     const list = make("div", { class: "mk-list" });
