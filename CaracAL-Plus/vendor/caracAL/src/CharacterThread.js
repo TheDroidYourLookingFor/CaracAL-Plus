@@ -1454,6 +1454,8 @@ async function make_game(proc_args, reusedVisit = false) {
   }
   game_context.caracalNative = { records: true, log: (kind, at, category, message, level) => {
     if (process.connected !== false) process.send({ type: "pi_log", kind: String(kind), line: { at: Number(at), category: String(category), message: String(message), level: String(level) } }, () => {});
+  }, ponty: (entry) => {
+    if (process.connected !== false) process.send({ type: "pi_ponty", entry }, () => {});
   } };
   await await_login_turn();
   vm.runInContext("the_game()", game_context);

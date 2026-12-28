@@ -3196,6 +3196,9 @@ function read_trio_map_details(map_id) {
         case "pi_log":
           if (char_block.instance === result) farm_records.log(char_name, char_block.ctype === "merchant" || m.kind === "merchant" ? "merchant" : "trio", m.line);
           break;
+        case "pi_ponty":
+          if (char_block.instance === result) farm_records.ponty(char_name, m.entry);
+          break;
         case "pi_latency":
           if (char_block.instance === result && m.latency) recordLatency(latencyReports, char_name, m.latency);
           break;
@@ -3304,7 +3307,7 @@ function read_trio_map_details(map_id) {
             case "init":
               const catchup_data = {};
               for (let [key, value] of trg_store.entries()) {
-                if (m.ident !== "ls" || isStartKey(key, char_name)) catchup_data[key] = value;
+                if (m.ident !== "ls" || isStartKey(key)) catchup_data[key] = value;
               }
               safe_send(char_block.instance, {
                 type: "stor",

@@ -12,17 +12,17 @@ function isLiveKey(key) {
 
 /** Records that the server writes itself (farm-records.js and character-records.js). What a script sends for them is ignored, so that there is only one writer. */
 function isServerKey(key) {
-  return /\.Trio\.metricsData$|(?:^|\.)CaracAL\.(?:Metrics|TrioMetrics|Loot|Bank|Dashboard)\.v2$|(?:^|\.)CaracAL\.(?:Stand|Market|Mail|Tracktrix|Exchange)\.v1$|\.FarmMetrics\.deaths$|\.CaracAL\.Activity\.v1$|^CaracAL\.LootLedger\.v1$|\.(?:TrioBase\.activityLog|MerchantActivityLog\.entries)$/.test(key);
+  return /\.Trio\.metricsData$|(?:^|\.)CaracAL\.(?:Metrics|TrioMetrics|Loot|Bank|Dashboard)\.v2$|(?:^|\.)CaracAL\.(?:Stand|Market|Mail|Tracktrix|Exchange)\.v1$|\.FarmMetrics\.deaths$|\.CaracAL\.Activity\.v1$|^CaracAL\.LootLedger\.v1$|\.(?:TrioBase\.activityLog|MerchantActivityLog\.entries|MerchantPontyLog\.entries)$/.test(key);
 }
 
 /** Read by the dashboards alone; the characters need no copy. */
 function isDashboardOnlyKey(key) {
-  return isServerKey(key) || /\.CaracAL\.Dashboard\.v\d$/.test(key);
+  return isServerKey(key);
 }
 
-/** What a character gets at his start: nothing that only the dashboards read, and no trade log of another one. */
-function isStartKey(key, name) {
-  return !isDashboardOnlyKey(key) && (!key.endsWith("PontyLog.entries") || key.startsWith(name + "."));
+/** What a character gets at his start: nothing that only the dashboards read. */
+function isStartKey(key) {
+  return !isDashboardOnlyKey(key);
 }
 
 /**
@@ -32,7 +32,7 @@ function isStartKey(key, name) {
 function storageReaders(message, sender, blocks) {
   const keys = message.op === "set" ? Object.keys(message.data || {}) : [];
   if (message.ident !== "ls" || !keys.length) return Object.values(blocks);
-  if (keys.every((key) => isDashboardOnlyKey(key) || key.endsWith("PontyLog.entries"))) return [];
+  if (keys.every(isDashboardOnlyKey)) return [];
   const own = keys.every((key) => key.startsWith(sender + ".") && isLiveKey(key));
   return Object.entries(blocks).filter(([name]) => !own || name !== sender).map(([, block]) => block);
 }

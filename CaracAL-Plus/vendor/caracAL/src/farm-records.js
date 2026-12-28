@@ -5,6 +5,7 @@ const POINTS = 300;
 const FRESH = 120000;
 const SAMPLE = 30000;
 const LOG_LIMIT = 500;
+const PONTY = { entries: 300, chars: 200000 };
 const LOGS = { trio: ".TrioBase.activityLog", merchant: ".MerchantActivityLog.entries" };
 const ITEM = /^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,100}$/;
 const FIGHT = ["damage", "base", "cleave", "blast", "burn", "heal", "manaSteal", "damageReturn", "reflect"];
@@ -59,7 +60,7 @@ function sumSeries(lists, at) {
  */
 module.exports = function farmRecords({ read, write, share = write, append = () => {}, clock = Date.now }) {
   const members = new Map();
-  const logs = new Map();
+  const logs = new Map(), looks = new Map();
   let ledger = null, ledgerAt = 0, lootPrint = "", lootAt = 0;
 
   function series(saved) {
@@ -247,8 +248,37 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     return true;
   }
 
+  const effect = (run) => ["error", "interrupted"].includes(run.outcome) || run.bought?.length || run.failed?.length || run.bank?.withdrew > 0;
+
+  /** One look at Ponty's list, or a line about the round over the servers. The merchant sends only the new entry. */
+  function ponty(name, entry) {
+    if (!isObject(entry) || !["run", "event"].includes(entry.kind) || !Number.isFinite(entry.at)) return false;
+    if (!looks.has(name)) looks.set(name, []);
+    looks.get(name).push(entry);
+    return true;
+  }
+
+  /** Looks without a purchase that found the same as the one before are counted there instead of filling the log. */
+  function saveLooks() {
+    for (const [name, fresh] of looks) {
+      const key = name + ".MerchantPontyLog.entries", saved = parse(read(key));
+      let entries = saved?.version === 1 && Array.isArray(saved.entries) ? saved.entries : [];
+      for (const entry of fresh) {
+        const last = entries.at(-1);
+        if (entry.kind === "run" && last?.kind === "run" && last.sig === entry.sig && !effect(last) && !effect(entry)) {
+          Object.assign(last, { count: (Number(last.count) || 1) + 1, lastAt: entry.end, end: entry.end, listings: entry.listings }, entry.goldAfter === undefined ? {} : { goldAfter: entry.goldAfter });
+        } else entries.push(entry);
+      }
+      entries = entries.slice(-PONTY.entries);
+      while (entries.length > 1 && JSON.stringify(entries).length > PONTY.chars) entries = entries.slice(Math.ceil(entries.length / 10));
+      write(key, JSON.stringify({ version: 1, entries }));
+    }
+    looks.clear();
+  }
+
   /** The logs in the store, for the dashboards. */
   function saveLogs() {
+    saveLooks();
     for (const [key, book] of logs) {
       if (changedOutside(key, book)) {
         logs.delete(key);
@@ -285,5 +315,5 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     }
   }
 
-  return { learn, publish, log, saveLogs, saveLedger, saveTotals, bank, character };
+  return { learn, publish, log, ponty, saveLogs, saveLedger, saveTotals, bank, character };
 };

@@ -85,6 +85,7 @@ function merchantPontyLogHadEffect(entry) {
 function merchantPontyLogAddRun(run) {
     try {
         var entry = merchantPontyLogNormalizeRun(run || {});
+        if (alNativeRecords()) return parent.caracalNative.ponty(entry) !== false;
         var entries = merchantPontyLogRead();
         var last = entries[entries.length - 1];
         if (last && last.kind === "run" && !merchantPontyLogHadEffect(last) && !merchantPontyLogHadEffect(entry) && last.sig === entry.sig) {
@@ -104,14 +105,16 @@ function merchantPontyLogAddRun(run) {
 
 function merchantPontyLogAddEvent(text, level) {
     try {
-        var entries = merchantPontyLogRead();
-        entries.push({
+        var entry = {
             kind: "event",
             at: Date.now(),
             server: typeof merchantPontyServerLabel === "function" ? merchantPontyServerLabel() : "",
             level: level || "info",
             text: String(text || "").slice(0, 300)
-        });
+        };
+        if (alNativeRecords()) return parent.caracalNative.ponty(entry) !== false;
+        var entries = merchantPontyLogRead();
+        entries.push(entry);
         return merchantPontyLogWrite(entries);
     } catch (_) {
         return false;
