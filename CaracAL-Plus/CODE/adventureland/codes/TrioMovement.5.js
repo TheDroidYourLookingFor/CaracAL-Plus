@@ -300,11 +300,13 @@ function useTrioRecoverySkill(name, potion) {
 
 /**
  * HP and MP potions share one cooldown of two seconds. Life comes first below half, except for the Priest without mana, who keeps
- * everybody alive with it. Without a potion of the one kind the other is drunk.
+ * everybody alive with it, and for a fighter who has no mana left for two swings: standing still he only gets hurt. Without a potion of
+ * the one kind the other is drunk.
  */
 function trioPotionChoice(hpRatio, mpRatio) {
     if (hpRatio < CONFIG.retreatBelow) return "use_hp";
     if (role === "priest" && mpRatio < 0.20) return "use_mp";
+    if (hpRatio >= CONFIG.retreatBelow + 0.15 && character.mp < 2 * (character.mp_cost || 0)) return "use_mp";
     if (hpRatio < 0.50) return "use_hp";
     if (mpRatio < 0.20) return "use_mp";
     if (hpRatio < 0.70) return "use_hp";

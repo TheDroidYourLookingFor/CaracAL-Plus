@@ -1169,11 +1169,11 @@ function trioEscapeSpot() {
 
 /**
  * The Warrior breaks off before he dies: when he is low, or when what holds him would kill him within seconds in spite of the healing. The
- * Jack-o' orb makes everything let go of him at once. He runs to a clear place and stays out until he has recovered; the others come along.
+ * Jack-o' orb makes everything let go of him at once. During a boss fight others decide, except for one who meets a boss alone. He runs to a clear place and stays out until he has recovered; the others come along.
  */
 function trioLeaderEscapes() {
     var hopper = trioHopperInSight();
-    if (!trioLeads || hopper || bossInterruptState || character.rip) { trioEscape = null; return false; }
+    if (!trioLeads || hopper || bossInterruptState && (bossInterruptState.event || TEAM.length > 1) || character.rip) { trioEscape = null; return false; }
     var life = ratio(character.hp, character.max_hp), attackers = trioMonstersOnMe();
     if (!trioEscape) {
         if (!attackers.length) return false;
