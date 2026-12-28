@@ -13,15 +13,45 @@
 
   const bagNow = () => Array.from(character.items, (item) => item && item.name !== "placeholder" ? { name: item.name, level: item.level, q: item.q, p: item.p, l: item.l, stat_type: item.stat_type } : null);
 
+  let bankSavedAt = 0;
+  /** Saves how the bank looks now for the page and the Merchant, as the Merchant does on his own visits. At most every 1.5 seconds during the work. */
+  function saveBank(force) {
+    const bank = character.bank, now = Date.now();
+    if (!bank || !force && now - bankSavedAt < 1500) return;
+    bankSavedAt = now;
+    try {
+      const write = (key, value) => window.localStorage.setItem(key, JSON.stringify(value));
+      const packs = Object.keys(bank).filter((key) => /^items\d+$/.test(key) && Array.isArray(bank[key])).sort((a, b) => a.slice(5) - b.slice(5));
+      if (!packs.length) return;
+      write("MerchantBankUI.BankSnapshot.v1", { ...bank, __refresh: { status: "ready", seenAt: now, error: null } });
+      const old = JSON.parse(window.localStorage.getItem("CaracAL.Bank.v2") || "null") || {};
+      const flag = (value) => value === undefined ? null : Boolean(value), number = (value) => Number.isFinite(value) ? value : null;
+      const tabs = packs.map((name) => {
+        const slots = Array.from({ length: Math.max(42, bank[name].length) }, (_, slot) => {
+          const item = bank[name][slot];
+          if (!item) return null;
+          const { name: id, level, q, l, b, p, s, ...metadata } = item;
+          return { slot, name: id, skin: G.items[id]?.skin || id, quantity: number(q), q: number(q), level: number(level), property: p, locked: flag(l), bound: flag(b), metadata };
+        });
+        return { name, index: Number(name.slice(5)), capacity: slots.length, used: slots.filter(Boolean).length, slots };
+      });
+      const sum = (key) => tabs.reduce((total, tab) => total + tab[key], 0);
+      write("CaracAL.Bank.v2", { ...old, schema: "CaracAL.Bank.v2", version: old.version || 2, source: old.source || character.name, updatedAt: now, sourceObservedAt: now, available: true, unavailableReason: null, accountGold: number(bank.gold), capacity: sum("capacity"), used: sum("used"), tabs });
+    } catch (_) { }
+  }
+
   async function visit(floor) {
     if (character.map !== floor) await smart_move(floor);
     if (!await until(() => character.map === floor && character.bank, 8000)) throw new Error("the bank did not open");
+    saveBank(true);
   }
   /** Moves one stack and checks that the bag changed. */
   async function move(wanted, change) {
     const before = count(wanted);
     Promise.resolve(change()).catch(() => {});
-    return until(() => count(wanted) !== before, 4000);
+    const moved = await until(() => count(wanted) !== before, 4000);
+    saveBank();
+    return moved;
   }
   async function bring(wanted) {
     const slot = same(wanted)(character.items[wanted.slot]) ? wanted.slot : character.items.findIndex(same(wanted));
@@ -53,6 +83,8 @@
     const store = await round(order.store, take, "stored");
     if (fetch.length) { await visit("bank"); fetch = await round(fetch, bring, "fetched"); }
     report({ missed: fetch.concat(store).map(({ name, level }) => ({ name, level })) });
+    await pause(300);
+    saveBank(true);
     await smart_move("main").catch(() => {});
     report({ done: true, bag: bagNow() });
   } catch (error) {

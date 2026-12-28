@@ -15584,6 +15584,14 @@
     return !state.switching ? "logging in\u2026" : state.ponty === "run" ? "Ponty Run on " + place : state.ponty === "home" ? "Ponty Run done, back to " + place : "switching to " + place + "\u2026";
   }
 
+  /** A character without the dashboard script, such as a storage character, gets health, mana and level from the picture of the map. */
+  function liveFromFrame(snap, self) {
+    if (!self || Number(snap.healthProgress?.percent) > 0 || !(self.maxHp > 0)) return snap;
+    const share = (value, most) => ({ percent: most > 0 ? Math.max(0, Math.min(100, value * 100 / most)) : 0 }), pair = (value, most) => `${operationsFormatInteger(value)}/${operationsFormatInteger(most)}`;
+    return { ...snap, role: self.ctype || snap.role, level: self.level ? String(self.level) : snap.level, alive: self.rip ? "No" : "Yes", health: pair(self.hp, self.maxHp), mana: pair(self.mp, self.maxMp),
+      healthProgress: share(self.hp, self.maxHp), manaProgress: share(self.mp, self.maxMp), server: String(snap.server || "").replace(/^Americas/, "US").replace(/^Europas?/, "EU").replace(/^Eastlands?/, "ASIA") };
+  }
+
   /** One line in the place of a card while somebody logs in or changes the server. */
   function liveJoiningRow(name, text) {
     const row = operationsMake("div", "clive-joining");
@@ -15605,7 +15613,7 @@
     snapshots = liveListed(snapshots);
     snapshots.forEach((snap) => liveSeen.set(snap.name, { snap, at: Date.now() }));
     snapshots = snapshots.filter((snap) => !liveSwitchedOff(snap.name) || liveJoining(controlStates.get(snap.name)) || snapshots.length === 1);
-    const away = Array.from(liveSeen.values()).filter(({ snap, at }) => Date.now() - at < 60000 && !liveSwitchedOff(snap.name) && !snapshots.some((s) => s.name === snap.name));
+    const away = Array.from(liveSeen.values()).filter(({ snap, at }) => Date.now() - at < 60000 && !liveSwitchedOff(snap.name) && !controlStates.get(snap.name)?.paused && !snapshots.some((s) => s.name === snap.name));
     snapshots = snapshots.concat(away.map(({ snap }) => snap));
     snapshots.forEach((snap) => { if (!liveCardOrder.includes(snap.name)) liveCardOrder.push(snap.name); });
     snapshots = snapshots.slice().sort((a, b) => liveCardOrder.indexOf(a.name) - liveCardOrder.indexOf(b.name));
@@ -15723,7 +15731,7 @@
     const partyList = operationsMake("div", `clive-party-list${operationsLiveViewMode === "gear" ? " is-gear-mode" : ""}${partyBarStyle() ? ` has-bars bars-${partyBarStyle()}` : ""}`);
     Array.from(controlStates.values()).filter((state) => liveJoining(state) && !snapshots.some((snap) => snap.name === state.name))
       .forEach((state) => partyList.appendChild(liveJoiningRow(state.name, liveJoining(state))));
-    snapshots.forEach((snap) => {
+    snapshots.map((snap) => liveFromFrame(snap, freshFrames.get(snap.name)?.self)).forEach((snap) => {
       const joining = liveJoining(controlStates.get(snap.name));
       if (joining) return void partyList.appendChild(liveJoiningRow(snap.name, joining));
       const isSel = selected && snap.name === selected.name;
