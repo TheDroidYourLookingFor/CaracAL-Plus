@@ -190,6 +190,25 @@ function merchantBankCraftReady() {
     });
 }
 
+/** True when he carries less than the production reserve, so he could buy no scroll, while the bank has plenty. */
+function merchantGoldShort() {
+    var reserve = MERCHANT_CONFIG.production.reserveGold;
+    return MERCHANT_CONFIG.bank.enabled && MERCHANT_CONFIG.production.enabled && character.gold < reserve && merchantCarryGold() > reserve &&
+        now() - (mrt.lastGoldTopUp || 0) > 5 * 60 * 1000 && craftBankGold() >= merchantCarryGold();
+}
+
+/** Takes gold out of the bank until he carries the set amount again. */
+async function runMerchantGoldTopUp() {
+    var owner = merchantOperationOwner();
+    mrt.lastGoldTopUp = now();
+    setMerchantStep("Fetching gold to work with from the bank");
+    await merchantOperationAwait(merchantRefreshBank("banking", owner), owner);
+    var amount = Math.floor(Math.min(Number(character.bank && character.bank.gold) || 0, merchantCarryGold() - character.gold));
+    if (amount <= 0) return;
+    await merchantAwait("Bank withdrawal", bank_withdraw(amount), owner);
+    merchantActivity("banking", "Withdrew " + amount.toLocaleString() + " gold from the bank to carry the set amount again.", "success");
+}
+
 async function runBankCrafts() {
     var owner = merchantOperationOwner();
     await doBank(false);

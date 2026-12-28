@@ -459,6 +459,11 @@ function mainLoop() {
         return;
     }
 
+    if (typeof merchantGoldShort === "function" && merchantGoldShort()) {
+        startAction("Fetching gold", function () { return runFiniteTask(runMerchantGoldTopUp); });
+        return;
+    }
+
     if (needsInventoryCompounds()) {
         startAction("Inventory compounds", function () { return runFiniteTask(runInventoryCompounds); });
         return;

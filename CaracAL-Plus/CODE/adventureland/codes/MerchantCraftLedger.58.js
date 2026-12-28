@@ -371,8 +371,9 @@ function merchant_reconcile_crafting(outcome) {
     return true;
 }
 
+/** The reserve limits what is bought. Work with scrolls he already has costs nothing and is always allowed. */
 function goldAvailable(cost) {
-    return character.gold - cost >= MERCHANT_CONFIG.production.reserveGold;
+    return cost === 0 || character.gold - cost >= MERCHANT_CONFIG.production.reserveGold;
 }
 
 function scrollFor(item, compound) {
