@@ -133,6 +133,7 @@ function merchantSurplusScrollsNeedStorage() {
     return !!(plan && Object.keys(plan).length);
 }
 
+var merchantHeldMaterials = {};
 var merchantBankCraftTried = {};
 
 function merchantListKind(item) {
@@ -144,7 +145,7 @@ function merchantListKind(item) {
 function merchantWaitingMaterial(item) {
     if (!item || !MERCHANT_CONFIG.bank.enabled || item.l || item.b || typeof merchantSnowStaff === "function" && merchantSnowStaff(item) || !merchantListKind(item) || reservedForReturn(item)) return false;
     if (typeof courierRequestedGearItem === "function" && courierRequestedGearItem(item)) return false;
-    if (MERCHANT_CONFIG.market.listings.some(function (listing) { return listing.name === item.name; })) return false;
+    if (MERCHANT_CONFIG.market.listings.some(function (listing) { return listing.name === item.name; }) || merchantHeldMaterials[craftPropertyKey(item)] > now()) return false;
     var busy = cachedResult("waitingMaterialBusy", 500, smartUpgradeBusySlots);
     return !!busy && !busy[character.items.indexOf(item)];
 }
@@ -169,25 +170,25 @@ function merchantBankCraftSets(bank) {
     var groups = {};
     merchantBankMaterials(bank).forEach(function (entry) { (groups[entry.key] = groups[entry.key] || { bank: [], bag: [] }).bank.push(entry.item); });
     character.items.forEach(function (item) {
-        if (!item || item.l || item.b || reservedForReturn(item)) return;
-        var group = groups[craftPropertyKey(item)];
-        if (group) group.bag.push(item);
+        if (!item || item.l || item.b || item.p === "legacy" || !merchantListKind(item) || reservedForReturn(item)) return;
+        var key = craftPropertyKey(item);
+        (groups[key] = groups[key] || { bank: [], bag: [] }).bag.push(item);
     });
-    var coming = {}, level = function (key) { return itemLevel(groups[key].bank[0]); };
+    var coming = {}, first = function (group) { return group.bank[0] || group.bag[0]; }, level = function (key) { return itemLevel(first(groups[key])); };
     return Object.keys(groups).sort(function (a, b) { return level(a) - level(b); }).map(function (key) {
-        var group = groups[key], kind = merchantListKind(group.bank[0]), made = coming[key] || [], all = group.bag.concat(made, group.bank), tried = merchantBankCraftTried[key];
+        var group = groups[key], kind = merchantListKind(first(group)), made = coming[key] || [], all = group.bag.concat(made, group.bank), tried = merchantBankCraftTried[key];
         if (tried && tried.total === all.length && now() - tried.at < 30 * 60 * 1000) return null;
-        if (kind === "compound" && (group.bag.length >= 3 && !made.length || all.length < 3)) return null;
+        if (kind === "compound" ? all.length < 3 : !group.bank.length) return null;
         var items = kind === "compound" ? all.slice(0, 3) : [group.bank[0]], rule = craftRuleFor(kind, items, merchantProductionRule(items[0].name, kind));
         if (!merchantProductionJobAllowed(kind, items, rule, false)) return null;
         if (craftChanceShort(kind, items, rule)) return null;
         if (kind === "compound") {
-            var next = Object.assign({}, group.bank[0], { level: itemLevel(items[0]) + 1 });
+            var next = Object.assign({}, first(group), { level: itemLevel(items[0]) + 1 });
             coming[craftPropertyKey(next)] = Array.from({ length: Math.floor(all.length / 3) }, function () { return next; });
         }
         return { key: key, kind: kind, level: itemLevel(items[0]), total: all.length - made.length,
             take: kind === "compound" ? Math.max(0, Math.floor(all.length / 3) * 3 - group.bag.length - made.length) : group.bank.length };
-    }).filter(function (set) { return set && set.take > 0; }).sort(function (a, b) { return a.kind === b.kind ? b.level - a.level : a.kind === "compound" ? -1 : 1; });
+    }).filter(Boolean).sort(function (a, b) { return a.kind === b.kind ? b.level - a.level : a.kind === "compound" ? -1 : 1; });
 }
 
 /**
@@ -199,7 +200,7 @@ function merchantBankCraftReady() {
     if (!busy || Object.keys(busy).length) return false;
     var room = freeSlots() + (bankItemStorageBlocked() ? 0 : character.items.filter(merchantWaitingMaterial).length);
     return room >= 7 && cachedResult("bankCraftSets", 15000, function () {
-        return merchantBankCraftSets(character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null)).length > 0;
+        return merchantBankCraftSets(character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null)).some(function (set) { return set.take > 0; });
     });
 }
 
@@ -222,13 +223,12 @@ async function runMerchantGoldTopUp() {
     merchantActivity("banking", "Withdrew " + amount.toLocaleString() + " gold from the bank to carry the set amount again.", "success");
 }
 
-async function runBankCrafts() {
-    var owner = merchantOperationOwner();
-    await doBank(false);
-    setMerchantStep("Fetching items on the upgrade list from the bank");
-    await merchantOperationAwait(merchantRefreshBank("production", owner), owner);
+/** Takes what can be worked on out of the bank he stands in. Pieces for a row of levels are held in the bag until the row is done, two minutes at most. */
+async function merchantTakeBankCrafts(owner, kind) {
     var taken = { compound: 0, upgrade: 0 }, free = function () { return merchantBagSize() - character.items.filter(Boolean).length; };
     for (var set of merchantBankCraftSets(character.bank)) {
+        if (kind && set.kind !== kind) continue;
+        if (set.kind === "compound") merchantHeldMaterials[set.key] = now() + 120000;
         var take = set.kind === "upgrade" ? Math.min(set.take, 12, free() - 6) : set.take;
         while (set.kind === "compound" && take > 0 && free() - take < 4) take -= 3;
         if (take <= 0) continue;
@@ -254,9 +254,18 @@ async function runBankCrafts() {
     }
     merchantBankCountsRefresh();
     if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+    if (taken.compound || taken.upgrade) merchantActivity("production", "Took " + (taken.compound + taken.upgrade) + " item(s) on the upgrade list out of the bank.", "info");
+    return taken;
+}
+
+async function runBankCrafts() {
+    var owner = merchantOperationOwner();
+    await doBank(false);
+    setMerchantStep("Fetching items on the upgrade list from the bank");
+    await merchantOperationAwait(merchantRefreshBank("production", owner), owner);
+    var taken = await merchantTakeBankCrafts(owner);
     if (!taken.compound && !taken.upgrade) return;
     mrt.upgradeBankTrips = (mrt.upgradeBankTrips || 0) + 1;
-    merchantActivity("production", "Took " + (taken.compound + taken.upgrade) + " item(s) on the upgrade list out of the bank.", "info");
     if (taken.compound) await runInventoryCompounds();
     if (taken.upgrade) await runBatchedProduction();
 }

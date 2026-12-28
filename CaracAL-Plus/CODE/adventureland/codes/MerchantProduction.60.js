@@ -232,8 +232,14 @@ function scrollShoppingList(upgradeJobs, compoundJobs) {
     return needed;
 }
 
-/** He is about to go into the bank for scrolls: what belongs there goes along. The elixirs for a courier trip stay in the bag. */
+/**
+ * He is about to go into the bank for scrolls: pieces that the results in the bag will need come out, and what belongs there goes in.
+ * The elixirs for a courier trip stay in the bag.
+ */
 async function merchantUnloadOnTheWay() {
+    var owner = merchantOperationOwner();
+    await merchantOperationAwait(merchantRefreshBank("production", owner), owner);
+    await merchantTakeBankCrafts(owner, "compound");
     if (bankItemStorageBlocked() || !hasBankableItems(false) && character.gold <= merchantCarryGold()) return;
     var held = mrt.courierSuppliesHeld;
     mrt.courierSuppliesHeld = true;
