@@ -13,7 +13,7 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   const totals = { damage: 0, base: 0, burn: 0, blast: 0, cleave: 0, damageReturn: 0, reflect: 0, heal: 0, manaSteal: 0, xp: 0, gold: 0, kills: 0, deaths: 0, chests: 0, largestGold: 0, mobs: {}, items: {} };
   const visit = now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   const chests = new Map();
-  let last = null, dead = false, loot = [], struck = null, died = [];
+  let last = null, dead = false, loot = [], struck = null, fallen = null, died = [];
   const player = (id) => (id && id === game.character?.name ? game.character : id ? game.entities?.[id] : null);
   const fighter = (id) => { const who = player(id); return who === game.character || who?.type === "character" ? who : null; };
   const missing = (who, field) => (who ? Math.max(0, (who["max_" + field] || 0) - (who[field] || 0)) : 0);
@@ -66,6 +66,17 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     }
   }
 
+  /** What a death cost: the server says it in several messages right before he falls. A Tome of Protection takes most of the lost experience off. */
+  function fate(data) {
+    const phrase = data?.phrase, value = Number(String(data?.phrase_args?.amount ?? "").replace(/,/g, "")) || 0;
+    const note = (more) => { if (!fallen || now() - fallen.at > 5000) fallen = { at: now() }; Object.assign(fallen, more); };
+    if (data?.response === "defeated_by_a_monster") note({ xp: amount(data.xp), by: String(data.monster || "") || undefined });
+    else if (phrase === "server.game_log.a_tome_fades_away") note({ tome: true });
+    else if (phrase === "server.game_log.slain_by") note({ by: String(data.phrase_args?.attacker || ""), player: true });
+    else if (phrase === "server.game_log.lost_gold") note({ gold: value });
+    else if (phrase === "server.game_log.lost_experience") note({ xp: value });
+  }
+
   /** Experience between two looks. A lost level or experience lost by dying is no gain; it does not take anything back either. */
   function gained(before, after) {
     let gain = after.xp - before.xp;
@@ -86,6 +97,8 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     if (me.rip && !dead) {
       totals.deaths++;
       died.push({ at: now(), map: me.map, x: Math.round(me.real_x ?? me.x), y: Math.round(me.real_y ?? me.y), by: struck });
+      if (fallen && now() - fallen.at < 5000) Object.assign(died.at(-1), { ...fallen, at: now(), by: fallen.by || struck, server: `${game.server_region || ""} ${game.server_identifier || ""}`.trim() });
+      fallen = null;
     }
     dead = Boolean(me.rip);
   }
@@ -104,12 +117,12 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   /** Everything so far, how he stands, and what he received since the last report. */
   function report() {
     look();
-    const me = game.character || {}, fresh = loot, fallen = died;
+    const me = game.character || {}, fresh = loot, deaths = died;
     loot = [];
     died = [];
-    return { visit, at: now(), ...totals, coop: coop(), loot: fresh.length ? fresh.slice(-200) : undefined, died: fallen.length ? fallen : undefined,
+    return { visit, at: now(), ...totals, coop: coop(), loot: fresh.length ? fresh.slice(-200) : undefined, died: deaths.length ? deaths : undefined,
       me: { ctype: me.ctype, map: me.map, level: me.level, xp: me.xp, maxXp: me.max_xp, gold: me.gold } };
   }
 
-  return { hit, kill, chest, look, report };
+  return { hit, kill, chest, fate, look, report };
 };

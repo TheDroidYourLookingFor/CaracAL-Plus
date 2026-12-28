@@ -2,8 +2,10 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { bossShares } = require("./ledger-watch");
 
 const LIMIT = 40000;
+const BOSSES = 1000;
 const LOOT = "Loot Gold";
 
 const JOBS = { "Lucky slot search": "Lucky Slot Search", "Upgrade goal": "Upgrade Goal", "Leo crafting": "Leo Crafting" };
@@ -44,7 +46,11 @@ function goldEvent(kind, data, game) {
     return entry(false, "Ponty Purchases", game.calculate_item_value(data.item) * (G?.items?.[data.item?.name]?.cash ? 3 : 2) * (data.item?.q || 1), data.item);
   }
   if (kind === "game_log") {
-    return data.phrase === "server.game_log.received_gold" && data.color === "gold" ? entry(true, "Exchange Rewards", Number(String(data.phrase_args?.amount).replace(/,/g, ""))) : null;
+    return data.phrase === "server.game_log.received_gold" && data.color === "gold" ? entry(true, "Exchange Rewards", Number(String(data.phrase_args?.amount).replace(/,/g, "")), game.caracalExchange ? { name: game.caracalExchange } : null) : null;
+  }
+  if (kind === "action") {
+    if (character.ctype !== "merchant" || data.attacker !== (character.id ?? character.name)) return null;
+    return entry(false, "Merchant Shots", data.damage * 2, { name: data.source === "snowball" ? "snowball" : character.slots?.mainhand?.name }, { mob: game.entities?.[data.target]?.mtype || null });
   }
   const response = String(data.response || (typeof data === "string" ? data : "")), job = game.caracalGoldJob;
   if (LOCKSMITH.has(response)) return entry(false, "Locksmith", 250000);
@@ -62,9 +68,12 @@ function goldEvent(kind, data, game) {
   return null;
 }
 
-/** Keeps every movement of gold in one file. Equal ones close together become one line, loot one line per hour. */
+/**
+ * Keeps every movement of gold in one file. Equal ones close together become one line, loot one line per hour. Next to them what exchanges gave,
+ * one line per hour and prize (a line without a prize counts the turn-ins and the pieces they took), and the points of everybody at every boss.
+ */
 function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
-  let rows = null, dirty = false, savedAt = 0;
+  let rows = null, prizes = [], bosses = [], dirty = false, savedAt = 0;
 
   function load() {
     if (rows) return rows;
@@ -72,9 +81,11 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
     let text = "";
     try { text = fs.readFileSync(file, "utf8"); } catch { return rows; }
     try {
-      const saved = JSON.parse(text).rows;
-      if (!Array.isArray(saved)) throw new Error("no rows");
-      rows = saved;
+      const saved = JSON.parse(text);
+      if (!Array.isArray(saved.rows)) throw new Error("no rows");
+      rows = saved.rows;
+      if (Array.isArray(saved.prizes)) prizes = saved.prizes;
+      if (Array.isArray(saved.bosses)) bosses = saved.bosses;
     } catch { fs.renameSync(file, `${file}.damaged-${clock()}`); }
     return rows;
   }
@@ -82,7 +93,7 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
   function save() {
     if (!dirty) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file + ".tmp", JSON.stringify({ version: 1, rows }), { mode: 0o600 });
+    fs.writeFileSync(file + ".tmp", JSON.stringify({ version: 1, rows, prizes, bosses }), { mode: 0o600 });
     fs.renameSync(file + ".tmp", file);
     dirty = false;
     savedAt = clock();
@@ -94,7 +105,7 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
     load();
     for (let i = rows.length - 1, seen = 0; i >= 0 && seen < 60; i--, seen++) {
       const row = rows[i];
-      if (row.name !== name || row.category !== entry.category || row.income !== entry.income || row.item !== entry.item || row.level !== entry.level || row.partner !== entry.partner) continue;
+      if (row.name !== name || row.category !== entry.category || row.income !== entry.income || row.item !== entry.item || row.level !== entry.level || row.partner !== entry.partner || (row.mob || null) !== (entry.mob || null)) continue;
       if (loot ? Math.floor(row.at / 3600000) !== Math.floor(at / 3600000) : at - row.at > 300000) break;
       Object.assign(row, { last: at, gold: row.gold + entry.gold, q: row.q + entry.q });
       return changed();
@@ -102,6 +113,54 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
     rows.push({ at, last: at, name, ...entry });
     if (rows.length > LIMIT) rows.splice(0, rows.length - LIMIT);
     changed();
+  }
+
+  function count(name, from, level, got, times, q) {
+    const hour = Math.floor(clock() / 3600000) * 3600000;
+    for (let i = prizes.length - 1; i >= 0 && prizes[i].at === hour; i--) {
+      const row = prizes[i];
+      if (row.name === name && row.from === from && row.level === level && row.got === got) return void Object.assign(row, { times: row.times + times, q: row.q + q });
+    }
+    prizes.push({ at: hour, name, from, level, got, times, q });
+  }
+
+  /** One turn-in with everything it gave. */
+  function exchanged(name, { from, level = 0, cost = 1, prizes: got } = {}) {
+    if (!name || !from || !Array.isArray(got)) return;
+    load();
+    count(name, from, level, "", 1, cost);
+    for (const prize of got) count(name, from, level, prize.got, 1, prize.q);
+    if (prizes.length > LIMIT) prizes.splice(0, prizes.length - LIMIT);
+    changed();
+  }
+
+  /** Every own character reports the same boss with the players he saw. They become one line. */
+  function boss(name, { id, mob, server = "", players } = {}) {
+    if (!name || !mob || !players) return;
+    load();
+    let row = bosses.slice(-8).find((other) => other.id === id && other.server === server && clock() - other.at < 900000);
+    if (!row) bosses.push(row = { at: clock(), id, mob, server, own: [], players: {} });
+    if (!row.own.includes(name)) row.own.push(name);
+    for (const [who, points] of Object.entries(players)) row.players[who] = Math.max(row.players[who] || 0, points);
+    if (bosses.length > BOSSES) bosses.splice(0, bosses.length - BOSSES);
+    changed();
+  }
+
+  /** What was turned in since a time, and what came out, the most used first. */
+  function exchanges(since) {
+    const found = new Map();
+    for (const row of prizes) {
+      if (row.at + 3600000 <= since) continue;
+      const key = row.from + "+" + row.level, source = found.get(key) || { from: row.from, level: row.level, turns: 0, spent: 0, prizes: {} };
+      found.set(key, source);
+      if (!row.got) Object.assign(source, { turns: source.turns + row.times, spent: source.spent + row.q });
+      else {
+        const prize = source.prizes[row.got] ??= { got: row.got, times: 0, q: 0 };
+        prize.times += row.times;
+        prize.q += row.q;
+      }
+    }
+    return [...found.values()].map((source) => ({ ...source, prizes: Object.values(source.prizes).sort((a, b) => b.times - a.times) })).sort((a, b) => b.turns - a.turns);
   }
 
   function changed() {
@@ -136,18 +195,24 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
   /** Totals of everything since a time, and its newest lines. With `after` all lines that changed since then instead, for a page that has the others; NaN stands for none. */
   function read(since = 0, limit = 1000, after) {
     const found = load().filter((row) => row.last >= since);
-    const sum = { income: {}, spending: {}, characters: {} };
+    const sum = { income: {}, spending: {}, characters: {}, items: { income: {}, spending: {} } };
     for (const row of found) {
       const side = row.income ? sum.income : sum.spending;
       side[row.category] = (side[row.category] || 0) + row.gold;
-      const own = (sum.characters[row.name] ??= { loot: 0, net: 0 });
+      if (row.item) {
+        const items = (sum.items[row.income ? "income" : "spending"][row.category] ??= {});
+        items[row.item] = (items[row.item] || 0) + row.gold;
+      }
+      const own = (sum.characters[row.name] ??= { loot: 0, net: 0, in: 0, out: 0 });
+      own[row.income ? "in" : "out"] += row.gold;
       if (row.category === LOOT) own.loot += row.gold;
       else own.net += row.income ? row.gold : -row.gold;
     }
-    return { recordedFrom: rows[0]?.at || null, count: found.length, jobs: Object.values(JOBS), ...sum, flow: flow(found, since), rows: (after === undefined ? found : found.filter((row) => row.last >= after)).sort((a, b) => b.last - a.last).slice(0, after === undefined ? limit : LIMIT) };
+    return { recordedFrom: rows[0]?.at || null, count: found.length, jobs: Object.values(JOBS), ...sum, flow: flow(found, since),
+      exchangesFrom: prizes[0]?.at || null, exchanges: exchanges(since), bosses: bosses.filter((row) => row.at >= since).slice(-100).reverse().map(({ players, ...row }) => ({ ...row, shares: bossShares(players) })), rows: (after === undefined ? found : found.filter((row) => row.last >= after)).sort((a, b) => b.last - a.last).slice(0, after === undefined ? limit : LIMIT) };
   }
 
-  return { add, outdated, read, refine, save };
+  return { add, boss, exchanged, outdated, read, refine, save };
 }
 
 module.exports = { goldEvent, createGoldLedger };

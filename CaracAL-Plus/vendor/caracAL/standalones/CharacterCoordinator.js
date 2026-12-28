@@ -3205,6 +3205,9 @@ function read_trio_map_details(map_id) {
         case "pi_gold":
           if (char_block.instance === result) goldLedger.add(char_name, m.entry, (my_acc.response.characters || []).map((character) => character.name));
           break;
+        case "pi_ledger":
+          if (char_block.instance === result) goldLedger[m.kind === "boss" ? "boss" : "exchanged"](char_name, m.data);
+          break;
         case "pi_log":
           if (char_block.instance === result) farm_records.log(char_name, char_block.ctype === "merchant" || m.kind === "merchant" ? "merchant" : "trio", m.line);
           break;

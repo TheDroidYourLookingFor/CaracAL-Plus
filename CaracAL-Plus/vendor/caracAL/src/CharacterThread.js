@@ -1486,6 +1486,8 @@ async function make_game(proc_args, reusedVisit = false) {
     let nextTimersAt = 0;
     const gearChange = require("./live-gear").gearWatch();
     const { goldEvent } = require("./GoldLedger");
+    const ledgerWatch = require("./ledger-watch")(game_context, (kind, data) => { if (process.connected !== false) process.send({ type: "pi_ledger", kind, data }, () => {}); });
+    let bossShare;
     const chestsSeen = require("./chest-watch")();
     const telemetry = require("./telemetry-capture")(game_context);
     const bankChange = require("./live-gear").bankWatch();
@@ -1521,12 +1523,16 @@ async function make_game(proc_args, reusedVisit = false) {
         game_context.socket.on(kind, (data) => { try { count(data); } catch (_) {} });
       }
       game_context.socket.on("chest_opened", (data) => chestsSeen.opened(data));
-      ["game_response", "ui", "chest_opened", "game_log"].forEach((kind) => game_context.socket.on(kind, (data) => {
+      for (const [kind, count] of [["kill_credit", ledgerWatch.kill], ["game_response", ledgerWatch.response], ["game_response", telemetry.fate], ["game_log", telemetry.fate]]) {
+        game_context.socket.on(kind, (data) => { try { count(data); } catch (_) {} });
+      }
+      ["game_response", "ui", "chest_opened", "game_log", "action"].forEach((kind) => game_context.socket.on(kind, (data) => {
         try {
           const entry = goldEvent(kind, data, game_context);
           if (entry && process.connected !== false) process.send({ type: "pi_gold", entry }, () => {});
         } catch (_) {}
       }));
+      game_context.socket.on("game_log", (data) => { try { ledgerWatch.log(data); } catch (_) {} });
       game_context.socket.on("ping_ack", () => {
         const samples = game_context.pings;
         if (samples?.length && game_context.character) latency.reply(samples[samples.length - 1]);
@@ -1574,8 +1580,10 @@ async function make_game(proc_args, reusedVisit = false) {
             process.send({ type: "pi_boss_timers", report: readBossTimers(game_context) }, () => {});
           } catch (_) { }
         }
+        ledgerWatch.look();
         const self = {
           name: String(ch.name),
+          bossShare,
           effects: spectatorEffects(ch.s, game_context.G?.conditions) || [],
           attack: num(ch.attack), armor: num(ch.armor), resistance: num(ch.resistance),
           frequency: num(ch.frequency), range: num(ch.range),
@@ -1643,7 +1651,11 @@ async function make_game(proc_args, reusedVisit = false) {
         }
         const events = spectatorEvents.splice(0, spectatorEvents.length);
         const totalsDue = Date.now() - telemetryAt >= 1000;
-        if (totalsDue) telemetryAt = Date.now();
+        if (totalsDue) {
+          telemetryAt = Date.now();
+          const share = ledgerWatch.partyShare();
+          bossShare = share === undefined ? undefined : { id: String(ledgerWatch.bossId()), share };
+        }
         process.send({
           type: "pi_spectator_frame",
           latency: sample,
