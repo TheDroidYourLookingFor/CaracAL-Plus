@@ -665,6 +665,7 @@ async function runHolidayExchange() {
         var wanted = {};
         wanted[job.name] = holidayReserve(job.name) + Math.max(holidayMinimum(), Math.ceil(config.maxRunMs / 2000)) * job.cost;
         holidayAlsoWanted(job, wanted);
+        await merchantBankFirst();
         await merchantFetchBankItems(wanted, "banking");
         invalidateInventoryCaches();
     }

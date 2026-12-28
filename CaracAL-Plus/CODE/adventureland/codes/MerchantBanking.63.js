@@ -351,6 +351,11 @@ function merchantBankableStacks(forCourierSpace) {
     }).length;
 }
 
+/** Puts away what belongs in the bank when he is on his way in to fetch something anyway. */
+async function merchantBankFirst() {
+    if (!bankItemStorageBlocked() && hasBankableItems(false) || character.gold > merchantCarryGold()) await doBank(false);
+}
+
 function hasBankableItems(forCourierSpace) { return merchantBankableStacks(forCourierSpace) > 0; }
 
 var MERCHANT_BANK_TRIP_STACKS = 4;

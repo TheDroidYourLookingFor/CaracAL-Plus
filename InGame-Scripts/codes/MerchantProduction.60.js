@@ -240,10 +240,9 @@ async function merchantUnloadOnTheWay() {
     var owner = merchantOperationOwner();
     await merchantOperationAwait(merchantRefreshBank("production", owner), owner);
     await merchantTakeBankCrafts(owner, "compound");
-    if (bankItemStorageBlocked() || !hasBankableItems(false) && character.gold <= merchantCarryGold()) return;
     var held = mrt.courierSuppliesHeld;
     mrt.courierSuppliesHeld = true;
-    try { await doBank(); mrt.unloadedAt = now(); } finally { mrt.courierSuppliesHeld = held; }
+    try { await merchantBankFirst(); mrt.unloadedAt = now(); } finally { mrt.courierSuppliesHeld = held; }
 }
 
 async function buyScrollBatch(scrollList) {
