@@ -750,8 +750,8 @@ function startSmartTravel(destination, force, huntTransition) {
     lastTravelAt = now();
     lastTravelAttempt = lastTravelAt;
     lastTravelDestination = destinationKey;
-    if ((destination.map || character.map) !== character.map || !(Math.hypot(destination.x - character.x, destination.y - character.y) < 400))
-        trioActivity("movement", "Starting path to " + (destination.map || character.map) +
+    var realTrip = (destination.map || character.map) !== character.map || !(Math.hypot(destination.x - character.x, destination.y - character.y) < 400);
+    if (realTrip) trioActivity("movement", "Starting path to " + (destination.map || character.map) +
         " (" + Math.round(destination.x || 0) + ", " + Math.round(destination.y || 0) + ").", "info");
     var attempt;
     var withTown = !destination.sharedTurn && trioTripMayUseTown(destination);
@@ -807,7 +807,7 @@ function startSmartTravel(destination, force, huntTransition) {
                 lastTravelDestination = null;
                 return;
             }
-            trioActivity("movement", "Path request finished; checking for a nearby " +
+            if (realTrip) trioActivity("movement", "Path request finished; checking for a nearby " +
                 ((G.monsters[selectedMonster] && G.monsters[selectedMonster].name) || selectedMonster) + ".", "info");
         }
     }
