@@ -193,7 +193,8 @@ async function runMerchantBoss() {
 
 var MERCHANT_SNOW_BOSSES = ["grinch", "rudolph", "icegolem", "franky", "crabxx", "dragold", "mrpumpkin", "mrgreen"];
 var MERCHANT_SNOW_CALM = { grinch: true, rudolph: true };
-var merchantSnowFight = { boss: null, thrown: 0, retryAt: 0, misses: 0, away: false };
+var MERCHANT_SNOW_DISTANCE = { grinch: 110, rudolph: 110, icegolem: 500, dragold: 500, franky: 300 };
+var merchantSnowFight = { boss: null, thrown: 0, points: 0, retryAt: 0, misses: 0, away: false };
 
 function merchantSnowTicked(boss) {
     var config = MERCHANT_CONFIG.bossHunt || {};
@@ -220,9 +221,9 @@ function merchantSnowBoss() {
 function merchantSnowFightDue() {
     var state = merchantSnowFight, boss = merchantSnowBoss();
     if (state.boss && !merchantSnowEvent(state.boss)) {
-        if (state.thrown) merchantActivity("system", "Threw " + state.thrown + " snowballs at " + (G.monsters[state.boss] || {}).name + ".", "success");
+        merchantSnowReport(state, (G.monsters[state.boss] || {}).name || state.boss);
         state.boss = null;
-        state.thrown = state.misses = state.retryAt = 0;
+        state.thrown = state.points = state.misses = state.retryAt = 0;
     }
     if (!boss) return state.away && !trioGrinchTrip();
     return now() >= state.retryAt && character.hp * 100 >= character.max_hp * 80 && !mrt.forceCourier && !courierTripNeeded() && holidayExchangeStock("snowball") >= 5;
@@ -278,6 +279,20 @@ async function merchantSnowSupplies() {
     if (Object.keys(needs).length) await merchantFetchBankItems(needs, "banking");
 }
 
+function merchantSnowReport(state, name) {
+    if (!state.thrown) return;
+    merchantActivity("system", "Threw " + state.thrown + " snowballs at " + name + (state.points ? ", " + Math.round(state.points).toLocaleString() + " points of the fight" : "") + ".", "success");
+    state.thrown = state.points = 0;
+}
+
+/** Keeps the wanted distance to the boss with short steps. A snowball flies only 180 px a second and misses who has moved on, so near is better. */
+function merchantSnowStep(target, wanted) {
+    var gap = distance(character, target) || 1;
+    if (is_moving(character) || Math.abs(gap - wanted) < 45) return;
+    var share = (gap - wanted) / gap, x = character.x + (target.x - character.x) * share, y = character.y + (target.y - character.y) * share;
+    if (can_move_to(x, y)) Promise.resolve(move(x, y)).catch(function () { });
+}
+
 /** Goes to the boss and throws for up to 45 seconds, then lets the courier and the server hops have their turn before he goes on. */
 async function runMerchantSnowFight() {
     var owner = merchantOperationOwner(), state = merchantSnowFight, boss = merchantSnowBoss(), calm = MERCHANT_SNOW_CALM[boss], failed = 0, readyAt = now();
@@ -288,24 +303,24 @@ async function runMerchantSnowFight() {
         await returnToIdleAfterTask(false, null);
     }
     if (!boss) return leave(null, 0);
-    var name = (G.monsters[boss] || {}).name || boss;
+    var name = (G.monsters[boss] || {}).name || boss, wanted = MERCHANT_SNOW_DISTANCE[boss] || 250;
     state.boss = boss;
     state.retryAt = now() + 20000;
     await merchantSnowSupplies();
-    function inReach() {
+    function inReach(range) {
         var target = get_nearest_monster({ type: boss });
-        return target && !target.dead && distance(character, target) < 690 ? target : null;
+        return target && !target.dead && distance(character, target) < range ? target : null;
     }
     state.away = true;
     for (var until = now() + 45000; now() < until && failed < 5;) {
         merchantOperationCheckpoint(owner);
-        var event = merchantSnowEvent(boss), target = inReach();
+        var event = merchantSnowEvent(boss), target = inReach(wanted + 180);
         if (!event || character.rip || mrt.forceCourier || courierTripNeeded() || merchantTotalItemQuantity("snowball") < 1) break;
         if (character.hp < character.max_hp * 0.5) return leave("Too much damage near " + name + ": going home.", 60000);
         if (!target) {
             if (++state.misses > 4) return leave(null, 60000);
             setMerchantStep("Going to " + name + " with snowballs");
-            await merchantGo({ map: event.map, x: event.x, y: event.y }, { stopInReach: true, arrivalCheck: function () { return !merchantSnowEvent(boss) || !!inReach(); } });
+            await merchantGo({ map: event.map, x: event.x, y: event.y }, { stopInReach: true, arrivalCheck: function () { return !merchantSnowEvent(boss) || !!inReach(wanted + 40); } });
             readyAt = now();
             continue;
         }
@@ -317,11 +332,8 @@ async function runMerchantSnowFight() {
             continue;
         }
         readyAt = now();
-        var gap = distance(character, target);
-        if (!calm && gap < 520 && !is_moving(character)) {
-            var awayX = character.x + (character.x - target.x) / (gap || 1) * 120, awayY = character.y + (character.y - target.y) / (gap || 1) * 120;
-            if (can_move_to(awayX, awayY)) Promise.resolve(move(awayX, awayY)).catch(function () { });
-        }
+        merchantSnowStep(target, wanted);
+        if (character.s && character.s.coop) state.points = character.s.coop.p;
         await merchantWearFrostStaff(owner);
         if (character.mp < G.skills.snowball.mp || is_on_cooldown("snowball")) { await sleep(60); continue; }
         setMerchantStep("Throwing snowballs at " + name);
@@ -336,4 +348,5 @@ async function runMerchantSnowFight() {
         }
     }
     if (failed < 5) state.retryAt = 0;
+    if (!merchantSnowEvent(boss)) merchantSnowReport(state, name);
 }

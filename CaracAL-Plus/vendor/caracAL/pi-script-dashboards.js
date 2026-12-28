@@ -5290,7 +5290,7 @@
       { path: "ponty.enabled", label: "Enable Ponty flipping", type: "boolean", defaultValue: false },
       { path: "gathering.preferredSkill", label: "Preferred gathering", type: "select", options: [["auto", "Auto"], ["fishing", "Fishing"], ["mining", "Mining"]], defaultValue: "auto" },
     ]},
-    { title: "SNOWBALLS AND FROST STAFF", tab: "Snowballs", help: "Works like the Golden Dart Gun, but free. While a ticked boss is up, he throws snowballs at it from far away for a share of the drops. A Frost Staff in his bags makes each snowball far stronger; he puts it on for the throws. He goes to a dangerous boss only while it fights somebody else, and home when it turns on him. The Snowman is immune to snowballs.", fields: [
+    { title: "SNOWBALLS AND FROST STAFF", tab: "Snowballs", help: "Works like the Golden Dart Gun, but free. While a ticked boss is up, he stands with the team and throws snowballs at it for a share of the drops. A Frost Staff in his bags makes each snowball far stronger; he puts it on for the throws. He goes to a dangerous boss only while it fights somebody else, and home when it turns on him. The Snowman is immune to snowballs.", fields: [
       { path: "bossHunt.snowballs", label: "Throw snowballs at ticked bosses", type: "boolean", defaultValue: true },
       ...Object.entries({ grinch: "Grinch", rudolph: "Reindeer (Rudolph)", icegolem: "Ice Golem", franky: "Franky", crabxx: "Giga Crab", dragold: "Dragold", mrpumpkin: "Mr. Pumpkin", mrgreen: "Mr. Green" }).map(([id, name], index) => (
         { path: "bossHunt.snowBosses." + id, label: name, type: "boolean", defaultValue: index < 5 })),
