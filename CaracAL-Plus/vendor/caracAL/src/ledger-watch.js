@@ -76,14 +76,16 @@ module.exports = function ledgerWatch(game, tell) {
     tell("boss", { ...now, mob: data.mtype, server: `${game.server_region || ""} ${game.server_identifier || ""}`.trim() });
   }
 
-  /** The part of the boss that goes to the own party as things stand, 0 to 1, or undefined. */
-  function partyShare() {
+  /** The fight as things stand, or undefined: the part of the reward that goes to the own party, 0 to 1, and the first 30 players as [name, points, own party]. */
+  function standing() {
     const now = fight(), me = game.character;
     if (!now) return undefined;
     const ours = (name) => name === me.name || me.party && game.entities?.[name]?.party === me.party;
-    return Math.round(bossShares(now.players).reduce((sum, row) => sum + (ours(row.name) ? row.share : 0), 0) * 1000) / 1000;
+    const rows = bossShares(now.players);
+    return { id: now.id, mob: game.entities?.[now.id]?.mtype || "", share: Math.round(rows.reduce((sum, row) => sum + (ours(row.name) ? row.share : 0), 0) * 1000) / 1000,
+      players: rows.slice(0, 30).map((row) => [row.name, row.points, ours(row.name) ? 1 : 0]) };
   }
 
-  return { look, response, log, kill, partyShare, bossId: () => game.character?.s?.coop?.id };
+  return { look, response, log, kill, standing };
 };
 module.exports.bossShares = bossShares;

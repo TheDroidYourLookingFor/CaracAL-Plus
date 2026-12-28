@@ -61,7 +61,7 @@
   if (operationsLiveSidebarTab === "storage") operationsLiveSidebarTab = "stats";
   let operationsLiveChartTab = opsReadStorage(LIVE_CHART_TAB_KEY, "gold");
   const operationsLiveChartRanges = {};
-  const liveChartRange = (tab) => (operationsLiveChartRanges[tab] ||= opsReadStorage(`${LIVE_CHART_RANGE_KEY}-${tab}`, "24h"));
+  const liveChartRange = (tab) => (operationsLiveChartRanges[tab] ||= opsReadStorage(`${LIVE_CHART_RANGE_KEY}-${tab}`, tab === "boss" ? "Live" : "24h"));
   let operationsLiveViewMode = opsReadStorage(LIVE_VIEW_MODE_KEY, "map");
   let operationsLiveBgMode = opsReadStorage(LIVE_BG_MODE_KEY, "hub");
   let operationsLiveTheme = opsReadStorage(LIVE_THEME_KEY, "default");
@@ -12309,7 +12309,92 @@
     const cutoff = nowMs - 10000;
     while (evs.length && evs[0].time < cutoff) evs.shift();
   }
+  const BOSS_RANGES = ["Live", "24h", "7d", "30d", "All"];
+  const liveBoss = { id: "", mob: "", at: 0, players: new Map(), ring: new Map() };
+  const bossRecords = {};
+
+  /** Part of the reward of each player in percent, by the server's rule: points to the power of 0.65. Highest first. */
+  function bossRewardShares(players) {
+    const total = players.reduce((sum, row) => sum + row.points ** 0.65, 0) || 1;
+    return players.map((row) => ({ ...row, value: 100 * row.points ** 0.65 / total })).sort((a, b) => b.value - a.value);
+  }
+
+  /** Joins what the own characters see of the boss that most of them fight, and keeps the way there for the graph. A finished fight stays until the next. */
+  function recordLiveBoss() {
+    const now = Date.now(), fights = new Map();
+    opsSpectatorFrames.forEach((frame) => {
+      const seen = performance.now() - frame._receivedAt < 5000 && frame.self?.bossShare;
+      if (!seen?.players) return;
+      const fight = fights.get(seen.id) || { id: seen.id, mob: "", watchers: 0, players: new Map() };
+      fight.watchers += 1;
+      fight.mob ||= seen.mob;
+      for (const [name, points, own] of seen.players) {
+        const old = fight.players.get(name);
+        fight.players.set(name, { name, points: Math.max(points, old?.points || 0), own: Boolean(own || old?.own) });
+      }
+      fights.set(seen.id, fight);
+    });
+    const fight = [...fights.values()].sort((a, b) => b.watchers - a.watchers)[0];
+    if (!fight) return;
+    if (fight.id !== liveBoss.id) Object.assign(liveBoss, { id: fight.id, mob: "", players: new Map(), ring: new Map() });
+    fight.players.forEach((row, name) => liveBoss.players.set(name, { ...row, points: Math.max(row.points, liveBoss.players.get(name)?.points || 0) }));
+    liveBoss.mob = fight.mob || liveBoss.mob;
+    liveBoss.at = now;
+    for (const { name, value } of bossRewardShares([...liveBoss.players.values()])) {
+      if (!liveBoss.ring.has(name)) liveBoss.ring.set(name, []);
+      const points = liveBoss.ring.get(name);
+      if (points.length && now - points[points.length - 1].time < 2000) continue;
+      points.push({ time: now, value });
+      if (points.length > 600) points.shift();
+    }
+  }
+
+  /** The bosses kept in the ledger, newest first, read again once a minute. Null while they are on their way. */
+  function recordedBosses(range) {
+    const kept = bossRecords[range] ||= { at: 0, bosses: null };
+    if (Date.now() - kept.at > 60000) {
+      kept.at = Date.now();
+      const since = range === "All" ? 0 : Date.now() - { "24h": 1, "7d": 7, "30d": 30 }[range] * 86400000;
+      operationsFetchJsonDeadline(`${OPERATIONS_STATS_ENDPOINT}?ledger=${since}&after=none`, { cache: "no-store", credentials: "same-origin" }).then(({ response, payload }) => {
+        if (!response.ok) return;
+        kept.bosses = payload.bosses || payload.ledger?.bosses || [];
+        operationsRequestLiveRender();
+      }).catch(() => {});
+    }
+    return kept.bosses;
+  }
+
+  /** Bars, lines and heading of the boss graph: the fight that runs now or the last one, or the average of all recorded bosses in a range. */
+  function bossContribution(range, roles) {
+    const greys = ["#CBD5E1", "#94A3B8", "#A8A29E", "#78909C"], format = operationsChartFormat;
+    const paint = (rows) => { let other = 0; return rows.map((row) => ({ ...row, color: row.own ? opsLiveClassColor(row.name, roles.get(row.name)) : greys[other++ % greys.length] })); };
+    const ours = (rows) => rows.reduce((sum, row) => sum + (row.own ? row.value : 0), 0), percent = (value) => `${value < 10 ? value.toFixed(1) : Math.round(value)}%`;
+    const boss = (id) => window.G?.monsters?.[id]?.name || operationsCatalogLabel(id || "Boss");
+    if (range !== "Live") {
+      const bosses = recordedBosses(range);
+      if (!bosses?.length) return { rows: [], series: [], label: bosses ? "No boss recorded in this range" : "Reading the ledger...", text: percent };
+      const players = new Map(), own = new Set(bosses.flatMap((row) => row.own));
+      for (const { shares } of bosses) for (const { name, share } of shares) players.set(name, (players.get(name) || 0) + share);
+      const rows = paint([...players].map(([name, sum]) => ({ name, own: own.has(name), value: 100 * sum / bosses.length })).sort((a, b) => b.value - a.value));
+      const series = rows.filter((row) => row.own).map((row) => ({ name: row.name, color: row.color, joined: true,
+        points: bosses.map(({ at, shares }) => ({ time: at, value: 100 * (shares.find((share) => share.name === row.name)?.share || 0) })).reverse() }));
+      return { rows: rows.slice(0, 30), series, label: `Our share ${percent(ours(rows))} · average of ${bosses.length} boss${bosses.length === 1 ? "" : "es"}`, text: percent };
+    }
+    let players = [...liveBoss.players.values()], heading = Date.now() - liveBoss.at < 6000 ? boss(liveBoss.mob) : `Last: ${boss(liveBoss.mob)}`;
+    if (!players.length) {
+      const last = recordedBosses("24h")?.[0];
+      if (!last) return { rows: [], series: [], label: "No boss fight right now", text: percent };
+      players = last.shares.map(({ name, points }) => ({ name, points, own: last.own.includes(name) }));
+      heading = `Last: ${boss(last.mob)}`;
+    }
+    const rows = paint(bossRewardShares(players));
+    const drawn = rows.filter((row) => row.own).concat(rows.filter((row) => !row.own).slice(0, 4));
+    return { rows, series: drawn.map((row) => ({ name: row.name, color: row.color, points: liveBoss.ring.get(row.name) || [] })), text: (value, row) => `${percent(value)}${row ? ` · ${format(row.points)}` : ""}`,
+      label: `${heading} · our share ${percent(ours(rows))} · ${rows.length} player${rows.length === 1 ? "" : "s"}` };
+  }
+
   function opsLiveRecordDpsSample(snapshots) {
+    recordLiveBoss();
     const nowMs = Date.now();
     const nowPerf = performance.now();
     (snapshots || []).forEach((snap) => {
@@ -12562,7 +12647,7 @@
       s.points.forEach((p, idx) => {
         const x = xAt(p.time);
         const y = yAt(p.value);
-        const gap = idx > 0 && (p.time - s.points[idx - 1].time) > gapThreshold;
+        const gap = !s.joined && idx > 0 && (p.time - s.points[idx - 1].time) > gapThreshold;
         if (idx === 0 || gap) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
@@ -12678,7 +12763,7 @@
 
   /** Compact version of the Classic graphs, reading the same saved metrics. */
   function opsLiveChartPanel(snapshots) {
-    const charts = [["gold", "Gold"], ["xp", "XP"], ["dps", "DPS"], ["damage", "Dmg"], ["heal", "Heal"], ["hps", "HPS"], ["kills", "Kills"], ["items", "Items"]];
+    const charts = [["gold", "Gold"], ["xp", "XP"], ["dps", "DPS"], ["damage", "Dmg"], ["heal", "Heal"], ["hps", "HPS"], ["boss", "Boss"], ["kills", "Kills"], ["items", "Items"]];
     if (!charts.some(([id]) => id === operationsLiveChartTab)) operationsLiveChartTab = "gold";
     const active = operationsLiveChartTab;
     const panel = operationsMake("section", "clive-panel clive-panel-chart");
@@ -12709,10 +12794,11 @@
     let points = null;
     let rows = [];
     let rowText = (row) => format(row.value);
+    let bossSeries = null;
     const hour = 3600000;
     const ranges = { "1h": hour, "6h": 6 * hour, "24h": 24 * hour, "7d": 168 * hour, "30d": 720 * hour, "1y": 8760 * hour, All: Infinity };
-    const activeRanges = (active === "dps" || active === "damage" || active === "xp" || active === "heal" || active === "hps") ? { Live: 0, ...ranges } : ranges;
-    const defaultRange = (active === "dps" || active === "heal" || active === "hps") ? "Live" : "24h";
+    const activeRanges = active === "boss" ? Object.fromEntries(BOSS_RANGES.map((id) => [id, ranges[id] || 0])) : (active === "dps" || active === "damage" || active === "xp" || active === "heal" || active === "hps") ? { Live: 0, ...ranges } : ranges;
+    const defaultRange = (active === "boss" || active === "dps" || active === "heal" || active === "hps") ? "Live" : "24h";
     const savedRange = liveChartRange(active);
     const range = savedRange in activeRanges ? savedRange : defaultRange;
     const since = range === "All" || range === "Live" ? 0 : Date.now() - ranges[range];
@@ -12726,6 +12812,14 @@
     const earned = active === "xp" ? opsLiveEarningsRate(2, since) : null;
     if (active === "gold") {
       points = operationsGoldBalanceHistory(snapshots, since, "bankGold");
+      addRanges();
+    } else if (active === "boss") {
+      recordLiveBoss();
+      const found = bossContribution(range, new Map((snapshots || []).map((s) => [s.name, s.role || ""])));
+      rows = found.rows;
+      bossSeries = found.series;
+      label = found.label;
+      rowText = (row) => found.text(row.value, row);
       addRanges();
     } else if (active === "heal") {
       const roleMap = new Map((snapshots || []).map((s) => [s.name, s.role || ""]));
@@ -12891,7 +12985,11 @@
     }
     const list = operationsMake("div", "clive-bars");
     list.dataset.chart = active;
-    if (active === "dps" || active === "damage" || active === "heal" || active === "hps") {
+    if (bossSeries) {
+      meta.title = "Part of the reward, and points. The game divides a boss by points to the power of 0.65.";
+      panel.appendChild(meta);
+    }
+    if (bossSeries || active === "dps" || active === "damage" || active === "heal" || active === "hps") {
       list.style.flex = "0 0 auto";
       list.style.maxHeight = "92px";
     }
@@ -12912,8 +13010,14 @@
       bar.append(fill, ...(icon ? [icon] : []), operationsMake("span", "clive-bar-name", name), operationsMake("span", "", rowText(row)));
       list.appendChild(bar);
     });
-    if (!rows.length) list.appendChild(operationsMake("div", "clive-chart-meta", (operationsBreakdowns[range] ? "Nothing recorded in this range" : "No recorded data yet")));
+    if (!rows.length && !bossSeries) list.appendChild(operationsMake("div", "clive-chart-meta", (operationsBreakdowns[range] ? "Nothing recorded in this range" : "No recorded data yet")));
     panel.appendChild(list);
+    if (bossSeries?.some((row) => row.points.length > 1)) {
+      const canvas = operationsMake("canvas", "clive-chart-canvas");
+      Object.assign(canvas.style, { flex: "1 1 118px", minHeight: "112px", marginTop: "4px" });
+      panel.appendChild(canvas);
+      return { panel, draw: () => opsLiveDrawMultiChart(canvas, bossSeries) };
+    }
     if (active === "heal" || active === "hps") {
       const roleColors = new Map((snapshots || []).map((s) => [s.name, s.role || ""]));
       const ring = active === "heal" ? opsLiveHealRing : opsLiveHpsRing;
@@ -13087,7 +13191,7 @@
           const fill = operationsMake("i");
           fill.style.width = `${(row.value / max) * 100}%`;
           fill.style.background = row.color || "var(--clive-accent)";
-          bar.append(fill, operationsMake("span", "clive-bar-name", row.name), operationsMake("span", "", barFmt(row.value)));
+          bar.append(fill, operationsMake("span", "clive-bar-name", row.name), operationsMake("span", "", barFmt(row.value, row)));
           list.appendChild(bar);
         });
         wrap.appendChild(list);
@@ -13155,6 +13259,9 @@
     const hpsSeries = Array.from(opsLiveHpsRing.entries()).map(([name, pts]) => ({ name, color: opsLiveClassColor(name, roleColors.get(name)), points: pts }));
     const hpsBars = hpsSeries.map((s) => ({ name: s.name, color: s.color, value: s.points.length ? s.points[s.points.length - 1].value : 0 })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
     addMultiCard("hps", "HPS", allWithLive, hpsSeries, hpsBars, (v) => operationsChartFormat(v));
+
+    const boss = bossContribution(opsLiveGetExpandedRange("boss", BOSS_RANGES), roleColors);
+    addMultiCard("boss", `Boss Contribution · ${boss.label}`, BOSS_RANGES, boss.series, boss.rows, boss.text);
 
     [["kills", "Kills", "#9D4EDD"], ["items", "Items", "#00E5FF"]].forEach(([key, title, col]) => {
       const kRange = opsLiveGetExpandedRange(key, histOnly);
@@ -13238,8 +13345,8 @@
       minHeight: "0",
       overflow: "hidden",
       display: "grid",
-      gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-      gridTemplateRows: "repeat(2, minmax(0, 1fr))",
+      gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+      gridTemplateRows: "repeat(3, minmax(0, 1fr))",
       gap: "12px",
     });
     overlay.append(top, grid);
@@ -16732,7 +16839,7 @@
     right.appendChild(mainPanel);
 
     const oldChart = keepRight && oldRight.querySelector(".clive-panel-chart");
-    const liveChartActive = ["dps", "damage", "xp", "heal", "hps"].includes(operationsLiveChartTab) && liveChartRange(operationsLiveChartTab) === "Live";
+    const liveChartActive = ["boss", "dps", "damage", "xp", "heal", "hps"].includes(operationsLiveChartTab) && liveChartRange(operationsLiveChartTab) === "Live";
     const reuseChart = oldChart && !forceChart && !liveChartActive &&
       now - Number(oldChart.dataset.drawnAt) < 15000;
     const chart = reuseChart ? null : opsLiveChartPanel(snapshots);

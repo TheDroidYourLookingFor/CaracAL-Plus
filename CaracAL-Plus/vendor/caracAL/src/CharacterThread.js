@@ -1653,8 +1653,7 @@ async function make_game(proc_args, reusedVisit = false) {
         const totalsDue = Date.now() - telemetryAt >= 1000;
         if (totalsDue) {
           telemetryAt = Date.now();
-          const share = ledgerWatch.partyShare();
-          bossShare = share === undefined ? undefined : { id: String(ledgerWatch.bossId()), share };
+          bossShare = ledgerWatch.standing();
         }
         process.send({
           type: "pi_spectator_frame",
