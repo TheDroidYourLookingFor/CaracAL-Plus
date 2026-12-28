@@ -197,6 +197,8 @@ var MERCHANT_SNOW_BOSSES = ["grinch", "franky", "icegolem", "crabxx", "dragold",
 var MERCHANT_SNOW_CALM = { grinch: true, rudolph: true };
 var MERCHANT_SNOW_DISTANCE = { grinch: 110, rudolph: 110, icegolem: 500, dragold: 500, franky: 60 };
 var MERCHANT_SNOW_PILE = { franky: true };
+var MERCHANT_SNOW_SHORE = { icegolem: 505 };
+var merchantSnowBlocked = {};
 var merchantSnowFight = { boss: null, thrown: 0, points: 0, retryAt: 0, misses: 0, away: false };
 
 function merchantSnowTicked(boss) {
@@ -213,7 +215,7 @@ function merchantSnowEvent(boss) {
 function merchantSnowBoss() {
     return MERCHANT_SNOW_BOSSES.find(function (boss) {
         var event = merchantSnowTicked(boss) && merchantSnowEvent(boss);
-        return event && (MERCHANT_SNOW_CALM[boss] || MERCHANT_SNOW_PILE[boss] || event.target && event.target !== character.name);
+        return event && !(now() < merchantSnowBlocked[boss]) && (MERCHANT_SNOW_CALM[boss] || MERCHANT_SNOW_PILE[boss] || event.target && event.target !== character.name);
     }) || null;
 }
 
@@ -343,7 +345,10 @@ async function merchantBossLoot() {
     }
 }
 
-/** Goes to the boss and throws for up to 45 seconds, then lets the courier and the server hops have their turn before he goes on. */
+/**
+ * Goes to the boss and throws for up to 45 seconds, then lets the courier and the server hops have their turn before he goes on. No way leads to the island of the Ice Golem
+ * and the event teleport takes no Merchants, so he throws from the shore north of it, out of reach of the frostballs (480). A boss he finds no way to is left alone for 15 minutes.
+ */
 async function runMerchantSnowFight() {
     var owner = merchantOperationOwner(), state = merchantSnowFight, boss = merchantSnowBoss(), calm = MERCHANT_SNOW_CALM[boss], failed = 0, readyAt = now();
     async function leave(reason, wait) {
@@ -368,10 +373,19 @@ async function runMerchantSnowFight() {
         if (!event || character.rip || mrt.forceCourier || courierTripNeeded() || merchantTotalItemQuantity("snowball") < 1) break;
         if (character.hp < character.max_hp * 0.5) return leave("Too much damage near " + name + ": going home.", 60000);
         if (!target) {
-            if (++state.misses > 4) return leave(null, 60000);
+            if (++state.misses > 4) {
+                if (MERCHANT_SNOW_SHORE[boss]) merchantSnowBlocked[boss] = now() + 900000;
+                return leave(null, 60000);
+            }
             state.pileUntil = now() + 5000;
             setMerchantStep("Going to " + name + " with snowballs");
-            await merchantGo({ map: event.map, x: event.x, y: event.y }, { stopInReach: true, arrivalCheck: function () { state.pileUntil = now() + 1500; return !merchantSnowEvent(boss) || !!inReach(wanted + 40); } });
+            var spot = { map: event.map, x: event.x, y: event.y - (MERCHANT_SNOW_SHORE[boss] || 0) };
+            try { await merchantGo(spot, { stopInReach: true, arrivalCheck: function () { state.pileUntil = now() + 1500; return !merchantSnowEvent(boss) || !!inReach(wanted + 40); } }); }
+            catch (error) {
+                if (error && error.merchantInterrupted) throw error;
+                merchantSnowBlocked[boss] = now() + 900000;
+                return leave("No way to " + name + ": " + errMsg(error), 0);
+            }
             readyAt = now();
             continue;
         }
