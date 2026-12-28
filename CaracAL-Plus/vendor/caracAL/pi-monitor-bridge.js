@@ -3799,7 +3799,7 @@
         & .clive-lg-gap { width: 12px; }
         & .clive-modal .clive-tab { white-space: nowrap; }
         & .clive-lg-strip { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 6px 10px; border-left: 3px solid var(--clive-accent); background: rgba(0, 0, 0, .3); font-size: 12px; font-variant-numeric: tabular-nums; }
-        & .clive-lg-list { flex: 1; min-height: 160px; overflow: auto; border: 1px solid var(--clive-border-dim); border-radius: var(--clive-radius, 6px); background: rgba(0, 0, 0, .3); scrollbar-width: thin; scrollbar-gutter: stable; }
+        & .clive-lg-list { flex: 1; min-height: 160px; overflow: hidden auto; border: 1px solid var(--clive-border-dim); border-radius: var(--clive-radius, 6px); background: rgba(0, 0, 0, .3); scrollbar-width: thin; scrollbar-gutter: stable; }
         & .clive-lg-row {
           display: grid; grid-template-columns: 62px minmax(70px, 110px) minmax(80px, 130px) 24px minmax(0, 1fr) 96px 60px; gap: 8px; align-items: center; width: 100%; box-sizing: border-box; min-height: 28px; padding: 2px 8px;
           border: 0; border-bottom: 1px solid rgba(255, 255, 255, .06); background: none; color: var(--clive-text); font: inherit; font-size: 12px; text-align: left;
@@ -11555,9 +11555,17 @@
     if (rows.length > shown.reduce((count, row) => count + (row.batch?.length || 1), 0)) {
       const more = operationsMake("button", "clive-range-btn clive-lg-more", `Show ${LEDGER_PAGE} more`);
       more.type = "button";
-      more.addEventListener("click", () => { ledgerUi.shown += LEDGER_PAGE; ledgerFill(list, strip); });
+      more.addEventListener("click", () => ledgerMore(list, strip));
       list.append(more);
     }
+  }
+
+  /** Lists the next lines and stays at the place that is being read. */
+  function ledgerMore(list, strip) {
+    const top = list.scrollTop;
+    ledgerUi.shown += LEDGER_PAGE;
+    ledgerFill(list, strip);
+    list.scrollTop = top;
   }
 
   function ledgerTransactions(body, ledger) {
@@ -11596,6 +11604,7 @@
     balance.title = "Gold of the whole account, as it was last noted before that moment";
     heads.append(head("Time", "time"), operationsMake("span", "", "Character"), operationsMake("span", "", "Category"), operationsMake("span"), operationsMake("span", "", "Item / details"), head("Amount", "gold"), balance);
     list.addEventListener("click", (event) => { const batch = event.target.closest("[data-batch]")?.dataset.batch; if (!batch) return; if (!ledgerUi.open.delete(batch)) ledgerUi.open.add(batch); again(); });
+    list.addEventListener("scroll", () => { if (list.scrollTop + list.clientHeight > list.scrollHeight - 200 && list.querySelector(".clive-lg-more")) ledgerMore(list, strip); });
     ledgerFill(list, strip);
     const card = operationsMake("div", "clive-lg-card clive-lg-filter"), table = operationsMake("div", "clive-lg-tablebox");
     card.append(chips, tools);
