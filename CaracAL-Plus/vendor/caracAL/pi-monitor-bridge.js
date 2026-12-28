@@ -203,7 +203,7 @@
     if (crest) parts.push(poly([[-40, -4.6], [1.6, -6.4], [-8, 34.6], [left + 3, 34.6]], `fill="url(#${id}-p)"`), poly([[-42, -5.6], [-38, -5.8], [left + 5.5, 35.6], [left + 1.5, 35.6]], `fill="var(--unit)"`));
     if (blade) parts.push(poly([[5.2, top(3) + 1], [8.2, top(3) + .9], [5, bottom(0) - 1], [2, bottom(0) - 1]], `fill="var(--unit)"`));
     if (glass) parts.push(`<rect x="-5" y="${n(top(0) + 1)}" width="3" height="${n(bottom(0) - top(0) - 1)}" rx="1.5" fill="${selected ? "var(--clive-accent)" : "var(--unit)"}" class="pb-spine"/>`);
-    const chip = selected && (cells || gilded || blade), hpEnd = wide - 6 - (chip && !blade ? 98 : 0), mpStop = mpEnd - 3 - (chip && !blade ? 74 : 0);
+    const hpEnd = wide - 6, mpStop = mpEnd - 3;
     bar("h", hp, 10, start, hpEnd, (x) => top(x) + 1.3, (x) => seam(x) - .3, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
     bar("m", mp, cells ? 5 : gilded ? 7 : glass ? 1 : 5, start - (blade ? 2 : 1), mpStop, (x) => seam(x) + .6, (x) => bottom(x) - 1.3, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
     if (gilded) parts.push(`<g transform="translate(7 ${n((top(0) + bottom(0)) / 2 + .5)}) scale(.86)"><path d="M0-15 15 0 0 15-15 0Z" fill="#07090b"/><path d="M0-13 13 0 0 13-13 0Z" fill="url(#${id}-g)"/><path d="M0-10 10 0 0 10-10 0Z" fill="#1a1512"/><path d="M0-10 10 0 0 10-10 0Z" fill="var(--unit)" opacity=".42"/><path d="${PARTY_BAR_SIGNS[role] || PARTY_BAR_SIGNS.warrior}" fill="#ffe6a8" fill-rule="evenodd" transform="scale(.82)"/></g>`);
@@ -211,9 +211,13 @@
     parts.push(`<text class="pb-level" x="${mpEnd + 9}" y="29"><tspan class="pb-lv">Lv.${level}</tspan><tspan dx="4">${(xp * 100).toFixed(1)}%</tspan></text>`);
     if (!cells && !gilded) parts.push(`<rect x="${mpEnd + 7}" y="30.6" width="64" height="1.3" fill="#fff" opacity=".2"/><rect x="${mpEnd + 7}" y="30.6" width="${n(64 * clamp(xp))}" height="1.3" fill="var(--pb-xp, #ffc83d)"/>`);
     if (selected) {
-      const slope = `transform="rotate(-1.4 ${wide - 12} 15)"`;
-      if (blade) parts.push(poly([[wide - 103, top(wide - 103) + 2.4], [wide - 7, top(wide - 7) + 2.4], [wide - 14, seam(wide) - 2], [wide - 108, seam(wide - 108) - 2]], `fill="#0a0c0fb8"`), poly([[mpEnd - 74, seam(mpEnd - 74) + 2.4], [mpEnd - 1, seam(mpEnd) + 2.4], [mpEnd - 5, bottom(mpEnd) - 2.4], [mpEnd - 78, bottom(mpEnd - 78) - 2.4]], `fill="#0a0c0fa8"`));
-      parts.push(text(wide - 12, 15, hpText, 13, `class="pb-num" text-anchor="end" ${slope}`), text(mpEnd - 7, 30.2, mpText, 12, `class="pb-num" text-anchor="end"`));
+      /** The numbers on a dark label in the middle that lets the bar shine through: at its end it would look like missing health. */
+      const label = (middle, value, size, high, deep) => {
+        const half = String(value).length * size * 0.28 + 4, y = (high(middle) + deep(middle)) / 2, tilt = Math.atan2(high(middle + half) - high(middle - half) + deep(middle + half) - deep(middle - half), 4 * half) * 180 / Math.PI;
+        parts.push(poly(piece(middle - half, middle + half, high, deep, 0), `fill="#0a0c0f" opacity=".56"`), text(lean(middle, y, deep(middle)), y + size * 0.36, value, size, `class="pb-num" text-anchor="middle" transform="rotate(${n(tilt)} ${n(middle)} ${n(y)})"`));
+      };
+      label((start + hpEnd) / 2, hpText, 12.5, (x) => top(x) + 1.3, (x) => seam(x) - .3);
+      label((start + mpStop) / 2, mpText, 11, (x) => seam(x) + .6, (x) => bottom(x) - 1.3);
     }
     const stops = (list) => list.map(([at, tone]) => `<stop offset="${at}" style="stop-color:${tone}"/>`).join("");
     const across = (name, to, list) => `<linearGradient id="${id}-${name}" gradientUnits="userSpaceOnUse" x1="${start}" x2="${to}" y1="0" y2="0">${stops(list)}</linearGradient>`;
