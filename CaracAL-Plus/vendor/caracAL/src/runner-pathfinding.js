@@ -12,7 +12,7 @@ function createPathGuard() {
     if (account?.bank_b || character.map === "bank_b") unlocked.bank_b = true;
     if (account?.bank_u || character.map === "bank_u") unlocked.bank_u = true;
   }
-  const stats = globalThis.__caracalPathStats ||= { firstAt: Date.now(), plans: 0, rejected: 0, lost: 0, stalls: 0, fallbacks: 0, recovered: 0 };
+  const stats = globalThis.__caracalPathStats ||= { plans: 0, rejected: 0, lost: 0, stalls: 0, fallbacks: 0, recovered: 0 };
   const travelTimes = globalThis.__caracalTravelTimes ||= { town: [], door: [] };
   let crossing = null, trip = null, paced = 0;
   /** Times each Town cast and door from the order until the character can walk again. Transporters are not doors and are left out. */
@@ -177,6 +177,7 @@ function createPathGuard() {
       observe(now);
       if (!active) since = now;
       active = true;
+      stats.firstAt ||= now;
       stats.plans++;
       return failures < 2;
     },
