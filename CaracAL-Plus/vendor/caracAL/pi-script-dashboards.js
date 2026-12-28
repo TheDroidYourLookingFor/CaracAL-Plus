@@ -4844,7 +4844,19 @@
       else statusNode(panel, acknowledgement.message || (acknowledgement.ok ? "Runtime action accepted." : "Runtime action was rejected."), !acknowledgement.ok);
     } catch (error) { statusNode(panel, error.message || "Could not send the Trio Runtime action.", true); }
   }
+  /** The bag CaracAL+ itself read from the game client, or what the Merchant asked for when that is newer. */
+  function trioInventorySnapshot(name) {
+    const asked = entry(name + ".MerchantTrioUI.inventoryResponse")?.value, board = publisherEntry(name, "Dashboard.v2")?.value;
+    const own = isObject(board?.inventory) ? { ...board.inventory, updatedAt: board.updatedAt, gold: board.economy?.gold ?? null } : null;
+    return isObject(asked) && Array.isArray(asked.items) && !(own && timestamp(own.updatedAt) >= timestamp(asked.updatedAt)) ? asked : own;
+  }
   async function sendTrioInventoryControl(panel, action, name = "") {
+    activeSnapshot = await readSnapshot();
+    const names = action === "syncAll" ? activeTrioTeam().map((member) => member.name) : [name];
+    if (names.every((one) => Date.now() - timestamp(trioInventorySnapshot(one)?.updatedAt || 0) < 20000)) {
+      renderActive(panel);
+      return void statusNode(panel, "CaracAL+ reads the bags from the game every ten seconds.");
+    }
     const request = { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), action, name, source: "CaracAL+", requestedAt: Date.now() };
     try {
       await writeEntries({ [TRIO_INVENTORY_CONTROL_KEY]: request });
@@ -5294,12 +5306,7 @@
     grid.style.minWidth = (cardWidth * 3 + 20) + "px";
     grid.style.zoom = String(trioInventoryScale);
     activeTrioTeam().forEach((member) => {
-      const responseEntry = entry(member.name + ".MerchantTrioUI.inventoryResponse");
-      const legacy = isObject(responseEntry?.value) ? responseEntry.value : null;
-      const dashboardEntry = publisherEntry(member.name, "Dashboard.v2");
-      const dashboard = isObject(dashboardEntry?.value) ? dashboardEntry.value : null;
-      const snapshot = legacy && Array.isArray(legacy.items) ? legacy :
-        (isObject(dashboard?.inventory) ? dashboard.inventory : null);
+      const snapshot = trioInventorySnapshot(member.name);
       const items = Array.isArray(snapshot?.items) ? snapshot.items : Array.isArray(snapshot?.slots) ? snapshot.slots : [];
       const size = Math.max(0, Number(snapshot?.size || snapshot?.capacity) || items.length);
       const used = items.filter(Boolean).length;

@@ -66,8 +66,8 @@ const html_spoof = `<!DOCTYPE html>
 </html>`;
 
 function make_context(upper = null, storage_mode = "caracal-native", signal) {
-  const result = new JSDOM(html_spoof, { url: "https://adventure.land/" })
-    .window;
+  const dom = new JSDOM(html_spoof, { url: "https://adventure.land/" }).window;
+  const result = require("./plain-window").plainWindow(dom) || dom;
   result.globalThis = result;
   result.fetch = fetch;
   result.$ = result.jQuery = node_query(result);
@@ -84,7 +84,7 @@ function make_context(upper = null, storage_mode = "caracal-native", signal) {
     });
     result._sessionStorage = ipc_storage.make_IPC_storage("ss", { signal });
   }
-  vm.createContext(result);
+  if (!vm.isContext(result)) vm.createContext(result);
 
   result.eval = function (arg) {
     return vm.runInContext(arg, result);
