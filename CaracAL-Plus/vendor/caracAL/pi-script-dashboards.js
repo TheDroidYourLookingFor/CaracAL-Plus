@@ -2898,11 +2898,11 @@
     const known = new Set((Array.isArray(jobs) ? jobs : []).map((job) => job.id));
     for (const [id, answer] of Object.entries(done)) if (!known.has(id)) list.push({ state: answer.ok ? "done" : unsure.test(answer.message) ? "review" : "stopped", title: "Earlier order", facts: [], reason: answer.message, at: answer.at });
     if (goal?.id) {
-      const stopped = goal.finishedAt && goal.done < goal.count;
+      const stopped = goal.finishedAt && goal.done < goal.count && !/^(\d|Made)/.test(goal.message || "");
       list.push({ state: goal.finishedAt ? stopped ? "stopped" : "done" : goal.done || goal.lost ? "partial" : "working", name: goal.name, level: goal.level, title: `Manual upgrade · ${marketLabel({ name: goal.name, level: goal.level })} × ${formatNumber(goal.count)}`,
         facts: [`${formatNumber(goal.done)} of ${formatNumber(goal.count)} made, ${formatNumber(goal.lost)} lost`, `Spent ${formatNumber(goal.spent)}${goal.maxGold ? " of " + formatNumber(goal.maxGold) : ""}`], reason: goal.finishedAt ? goal.message : goal.step, at: goal.finishedAt || goal.updatedAt || goal.startedAt });
     }
-    if (craft?.id) list.push({ state: craft.finishedAt ? /^(Stopped|Gave up)/.test(craft.message || "") ? "stopped" : "done" : "working", name: craft.items?.[0]?.name, title: `Leo's workshop · ${(craft.items || []).map((item) => `${formatNumber(item.done)}/${formatNumber(item.count)} ${marketLabel({ name: item.name })}`).slice(0, 4).join(", ")}`,
+    if (craft?.id) list.push({ state: craft.finishedAt ? /^(Stopped|Gave up)/.test(craft.message || "") ? "stopped" : "done" : "working", name: craft.items?.[0]?.name, title: `Leo's workshop · ${(craft.items || []).map((item) => `${formatNumber(item.done)}${item.count ? "/" + formatNumber(item.count) : ""} ${marketLabel({ name: item.name })}`).slice(0, 4).join(", ")}`,
       facts: [`Spent ${formatNumber(craft.spent)}${craft.maxGold ? " of " + formatNumber(craft.maxGold) : ""}`], reason: craft.finishedAt ? craft.message : craft.step, at: craft.finishedAt || craft.updatedAt || craft.startedAt });
     for (const attempt of safety?.review || []) list.push({ state: "review", name: attempt.item, level: attempt.level, title: `${attempt.kind === "compound" ? "Compound" : "Upgrade"} without an answer · ${marketLabel({ name: attempt.item, level: attempt.level })}`, facts: [], reason: "Nobody knows how this one ended. Compare his bag with what you expect.", at: attempt.at });
     const order = Object.keys(ORDER_STATES);
