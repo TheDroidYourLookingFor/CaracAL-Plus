@@ -88,11 +88,6 @@ async function merchantRefreshBank(category, operationOwner) {
 
 function bankItemStorageBlocked() { return now() < bankSpaceState.retryAt; }
 
-/** The normal and High scrolls he works with stay in the bag while there is room, instead of going to the bank and back for every batch. */
-function merchantCarriesScroll(item, forCourierSpace) {
-    return !forCourierSpace && /^c?scroll[01]$/.test(item.name) && freeSlots() > MERCHANT_CONFIG.overflow.targetFreeSlots;
-}
-
 /** The scrolls that go into the bank. With `everything`, as when the user sends him there, he keeps none. */
 function merchantBankScrollPlan(forCourierSpace, everything) {
     if ((typeof safeCraftState !== "undefined" && safeCraftState && safeCraftState.pending) ||
@@ -118,7 +113,7 @@ function merchantBankScrollPlan(forCourierSpace, everything) {
         var item = character.items[i];
         if (!item || !G.items || !G.items[item.name]) continue;
         var type = String(G.items[item.name].type || "").toLowerCase();
-        if (type !== "uscroll" && type !== "cscroll" || !everything && merchantCarriesScroll(item, forCourierSpace)) continue;
+        if (type !== "uscroll" && type !== "cscroll") continue;
         var stackSize = Math.max(1, Math.floor(Number(item.q) || 1));
         var keep = Number(needed[item.name]) || 0;
         if ((Number(remaining[item.name]) || 0) - stackSize >= keep) {
@@ -362,12 +357,12 @@ function hasBankableItems(forCourierSpace) { return merchantBankableStacks(forCo
 var MERCHANT_BANK_TRIP_STACKS = 4;
 var MERCHANT_BANK_TRIP_WAIT_MS = 10 * 60 * 1000;
 
-/** A walk to the bank is for four stacks or for half of what he carries in gold. Less waits for the next visit, ten minutes at most. */
-function merchantBankTripWorth(stacks) {
+/** A walk to the bank is for four stacks or for half of what he carries in gold. Less waits for the next visit, ten minutes at most, scrolls that no work in his bag needs one minute. */
+function merchantBankTripWorth(stacks, scrolls) {
     var carried = merchantCarryGold(), excess = character.gold - carried;
     if (!stacks && excess <= 0) { mrt.bankWaitingSince = 0; return false; }
     if (!mrt.bankWaitingSince) mrt.bankWaitingSince = now();
-    return stacks >= MERCHANT_BANK_TRIP_STACKS || excess >= carried / 2 || now() - mrt.bankWaitingSince >= MERCHANT_BANK_TRIP_WAIT_MS;
+    return stacks >= MERCHANT_BANK_TRIP_STACKS || excess >= carried / 2 || now() - mrt.bankWaitingSince >= (scrolls ? 60000 : MERCHANT_BANK_TRIP_WAIT_MS);
 }
 
 function hasProtectedPolicyItemsToBank() {
@@ -389,8 +384,8 @@ function needsBank() {
 
     var stacks = bankItemStorageBlocked() ? 0 : merchantBankableStacks(false);
     if (stacks && freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots) return true;
-    var asked = stacks && (merchantSurplusScrollsNeedStorage() || character.items.some(merchantWaitingMaterial) || merchantExplicitBankPolicyItemsNeedStorage());
-    return merchantBankTripWorth(asked ? stacks : 0);
+    var scrolls = stacks > 0 && merchantSurplusScrollsNeedStorage(), asked = stacks && (scrolls || character.items.some(merchantWaitingMaterial) || merchantExplicitBankPolicyItemsNeedStorage());
+    return merchantBankTripWorth(asked ? stacks : 0, scrolls);
 }
 
 async function doBank(forCourierSpace) {
