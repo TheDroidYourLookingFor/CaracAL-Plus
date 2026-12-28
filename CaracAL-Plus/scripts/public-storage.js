@@ -33,7 +33,7 @@ const dictionary = project => value => {
 const position = object(fields("id type map instance x y z updatedAt"));
 const source = object(fields("character module area"));
 const server = object(fields("region id name key"));
-const item = object({ ...fields("name skin slot level quantity q p price stat_type stat title locked bound achievement"),
+const item = object({ ...fields("name skin slot level quantity q p property price stat_type stat title locked bound achievement"),
   metadata: object(fields("stat_type stat title achievement v expires")) });
 const equipment = object(Object.fromEntries("helmet chest pants shoes gloves mainhand offhand amulet ring1 ring2 belt earring1 earring2 cape orb elixir".split(" ").map(slot => [slot, item])));
 const state = object({

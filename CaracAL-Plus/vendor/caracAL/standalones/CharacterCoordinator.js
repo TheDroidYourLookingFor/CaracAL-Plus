@@ -138,6 +138,9 @@ const { latencyRows, recordLatency, disconnectLatency } = require("../src/charac
 const spectatorFeed = require("./spectator-feed")();
 const goldLedger = require("../src/GoldLedger").createGoldLedger(path.join(PI_PROJECT_ROOT, "runtime", "gold-ledger.json"));
 process.on("exit", () => { try { goldLedger.save(); } catch (_) { } });
+const telemetryStore = require("../src/telemetry-store")(path.join(PI_PROJECT_ROOT, "runtime", "telemetry", "totals.json"));
+const telemetryShadow = require("../src/telemetry-shadow")();
+process.on("exit", () => { try { telemetryStore.save(); } catch (_) { } });
 let pi_monitor_server_latency_store = null;
 let pi_monitor_server_latency_write = Promise.resolve();
 let account_code_sync_in_progress = null;
@@ -2021,6 +2024,10 @@ function install_monitor_wrapper(
       return res.json({ characters: latencyRows(latencyReports),
         network: pi_auth.authenticated(req) ? network_snapshot(spectatorFeed) : undefined });
     }
+    if (req.query.telemetry === "1") {
+      res.setHeader("Cache-Control", "no-store");
+      return pi_auth.authenticated(req) || /^(::ffff:)?127\.0\.0\.1$/.test(req.socket.remoteAddress || "") && !req.headers["x-forwarded-for"] ? res.json({ status: telemetryStore.status(), compared: telemetryShadow.results }) : res.status(401).json({ error: "Sign in first" });
+    }
     if (req.query.timers === "1") {
       res.setHeader("Cache-Control", "no-store");
       return res.json({ realms: timerSnapshot(bossReports) });
@@ -3201,6 +3208,7 @@ function read_trio_map_details(map_id) {
               if (m.latency) recordLatency(latencyReports, char_name, m.latency);
               spectatorFeed.publish(char_name, m.frame);
               if (m.gear) spectatorFeed.wear(char_name, m.gear);
+              if (m.totals) telemetryStore.add(char_name, m.totals);
             }
           }
           break;
@@ -4168,6 +4176,12 @@ function read_trio_map_details(map_id) {
       activity_watch.follow(name);
     }
   }, 2000).unref();
+  setInterval(() => {
+    for (const name of Object.keys(character_manage)) {
+      if (!character_manage[name]?.connected) continue;
+      try { telemetryShadow.compare(name, telemetryStore.get(name), JSON.parse(localStorage.get(name + ".CaracAL.Metrics.v2") || "null")); } catch (_) { }
+    }
+  }, 60000).unref();
   setInterval(() => run_wolf_tick(), 10000).unref();
   setInterval(() => storage_alts.tick().catch((error) => console.error("Storage trip failed", error)), 2000).unref();
 

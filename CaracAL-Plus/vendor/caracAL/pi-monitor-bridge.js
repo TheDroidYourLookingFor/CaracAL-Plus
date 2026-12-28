@@ -6498,7 +6498,7 @@
     operationsEquipmentSlots(snapshot?.equipment).forEach((entry) => {
       const item = entry.item;
       const slot = operationsMake("div", `caracal-equipment-slot${item ? "" : " empty"}`);
-      const label = item ? operationsCatalogLabel(item.name, item.name) : "Empty";
+      const label = item ? itemFullName(item, operationsCatalogLabel(item.name, item.name)) : "Empty";
       const suffix = item?.level ? ` +${item.level}` : "";
       slot.title = `${entry.label}: ${label}${suffix}`;
       slot.setAttribute("aria-label", `${entry.label}: ${item ? `${label}${suffix}` : "Empty"}`);
@@ -6582,7 +6582,7 @@
       return slot;
     }
     const definition = operationsCatalogDefinition(item.name);
-    const label = operationsCatalogLabel(item.name, item.name);
+    const label = itemFullName(item, operationsCatalogLabel(item.name, item.name));
     const suffix = `${item.level ? ` +${item.level}` : ""}${item.q > 1 ? ` ×${item.q}` : ""}`;
     const fullLabel = `${label}${suffix}`;
     slot.title = fullLabel;
@@ -9884,11 +9884,22 @@
     positionLiveItemTip(tip, evt);
   }
 
+  /** Id of an item's title, such as "shiny", however the record it comes from names it. */
+  function itemTitleId(item) {
+    return [item?.property, item?.p, item?.metadata?.p].find((id) => typeof id === "string" && id) || "";
+  }
+
+  /** Name of an item with its title in front, as in the game: "Shiny Wanderer's Shoes". */
+  function itemFullName(item, name = window.G?.items?.[item?.name]?.name || item?.name || "") {
+    const id = itemTitleId(item), title = id && id !== "cavefound" ? window.G?.titles?.[id]?.title || id[0].toUpperCase() + id.slice(1) : "";
+    return title ? title + " " + name : name;
+  }
+
   function liveItemCard(item, owner, setSection) {
     const def = window.G?.items?.[item.name] || {};
     const lvl = opsParseNum(item.level ?? item.upgradeLevel, 0);
     const tip = operationsMake("div", "clive-tooltip");
-    tip.appendChild(operationsMake("div", "clive-tooltip-title", (def.name || item.name) + (lvl > 0 ? ` +${lvl}` : "")));
+    tip.appendChild(operationsMake("div", "clive-tooltip-title", itemFullName(item) + (lvl > 0 ? ` +${lvl}` : "")));
     const statLabels = [
       ["attack", "Attack", "#f87171"], ["dex", "Dexterity", "#4ade80"],
       ["str", "Strength", "#fb923c"], ["int", "Intelligence", "#60a5fa"],
@@ -9916,7 +9927,7 @@
     const percentages = new Set(["gold","luck","xp","lifesteal","manasteal","evasion","avoidance","miss",
       "reflection","dreturn","crit","critdamage","mp_reduction","output","incdmgamp","stun","explosion","blast","breaks"]);
     const actual = { ...item, level: lvl, stat_type: item.stat_type ?? item.metadata?.stat_type,
-      p: item.p ?? item.metadata?.p };
+      p: itemTitleId(item) || undefined };
     const self = opsSpectatorFrames.get(owner?.name)?.self;
     let props;
     if (window.G?.items?.[item.name] && typeof window.calculate_item_properties === "function") {
@@ -9996,7 +10007,7 @@
     const stored = operationsBankItems(tabs).filter(copy => copy.name === item.name);
     const panel = operationsMake("dialog", "clive-item-guide");
     const header = operationsMake("div", "clive-guide-header");
-    const name = def?.name || item.name;
+    const name = itemFullName(item);
     panel.setAttribute("aria-label", name + " versions");
     const close = operationsMake("button", "", "Close");
     close.type = "button";
@@ -10023,7 +10034,7 @@
     for (const [level, copies] of byLevel) {
       const variants = new Map();
       for (const copy of copies) {
-        const key = JSON.stringify([copy.stat_type ?? copy.metadata?.stat_type, copy.p ?? copy.metadata?.p]);
+        const key = JSON.stringify([copy.stat_type ?? copy.metadata?.stat_type, itemTitleId(copy)]);
         if (!variants.has(key)) variants.set(key, []);
         variants.get(key).push(copy);
       }
@@ -10067,9 +10078,8 @@
     const qty = opsParseNum(item.q ?? item.quantity, 0);
     if (lvl > 0) cell.appendChild(operationsMake("span", "clive-slot-lvl", lvl === 5 ? "V" : lvl === 10 ? "X" : String(lvl)));
     if (qty > 1) cell.appendChild(operationsMake("span", "clive-slot-qty", qty >= 1000 ? `${(qty / 1000).toFixed(1)}k` : String(qty)));
-    const parts = [item.name + (lvl > 0 ? ` +${lvl}` : "")];
+    const parts = [itemFullName(item) + (lvl > 0 ? ` +${lvl}` : "")];
     if (qty > 1) parts.push(`x${qty}`);
-    if (item.p) parts.push(`[${item.p}]`);
     cell.setAttribute("aria-label", parts.join(" "));
     cell.addEventListener("mouseenter", (e) => opsLiveShowTooltip(item, e, cell._owner));
     cell.addEventListener("mousemove", (e) => {
@@ -16213,7 +16223,7 @@
       mainBody.dataset.signature = JSON.stringify([q, kind, bags, operationsViewOnly, selected?.name, selected?.equipment, bankUsed, bankCap, bankTabs.map((tab) => [tab.name, tab.slots])]);
       const previousBank = keepRight && sameTab && oldRight.querySelector(".clive-tab-body");
       const redraw = previousBank?.dataset?.signature !== mainBody.dataset.signature;
-      const matches = (item) => item?.name && ofKind(item) && (!q || item.name.toLowerCase().includes(q) || operationsCatalogLabel(item.name, item.name).toLowerCase().includes(q));
+      const matches = (item) => item?.name && ofKind(item) && (!q || item.name.toLowerCase().includes(q) || itemFullName(item, operationsCatalogLabel(item.name, item.name)).toLowerCase().includes(q));
       if (redraw && kind !== "alts") bankTabs.forEach((tab) => {
         const some = q || kind !== "all", filtered = some ? (tab.items || []).filter(matches) : (tab.slots || []);
         if (some && !filtered.length) return;

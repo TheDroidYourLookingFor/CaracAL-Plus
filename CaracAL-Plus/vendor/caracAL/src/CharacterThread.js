@@ -1474,6 +1474,8 @@ async function make_game(proc_args, reusedVisit = false) {
     const gearChange = require("./live-gear").gearWatch();
     const { goldEvent } = require("./GoldLedger");
     const chestsSeen = require("./chest-watch")();
+    const telemetry = require("./telemetry-capture")(game_context);
+    let telemetryAt = 0;
     const spectatorEvents = [];
     const rollingDps = createRollingDps();
     const healHits = [];
@@ -1499,6 +1501,9 @@ async function make_game(proc_args, reusedVisit = false) {
       spectatorSocketBound = true;
       game_context.socket.on("disconnect", latency.reset);
       game_context.socket.on("drop", (data) => chestsSeen.drop(data));
+      for (const [kind, count] of [["hit", telemetry.hit], ["kill_credit", telemetry.kill], ["chest_opened", telemetry.chest]]) {
+        game_context.socket.on(kind, (data) => { try { count(data); } catch (_) {} });
+      }
       game_context.socket.on("chest_opened", (data) => chestsSeen.opened(data));
       ["game_response", "ui", "chest_opened", "game_log"].forEach((kind) => game_context.socket.on(kind, (data) => {
         try {
@@ -1621,10 +1626,13 @@ async function make_game(proc_args, reusedVisit = false) {
           if (ents.length >= 140) break;
         }
         const events = spectatorEvents.splice(0, spectatorEvents.length);
+        const totalsDue = Date.now() - telemetryAt >= 1000;
+        if (totalsDue) telemetryAt = Date.now();
         process.send({
           type: "pi_spectator_frame",
           latency: sample,
           gear: gearChange(ch, game_context.G),
+          totals: totalsDue ? telemetry.report() : undefined,
           frame: { at: Date.now(), self, entities: ents, events, chests: chestsSeen.list(self.map) },
         }, () => {});
       } catch (_) {}

@@ -8,7 +8,7 @@ function gearItem(item, slot, G) {
   const { name, skin, q, level, l, b, p, ...metadata } = item;
   const quantity = Number.isFinite(q) ? q : null;
   return { slot, name: String(name), skin: skin || G?.items?.[name]?.skin || null, quantity, q: quantity, level: Number.isFinite(level) ? level : null,
-    locked: l === undefined ? null : Boolean(l), bound: b === undefined ? null : Boolean(b), price: Number.isFinite(p) ? p : null, metadata };
+    locked: l === undefined ? null : Boolean(l), bound: b === undefined ? null : Boolean(b), price: Number.isFinite(p) ? p : null, property: typeof p === "string" ? p : null, metadata };
 }
 
 /** Returns a function that gives the worn items and the bag when they changed since its last call, and nothing otherwise. */
