@@ -12319,7 +12319,7 @@
     return players.map((row) => ({ ...row, value: 100 * row.points ** 0.65 / total })).sort((a, b) => b.value - a.value);
   }
 
-  /** Joins what the own characters see of the boss that most of them fight, and keeps the way there for the graph. A finished fight stays until the next. */
+  /** Joins what the own characters see of the boss that most of them fight, and keeps the way there for the graph. A finished fight stays until the next. A boss that none of them sees is over: the game leaves the points of a dead one on a character for a while. */
   function recordLiveBoss() {
     const now = Date.now(), fights = new Map();
     opsSpectatorFrames.forEach((frame) => {
@@ -12334,7 +12334,7 @@
       }
       fights.set(seen.id, fight);
     });
-    const fight = [...fights.values()].sort((a, b) => b.watchers - a.watchers)[0];
+    const fight = [...fights.values()].filter((row) => row.mob).sort((a, b) => b.watchers - a.watchers)[0];
     if (!fight) return;
     if (fight.id !== liveBoss.id) Object.assign(liveBoss, { id: fight.id, mob: "", players: new Map(), ring: new Map() });
     fight.players.forEach((row, name) => liveBoss.players.set(name, { ...row, points: Math.max(row.points, liveBoss.players.get(name)?.points || 0) }));
