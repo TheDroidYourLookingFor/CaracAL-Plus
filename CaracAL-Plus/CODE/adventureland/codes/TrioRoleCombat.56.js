@@ -410,12 +410,14 @@ function rogueRoam(target) {
     if (smart.moving || travelPromise) cancelSmartTravel();
     if (now() - rogueRoamAt >= 250) {
         rogueRoamAt = now();
-        var spot = null, middleX = (edge[0] + edge[2]) / 2, middleY = (edge[1] + edge[3]) / 2, swingRange = (character.range || 0) - 10;
+        var spot = null, middleX = (edge[0] + edge[2]) / 2, middleY = (edge[1] + edge[3]) / 2, swingRange = Math.max(0, (character.range || 0) - 10), fanRange = Math.max(0, skill.range - 10);
+        swingRange *= swingRange;
+        fanRange *= fanRange;
         for (var x = edge[0] + 15; x < edge[2]; x += 30) for (var y = edge[1] + 15; y < edge[3]; y += 30) {
             var reached = 0, swings = false;
-            for (var i = 0; i < free.length; i++) {
-                var away = Math.hypot(free[i].x - x, free[i].y - y);
-                if (away < skill.range - 10) reached++;
+            for (var i = 0; i < free.length && !(reached > 4 && swings); i++) {
+                var awayX = free[i].x - x, awayY = free[i].y - y, away = awayX * awayX + awayY * awayY;
+                if (away < fanRange) reached++;
                 if (away < swingRange) swings = true;
             }
             var score = Math.min(5, reached) + (swings ? 0.5 : 0) - Math.hypot(character.x - x, character.y - y) / 80 - Math.hypot(middleX - x, middleY - y) / 100;
@@ -426,9 +428,15 @@ function rogueRoam(target) {
             if (moved && moved.catch) moved.catch(function () {});
         }
     }
-    var near = free.filter(function (entity) { return is_in_range(entity, "fanofknives"); }).sort(function (a, b) { return distance(character, a) - distance(character, b); });
-    if (near.length && is_in_range(near[0])) plainStrike(near[0]);
-    else if (near.length > 1) rogueFan(near[0]);
+    var closest = null, closestAway = Infinity, inReach = 0;
+    free.forEach(function (entity) {
+        if (!is_in_range(entity, "fanofknives")) return;
+        var gap = distance(character, entity);
+        inReach++;
+        if (!closest || gap < closestAway) { closest = entity; closestAway = gap; }
+    });
+    if (closest && is_in_range(closest)) plainStrike(closest);
+    else if (inReach > 1) rogueFan(closest);
     return true;
 }
 

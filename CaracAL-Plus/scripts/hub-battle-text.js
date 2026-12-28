@@ -276,7 +276,7 @@ function installBattleText() {
   const DEBUFF_SKILLS = { tangled: "entangle", fingered: "4fingers" };
   const isDebuff = (key) => key !== "penalty_cd" && (DEBUFFS.includes(key) || Boolean(G.conditions && G.conditions[key] && G.conditions[key].debuff));
   const debuffRows = new Map();
-  let debuffTimer = 0;
+  let debuffTimer = 0, wanted = false;
   function dropDebuffRow(entity) {
     const row = debuffRows.get(entity);
     debuffRows.delete(entity);
@@ -316,14 +316,17 @@ function installBattleText() {
       entity.addChild(row.node);
     }
   }
+  /** Asleep views look for nothing; after waking, what is already there gets its icon but no word. */
   function syncDebuffs() {
-    const wanted = enabled && options.icons && options.debuffs;
-    if (wanted && !debuffTimer) debuffTimer = setInterval(() => { try { watchDebuffs(); } catch (_) {} }, 200);
-    if (wanted || !debuffTimer) return;
+    const scan = enabled && options.icons && options.debuffs && !window.__piViewPaused;
+    if (scan && !debuffTimer) debuffTimer = setInterval(() => { try { watchDebuffs(); } catch (_) {} }, 200);
+    if (scan || !debuffTimer) return;
     clearInterval(debuffTimer);
     debuffTimer = 0;
     for (const entity of [...debuffRows.keys()]) dropDebuffRow(entity);
   }
+
+  window.__piBattleActivity = syncDebuffs;
 
   function resolveColor(name) {
     if (!name) return "#e8edf2";
@@ -587,7 +590,8 @@ function installBattleText() {
     classColors = message.data.colors || {};
     focus = String(message.data.focus || "");
     options = readOptions(message.data.options, DEFAULTS);
-    if (!message.data.enabled) {
+    wanted = Boolean(message.data.enabled);
+    if (!wanted) {
       enabled = false;
       syncDebuffs();
       floats.slice().forEach(remove);
@@ -601,6 +605,7 @@ function installBattleText() {
       font = new FontFace(FONT, "url(/fonts/inpin-hongmengti.ttf)");
       document.fonts.add(font);
       try { await font.load(); } catch (_) {}
+      if (!wanted) return;
     }
     if (window.piViewerFiles?.["/js/functions.js"]) window.piText = takeText;
     else if (window.d_text !== battleText) {

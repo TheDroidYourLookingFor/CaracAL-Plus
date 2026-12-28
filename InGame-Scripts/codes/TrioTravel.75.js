@@ -1691,33 +1691,29 @@ function findTrainingDestination(monsterType) {
 
     var locations = [];
 
-    for (var mapName in G.maps) {
-        var map = G.maps[mapName];
-        if (!map || map.ignore || map.instance || map.pvp || map.event) continue;
+    monsterSpawnPacks(monsterType).forEach(function (place) {
+        var map = place.map, pack = place.pack;
+        if (map.ignore || map.instance || map.pvp || map.event || pack.count === 0) return;
 
-        (map.monsters || []).forEach(function (pack) {
-            if (pack.type !== monsterType || pack.count === 0) return;
-
-            if (pack.boundary) {
-                locations.push({
-                    map: mapName,
-                    x: (pack.boundary[0] + pack.boundary[2]) / 2,
-                    y: (pack.boundary[1] + pack.boundary[3]) / 2,
-                    rage: !!pack.rage,
-                    grow: !!pack.grow,
-                    boundary: pack.boundary,
-                    count: pack.count || 0
-                });
-            } else if (pack.position) {
-                locations.push({
-                    map: mapName,
-                    x: pack.position[0],
-                    y: pack.position[1],
-                    count: pack.count || 0
-                });
-            }
-        });
-    }
+        if (pack.boundary) {
+            locations.push({
+                map: place.name,
+                x: (pack.boundary[0] + pack.boundary[2]) / 2,
+                y: (pack.boundary[1] + pack.boundary[3]) / 2,
+                rage: !!pack.rage,
+                grow: !!pack.grow,
+                boundary: pack.boundary,
+                count: pack.count || 0
+            });
+        } else if (pack.position) {
+            locations.push({
+                map: place.name,
+                x: pack.position[0],
+                y: pack.position[1],
+                count: pack.count || 0
+            });
+        }
+    });
 
     var calm = locations.filter(function (place) { return !place.rage; });
     if (calm.length) locations = calm;

@@ -257,19 +257,15 @@ async function prepareCourierCapacity(requiredSlots, forced, unload) {
 
 function courierTripNeeded() {
     if (!MERCHANT_CONFIG.courier.enabled) return false;
+    if (!mrt.forceCourier && now() < mrt.nextCourierAt) return false;
     var warrior = readCourierRequest(MERCHANT_CONFIG.leader);
 
     if (warrior && (warrior.serverRegion !== server.region || warrior.serverId !== server.id)) return false;
     var courierRegion = warrior ? warrior.serverRegion : server.region;
     var courierServerId = warrior ? warrior.serverId : server.id;
 
-    if (mrt.forceCourier) {
-        var available = freshCourierRequests(courierRegion, courierServerId).some(function (r) {
-            return courierServiceableRequest(r);
-        });
-        if (available) return true;
-    }
     var requests = freshCourierRequests(courierRegion, courierServerId);
+    if (mrt.forceCourier && requests.some(function (r) { return courierServiceableRequest(r); })) return true;
     if (now() < mrt.nextCourierAt) return false;
     return requests.some(function (request) {
         return courierActionableRequest(request) && !courierRequestBlocked(request) &&

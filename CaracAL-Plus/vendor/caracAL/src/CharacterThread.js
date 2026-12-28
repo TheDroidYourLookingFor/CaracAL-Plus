@@ -47,7 +47,7 @@ const fetch = (...args) =>
 const monitoring_util = require("../monitoring_util");
 const ipc_storage = require("../ipcStorage");
 const { optimizeRunnerPathfinding } = require("./runner-pathfinding");
-const { computeSmartPlot, warmPathfinder } = require("./al-pathfinder-service");
+const { computeSmartPlot, releaseGameData, warmPathfinder } = require("./al-pathfinder-service");
 
 const LogUtils = require("./LogUtils");
 const { console } = LogUtils;
@@ -1420,6 +1420,7 @@ async function make_game(proc_args, reusedVisit = false) {
           game_context.socket.removeAllListeners();
           game_context.socket.disconnect();
           closeWindow();
+          releaseGameData(game_context.G);
           retiringRunner.G = null;
           game_context.G = null;
           console.info("Ponty cleanup", process.listenerCount("message"), "listeners, RSS MiB", Math.round(process.memoryUsage().rss / 1048576));

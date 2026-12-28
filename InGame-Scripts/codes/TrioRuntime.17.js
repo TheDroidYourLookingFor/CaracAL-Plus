@@ -393,7 +393,8 @@ function mainLoop() {
 
     if (typeof caracalRunSavedDelivery === "function" && !trioCaveUnderway() && caracalRunSavedDelivery()) return;
 
-    if (!mrt.forceCourier && courierTripNeeded() && freeSlots() <= MERCHANT_CONFIG.overflow.triggerAtFreeSlots) {
+    var courierDue = courierTripNeeded();
+    if (!mrt.forceCourier && courierDue && freeSlots() <= MERCHANT_CONFIG.overflow.triggerAtFreeSlots) {
         if (needsInventoryCompounds()) {
             startAction("Inventory compounds", function () { return runFiniteTask(runInventoryCompounds); });
             return;
@@ -408,7 +409,7 @@ function mainLoop() {
         }
     }
 
-    if (courierTripNeeded()) {
+    if (courierDue) {
         startAction("Courier trip", executeCourierTrip);
         return;
     }

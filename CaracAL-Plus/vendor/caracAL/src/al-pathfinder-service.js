@@ -68,7 +68,47 @@ function sameWalls(old, geometry) {
 /** Call when editing coordinates in place without replacing a line array or bumping the geometry version. */
 function invalidateWalls(name) {
   if (wallVersions.has(name)) wallVersions.set(name, null);
-  zones.delete(name);
+  if (zones.has(name)) zones.set(name, null);
+}
+
+/** Generated maps that the game has thrown away leave the planner as well. */
+function retireZones(pf, G) {
+  for (const name of zones.keys()) {
+    if (G.maps[name] && G.geometry[name]) continue;
+    pf.removeMap(name);
+    zones.delete(name);
+  }
+}
+
+/** Generated maps change from visit to visit: the planner must know today's walls before any point on them is judged. False when it cannot. */
+function readyZones(pf, G, ...names) {
+  for (const name of new Set(names)) {
+    if (!name.startsWith("zone_")) continue;
+    const old = zones.get(name);
+    if (old && sameWalls(old, G.geometry[name]) && old.map === G.maps[name]) continue;
+    if (!G.maps[name] || !G.geometry[name]) return false;
+    try {
+      if (!pf.prepareMap(G, name)) return false;
+    } catch (error) {
+      lastPrepareError = error;
+      return false;
+    }
+    zones.set(name, { ...wallVersion(G.geometry[name]), map: G.maps[name] });
+  }
+  return true;
+}
+
+/** Lets go of the game data of a session that ended, unless a newer one is in use already. */
+function releaseGameData(G) {
+  if (!G || preparedG !== G) return false;
+  for (const name of zones.keys()) {
+    try { pathfinderModule?.removeMap?.(name); } catch (_) {}
+  }
+  zones.clear();
+  wallVersions.clear();
+  preparedG = null;
+  lastPrepareError = null;
+  return true;
 }
 
 /** The game adds the walls of its scenery to the maps after they were loaded here: such a map is loaded again. */
@@ -245,6 +285,7 @@ function selectSmartPlot(from, to, options, G, report) {
   const speed = Number(options?.speed) > 0 ? Number(options.speed) : 50;
   const pf = ensurePrepared(G);
   if (!pf) return null;
+  if (zones.size) retireZones(pf, G);
   if (!refreshWalls(pf, G)) return null;
   const maps = options?.routeMaps;
   if (Array.isArray(maps) && validCorridor(maps, from, to, G)) {
@@ -500,6 +541,8 @@ function fastestIndependentPlot(from, to, options, G, speed) {
 }
 
 function computeRoute(from, to, options, G) {
+  const pf = from && to && ensurePrepared(G);
+  if (!pf || !readyZones(pf, G, String(from.map || ""), String(to.map || ""))) return null;
   const [goal, settings] = standableGoal(to, options, G);
   const start = standableStart(from, options, G) || from;
   const plot = planSmartPlot(start, goal, settings, G) || planNearSmartPlot(start, goal, settings, G);
@@ -593,21 +636,6 @@ function planSmartPlot(from, to, options, G) {
     opts.keys = [];
     if (typeof from.in === "string" && from.in) opts.fromInstance = from.in;
     if (typeof to.in === "string" && to.in) opts.toInstance = to.in;
-    if (mapFrom.startsWith("zone_") || mapTo.startsWith("zone_")) {
-      for (const name of zones.keys()) {
-        if (!G.maps[name] || !G.geometry[name]) {
-          pf.removeMap(name);
-          zones.delete(name);
-        }
-      }
-      for (const name of new Set([mapFrom, mapTo])) {
-        if (!name.startsWith("zone_")) continue;
-        const old = zones.get(name);
-        if (old && sameWalls(old, G.geometry[name]) && old.map === G.maps[name]) continue;
-        if (!pf.prepareMap(G, name)) return null;
-        zones.set(name, { ...wallVersion(G.geometry[name]), map: G.maps[name] });
-      }
-    }
     lastPrepareError = null;
     const raw = pf.getPath(mapFrom, xFrom, yFrom, mapTo, xTo, yTo, opts);
     if (raw?.length) return convert(raw);
@@ -655,4 +683,5 @@ module.exports = {
   computeSmartPlot,
   getPathfinderStatus,
   invalidateWalls,
+  releaseGameData,
 };

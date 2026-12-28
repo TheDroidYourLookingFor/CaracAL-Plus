@@ -77,12 +77,18 @@ function rememberVisibleMonsterStats() {
         var xp = Number(entity.xp);
         if (!Number.isFinite(level) || level < 1) level = 1;
 
-        var previous = monsterObservations[entity.mtype] || {};
+        if (!(maxHp > 0) || maxHp === Infinity) maxHp = 0;
+        if (!(attack > 0) || attack === Infinity) attack = 0;
+        if (!(xp > 0) || xp === Infinity) xp = 0;
+
+        var previous = monsterObservations[entity.mtype];
+        if (previous && level <= previous.level && maxHp <= previous.max_hp && attack <= previous.attack && xp <= previous.xp) return;
+        previous = previous || {};
         var observation = {
             level: Math.max(previous.level || 1, level),
-            max_hp: Math.max(previous.max_hp || 0, Number.isFinite(maxHp) ? maxHp : 0),
-            attack: Math.max(previous.attack || 0, Number.isFinite(attack) ? attack : 0),
-            xp: Math.max(previous.xp || 0, Number.isFinite(xp) ? xp : 0),
+            max_hp: Math.max(previous.max_hp || 0, maxHp),
+            attack: Math.max(previous.attack || 0, attack),
+            xp: Math.max(previous.xp || 0, xp),
             updatedAt: now()
         };
 

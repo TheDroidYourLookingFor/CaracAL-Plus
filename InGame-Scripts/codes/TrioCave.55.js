@@ -335,13 +335,23 @@ function caveEngaged() {
     });
 }
 
-var caveNearby = {};
+var CAVE_NEAR_MS = 1500;
+var caveNearby = { nav: null, place: "", turnedAt: 0, known: {}, before: {} };
+
+/** Whether a short way leads from the anchor to a monster. An answer is good for 1.5 seconds on this floor and for this anchor; older ones are dropped by turning over two small tables. */
 function caveSameRoom(anchor, entity) {
-    var known = caveNearby[entity.id];
-    if (known && now() - known.at < 1500) return known.near;
-    var points = findCavePath(character.map, { x: anchor.x, y: anchor.y }, { x: entity.x, y: entity.y }, 380);
-    caveNearby[entity.id] = { at: now(), near: !!points };
-    return !!points;
+    var nav = caveNav[character.map] = caveNav[character.map] || {}, place = (character.in || "") + "|" + (anchor.name || anchor.id), time = now();
+    if (caveNearby.nav !== nav || caveNearby.place !== place) caveNearby = { nav: nav, place: place, turnedAt: time, known: {}, before: {} };
+    else if (time - caveNearby.turnedAt >= CAVE_NEAR_MS) {
+        caveNearby.before = caveNearby.known;
+        caveNearby.known = {};
+        caveNearby.turnedAt = time;
+    }
+    var known = caveNearby.known[entity.id] || caveNearby.before[entity.id];
+    if (known && time - known.at < CAVE_NEAR_MS) return known.near;
+    var near = !!findCavePath(character.map, { x: anchor.x, y: anchor.y }, { x: entity.x, y: entity.y }, 380, true);
+    caveNearby.known[entity.id] = { at: time, near: near };
+    return near;
 }
 
 function pickCaveFocus(engaged) {
@@ -458,9 +468,9 @@ function caveCanStep(nav, map, x, y, toX, toY) {
 
 /**
  * A* over a 16 px grid, tested with the game's own collision check. Returns the corner points, or null.
- * With a limit: null when the way is longer than that.
+ * With a limit: null when the way is longer than that. With onlyReach it answers true in place of the corners, which then need not be worked out.
  */
-function findCavePath(map, from, to, limit) {
+function findCavePath(map, from, to, limit, onlyReach) {
     var nav = caveNav[map] = caveNav[map] || {};
     var base = character.base;
     function free(ax, ay, bx, by) { return can_move({ map: map, x: ax, y: ay, going_x: bx, going_y: by, base: base }); }
@@ -521,7 +531,9 @@ function findCavePath(map, from, to, limit) {
     if (end) points.push({ x: to.x, y: to.y });
     else if (nearest && nearest.left < (limit ? 30 : 90)) end = nearest.node;
     else return null;
-    for (; end; end = end.prev) points.unshift({ x: end.x, y: end.y });
+    if (onlyReach) return true;
+    for (; end; end = end.prev) points.push({ x: end.x, y: end.y });
+    points.reverse();
 
     var corners = [], at = { x: from.x, y: from.y }, index = 0;
     while (index < points.length) {

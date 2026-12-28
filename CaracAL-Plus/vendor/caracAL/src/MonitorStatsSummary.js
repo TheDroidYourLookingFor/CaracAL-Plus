@@ -5,6 +5,7 @@
  * points, not another copy of every character's cumulative item map each minute.
  * All time ranges are computed in ONE pass over the samples (it used to be one
  * full pass per range, which blocked the coordinator for ~10 s per refresh).
+ * Every sample is counted only in the part of time between two starts; the ranges are sums of those parts.
  */
 function* summarySteps(store, sinces) {
   let processed = 0;
@@ -20,20 +21,22 @@ function* summarySteps(store, sinces) {
   let sorted = true;
   for (let i = 1; i < parsed.length; i += 1) if (parsed[i].time < parsed[i - 1].time) { sorted = false; break; }
   if (!sorted) parsed.sort((a, b) => a.time - b.time);
-  const states = starts.map(since => ({ since, sessions: new Set(), totals: { gold: 0, banked: 0, kills: 0, drops: 0, damage: 0,
-    dps: 0, dpsSamples: 0, items: {}, months: {}, observedSince: null, legacyExcluded } }));
+  const edges = [...new Set(starts)].sort((a, b) => a - b);
+  const parts = edges.map(() => ({ sessions: new Set(), gold: 0, banked: 0, kills: 0, drops: 0, damage: 0, dps: 0, dpsSamples: 0, items: {}, months: {}, observedSince: null }));
+  const names = {};
   const previous = new Map();
   const known = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
+  let reached = 0;
   for (const { sample, time } of parsed) {
     if (++processed % 16 === 0) yield;
-    const month = String(sample.at).slice(0, 7);
-    for (const state of states) {
-      state.inRange = time >= state.since;
-      if (state.inRange) {
-        state.sessions.add(sample.sessionKey);
-        if (!state.totals.observedSince) state.totals.observedSince = sample.at;
-        state.monthItems = state.totals.months[month] || (state.totals.months[month] = {});
-      }
+    while (reached < edges.length && time >= edges[reached]) reached += 1;
+    const part = reached ? parts[reached - 1] : null;
+    let monthItems = null;
+    if (part) {
+      part.sessions.add(sample.sessionKey);
+      part.observedSince ||= sample.at;
+      const month = String(sample.at).slice(0, 7);
+      monthItems = part.months[month] || (part.months[month] = {});
     }
     for (const character of sample.characters || []) {
       const rawEpoch = character.startedAt;
@@ -42,59 +45,60 @@ function* summarySteps(store, sinces) {
       if (!Number.isFinite(epoch) || !epoch) continue;
       const key = `${character.name}\u0000${epoch}`;
       const last = previous.get(key);
+      const checkpoint = last || { itemCounts: Object.create(null), damage: Object.create(null) };
       const diff = field => known(character[field]) && known(last?.[field])
         ? character[field] >= last[field] ? character[field] - last[field] : character[field] : 0;
-      const dGold = diff("goldEarned"), dBanked = diff("goldBanked"), dKills = diff("kills");
+      if (part) { part.gold += diff("goldEarned"); part.banked += diff("goldBanked"); part.kills += diff("kills"); }
       const itemCounts = character.itemCounts || {};
-      const itemAmounts = [];
-      for (const [name, value] of Object.entries(itemCounts)) {
-        const current = Math.max(0, Number(value) || 0);
-        const prior = last?.itemCounts?.[name];
-        const before = Math.max(0, Number(prior) || 0);
-        const knownBaseline = last && (prior !== undefined || !last.itemsPartial);
-        itemAmounts.push([name, knownBaseline ? current >= before ? current - before : current : 0]);
+      let entries = 0;
+      for (const name of Object.keys(itemCounts)) {
+        entries += 1;
+        const value = itemCounts[name], prior = checkpoint.itemCounts[name];
+        if (monthItems && monthItems[name] === undefined) monthItems[name] = 0;
+        if (value === prior && last) continue;
+        names[name] = 0;
+        checkpoint.itemCounts[name] = value;
+        if (!part || !last || prior === undefined && last.itemsPartial) continue;
+        const current = Math.max(0, Number(value) || 0), before = Math.max(0, Number(prior) || 0);
+        const amount = current >= before ? current - before : current;
+        if (!amount) continue;
+        part.drops += amount;
+        part.items[name] = (part.items[name] || 0) + amount;
+        monthItems[name] += amount;
       }
-      const damageEntries = Object.entries(character.damage || {});
-      const damageDeltas = damageEntries.map(([name, entry]) => {
-        const current = entry?.damage, before = last?.damage?.[name]?.damage;
-        return [entry, known(current) && known(before) ? current >= before ? current - before : current : 0];
-      });
-      for (const state of states) {
-        const totals = state.totals;
-        if (!state.inRange) {
-          for (const [name] of itemAmounts) if (totals.items[name] === undefined) totals.items[name] = 0;
-          continue;
-        }
-        totals.gold += dGold; totals.banked += dBanked; totals.kills += dKills;
-        for (const [name, amount] of itemAmounts) {
-          totals.drops += amount;
-          totals.items[name] = (totals.items[name] || 0) + amount;
-          state.monthItems[name] = (state.monthItems[name] || 0) + amount;
-        }
-        for (const [entry, delta] of damageDeltas) {
-          if (known(entry?.dps)) { totals.dps += entry.dps; totals.dpsSamples += 1; }
-          totals.damage += delta;
-        }
+      checkpoint.itemsPartial ||= entries >= 60;
+      for (const [name, entry] of Object.entries(character.damage || {})) {
+        const current = entry?.damage, before = checkpoint.damage[name]?.damage;
+        if (part && known(entry?.dps)) { part.dps += entry.dps; part.dpsSamples += 1; }
+        if (!known(current)) continue;
+        if (part && last && known(before)) part.damage += current >= before ? current - before : current;
+        checkpoint.damage[name] = entry;
       }
-      const checkpoint = last || { itemCounts: Object.create(null), damage: Object.create(null) };
-      checkpoint.itemsPartial ||= itemAmounts.length >= 60;
-      for (const [name] of itemAmounts) checkpoint.itemCounts[name] = itemCounts[name];
       for (const field of ["goldEarned", "goldBanked", "kills"]) {
         if (known(character[field])) checkpoint[field] = character[field];
-      }
-      for (const [name, entry] of damageEntries) {
-        if (known(entry?.damage)) checkpoint.damage[name] = entry;
       }
       if (!last) previous.set(key, checkpoint);
     }
   }
-  const samples = allSamples.map(sample => ({ at: sample.at, bankGold: sample.bankGold, accountGold: sample.accountGold }));
-  return states.map(state => {
-    const totals = state.totals;
+  /** The parts from one moment on, added together. */
+  const total = since => {
+    const sessions = new Set(), totals = { gold: 0, banked: 0, kills: 0, drops: 0, damage: 0, dps: 0, dpsSamples: 0, items: { ...names }, months: {}, observedSince: null, legacyExcluded };
+    for (const part of parts.slice(edges.indexOf(since))) {
+      part.sessions.forEach(session => sessions.add(session));
+      totals.observedSince ||= part.observedSince;
+      for (const field of ["gold", "banked", "kills", "drops", "damage", "dps", "dpsSamples"]) totals[field] += part[field];
+      for (const [name, amount] of Object.entries(part.items)) totals.items[name] += amount;
+      for (const [month, items] of Object.entries(part.months)) {
+        const target = totals.months[month] || (totals.months[month] = {});
+        for (const [name, amount] of Object.entries(items)) target[name] = (target[name] || 0) + amount;
+      }
+    }
     totals.avgDps = totals.dpsSamples ? totals.dps / totals.dpsSamples : null;
-    totals.sessionCount = state.sessions.size;
-    return { since: state.since, totals, sampleCount: allSamples.length, samples };
-  });
+    totals.sessionCount = sessions.size;
+    return totals;
+  };
+  const samples = allSamples.map(sample => ({ at: sample.at, bankGold: sample.bankGold, accountGold: sample.accountGold }));
+  return starts.map(since => ({ since, totals: total(since), sampleCount: allSamples.length, samples }));
 }
 
 const EARNINGS_FULL_MS = 48 * 3600000;

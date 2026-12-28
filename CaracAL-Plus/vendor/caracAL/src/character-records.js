@@ -14,8 +14,8 @@ const own = (map, id) => (isObject(map) && Object.hasOwn(map, id) ? map[id] : nu
  * the unread mail and the account's Tracktrix. No script is needed. One that runs may add what it is doing with `caracalNative.describe`.
  */
 module.exports = function characterRecords(game, clock = Date.now) {
-  const { gearItem } = require("./live-gear"), started = clock(), sent = new Map();
-  let due = 0, asked = false, baseline = null, seenAt = null;
+  const { gearItem } = require("./live-gear"), started = clock();
+  let due = 0, asked = false, baseline = null, answer = null, seenAt = null, toldAt = 0, toldFrom = "";
 
   const place = () => ({ region: text(game.server_region), id: text(game.server_identifier), name: text(game.server_name) });
   const spot = (who) => ({ map: text(who.map), x: finite(who.real_x ?? who.x), y: finite(who.real_y ?? who.y) });
@@ -91,12 +91,18 @@ module.exports = function characterRecords(game, clock = Date.now) {
       unavailableReason: "The game client only shows how many mails are unread." };
   }
 
-  /** The account's kill scores and exchanges. The game answers once per start, and only when he carries a Tracktrix. */
+  /**
+   * The account's kill scores and exchanges. The game answers once per start, and only when he carries a Tracktrix. They are worked out
+   * for a new answer, on another server, and again every few minutes.
+   */
   function tracker(me) {
     if (!asked && game.socket?.emit) { asked = true; baseline = game.tracker || null; game.socket.emit("tracker"); }
     const data = game.tracker;
     if (!isObject(data) || data === baseline || !TRACKED.some((field) => field in data)) return {};
-    seenAt = seenAt || clock();
+    const at = clock(), from = [game.server_region, game.server_identifier].join("|");
+    if (data !== answer) { answer = data; seenAt = at; toldAt = 0; }
+    if (toldAt && toldFrom === from && at - toldAt < REPEAT) return {};
+    toldAt = at; toldFrom = from;
     const base = { version: 1, source: me.name, updatedAt: seenAt, trackerObservedAt: seenAt, server: place(), available: true, unavailableReason: null };
     const ids = new Set([data.monsters, data.monsters_diff, data.monsters_home_server, data.max?.monsters].flatMap((map) => (isObject(map) ? Object.keys(map) : [])));
     const monsters = [...ids].sort().map((id) => {
@@ -127,12 +133,7 @@ module.exports = function characterRecords(game, clock = Date.now) {
     const records = { "Dashboard.v2": dashboard(me) };
     if (me.ctype === "merchant") {
       Object.assign(records, { "Stand.v1": stand(me), "Market.v1": market(me), "Mail.v1": mail(me) });
-      for (const [name, record] of Object.entries(tracker(me))) {
-        const print = JSON.stringify(record), before = sent.get(name);
-        if (before && before.print === print && at - before.at < REPEAT) continue;
-        sent.set(name, { print, at });
-        records[name] = record;
-      }
+      Object.assign(records, tracker(me));
     }
     return records;
   }

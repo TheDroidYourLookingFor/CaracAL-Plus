@@ -10114,6 +10114,15 @@
     while (grid.children.length > items.length) grid.lastElementChild.remove();
   }
 
+  const liveBagSlots = (owner) => Array.from({ length: Math.max(42, (owner.inventorySlots || []).length) }, (_, i) => (owner.inventorySlots || [])[i]);
+  /** Brings the worn items and the bag of the Character panel up to date without painting the page again. */
+  function liveGearPatch(body, owner) {
+    liveSlotsPatch(body.querySelector(".clive-slot-grid-4"), opsEquipmentSlots(owner), owner);
+    liveSlotsPatch(body.querySelector(".clive-slot-grid-7"), liveBagSlots(owner), owner);
+    const label = body.querySelector(".clive-inv-label"), text = `Inventory (${owner.inventory || "—"})`;
+    if (label.textContent !== text) label.textContent = text;
+  }
+
   const LIVE_GEAR_SLOTS = ["earring1", "helmet", "earring2", "amulet", "mainhand", "chest", "offhand", "cape", "ring1", "pants", "ring2", "orb", "belt", "shoes", "gloves", "elixir"];
   const LIVE_GEAR_TYPES = { ring: ["ring1", "ring2"], earring: ["earring1", "earring2"], weapon: ["mainhand", "offhand"],
     shield: ["offhand"], source: ["offhand"], quiver: ["offhand"], misc_offhand: ["offhand"], tome: ["offhand"], tool: ["mainhand"] };
@@ -11302,6 +11311,8 @@
       operationsLiveGearTimer = null;
       const dashboard = document.getElementById(OPERATIONS_DASHBOARD_ID);
       if (operationsLayoutMode !== "live" || !dashboard) return;
+      const body = !document.hidden && dashboard.dataset.liveTab === "character" + name && dashboard.querySelector(".clive-tab-body"), box = operationsLastSnapshots.get(name)?.box;
+      if (box?.isConnected && body && body.querySelector(".clive-char-hero")) return liveGearPatch(body, operationsSnapshot(box));
       dashboard.dataset.layoutKey = "";
       renderOperationsDashboard();
     }, wait);
@@ -13104,12 +13115,26 @@
     return snapshots.filter((snap) => !snap.paused || liveClients.has(snap.name) || liveClientsStarting.has(snap.name));
   }
 
-  /** Repeated on every refresh because a frame may still be loading; only the visible one runs it. */
+  const liveFrameSettings = new WeakMap();
+  /** Tells a game frame its settings when they changed, and again after it has loaded. Samples are always shown. */
+  function liveFrameTell(frame, message, always = false) {
+    let known = liveFrameSettings.get(frame);
+    if (!known) {
+      liveFrameSettings.set(frame, known = new Map());
+      frame.addEventListener("load", () => known.clear());
+    }
+    const text = JSON.stringify(message), last = known.get(message.type);
+    if (!always && last && last.text === text && Date.now() - last.at < 30000) return;
+    known.set(message.type, { text, at: Date.now() });
+    try { frame.contentWindow?.postMessage(message, new URL(frame.src).origin); } catch (_) {}
+  }
+
+  /** Only the visible frame runs it. */
   function liveBattleTextSync(frame, active, focus, samples = false) {
     const enabled = active && liveBattleTextOn();
     if (!enabled && frame.dataset.battleText !== "1") return;
     frame.dataset.battleText = enabled ? "1" : "0";
-    frame.contentWindow?.postMessage({ type: "caracal-battle-text", enabled, focus, samples, options: liveUi.text, colors: mooColors }, new URL(frame.src).origin);
+    liveFrameTell(frame, { type: "caracal-battle-text", enabled, focus, samples, options: liveUi.text, colors: mooColors }, samples);
   }
 
   /** Syncs the Live "Cows" player model swap to a Hub or playable client frame. */
@@ -13117,9 +13142,7 @@
     const enabled = active && operationsLiveTheme === "cows";
     if (!enabled && frame.dataset.cowModels !== "1") return;
     frame.dataset.cowModels = enabled ? "1" : "0";
-    try {
-      frame.contentWindow?.postMessage({ type: "caracal-cow-models", enabled }, new URL(frame.src).origin);
-    } catch (_) {}
+    liveFrameTell(frame, { type: "caracal-cow-models", enabled });
   }
 
   function liveUiChanged(samples = false) {
@@ -15725,7 +15748,7 @@
         if (enabled || frame.dataset.moo === "1") {
           frame.dataset.moo = enabled ? "1" : "0";
           const party = enabled ? snapshots.map(s => s.name) : [];
-          frame.contentWindow?.postMessage({ type: "caracal-moo", party, colors: mooColors }, new URL(frame.src).origin);
+          liveFrameTell(frame, { type: "caracal-moo", party, colors: mooColors });
         }
         liveBattleTextSync(frame, active, selected.name);
         liveCowModelsSync(frame, active);
@@ -16141,7 +16164,6 @@
     const searchFocused = Boolean(document.activeElement?.classList.contains("clive-search"));
     const sameTab = dashboard.dataset.liveTab === operationsLiveSidebarTab + selected?.name;
     const mainBody = operationsMake("div", "clive-tab-body");
-    const bagSlots = () => Array.from({ length: Math.max(42, (selected.inventorySlots || []).length) }, (_, i) => (selected.inventorySlots || [])[i]);
     const patchCharacter = (body) => {
       const hero = body.querySelector(".clive-char-hero");
       const avatar = opsLiveAvatarNode(selected, { scale: 3.0, width: 100, height: 114 }, "clive-hero-avatar");
@@ -16152,8 +16174,7 @@
       const gold = `${selected.gold || "0"} gold`;
       const goldNode = hero.querySelector(".clive-char-gold");
       if (goldNode.textContent !== gold) goldNode.textContent = gold;
-      liveSlotsPatch(body.querySelector(".clive-slot-grid-4"), opsEquipmentSlots(selected), selected);
-      liveSlotsPatch(body.querySelector(".clive-slot-grid-7"), bagSlots(), selected);
+      liveGearPatch(body, selected);
     };
     const fillCharacter = (body, measuring) => {
       const top = operationsMake("div", "clive-char-top");
@@ -16170,7 +16191,7 @@
       const invLbl = operationsMake("div", "clive-section-label clive-inv-label", `Inventory (${selected.inventory || "—"})`);
       body.appendChild(invLbl);
       const invGrid = operationsMake("div", "clive-slot-grid-7");
-      liveSlotsPatch(invGrid, bagSlots(), selected);
+      liveSlotsPatch(invGrid, liveBagSlots(selected), selected);
       body.appendChild(invGrid);
       if (!measuring) liveGearDragEnable(gearGrid, invGrid);
     };

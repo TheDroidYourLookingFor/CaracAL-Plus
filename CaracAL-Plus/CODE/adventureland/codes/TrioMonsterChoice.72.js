@@ -252,18 +252,49 @@ function autoBestGearTargetForTrio(states) {
     return best;
 }
 
+var spawnPackIndex = { maps: null, at: 0, stamp: [], types: null };
+
+/** False when a map or its list of packs was added, removed or replaced since the index was built. */
+function spawnPacksUnchanged(maps) {
+    var stamp = spawnPackIndex.stamp, i = 0;
+    for (var mapName in maps) {
+        var packs = maps[mapName] && maps[mapName].monsters;
+        if (stamp[i] !== mapName || stamp[i + 1] !== packs || stamp[i + 2] !== (packs && packs.length)) return false;
+        i += 3;
+    }
+    return i === stamp.length;
+}
+
+/** The places where a kind of monster lives, as { name, map, pack } in the order of the game data. All maps are read once for all kinds, and looked over for changes at most once a second. */
+function monsterSpawnPacks(monsterType) {
+    var maps = typeof G !== "undefined" && G.maps || {}, time = now();
+    if (spawnPackIndex.maps !== maps || time - spawnPackIndex.at >= 1000 || time < spawnPackIndex.at) {
+        if (spawnPackIndex.maps !== maps || !spawnPacksUnchanged(maps)) {
+            var types = Object.create(null), stamp = [];
+            for (var mapName in maps) {
+                var map = maps[mapName], packs = map && map.monsters;
+                stamp.push(mapName, packs, packs && packs.length);
+                if (!Array.isArray(packs)) continue;
+                for (var i = 0; i < packs.length; i++) {
+                    var pack = packs[i];
+                    if (pack && pack.type) (types[pack.type] || (types[pack.type] = [])).push({ name: mapName, map: map, pack: pack });
+                }
+            }
+            spawnPackIndex = { maps: maps, at: time, stamp: stamp, types: types };
+        }
+        spawnPackIndex.at = time;
+    }
+    return spawnPackIndex.types[monsterType] || [];
+}
+
 function monsterSpawnCount(monsterType) {
     var total = 0;
     if (typeof G === "undefined" || !G.maps) return 1;
 
-    for (var mapName in G.maps) {
-        var map = G.maps[mapName];
-        if (!map || !Array.isArray(map.monsters)) continue;
-        map.monsters.forEach(function (pack) {
-            if (!pack || pack.type !== monsterType || pack.count === 0) return;
-            total += Math.max(1, Number(pack.count) || 1);
-        });
-    }
+    monsterSpawnPacks(monsterType).forEach(function (place) {
+        if (place.pack.count === 0) return;
+        total += Math.max(1, Number(place.pack.count) || 1);
+    });
 
     return Math.max(1, Math.min(100, total));
 }
@@ -307,28 +338,24 @@ function autoMonsterGoldPerKill(monsterType, monster, states) {
     var fallbackGold = autoMonsterGoldFactor(monsterType, monster);
     var weightedGold = 0;
     var totalWeight = 0;
-    var maps = (typeof G !== "undefined" && G.maps) || {};
-    for (var mapName in maps) {
-        var packs = maps[mapName] && maps[mapName].monsters;
-        if (!Array.isArray(packs)) continue;
-        packs.forEach(function (pack) {
-            if (!pack || pack.type !== monsterType || pack.count === 0) return;
-            var count = Number(pack.count);
-            var weight = isFinite(count) ? Math.max(1, Math.min(100, count)) : 1;
-            var packGold = Number(pack.gold);
-            var goldFactor = isFinite(packGold) ? Math.max(0, packGold) : fallbackGold;
-            var level = Number(pack.level);
-            if (!(level > 0)) level = Number(monster && monster.level);
-            if (!(level > 0)) level = 1;
-            var multiplier = Number(pack.mult);
-            if (!isFinite(multiplier)) multiplier = Number(monster && monster.mult);
-            if (!isFinite(multiplier)) multiplier = 1;
-            multiplier = Math.max(0, multiplier);
-            var payout = autoExpectedRoundedGold(goldFactor, share) * partySize * level * multiplier;
-            weightedGold += payout * weight;
-            totalWeight += weight;
-        });
-    }
+    monsterSpawnPacks(monsterType).forEach(function (place) {
+        var pack = place.pack;
+        if (pack.count === 0) return;
+        var count = Number(pack.count);
+        var weight = isFinite(count) ? Math.max(1, Math.min(100, count)) : 1;
+        var packGold = Number(pack.gold);
+        var goldFactor = isFinite(packGold) ? Math.max(0, packGold) : fallbackGold;
+        var level = Number(pack.level);
+        if (!(level > 0)) level = Number(monster && monster.level);
+        if (!(level > 0)) level = 1;
+        var multiplier = Number(pack.mult);
+        if (!isFinite(multiplier)) multiplier = Number(monster && monster.mult);
+        if (!isFinite(multiplier)) multiplier = 1;
+        multiplier = Math.max(0, multiplier);
+        var payout = autoExpectedRoundedGold(goldFactor, share) * partySize * level * multiplier;
+        weightedGold += payout * weight;
+        totalWeight += weight;
+    });
     if (totalWeight > 0) return weightedGold / totalWeight;
     var fallbackLevel = Number(monster && monster.level);
     if (!(fallbackLevel > 0)) fallbackLevel = 1;

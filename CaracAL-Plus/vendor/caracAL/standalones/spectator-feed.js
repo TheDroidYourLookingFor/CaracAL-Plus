@@ -61,7 +61,7 @@ module.exports = function createSpectatorFeed() {
     const put = (name) => {
       const frame = frames.get(name);
       if (!frame || closed) return;
-      if (blocked) return dirty.set(name, null);
+      if (blocked) return dirty.set(name, { stop: dirty.get(name)?.stop, live: true });
       sentAt.set(name, Date.now());
       let cached = compact.get(frame);
       if (!cached) compact.set(frame, cached = {});
@@ -74,7 +74,7 @@ module.exports = function createSpectatorFeed() {
         waiting.delete(name);
         sentAt.delete(name);
         if (view === name) gearWaits = false;
-        if (blocked) return dirty.set(name, frame);
+        if (blocked) return dirty.set(name, { stop: frame, live: false });
         return write(encode(frame));
       }
       if (waiting.has(name)) return;
@@ -93,12 +93,18 @@ module.exports = function createSpectatorFeed() {
     const drain = () => {
       blocked = false;
       pendingViewers.delete(send);
-      if (gearWaits) show(view);
-      for (const [name, stopped] of dirty) {
+      for (const [name, change] of dirty) {
+        if (blocked || closed) break;
+        if (!change.stop) continue;
+        write(encode(change.stop));
+        if (change.live) dirty.set(name, { live: true });
+        else dirty.delete(name);
+      }
+      if (gearWaits && !blocked && !closed) show(view);
+      for (const name of dirty.keys()) {
         if (blocked || closed) break;
         dirty.delete(name);
-        if (stopped) write(encode(stopped));
-        else put(name);
+        put(name);
       }
     };
     function close() {
@@ -146,18 +152,22 @@ module.exports = function createSpectatorFeed() {
       }
       catch { close(); }
     }
-    function send(name, full) {
+    function send(name, full, frame) {
       if (closed || (wanted && wanted !== name)) return;
       const payload = full();
-      if (blocked) pending.set(name, payload);
-      else write(payload);
+      if (!blocked) return write(payload);
+      const stop = frame?.stopped ? payload : pending.get(name)?.stop;
+      pending.set(name, { stop, live: frame?.stopped ? undefined : payload });
     }
     function drain() {
       blocked = false;
       pendingViewers.delete(send);
-      for (const [name, payload] of pending) {
+      for (const [name, change] of pending) {
+        if (change.stop) write(change.stop);
+        if (closed) break;
+        if (change.live && blocked) { pending.set(name, { live: change.live }); break; }
         pending.delete(name);
-        write(payload);
+        if (change.live) write(change.live);
         if (blocked || closed) break;
       }
     }

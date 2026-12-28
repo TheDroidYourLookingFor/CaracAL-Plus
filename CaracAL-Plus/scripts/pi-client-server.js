@@ -651,11 +651,11 @@ function installHubActiveGate() {
     active = next;
     window.__piViewPaused = !active;
     window.__piPlateActivity?.(active);
+    window.__piBattleActivity?.();
     patch();
     if (!active) {
       hiddenAt = performance.now();
       cancelFrame(counter);
-      clearInterval(ticker);
       stopWakeProbe();
       return;
     }
@@ -688,13 +688,12 @@ function installHubActiveGate() {
   document.addEventListener("visibilitychange", updateActive);
   const timer = setInterval(() => { if (patch()) clearInterval(timer); }, 250);
 
-  let tickAt, ticker, counter;
-  let stuck = 0;
-  function tick() {
-    const at = performance.now();
-    stuck = Math.max(stuck, at - tickAt - 20);
-    tickAt = at;
-  }
+  let counter;
+  let stuck = 0, longTasks = false;
+  try {
+    new PerformanceObserver((list) => { for (const task of list.getEntries()) stuck = Math.max(stuck, task.duration); }).observe({ entryTypes: ["longtask"] });
+    longTasks = Boolean(PerformanceObserver.supportedEntryTypes?.includes("longtask"));
+  } catch (_) {}
   let quietUntil = 15000;
   let sentAt = 0;
   function report(text, more) {
@@ -703,13 +702,9 @@ function installHubActiveGate() {
     const seen = Object.values(window.entities || {}).length;
     fetch("/pi-perf", { method: "POST", body: `${window.observing?.name || "?"} on ${window.current_map || "?"}, ${seen} around, ${window.innerWidth}x${window.innerHeight}: ${text}${more ? more() : ""}`.slice(0, 1400) }).catch(() => {});
   }
-  /** What a drop needs to be explained: drawing time, a fixed sum that shows a slowed processor, focus and browser. */
+  /** What a drop needs to be explained: drawing time, focus and browser. */
   function circumstances() {
-    const started = performance.now();
-    let sum = 0;
-    for (let i = 0; i < 2000000; i++) sum += i % 7;
-    const speed = performance.now() - started;
-    return `drawing ${(drawing / frames).toFixed(1)}ms, ${window.renderer?.type === 1 ? "WebGL" : "canvas"}, ${window.map?.children?.length} on the map, test sum ${speed.toFixed(1)}ms${sum ? "" : "?"}, window in focus: ${focused}, ${/(Firefox|Edg|OPR|Chrome)\/\d+/.exec(navigator.userAgent)?.[0] || "?"}`;
+    return `drawing ${(drawing / frames).toFixed(1)}ms, ${window.renderer?.type === 1 ? "WebGL" : "canvas"}, ${window.map?.children?.length} on the map, window in focus: ${focused}, ${/(Firefox|Edg|OPR|Chrome)\/\d+/.exec(navigator.userAgent)?.[0] || "?"}`;
   }
   let page = "";
   let pageAt = 0;
@@ -750,9 +745,8 @@ function installHubActiveGate() {
       visibleBytes, hiddenBytes, p95Ms: percentile(.95), medianMs: percentile(.5) }, "*");
   }
   function startDiagnostics() {
-    countedAt = shownAt = tickAt = diagnosticsAt = performance.now();
+    countedAt = shownAt = diagnosticsAt = performance.now();
     frames = best = busy = drawing = busyAtLast = total = stuck = samples = 0;
-    ticker = setInterval(tick, 20);
     counter = nextFrame(count);
   }
   function count(time) {
@@ -764,10 +758,10 @@ function installHubActiveGate() {
     const own = total + busy - busyAtLast;
     shownAt = time;
     busyAtLast = total + busy;
-    const late = Math.max(stuck, performance.now() - tickAt - 20);
-    stuck = 0;
     if (gap > 90 && time > quietUntil) setTimeout(() => {
-      report(`${Math.round(gap)}ms without a frame; this view's game loop ${Math.round(own)}ms; page thread busy ${Math.round(late)}ms; page: ${performance.now() - pageAt < 1500 ? page : "nothing long"}`);
+      const late = longTasks ? `${Math.round(stuck)}ms` : "unknown";
+      stuck = 0;
+      report(`${Math.round(gap)}ms without a frame; this view's game loop ${Math.round(own)}ms; page thread busy ${late}; page: ${performance.now() - pageAt < 1500 ? page : "nothing long"}`);
     }, 300);
     if (time - countedAt >= 1000) {
       const rate = frames * 1000 / (time - countedAt);
