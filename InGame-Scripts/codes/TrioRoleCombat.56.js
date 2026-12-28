@@ -1211,8 +1211,20 @@ function warriorSetWeapon(item) {
     return better < wanted;
 }
 
+/** The Rogue keeps two good weapons of each kind he can use: Quick Stab needs daggers, Quick Punch fists, and stars throw. What he finds of the simple ones still goes to the Merchant. */
+function rogueSpareWeapon(item) {
+    var kind = item && G.items[item.name] || {};
+    if (["dagger", "stars", "fist"].indexOf(kind.wtype) === -1 || !(kind.tier >= 2)) return false;
+    var power = function (other) { return G.items[other.name].attack + ((G.items[other.name].upgrade || {}).attack || 0) * itemLevel(other); };
+    return character.items.filter(function (other) {
+        var same = other && G.items[other.name] || {};
+        return same.wtype === kind.wtype && same.tier >= 2;
+    }).sort(function (a, b) { return power(b) - power(a); }).slice(0, 2).indexOf(item) !== -1;
+}
+
 /** The staff the Mage does not wear now, the Priest's travel broom / combat weapon, and the Warrior's swap weapons, of each kind the strongest. Nobody may take or sell them. */
 function trioKeepsSpare(item) {
+    if (role === "rogue" && rogueSpareWeapon(item)) return true;
     if (role === "warrior" && item && (CONFIG.warriorSwap || warriorGearState)) {
         if (warriorSetWeapon(item)) return true;
         if (warriorGearState && warriorGearState.original.concat(warriorGearState.restore || []).some(function (spec) { return warriorMatches(item, spec); })) return true;

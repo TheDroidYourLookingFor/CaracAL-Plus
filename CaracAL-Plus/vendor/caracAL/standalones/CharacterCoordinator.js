@@ -82,6 +82,7 @@ const FileStoredKeyValues = require("../src/FileStoredKeyValues");
 const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTrendStorage");
 const { start_market_feed, fetch_merchants, fetch_reported, cart_issue } = require("../src/MarketFeed");
 const { isLiveKey, isServerKey, isStartKey, storageReaders } = require("../src/live-keys");
+const { chestsCleared } = require("../src/last-chests");
 const { createStorageAlts } = require("../src/storage-alts");
 const { createProfileReader } = require("../src/account-characters");
 const { monitorStatsResponseAsync: monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, thinSamples } = require("../src/MonitorStatsSummary");
@@ -2980,6 +2981,7 @@ function read_trio_map_details(map_id) {
     char_block.stop_requested = proc;
     const stop_promise = (async () => {
       if (char_block.connected && !process_has_exited(proc)) {
+        await chestsCleared(proc, safe_send);
         console.log("telling client to self-terminate");
         safe_send(proc, {
           type: "closing_client",

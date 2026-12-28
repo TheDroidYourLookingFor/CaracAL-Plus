@@ -1402,6 +1402,9 @@ async function make_game(proc_args, reusedVisit = false) {
   process.send({ type: "initialized" });
   function gameMessage(m) {
     switch (m.type) {
+      case "clear_chests":
+        void require("./last-chests").clearChests(game_context, (left) => { if (process.connected !== false) process.send({ type: "pi_chests", left }, () => {}); });
+        break;
       case "ponty_hop": {
         if (!proc_args.pontyVisit) return;
         try {
