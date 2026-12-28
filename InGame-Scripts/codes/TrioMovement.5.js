@@ -523,7 +523,7 @@ function trioCombatTick() {
             if (trioLeads || multiTargetSkillsAllowed()) mainLoop();
             return;
         }
-        if (role !== "priest" && !is_in_range(target)) return;
+        if (role !== "priest" && !is_in_range(target) && !(role === "rogue" && trioLeads && multiTargetSkillsAllowed())) return;
     }
     if (msToNextAttack() > 0 || now() < trioCombatRestUntil ||
         Object.prototype.hasOwnProperty.call(pendingCombatActions, "attack")) return;

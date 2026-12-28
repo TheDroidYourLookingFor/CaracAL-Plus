@@ -375,14 +375,14 @@ function mageDamage(target) {
 
 /** Fan of Knives replaces the swing as soon as it hits two. It reaches farther than the dagger, and a Rogue who leads also wakes what is too weak to hurt. */
 function rogueFan(target) {
-    if (!multiTargetSkillsAllowed() || !skillReady("fanofknives", character.mp_cost || 0) || !followerCanAttackWarriorTarget(target)) return false;
+    if (!multiTargetSkillsAllowed() || !skillReady("fanofknives") || !followerCanAttackWarriorTarget(target)) return false;
     var pack = nearbyMonsterTargets(5, "fanofknives", target);
     if (!pack.includes(target)) return false;
     if (trioLeads) trioVisibleEntities().forEach(function (entity) {
         if (pack.length < 5 && entity && entity.type === "monster" && !entity.dead && entity.visible && !entity.target && !pack.includes(entity) &&
             currentCombatType(entity.mtype) && !trioSeasonalHold(entity) && harmlessBystander(entity) && is_in_range(entity, "fanofknives")) pack.push(entity);
     });
-    return pack.length >= 2 && castRoleCombatSkill("fanofknives", pack, character.mp_cost || 0);
+    return pack.length >= 2 && castRoleCombatSkill("fanofknives", pack);
 }
 
 var trioSwiftAt = 0;
