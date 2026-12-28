@@ -290,7 +290,7 @@ function merchantSnowReport(state, name) {
     state.thrown = state.points = 0;
 }
 
-/** In the pile the Mummies always hit somebody. That is no reason to run, as long as he has half of his health: outside he would be alone with them. */
+/** On the way to a boss and in the pile something always hits somebody. That is no reason to run, as long as he has half of his health: outside he would be alone with them. */
 function merchantHoldsPile() {
     return now() < (merchantSnowFight.pileUntil || 0) && !character.rip && character.hp >= character.max_hp * 0.5;
 }
@@ -369,8 +369,9 @@ async function runMerchantSnowFight() {
         if (character.hp < character.max_hp * 0.5) return leave("Too much damage near " + name + ": going home.", 60000);
         if (!target) {
             if (++state.misses > 4) return leave(null, 60000);
+            state.pileUntil = now() + 5000;
             setMerchantStep("Going to " + name + " with snowballs");
-            await merchantGo({ map: event.map, x: event.x, y: event.y }, { stopInReach: true, arrivalCheck: function () { if (MERCHANT_SNOW_PILE[boss]) state.pileUntil = now() + 1500; return !merchantSnowEvent(boss) || !!inReach(wanted + 40); } });
+            await merchantGo({ map: event.map, x: event.x, y: event.y }, { stopInReach: true, arrivalCheck: function () { state.pileUntil = now() + 1500; return !merchantSnowEvent(boss) || !!inReach(wanted + 40); } });
             readyAt = now();
             continue;
         }
