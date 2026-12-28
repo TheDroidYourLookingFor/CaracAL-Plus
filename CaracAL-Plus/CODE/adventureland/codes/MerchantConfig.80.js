@@ -218,7 +218,14 @@ var MERCHANT_CONFIG = {
         minimumExchanges: 20
     },
 
-    openBoxes: { weaponbox: false, armorbox: false },
+    openBoxes: {
+        weaponbox: false, armorbox: false, xbox: true, gem0: false, gem1: false, gemfragment: false,
+        lostearring: false, seashell: false, leather: false, witchparcel: false, candy0: false, candy1: false,
+        candypop: false, mysterybox: false, troll: false, gift0: false, gift1: false, anniversarygift: false,
+        sixcake: false, goldenegg: false, basketofeggs: false, redenvelope: false, redenvelopev2: false, redenvelopev3: false,
+        redenvelopev4: false, greenenvelope: false, brownenvelope: false, bugbountybox: false, "5bucks": false, cosmo0: false,
+        cosmo1: false, cosmo2: false, cosmo3: false, cosmo4: false, cosmo5: false
+    },
 
     dismantleFireWeapons: true,
     sellToPlayers: false,

@@ -520,28 +520,28 @@ function holidayExchangeStock(itemName) {
     var saved = character.bank || (typeof alStorageRead === "function" ? alStorageRead(MERCHANT_BANK_SNAPSHOT_KEY, null) : null);
     Object.keys(saved || {}).forEach(function (pack) {
         if (!/^items\d+$/.test(pack) || !Array.isArray(saved[pack])) return;
-        saved[pack].forEach(function (item) { if (item && item.name === itemName && !item.l && !item.b) stock += item.q || 1; });
+        saved[pack].forEach(function (item) { if (item && item.name === itemName && !item.l && !item.b && !item.p && (itemName !== "lostearring" || !item.level)) stock += item.q || 1; });
     });
     return stock;
 }
 
-var HOLIDAY_BOXES = { xbox: "exchange" };
-var HOLIDAY_BOX_BATCH = {};
+var OPEN_ITEM_NPCS = { seashell: "fisherman", leather: "leathermerchant", gemfragment: "gemmerchant", lostearring: "pwincess", witchparcel: "witch",
+    cosmo0: "appearance", cosmo1: "appearance", cosmo2: "appearance", cosmo3: "appearance", cosmo4: "appearance", cosmo5: "appearance" };
 
-var GEAR_BOXES = { weaponbox: "exchange", armorbox: "exchange" };
-
-/** What is turned in where. Boxes open at Xyn at any time of the year, one by one; the rest only during the season and in batches. */
-function holidayItems() { return Object.assign({}, MERCHANT_CONFIG.holidayExchange.items, HOLIDAY_BOXES, GEAR_BOXES); }
-
-/** Weapon and Armor Boxes have a checkbox each in the Merchant's settings, apart from the switch for the holiday turn-ins. */
-function exchangeAllowed(name) {
-    if (GEAR_BOXES[name]) return !!(MERCHANT_CONFIG.openBoxes && MERCHANT_CONFIG.openBoxes[name] === true);
-    return MERCHANT_CONFIG.holidayExchange.enabled === true && holidaySeasonFor(name);
+/** Everything with a checkbox under Open & Exchange in the Merchant's settings, and the NPC it goes to. */
+function openItems() {
+    var items = {};
+    Object.keys(MERCHANT_CONFIG.openBoxes || {}).forEach(function (name) { items[name] = OPEN_ITEM_NPCS[name] || "exchange"; });
+    return items;
 }
 
-function holidaySeasonFor(name) {
+/** What is turned in where. What has a checkbox goes at any time of the year, even a single one; the rest only during the season and in batches. */
+function holidayItems() { return Object.assign({}, MERCHANT_CONFIG.holidayExchange.items, openItems()); }
+
+function exchangeAllowed(name) {
+    if (openItems()[name]) return MERCHANT_CONFIG.openBoxes[name] === true;
     var events = typeof server !== "undefined" && server.status || parent && parent.S;
-    return !!HOLIDAY_BOXES[name] || !!(events && events.holidayseason);
+    return MERCHANT_CONFIG.holidayExchange.enabled === true && !!(events && events.holidayseason);
 }
 
 function holidayReserve(name) {
@@ -561,7 +561,7 @@ function holidayJobAllowed(job) {
 function holidayExchangeSlot(job) {
     if (!holidayJobAllowed(job) || merchantTotalItemQuantity(job.name) < job.cost + holidayReserve(job.name)) return -1;
     return character.items.findIndex(function (item) {
-        return item && item.name === job.name && !item.l && !item.b && itemQty(item) >= job.cost;
+        return item && item.name === job.name && !item.l && !item.b && !item.p && (job.name !== "lostearring" || !item.level) && itemQty(item) >= job.cost;
     });
 }
 
@@ -575,7 +575,7 @@ function nextHolidayExchange() {
     for (var i = 0; i < names.length; i++) {
         var definition = G.items[names[i]];
         if (!definition || !Number.isSafeInteger(definition.e) || definition.e <= 0) continue;
-        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * (HOLIDAY_BOXES[names[i]] || GEAR_BOXES[names[i]] ? HOLIDAY_BOX_BATCH[names[i]] || 1 : holidayMinimum())) continue;
+        if (holidayExchangeStock(names[i]) - holidayReserve(names[i]) < definition.e * (openItems()[names[i]] && names[i] !== "seashell" ? 1 : holidayMinimum())) continue;
         var location = find_npc(items[names[i]]);
         if (location) return { name: names[i], cost: definition.e, npc: items[names[i]], location: location };
     }

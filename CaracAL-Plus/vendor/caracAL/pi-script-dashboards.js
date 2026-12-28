@@ -671,6 +671,80 @@
     },
   }; }
   const GEAR_TIER_GUIDE = gearTierGuide();
+  /** Travel sets, low to high, worn only on the way from one place to the next. Speeds are at level 80 without buffs, first without any gear, then for each set with Dexterity scrolls on the armor. */
+  function speedTierGuide() { return {
+    merchant: {
+      tiers: [
+        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 broom+7 coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
+        ["dexearring+3 mchat+7 dexearring+3 jinglebell+0 broom+8 tshirt4+7 wbookhs+3 angelwings+8 dexring+3 mcpants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 mcgloves+7 cipherdraught"],
+        ["watchersearring+4 mchat+9 watchersearring+4 jinglebell+4 broom+9 tshirt4+9 wbookhs+4 angelwings+9 stonegaze+4 mcpants+9 stonegaze+4 orbofdex+4 windbelt+4 xboots+9 mcgloves+9 cipherdraught"],
+      ],
+      speeds: [64, 89, 115, 127],
+      swaps: "vstaff candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
+      note: "Leave the off hand empty without a Book of Cheer, a shield slows him down. Close the stand before walking. Courage (level 70) adds 25 speed for 10 seconds.",
+    },
+    mage: {
+      tiers: [
+        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 broom+7 coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
+        ["dexearring+3 mmhat+7 dexearring+3 jinglebell+0 broom+8 tshirt4+7 wbookhs+3 angelwings+8 dexring+3 mmpants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 mmgloves+7 cipherdraught"],
+        ["watchersearring+4 mmhat+9 watchersearring+4 jinglebell+4 broom+9 tshirt4+9 wbookhs+4 angelwings+9 stonegaze+4 mmpants+9 stonegaze+4 orbofdex+4 windbelt+4 xboots+9 mmgloves+9 cipherdraught"],
+      ],
+      speeds: [53, 78, 104, 116],
+      swaps: "vstaff starcloak candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
+      note: "Leave the off hand empty without a Book of Cheer. Blink beats any gear on the same map.",
+    },
+    priest: {
+      tiers: [
+        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 broom+7 coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
+        ["dexearring+3 mphat+7 dexearring+3 jinglebell+0 broom+8 tshirt4+7 wbookhs+3 angelwings+8 dexring+3 mppants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 mpgloves+7 cipherdraught"],
+        ["watchersearring+4 mphat+9 watchersearring+4 jinglebell+4 broom+9 tshirt4+9 wbookhs+4 angelwings+9 stonegaze+4 mppants+9 stonegaze+4 orbofdex+4 windbelt+4 xboots+9 mpgloves+9 cipherdraught"],
+      ],
+      speeds: [53, 78, 104, 116],
+      swaps: "vstaff starcloak candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
+      note: "Leave the off hand empty without a Book of Cheer.",
+    },
+    warrior: {
+      tiers: [
+        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 - coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
+        ["dexearring+3 mwhelmet+7 dexearring+3 jinglebell+0 carrotsword+0 tshirt4+7 xshield+0 angelwings+8 dexring+3 mwpants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 mwgloves+7 cipherdraught"],
+        ["watchersearring+4 mwhelmet+9 watchersearring+4 jinglebell+4 carrotsword+0 tshirt4+9 xshield+9 angelwings+9 stonegaze+4 mwpants+9 stonegaze+4 orbofdex+4 windbelt+4 xboots+9 mwgloves+9 cipherdraught"],
+      ],
+      speeds: [66, 86, 111, 121],
+      swaps: "heartwood swordofthedead wbreeches frankypants candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
+      note: "Swords, maces and axes slow him down, so the low set leaves both hands empty. Charge adds 30 speed for 3 seconds.",
+    },
+    ranger: {
+      tiers: [
+        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 - coat+6 quiver+5 cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
+        ["dexearring+3 mrnhat+7 dexearring+3 jinglebell+0 - tshirt4+7 t2quiver+7 angelwings+8 dexring+3 mrnpants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 mrngloves+7 cipherdraught"],
+        ["watchersearring+4 cyber+9 watchersearring+4 jinglebell+4 - tshirt4+9 t2quiver+9 angelwings+9 vring+4 reedpants+9 vring+4 orbofstr+4 windbelt+4 xboots+9 vgloves+9 cipherdraught"],
+      ],
+      speeds: [57, 78, 99, 109],
+      swaps: "frostquiver candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
+      note: "Every bow costs 3 speed: travel without one and keep the quiver.",
+    },
+    rogue: {
+      tiers: [
+        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 - coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 softstepgloves+5 -"],
+        ["dexearring+3 helmet1+7 dexearring+3 jinglebell+0 stinger+0 tshirt4+7 stinger+0 angelwings+8 dexring+3 reedpants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 softstepgloves+7 cipherdraught"],
+        ["watchersearring+4 cyber+9 watchersearring+4 jinglebell+4 stinger+9 tshirt4+9 stinger+9 angelwings+9 vring+4 reedpants+9 vring+4 orbofstr+4 windbelt+4 xboots+9 softstepgloves+9 cipherdraught"],
+      ],
+      speeds: [62, 86, 109, 119],
+      swaps: "sapstone xhelmet candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
+      note: "Daggers, claws and throwing stars cost no speed, so in the low set he keeps his own. Swiftness gives everybody 7 speed for 45 minutes.",
+    },
+    paladin: {
+      tiers: [
+        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 - coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
+        ["dexearring+3 helmet1+7 dexearring+3 jinglebell+0 glolipop+0 tshirt4+7 xshield+0 angelwings+8 dexring+3 wbreeches+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 gloves1+7 cipherdraught"],
+        ["watchersearring+4 cyber+9 watchersearring+4 jinglebell+4 glolipop+0 tshirt4+9 xshield+9 angelwings+9 stonegaze+4 wbreeches+9 stonegaze+4 orbofdex+4 windbelt+4 xboots+9 vgloves+9 cipherdraught"],
+      ],
+      speeds: [55, 75, 99, 110],
+      swaps: "ololipop wbookhs frankypants candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
+      note: "Maces cost no speed, so in the low set he keeps his own.",
+    },
+  }; }
+  const SPEED_TIER_GUIDE = speedTierGuide();
   const GEAR_TIER_SCORES = ["Single target", "AOE damage", "Healing one", "Healing all", "Survival", "Mobility", "Utility", "Range", "Gear dependency", "Cost to be decent"];
 
   /** Turns "coat+9" into { name, level }; an item without a level has none. */
@@ -679,13 +753,13 @@
     const [name, level] = text.split("+");
     return level === undefined ? { name } : { name, level: Number(level) };
   }
-  const GEAR_TIER_CLASSES = ["mage", "paladin", "priest", "ranger", "rogue", "warrior"];
-  const GEAR_TIER_CLASS_LABELS = { mage: "Mage", paladin: "Paladin", priest: "Priest", ranger: "Ranger", rogue: "Rogue", warrior: "Warrior" };
-  const GEAR_TIER_CLASS_COLORS = { mage: "#BFA7FF", paladin: "#FFD36A", priest: "var(--gx-lime)", ranger: "#76E6A3", rogue: "#FF91C8", warrior: "#FF9B73" };
+  const GEAR_TIER_CLASSES = ["mage", "paladin", "priest", "ranger", "rogue", "warrior", "merchant"];
+  const GEAR_TIER_CLASS_LABELS = { mage: "Mage", paladin: "Paladin", priest: "Priest", ranger: "Ranger", rogue: "Rogue", warrior: "Warrior", merchant: "Merchant" };
+  const GEAR_TIER_CLASS_COLORS = { mage: "#BFA7FF", paladin: "#FFD36A", priest: "var(--gx-lime)", ranger: "#76E6A3", rogue: "#FF91C8", warrior: "#FF9B73", merchant: "#7FD1FF" };
   const GEAR_TIER_SLOT_NAMES = ["Earring I", "Helmet", "Earring II", "Amulet", "Main Hand", "Chest", "Off Hand", "Cape", "Ring I", "Pants", "Ring II", "Orb", "Belt", "Shoes", "Gloves", "Elixir"];
   let gearTiersSelectedClass = "warrior";
   let gearTiersSelectedTier = 1;
-  let gearTiersAoe = false;
+  let gearTiersRole = "single";
   let gearTiersSlotFilter = "all";
   let gearTiersMissingOnly = false;
   let bestiarySelectedId = "";
@@ -4176,7 +4250,7 @@
   function gearTierEquippedMap(className) {
     const classBest = new Map();
     const teamBest = new Map();
-    activeTrioTeam().forEach((member) => {
+    [...activeTrioTeam(), { name: MERCHANT_NAME, ctype: "merchant" }].forEach((member) => {
       const state = characterStateFor(member.name);
       const gear = state?.equipment?.slots || state?.equipment || {};
       const ctype = state?.ctype || member.ctype || member.role;
@@ -4210,14 +4284,26 @@
     return parts.join(" · ");
   }
 
+  /** One bar for no gear and one for each travel set; the chosen one is lit. */
+  function gearTierSpeeds(guide, tierIndex, color) {
+    const grid = make("div", { class: "gt-scores" });
+    ["No gear", "Low", "Medium", "High"].forEach((label, index) => {
+      const width = Math.round(guide.speeds[index] / 1.3);
+      grid.append(make("span", { text: label }), make("div", { class: "gt-score-bar" }, make("div", { style: { width: `${width}%`, height: "100%", background: index === tierIndex + 1 ? color : "var(--gx-dim)" } })), make("strong", { text: String(guide.speeds[index]), style: { fontVariantNumeric: "tabular-nums" } }));
+    });
+    return grid;
+  }
+
   /** Renders the upgraded Gear Tiers dashboard with live ownership, progress, and slot filters. */
   function renderGearTiers(content, panel) {
-    const className = GEAR_TIER_GUIDE[gearTiersSelectedClass] ? gearTiersSelectedClass : "warrior";
-    const guide = GEAR_TIER_GUIDE[className];
+    const className = SPEED_TIER_GUIDE[gearTiersSelectedClass] ? gearTiersSelectedClass : "warrior";
+    const travel = gearTiersRole === "speed" || !GEAR_TIER_GUIDE[className];
+    const guide = (travel ? SPEED_TIER_GUIDE : GEAR_TIER_GUIDE)[className];
+    const tierNames = travel ? ["Low", "Medium", "High"] : ["Early", "Mid", "Endgame"];
     const color = GEAR_TIER_CLASS_COLORS[className];
     const tierIndex = Math.max(0, Math.min(2, gearTiersSelectedTier - 1));
     const sets = guide.tiers[tierIndex];
-    const aoe = gearTiersAoe && sets.length > 1;
+    const aoe = gearTiersRole === "aoe" && sets.length > 1;
     const targets = sets[aoe ? 1 : 0].split(" ").map(gearTierItem);
     const { classBest, teamBest } = gearTierEquippedMap(className);
     const title = panel.querySelector(".pi-title");
@@ -4248,23 +4334,23 @@
     });
 
     const tierRow = make("div", { class: "gt-row" }, make("span", { class: "gt-label", text: "Tier" }));
-    [["Early", 1], ["Mid", 2], ["Endgame", 3]].forEach(([label, tier]) => {
+    tierNames.map((label, index) => [label, index + 1]).forEach(([label, tier]) => {
       const active = tier === gearTiersSelectedTier;
       const button = make("button", { type: "button", class: "gt-pill", text: label, style: active ? { borderColor: color, background: `${color}26`, color } : {} });
       button.setAttribute("aria-pressed", String(active));
       button.addEventListener("click", () => { gearTiersSelectedTier = tier; renderActive(panel); });
       tierRow.append(button);
     });
-    if (sets.length > 1) {
-      tierRow.append(make("span", { class: "gt-label", text: "Role", style: { marginLeft: "8px" } }));
-      ["Single Target", "AOE"].forEach((label, index) => {
-        const active = aoe === Boolean(index);
-        const button = make("button", { type: "button", class: "gt-pill", text: label, style: active ? { borderColor: color, background: `${color}26`, color } : {} });
-        button.setAttribute("aria-pressed", String(active));
-        button.addEventListener("click", () => { gearTiersAoe = Boolean(index); renderActive(panel); });
-        tierRow.append(button);
-      });
-    }
+    const roles = [...(GEAR_TIER_GUIDE[className] ? [["single", "Single Target"]] : []), ...(GEAR_TIER_GUIDE[className]?.tiers[tierIndex].length > 1 ? [["aoe", "AOE"]] : []), ["speed", "Travel Speed"]];
+    const roleNow = travel ? "speed" : aoe ? "aoe" : "single";
+    tierRow.append(make("span", { class: "gt-label", text: "Role", style: { marginLeft: "8px" } }));
+    roles.forEach(([key, label]) => {
+      const active = key === roleNow;
+      const button = make("button", { type: "button", class: "gt-pill", text: label, style: active ? { borderColor: color, background: `${color}26`, color } : {} });
+      button.setAttribute("aria-pressed", String(active));
+      button.addEventListener("click", () => { gearTiersRole = key; renderActive(panel); });
+      tierRow.append(button);
+    });
 
     const slotRow = make("div", { class: "gt-row" }, make("span", { class: "gt-label", text: "Slots" }));
     [["all", "All Slots"], ["weapons", "Weapons"], ["armor", "Armor"], ["accessories", "Accessories"], ["special", "Orb & Elixir"]].forEach(([key, label]) => {
@@ -4301,7 +4387,7 @@
     const summary = make("div", { class: "gt-summary" },
       make("div", { class: "gt-progress-wrap" },
         make("div", { class: "gt-progress-head" },
-          make("strong", { text: `${GEAR_TIER_CLASS_LABELS[className]} · ${["Early", "Mid", "Endgame"][tierIndex]}${aoe ? " (AOE)" : ""}`, style: { color } }),
+          make("strong", { text: `${GEAR_TIER_CLASS_LABELS[className]} · ${tierNames[tierIndex]}${aoe ? " (AOE)" : travel ? ` travel set, ${guide.speeds[tierIndex + 1]} speed` : ""}`, style: { color } }),
           make("span", { text: `${readyCount} / ${totalSlots} at target (${pct}%)`, style: { color: "var(--gx-dim)", fontVariantNumeric: "tabular-nums" } }),
         ),
         make("div", { class: "gt-progress-bar" }, make("div", { class: "gt-progress-fill", style: { width: `${pct}%`, background: color } })),
@@ -4371,7 +4457,7 @@
     });
 
     const scoresGrid = make("div", { class: "gt-scores" });
-    guide.scores.forEach((score, index) => {
+    (guide.scores || []).forEach((score, index) => {
       const barColor = index > 7 ? (score >= 7 ? "#f87171" : "var(--gx-dim)") : color;
       const bar = make("div", { class: "gt-score-bar" }, make("div", { style: { width: `${score * 10}%`, height: "100%", background: barColor } }));
       scoresGrid.append(make("span", { text: GEAR_TIER_SCORES[index] }), bar, make("strong", { text: String(score), style: { fontVariantNumeric: "tabular-nums" } }));
@@ -4379,6 +4465,8 @@
 
     const bottom = make("div", { class: "gt-bottom" },
       make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Possible Swaps" }), swapsGrid),
+      travel ? make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Speed at Level 80" }), gearTierSpeeds(guide, tierIndex, color),
+        make("div", { text: "Without buffs, with Dexterity scrolls on the armor. For walking only: put the combat gear back on before a fight. Nothing here is worn automatically.", style: { marginTop: "7px", color: "var(--gx-dim)", fontSize: "10px" } })) :
       make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Class Scores (0–10)" }), scoresGrid,
         make("div", { text: "Last two scores (gear dependency & cost) are better when low.", style: { marginTop: "7px", color: "var(--gx-dim)", fontSize: "10px" } })),
     );
@@ -5263,12 +5351,10 @@
       { path: "courier.personalHpStock", label: "Personal HP stock", type: "number", min: 0, max: 9999, step: 1, defaultValue: 5000 },
       { path: "courier.personalMpStock", label: "Personal MP stock", type: "number", min: 0, max: 9999, step: 1, defaultValue: 5000 },
     ]},
-    { title: "INVENTORY AND PRODUCTION", tab: "Inventory", help: "Opening boxes: he takes them from the bank to Xyn between his other jobs. What comes out is sold, banked or kept by its rule in the Loot window. Plain Fire weapons (+0, rule Bank) are turned into Essence of Fire, 10,000 gold each; anything upgraded is never touched. Better paying players: before he sells something with the rule Sell to a vendor, he looks at the stands in town and sells it to players whose buy orders pay more.", fields: [
+    { title: "INVENTORY AND PRODUCTION", tab: "Inventory", help: "Plain Fire weapons (+0, rule Bank) are turned into Essence of Fire, 10,000 gold each; anything upgraded is never touched. Better paying players: before he sells something with the rule Sell to a vendor, he looks at the stands in town and sells it to players whose buy orders pay more.", fields: [
       { path: "bank.enabled", label: "Enable banking", type: "boolean", defaultValue: true },
       { path: "overflow.enabled", label: "Enable overflow cleanup", type: "boolean", defaultValue: true },
       { path: "production.enabled", label: "Enable production", type: "boolean", defaultValue: true },
-      { path: "openBoxes.weaponbox", label: "Open Weapon Boxes", type: "boolean", defaultValue: false },
-      { path: "openBoxes.armorbox", label: "Open Armor Boxes", type: "boolean", defaultValue: false },
       { path: "sellToPlayers", label: "Sell to better paying players", type: "boolean", defaultValue: false },
       { path: "dismantleFireWeapons", label: "Dismantle plain Fire weapons", type: "boolean", defaultValue: true },
       { path: "bank.minimumFreeSlots", label: "Bank at free slots", type: "number", min: 0, max: 40, step: 1, defaultValue: 5 },
@@ -5277,6 +5363,12 @@
       { path: "bank.carryGold", label: "Gold to carry", type: "number", min: 0, max: 100000000000, step: 1000, defaultValue: 1000000 },
       { path: "production.minimumGold", label: "Production minimum gold", type: "number", min: 0, max: 100000000000, step: 1000, defaultValue: 100000 },
       { path: "production.reserveGold", label: "Production reserve gold", type: "number", min: 0, max: 100000000000, step: 1000, defaultValue: 500000 },
+    ]},
+    { title: "OPEN AND EXCHANGE", tab: "Open & Exchange", help: "He takes what is ticked from the bank to the right NPC between his other jobs and opens all of it. What comes out is sold, banked or kept by its rule in the Loot window. Locked and titled pieces stay. Before you tick Gem Fragments or Witch's Parcels: players often pay far more for them than the exchange gives, see Player Market.", fields: [
+      { path: "holidayExchange.enabled", label: "Candy Canes, Mistletoe and Ornaments (in season)", type: "boolean", defaultValue: true },
+      { path: "marketParcel.enabled", label: "Market Parcels", type: "boolean", defaultValue: true },
+      ...Object.entries({ weaponbox: "Weapon Boxes", armorbox: "Armor Boxes", xbox: "Xmas Boxes", gem0: "Raw Emeralds", gem1: "Tiny Rubies", gemfragment: "Gem Fragments (50 each)", lostearring: "Gold Earrings (only +0)", seashell: "Seashells (20 each, from 400)", leather: "Leather (40 each)", witchparcel: "Witch's Parcels", candy0: "Rare Candy", candy1: "Candy", candypop: "Candy Pops (10 each)", mysterybox: "Mystery Boxes", troll: "T-Shirt Rolls", gift0: "Rare Gifts", gift1: "Gifts", anniversarygift: "Anniversary Gifts", sixcake: "Sixfold Cakes", goldenegg: "Golden Eggs", basketofeggs: "Baskets of Easter Eggs", redenvelope: "Red Envelopes", redenvelopev2: "Red Envelopes (2nd kind)", redenvelopev3: "Red Envelopes (3rd kind)", redenvelopev4: "Red Envelopes (4th kind)", greenenvelope: "Green Envelopes", brownenvelope: "Brown Envelopes", bugbountybox: "Bug Bounty Boxes", "5bucks": "Old Paper Money", cosmo0: "New Armor (cosmetic)", cosmo1: "New Make-up (cosmetic)", cosmo2: "New Hairdo (cosmetic)", cosmo3: "New Hat (cosmetic)", cosmo4: "New Accessory (cosmetic)", cosmo5: "New Misc. (cosmetic)" }).map(([id, label]) => (
+        { path: "openBoxes." + id, label, type: "boolean", defaultValue: id === "xbox", stock: id })),
     ]},
     { title: "GATHERING AND OPTIONAL WORK", tab: "Jobs", fields: [
       { path: "gathering.enabled", label: "Enable gathering", type: "boolean", defaultValue: true },
@@ -8090,7 +8182,7 @@
           else { input.value = current === undefined || current === null ? "" : String(current); input.min = field.min; input.max = field.max; input.step = field.step; }
         }
         input.addEventListener(field.type === "boolean" ? "change" : "input", () => { settingsDirty = true; });
-        if (field.type === "boolean") grid.append(make("label", { class: "m3-check" }, input, make("span", { text: field.label })));
+        if (field.type === "boolean") grid.append(make("label", { class: "m3-check" }, input, make("span", { text: field.label + (field.stock && merchantLootBankCount(field.stock) ? " · " + merchantLootBankCount(field.stock).toLocaleString() + " in the bank" : "") })));
         else grid.append(make("label", { class: "m3-field" }, make("span", { text: field.label }), input));
       });
       if (group.help) block.append(make("div", { class: "m3-help", text: group.help }));
