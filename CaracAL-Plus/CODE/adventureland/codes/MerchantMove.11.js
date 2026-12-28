@@ -200,6 +200,10 @@ function checkMerchantEmergency() {
         }
         return false;
     }
+    if (threat && typeof merchantHoldsPile === "function" && merchantHoldsPile()) {
+        usePotions();
+        return false;
+    }
     if (threat && mrt.mluckPatrolActive &&
         ratio(character.hp, character.max_hp) > MERCHANT_CONFIG.emergencyHpBelow) {
 

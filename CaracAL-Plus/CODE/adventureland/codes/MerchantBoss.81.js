@@ -288,8 +288,14 @@ function merchantSnowReport(state, name) {
     state.thrown = state.points = 0;
 }
 
+/** In the pile the Mummies always hit somebody. That is no reason to run, as long as he has half of his health: outside he would be alone with them. */
+function merchantHoldsPile() {
+    return now() < (merchantSnowFight.pileUntil || 0) && !character.rip && character.hp >= character.max_hp * 0.5;
+}
+
 /** At Franky everybody stands on one spot; whoever is alone is killed by the Mummies. He stands on the own fighter nearest to the boss, or on the boss while none is there. */
 function merchantJoinPile(target) {
+    merchantSnowFight.pileUntil = now() + 1500;
     var spot = alTeam().members.map(function (name) { return get_player(name); }).filter(function (mate) {
         return mate && !mate.rip && distance(mate, target) < 200;
     }).sort(function (a, b) { return distance(a, target) - distance(b, target); })[0] || target;
@@ -347,12 +353,12 @@ async function runMerchantSnowFight() {
         if (!target) {
             if (++state.misses > 4) return leave(null, 60000);
             setMerchantStep("Going to " + name + " with snowballs");
-            await merchantGo({ map: event.map, x: event.x, y: event.y }, { stopInReach: true, arrivalCheck: function () { return !merchantSnowEvent(boss) || !!inReach(wanted + 40); } });
+            await merchantGo({ map: event.map, x: event.x, y: event.y }, { stopInReach: true, arrivalCheck: function () { if (MERCHANT_SNOW_PILE[boss]) state.pileUntil = now() + 1500; return !merchantSnowEvent(boss) || !!inReach(wanted + 40); } });
             readyAt = now();
             continue;
         }
         state.misses = 0;
-        if (!calm && target.target === character.name) return leave(name + " turned on the Merchant: going home.", 60000);
+        if (!calm && !MERCHANT_SNOW_PILE[boss] && target.target === character.name) return leave(name + " turned on the Merchant: going home.", 60000);
         if (!calm && !target.target || target.s && target.s.fullguardx) {
             if (now() - readyAt > 5000) return leave(null, 15000);
             await sleep(200);

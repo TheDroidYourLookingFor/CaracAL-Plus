@@ -550,12 +550,12 @@ function holidayReserve(name) {
     return Number.isSafeInteger(amount) && amount >= 0 ? amount : Infinity;
 }
 
-/** Once at the counter everything carried is turned in first: a courier trip that comes due waits, three minutes at most. */
+/** Once at the counter everything carried is turned in first: a courier trip that comes due waits, three minutes at most. A boss does not wait. */
 function holidayJobAllowed(job) {
     var config = MERCHANT_CONFIG.holidayExchange;
     return !!(config && exchangeAllowed(job.name) && !character.rip && holidayItems()[job.name] === job.npc && G.items[job.name] && G.items[job.name].e === job.cost &&
         freeSlots() > MERCHANT_CONFIG.bank.minimumFreeSlots && !(character.q && character.q.exchange) &&
-        (job.arrivedAt && now() - job.arrivedAt < 180000 || !mrt.forceCourier && !courierTripNeeded()) && !threatNearby());
+        (job.arrivedAt && now() - job.arrivedAt < 180000 || !mrt.forceCourier && !courierTripNeeded()) && !threatNearby() && !(typeof merchantSnowFightDue === "function" && merchantSnowFightDue()));
 }
 
 function holidayExchangeSlot(job) {
