@@ -1706,7 +1706,7 @@ const toggleMetricsDashboard = () => {
 };
 
 trioSocketOn('hit', data => {
-	const isParty = id => parent.party_list.includes(id);
+	const isParty = id => id === character.name || parent.party_list.includes(id);
 	try {
 		if (!isParty(data.hid) && !isParty(data.id)) return;
 

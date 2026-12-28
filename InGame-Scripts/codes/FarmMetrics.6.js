@@ -475,7 +475,7 @@ function trioStatsOnHit(data) {
     try {
         if (!data) return;
         var partyList = (parent && parent.party_list) || [];
-        var isParty = function (id) { return !!id && partyList.indexOf(id) !== -1; };
+        var isParty = function (id) { return !!id && (id === character.name || partyList.indexOf(id) !== -1); };
         if (!isParty(data.hid) && !isParty(data.id)) return;
 
         var attacker = data.hid ? get_player(data.hid) : null;
@@ -520,6 +520,7 @@ function trioStatsOnKillCredit(data) {
         var type = data && data.mtype;
         if (!type) return;
         trioStats.kills++;
+        sessionTotalKills++;
         trioStats.mobKills[type] = (trioStats.mobKills[type] || 0) + 1;
     } catch (_) { }
 }
@@ -577,7 +578,7 @@ function trioStatsRecordHistory() {
     var timestamp = now();
     if (timestamp - trioStats.lastSampleAt < TRIO_STATS_SAMPLE_MS) return;
     trioStats.lastSampleAt = timestamp;
-    var kills = Math.max(trioStats.kills, sessionTotalKills || 0);
+    var kills = trioStats.kills;
     [["gold", trioStats.lootGold], ["xp", trioStats.xpGained], ["kills", kills]].forEach(function (pair) {
         var series = trioStats.history[pair[0]];
         series.push([timestamp, pair[1]]);
@@ -633,7 +634,7 @@ function trioStatsSnapshot() {
         gold: character.gold || 0,
         lootGold: trioStats.lootGold,
         largestGoldDrop: trioStats.largestGoldDrop,
-        kills: Math.max(trioStats.kills, sessionTotalKills || 0),
+        kills: trioStats.kills,
         mobKills: trioStatsTopEntries(trioStats.mobKills, TRIO_STATS_MAX_KEYS),
         itemCounts: trioStatsTopEntries(trioStats.itemCounts, TRIO_STATS_MAX_KEYS),
         accounting: trioAccounting,

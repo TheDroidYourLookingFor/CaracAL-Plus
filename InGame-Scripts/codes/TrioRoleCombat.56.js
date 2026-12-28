@@ -25,7 +25,6 @@ function recordObservedKill(elapsed) {
         set(TRAINING_STATS_KEY, trainingStats);
         if (typeof rememberAutoPeak === "function") rememberAutoPeak(observedFight.mtype);
     }
-    sessionTotalKills++;
     if (typeof sampleFarming === "function") sampleFarming();
     farmBucket().kills++;
     observedFight = null;
@@ -35,10 +34,9 @@ function recordObservedKill(elapsed) {
 function on_disappear(entity, data) {
     if (entity && entity.mtype === "rudolph" && data && data.reason === "rescued" &&
         bossInterruptState && bossInterruptState.type === "rudolph") bossInterruptState.rescued = true;
-    if (entity && data && (data.death === true || data.reason === "dead") && multiTargetSkillsAllowed() &&
+    if (entity && data && (data.death === true || data.reason === "dead") && typeof multiTargetSkillsAllowed === "function" && multiTargetSkillsAllowed() &&
         entity.type === "monster" && currentCombatType(entity.mtype) && trioMayFight(entity) &&
         !(observedFight && observedFight.id === entity.id)) {
-        sessionTotalKills++;
         farmBucket().kills++;
     }
     if (!observedFight || !entity || entity.id !== observedFight.id) return;
