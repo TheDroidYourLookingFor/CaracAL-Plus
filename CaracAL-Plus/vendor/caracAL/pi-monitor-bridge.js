@@ -10796,12 +10796,26 @@
   }
 
   const liveSeen = new Map();
+  let liveStandIn = "";
+  /**
+   * The character on screen. While the chosen one is not in the game somebody else stands in, a fighter if there is one, and stays until the chosen one is
+   * really back or he leaves himself. The pin stays with the chosen one. Without a pin the stand-in becomes the chosen one.
+   */
   function opsLiveGetSelected(snapshots) {
     if (!snapshots.length) return null;
-    const found = snapshots.find((s) => s.name === operationsLiveSelectedChar);
-    if (found) return found;
-    if (!operationsLiveSelectedChar) operationsSetLiveSelectedChar(snapshots[0].name);
-    return snapshots[0];
+    const find = (name) => snapshots.find((snap) => snap.name === name), found = find(operationsLiveSelectedChar), standIn = find(liveStandIn);
+    if (found && !(standIn && liveJoining(controlStates.get(found.name)))) {
+      liveStandIn = "";
+      return found;
+    }
+    const shown = standIn || snapshots.find((snap) => snap.name !== MERCHANT_NAME) || snapshots[0];
+    liveStandIn = shown.name;
+    if (!operationsLiveSelectedChar || !livePinned) {
+      operationsSetLiveSelectedChar(shown.name);
+      liveViewSince = Date.now();
+      liveStandIn = "";
+    }
+    return shown;
   }
 
   const opsLiveTilesetCache = new Map();
@@ -16084,7 +16098,7 @@
       }
       const nameEl = colorName(operationsMake("span", `clive-pcard-name${roleClass ? ` role-${roleClass}` : ""}`, snap.name), snap.name);
       head.append(nameEl);
-      if (isSel && livePinned && liveUi.rotate) head.append(operationsMake("span", "clive-pcard-pin", "📌"));
+      if (snap.name === operationsLiveSelectedChar && livePinned && liveUi.rotate) head.append(operationsMake("span", "clive-pcard-pin", "📌"));
       if (!manual && !liveClientsStarting.has(snap.name)) {
         pingWrap.title = "Open character and server latency";
         pingWrap.style.cursor = "pointer";
@@ -16094,7 +16108,7 @@
         });
       }
       head.append(pingWrap);
-      card.title = !liveUi.rotate ? "" : isSel && livePinned ? "The view stays here. Click to let it move between characters" : `Keep the view on ${snap.name}`;
+      card.title = !liveUi.rotate ? "" : snap.name === operationsLiveSelectedChar && livePinned ? "The view stays here. Click to let it move between characters" : `Keep the view on ${snap.name}`;
       const compactHp = String(snap.health || "").replace(/[\s,]+/g, "");
       const compactMp = String(snap.mana || "").replace(/[\s,]+/g, "");
       const hpBar = operationsMake("div", "clive-skew-bar hp");

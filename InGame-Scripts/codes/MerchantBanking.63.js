@@ -93,14 +93,15 @@ function merchantCarriesScroll(item, forCourierSpace) {
     return !forCourierSpace && /^c?scroll[01]$/.test(item.name) && freeSlots() > MERCHANT_CONFIG.overflow.targetFreeSlots;
 }
 
-function merchantBankScrollPlan(forCourierSpace) {
+/** The scrolls that go into the bank. With `everything`, as when the user sends him there, he keeps none. */
+function merchantBankScrollPlan(forCourierSpace, everything) {
     if ((typeof safeCraftState !== "undefined" && safeCraftState && safeCraftState.pending) ||
         (typeof craftLedger !== "undefined" && craftLedger && craftLedger.pending) ||
         character.q && (character.q.upgrade || character.q.compound)) return null;
     if (typeof allPendingUpgrades !== "function" || typeof allPendingCompounds !== "function" ||
         typeof scrollShoppingList !== "function") return null;
 
-    var needed = scrollShoppingList(allPendingUpgrades(true), allPendingCompounds(true));
+    var needed = everything ? {} : scrollShoppingList(allPendingUpgrades(true), allPendingCompounds(true));
     var remaining = {};
     Object.keys(needed).forEach(function (name) { remaining[name] = quantity(name); });
     var slots = {};
@@ -117,7 +118,7 @@ function merchantBankScrollPlan(forCourierSpace) {
         var item = character.items[i];
         if (!item || !G.items || !G.items[item.name]) continue;
         var type = String(G.items[item.name].type || "").toLowerCase();
-        if (type !== "uscroll" && type !== "cscroll" || merchantCarriesScroll(item, forCourierSpace)) continue;
+        if (type !== "uscroll" && type !== "cscroll" || !everything && merchantCarriesScroll(item, forCourierSpace)) continue;
         var stackSize = Math.max(1, Math.floor(Number(item.q) || 1));
         var keep = Number(needed[item.name]) || 0;
         if ((Number(remaining[item.name]) || 0) - stackSize >= keep) {
@@ -398,7 +399,7 @@ async function doBank(forCourierSpace) {
     queueReturnDeliveries();
     var forced = mrt.forceBank;
     mrt.forceBank = false;
-    var canStore = hasBankableItems(forCourierSpace) && (forced || !bankItemStorageBlocked());
+    var canStore = forced || hasBankableItems(forCourierSpace) && !bankItemStorageBlocked();
     var excess = Math.max(0, character.gold - merchantCarryGold());
     if (!forced && !canStore && !excess) return 0;
     setMerchantStep(forCourierSpace ? "Banking eligible loot to make room for courier pickups" : "Depositing excess gold and eligible loot");
@@ -428,7 +429,7 @@ async function doBank(forCourierSpace) {
 
     var bankFull = false;
     var failedStores = 0;
-    var scrollPlan = merchantBankScrollPlan(forCourierSpace);
+    var scrollPlan = merchantBankScrollPlan(forCourierSpace, forced);
     var waiting = character.items.map(merchantWaitingMaterial);
     var storable = character.items.map(function (entry, slot) { return waiting[slot] || !!entry && merchantLootPolicyAllowsBank(entry); });
     for (var i = character.items.length - 1; canStore && i >= 0; i--) {

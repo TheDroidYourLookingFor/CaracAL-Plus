@@ -255,6 +255,7 @@ async function prepareCourierCapacity(requiredSlots, forced, unload) {
     return false;
 }
 
+/** With a full bag he can neither collect nor take anything out of the bank. Then he makes room first, unless somebody is about to run dry. */
 function courierTripNeeded() {
     if (!MERCHANT_CONFIG.courier.enabled) return false;
     if (!mrt.forceCourier && now() < mrt.nextCourierAt) return false;
@@ -267,6 +268,7 @@ function courierTripNeeded() {
     var requests = freshCourierRequests(courierRegion, courierServerId);
     if (mrt.forceCourier && requests.some(function (r) { return courierServiceableRequest(r); })) return true;
     if (now() < mrt.nextCourierAt) return false;
+    if (freeSlots() < 1 && !requests.some(function (request) { return request.courier && request.courier.critical; })) return false;
     return requests.some(function (request) {
         return courierActionableRequest(request) && !courierRequestBlocked(request) &&
             (!courierCapacityBlocked() || courierHasDelivery(request)) && (!!request.courier.trigger || courierPremiumNeeded(request) ||
@@ -442,6 +444,9 @@ function courierPotionNeedForMember(request, itemName) {
     return Math.max(0, Math.floor(target || 0) - count);
 }
 
+var COURIER_POTION_HANDOVER = 100;
+
+/** What he hands over when he is there anyway. Fewer than COURIER_POTION_HANDOVER potions wait, unless they are what he was called for. */
 function courierPotionNeedForVisit(request, itemName) {
     var courier = request && request.courier;
     if (!courier) return 0;
@@ -451,7 +456,8 @@ function courierPotionNeedForVisit(request, itemName) {
     if (!Number.isFinite(count)) return courierPotionNeedForMember(request, itemName);
     var target = itemName === "hpot0" ? MERCHANT_CONFIG.courier.personalHpStock :
         MERCHANT_CONFIG.courier.personalMpStock;
-    return Math.max(0, Math.floor(target || 0) - count);
+    var missing = Math.max(0, Math.floor(target || 0) - count);
+    return missing >= COURIER_POTION_HANDOVER ? missing : courierPotionNeedForMember(request, itemName);
 }
 
 var COURIER_TOME = "xptome";
