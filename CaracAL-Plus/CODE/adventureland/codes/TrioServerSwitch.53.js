@@ -505,7 +505,7 @@ function maintainParty() {
 }
 
 var GRINCH_LIST_URL = "https://aldata.earthiverse.ca/monsters/grinch";
-var GRINCH_FIGHT_MS = 6 * 60000;
+var GRINCH_FIGHT_MS = 8 * 60000;
 var GRINCH_UNSEEN_MS = 12 * 60000;
 var GRINCH_WAIT_MS = 19 * 60000;
 var GRINCH_WAY_MS = 90000;
@@ -577,6 +577,12 @@ function grinchChoice(rows, known, place) {
         if (worth > most) { most = worth; best = row; }
     });
     return best;
+}
+
+/** The other servers where he is up now and what is known of his health there, for the activity log. */
+function grinchAlsoUp(rows, target) {
+    var up = rows.filter(function (row) { return row.region + row.id !== target && row.id !== "PVP" && (row.hp ? now() - row.seen < 150000 : row.spawn <= now() && row.spawn > now() - GRINCH_UNSEEN_MS); });
+    return up.length ? " Also up: " + up.map(function (row) { return row.region + " " + row.id + (row.hp ? " (" + Math.round(row.hp / 1e6) + "M)" : ""); }).join(", ") + "." : "";
 }
 
 /** Tells all three when the next one is up anywhere, so that nobody starts a cave run, an arena or a Goo Brawl that would cost a kill. */
@@ -656,8 +662,8 @@ function trioGrinchTick() {
     }
     if (now() - (trip.hoppedAt || 0) < 60000 || !grinchList.rows.length && wanted || !grinchMayTravel()) return;
     set(TRIO_GRINCH_KEY, { region: target.region, id: target.id, until: now() + 180000, left: true, hoppedAt: now(), known: known });
-    trioActivity("movement", best ? "Going to " + target.region + " " + target.id + " for the Grinch: " + (best.hp ? "he is there with " + Math.round(best.hp / 1e6) + "M HP left." :
-        "he appears in about " + Math.max(1, Math.round((best.spawn - now()) / 60000)) + " min.") : "No Grinch within reach: going home to " + target.region + " " + target.id + ".", "info");
+    trioActivity("movement", (best ? "Going to " + target.region + " " + target.id + " for the Grinch: " + (best.hp ? "he is there with " + Math.round(best.hp / 1e6) + "M HP left." :
+        "he appears in about " + Math.max(1, Math.round((best.spawn - now()) / 60000)) + " min.") : "No Grinch within reach: going home to " + target.region + " " + target.id + ".") + grinchAlsoUp(rows, target.region + target.id), "info");
     grinchDropOthers();
     serverChangeRequested = true;
     change_server(target.region, target.id);
