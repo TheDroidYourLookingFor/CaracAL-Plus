@@ -20,6 +20,11 @@ function isDashboardOnlyKey(key) {
   return isServerKey(key) || /\.CaracAL\.Dashboard\.v\d$/.test(key);
 }
 
+/** What a character gets at his start: nothing that only the dashboards read, and no trade log of another one. */
+function isStartKey(key, name) {
+  return !isDashboardOnlyKey(key) && (!key.endsWith("PontyLog.entries") || key.startsWith(name + "."));
+}
+
 /**
  * Who has to hear about a stored change. A character's own live state does not go back to him: he has it already, and the old copy
  * would overwrite a newer one for a moment.
@@ -27,9 +32,9 @@ function isDashboardOnlyKey(key) {
 function storageReaders(message, sender, blocks) {
   const keys = message.op === "set" ? Object.keys(message.data || {}) : [];
   if (message.ident !== "ls" || !keys.length) return Object.values(blocks);
-  if (keys.every(isDashboardOnlyKey)) return [];
+  if (keys.every((key) => isDashboardOnlyKey(key) || key.endsWith("PontyLog.entries"))) return [];
   const own = keys.every((key) => key.startsWith(sender + ".") && isLiveKey(key));
   return Object.entries(blocks).filter(([name]) => !own || name !== sender).map(([, block]) => block);
 }
 
-module.exports = { isLiveKey, isServerKey, isDashboardOnlyKey, storageReaders };
+module.exports = { isLiveKey, isServerKey, isDashboardOnlyKey, isStartKey, storageReaders };

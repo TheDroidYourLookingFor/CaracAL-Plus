@@ -26,13 +26,13 @@ function gearWatch() {
   };
 }
 
-/** Returns a function that gives the bank when something in it changed. It looks once a second while he is in it, and once more when he has left. */
+/** Returns a function that gives the bank when something in it changed. It looks four times a second while he is in it, and once more when he has left. */
 function bankWatch(now = Date.now) {
   let last = "", at = 0, held = null;
   return (character, G) => {
     const inside = character?.bank, bank = inside || held;
     held = inside || null;
-    if (!bank || typeof bank !== "object" || inside && now() - at < 1000) return undefined;
+    if (!bank || typeof bank !== "object" || inside && now() - at < 250) return undefined;
     at = now();
     const key = JSON.stringify(bank);
     if (key === last) return undefined;
@@ -45,7 +45,7 @@ function bankWatch(now = Date.now) {
       });
       return { name, index: Number(name.slice(5)), capacity: slots.length, used: slots.filter(Boolean).length, slots };
     });
-    return tabs.length ? { gold: Number.isFinite(bank.gold) ? bank.gold : null, tabs } : undefined;
+    return tabs.length ? { gold: Number.isFinite(bank.gold) ? bank.gold : null, tabs, raw: bank } : undefined;
   };
 }
 

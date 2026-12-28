@@ -1778,7 +1778,7 @@ function caracalPublishAll() {
 
 var CARACAL_BANK_WATCH = { bank: null, seen: "" };
 
-/** Keeps how the bank looked when he left, for his own plans. In the plain game he also writes it within a second after something moved in it. */
+/** Writes the bank within a second after something moved in it, and keeps how it looked when he left. Under CaracAL+ the server does both. */
 function caracalWatchBank() {
     var bank = null, watch = CARACAL_BANK_WATCH;
     try { bank = character.bank || null; } catch (_) { }
@@ -1788,7 +1788,6 @@ function caracalWatchBank() {
         return;
     }
     watch.bank = bank;
-    if (alNativeRecords()) return;
     var seen = Object.keys(bank).map(function (key) {
         return Array.isArray(bank[key]) ? bank[key].map(function (item) {
             return item ? [item.name, item.level, item.q, item.p, item.l].join() : "";
@@ -1822,5 +1821,5 @@ if (!CARACAL_PUBLISHER_RUNTIME || CARACAL_PUBLISHER_RUNTIME.version < 2 ||
     caracalPublishAll();
     if (typeof alTrackInterval === "function") CARACAL_PUBLISHER_RUNTIME.timer = alTrackInterval(caracalPublishAll, CARACAL_PUBLISH_INTERVAL_MS);
     else if (typeof setInterval === "function") CARACAL_PUBLISHER_RUNTIME.timer = setInterval(caracalPublishAll, CARACAL_PUBLISH_INTERVAL_MS);
-    if (typeof alTrackInterval === "function" && caracalCharacterName() === CARACAL_MERCHANT) alTrackInterval(caracalWatchBank, 1000);
+    if (typeof alTrackInterval === "function" && caracalCharacterName() === CARACAL_MERCHANT && !alNativeRecords()) alTrackInterval(caracalWatchBank, 1000);
 }

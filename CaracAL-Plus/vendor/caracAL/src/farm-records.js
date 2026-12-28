@@ -1,7 +1,7 @@
 "use strict";
 
 const DAY = 86400000;
-const POINTS = 1000;
+const POINTS = 300;
 const FRESH = 120000;
 const SAMPLE = 30000;
 const LOG_LIMIT = 500;
@@ -48,7 +48,7 @@ function sumSeries(lists, at) {
  * Keeps the farm records of all characters on the server: totals, histories, received items, the team's sum and the logs. The characters' processes only report what the
  * game told them (telemetry-capture.js), so it goes on without a dashboard or the Merchant. The records have the form the scripts used to write, and go on from their last ones.
  */
-module.exports = function farmRecords({ read, write, append = () => {}, clock = Date.now }) {
+module.exports = function farmRecords({ read, write, share = write, append = () => {}, clock = Date.now }) {
   const members = new Map();
   const logs = new Map();
   let ledger = null, ledgerAt = 0, lootPrint = "", lootAt = 0;
@@ -226,12 +226,13 @@ module.exports = function farmRecords({ read, write, append = () => {}, clock = 
     }
   }
 
-  /** The bank as somebody of the account just saw it. Nobody else can change it, so it stays right until the next visit. */
+  /** The bank as somebody of the account just saw it. Nobody else can change it, so it stays right until the next visit. The Merchant plans with the second record. */
   function bank(name, seen) {
     if (!Array.isArray(seen?.tabs) || !seen.tabs.length) return;
     const at = clock(), tabs = seen.tabs, count = (field) => tabs.reduce((sum, tab) => sum + tab[field], 0);
     write("CaracAL.Bank.v2", JSON.stringify({ schema: "CaracAL.Bank.v2", version: 2, source: name, updatedAt: at, sourceDescription: `Seen by ${name} in the bank.`, sourceObservedAt: at, available: true,
       accountGold: seen.gold, capacity: count("capacity"), used: count("used"), tabs, unavailableReason: null }));
+    if (isObject(seen.raw)) share("MerchantBankUI.BankSnapshot.v1", JSON.stringify({ ...seen.raw, __refresh: { status: "ready", seenAt: at, error: null } }));
   }
 
   return { learn, publish, log, saveLogs, saveLedger, bank };

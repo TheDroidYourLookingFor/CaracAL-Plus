@@ -81,7 +81,7 @@ const { log, console, ctype_to_clid } = require("../src/LogUtils");
 const FileStoredKeyValues = require("../src/FileStoredKeyValues");
 const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTrendStorage");
 const { start_market_feed, fetch_merchants, fetch_reported, cart_issue } = require("../src/MarketFeed");
-const { isLiveKey, isServerKey, isDashboardOnlyKey, storageReaders } = require("../src/live-keys");
+const { isLiveKey, isServerKey, isStartKey, storageReaders } = require("../src/live-keys");
 const { createStorageAlts } = require("../src/storage-alts");
 const { createProfileReader } = require("../src/account-characters");
 const { monitorStatsResponseAsync: monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, thinSamples } = require("../src/MonitorStatsSummary");
@@ -2815,7 +2815,7 @@ function read_trio_map_details(map_id) {
   const save_live_state = () => {
     try { localStorage.flush(); } catch (error) { console.error("Could not save the live state", error); }
   };
-  const farm_records = require("../src/farm-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value), append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
+  const farm_records = require("../src/farm-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value), share: (key, value) => { localStorage.set(key, value); broadcast_local_storage({ type: "stor", op: "set", ident: "ls", storage_mode, data: { [key]: value } }); }, append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
   process.on("exit", () => { farm_records.saveLogs(); farm_records.saveLedger(); save_live_state(); });
   process.on("SIGUSR2", save_live_state);
 
@@ -3301,7 +3301,7 @@ function read_trio_map_details(map_id) {
             case "init":
               const catchup_data = {};
               for (let [key, value] of trg_store.entries()) {
-                if (m.ident !== "ls" || !isDashboardOnlyKey(key)) catchup_data[key] = value;
+                if (m.ident !== "ls" || isStartKey(key, char_name)) catchup_data[key] = value;
               }
               safe_send(char_block.instance, {
                 type: "stor",

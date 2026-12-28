@@ -624,6 +624,25 @@ function merchantShopInReach() {
     });
 }
 
+/** The other things for the same counter that lie in the bank, five at most, so that one walk is enough for all of them. */
+function holidayAlsoWanted(job, wanted) {
+    var items = holidayItems(), room = Math.min(5, freeSlots() - MERCHANT_CONFIG.bank.minimumFreeSlots - 6);
+    Object.keys(items).forEach(function (name) {
+        var cost = (G.items[name] || {}).e, stock = holidayExchangeStock(name), amount = Math.min(stock, holidayReserve(name) + 300 * cost);
+        if (room < 1 || wanted[name] || items[name] !== job.npc || !(cost > 0) || !exchangeAllowed(name) || stock - holidayReserve(name) < cost || merchantTotalItemQuantity(name) >= amount) return;
+        wanted[name] = amount;
+        room--;
+    });
+}
+
+/** The next thing in the bag for the same counter, or null. */
+function holidayNextCarried(job) {
+    var items = holidayItems();
+    return Object.keys(items).filter(function (name) { return items[name] === job.npc && name !== job.name; }).map(function (name) {
+        return { name: name, cost: (G.items[name] || {}).e, npc: job.npc, location: job.location, arrivedAt: job.arrivedAt };
+    }).find(function (next) { return next.cost > 0 && holidayExchangeSlot(next) >= 0; }) || null;
+}
+
 async function runHolidayExchange() {
     var config = MERCHANT_CONFIG.holidayExchange;
     mrt.lastHolidayExchangeAt = now();
@@ -632,6 +651,7 @@ async function runHolidayExchange() {
     if (holidayExchangeSlot(job) < 0 && MERCHANT_CONFIG.bank.enabled) {
         var wanted = {};
         wanted[job.name] = holidayReserve(job.name) + Math.max(holidayMinimum(), Math.ceil(config.maxRunMs / 2000)) * job.cost;
+        holidayAlsoWanted(job, wanted);
         await merchantFetchBankItems(wanted, "banking");
         invalidateInventoryCaches();
     }
@@ -640,9 +660,21 @@ async function runHolidayExchange() {
     setMerchantStep("Taking " + label + " to the exchange");
     await merchantGoNpc(job.location, job.npc);
 
-    var startedAt = now();
-    job.arrivedAt = startedAt;
+    job.arrivedAt = now();
     var done = 0;
+    for (var next = job, startedAt = job.arrivedAt; next; next = holidayNextCarried(next)) {
+        var turned = await exchangeCarried(next, startedAt);
+        if (!turned) break;
+        done += turned;
+    }
+    mrt.lastHolidayExchangeAt = now();
+    if (done) mrt.lastHolidayExchangeAt -= Math.max(0, config.checkEveryMs - 15000);
+    return done > 0;
+}
+
+/** At the counter: turns in one kind until nothing is left, the bag is full or the time is over. Returns how many. */
+async function exchangeCarried(job, startedAt) {
+    var config = MERCHANT_CONFIG.holidayExchange, label = G.items[job.name].name, done = 0, begunAt = now();
     while (now() - startedAt < config.maxRunMs) {
         merchantCheckpoint();
         if (freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots + 1 && merchantShopInReach()) {
@@ -662,13 +694,11 @@ async function runHolidayExchange() {
         invalidateInventoryCaches();
         done++;
     }
-    mrt.lastHolidayExchangeAt = now();
     if (done) {
-        mrt.lastHolidayExchangeAt -= Math.max(0, config.checkEveryMs - 15000);
         merchantActivity("production", "Exchanged " + done + " " + label + " turn-in" + (done === 1 ? "" : "s") + " in " +
-            Math.round((now() - startedAt) / 1000) + "s using Mass Exchange.", "success");
+            Math.round((now() - begunAt) / 1000) + "s using Mass Exchange.", "success");
     }
-    return done > 0;
+    return done;
 }
 
 var witchDone = null;
