@@ -1467,6 +1467,8 @@ async function make_game(proc_args, reusedVisit = false) {
   try {
     const { readBossTimers } = require("./boss-timers");
     const frameInterval = 125;
+    const nearbyInterval = 500;
+    let nearbyAt = 0, nearbyMap = "";
     const latency = require("./character-latency").characterLatency(frameInterval, performance.now());
     let nextTimersAt = 0;
     const gearChange = require("./live-gear").gearWatch();
@@ -1581,8 +1583,10 @@ async function make_game(proc_args, reusedVisit = false) {
           ping: num(ch.ping),
           rip: Boolean(ch.rip),
         };
-        const rawEnts = game_context.entities && typeof game_context.entities === "object" ? game_context.entities : {};
-        const ents = [];
+        const nearbyDue = Date.now() - nearbyAt >= nearbyInterval - 5 || nearbyMap !== self.map;
+        if (nearbyDue) { nearbyAt = Date.now(); nearbyMap = self.map; }
+        const rawEnts = nearbyDue && game_context.entities && typeof game_context.entities === "object" ? game_context.entities : {};
+        const ents = nearbyDue ? [] : undefined;
         for (const id of Object.keys(rawEnts)) {
           const e = rawEnts[id];
           if (!e || typeof e !== "object") continue;

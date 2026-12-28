@@ -13,6 +13,7 @@ module.exports = function createSpectatorFeed() {
   let sequence = 0;
   function publish(character, frame) {
     const live = { ...frame, character, sequence: ++sequence };
+    if (!live.stopped && !live.entities) live.entities = frames.get(character)?.entities || [];
     if (live.stopped) gears.delete(character);
     if (live.stopped) frames.delete(character);
     else frames.set(character, { ...live, events: [] });

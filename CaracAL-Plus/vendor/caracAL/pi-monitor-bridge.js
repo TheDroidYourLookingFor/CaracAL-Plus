@@ -810,12 +810,15 @@
   }
 
   let operationsActivityLoadedTo = 0;
+  let operationsActivityRevision = "";
   function operationsLoadActivity() {
     if (operationsActivityLoad) return operationsActivityLoad;
-    const since = operationsActivityHydrated && operationsActivityLoadedTo ? `?since=${new Date(operationsActivityLoadedTo - 60000).toISOString()}` : "";
+    const since = operationsActivityHydrated && operationsActivityLoadedTo ? `?since=${new Date(operationsActivityLoadedTo - 60000).toISOString()}&revision=${encodeURIComponent(operationsActivityRevision)}` : "";
     operationsActivityLoad = operationsFetchJsonDeadline(OPERATIONS_ACTIVITY_ENDPOINT + since, { cache: "no-store" })
       .then(({ response, payload }) => {
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Server activity history is unavailable");
+        if (payload.unchanged) return;
+        operationsActivityRevision = String(payload.revision || "");
         const loaded = Object.entries(payload.characters || {}).flatMap(([name, events]) => (Array.isArray(events) ? events : [])
           .filter((event) => event && event.message && event.time)
           .map((event) => ({ name, message: String(event.message), time: new Date(event.time) }))
@@ -828,6 +831,7 @@
           seen.add(key);
           return true;
         });
+        if (operationsActivityHydrated && merged.length === operationsActivity.length) return;
         operationsActivity.splice(0, operationsActivity.length, ...merged);
         operationsTrimActivity();
         operationsActivityHydrated = true;

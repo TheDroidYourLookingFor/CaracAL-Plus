@@ -194,6 +194,14 @@ function save_monitor_activity() {
 }
 process.on("exit", save_monitor_activity);
 
+const monitor_activity_boot = Date.now().toString(36);
+let monitor_activity_changes = 0;
+
+/** Changes with every stored event and with every restart. A page that names the current one is told that nothing is new. */
+function monitor_activity_revision() {
+  return monitor_activity_boot + "-" + monitor_activity_changes;
+}
+
 async function append_monitor_activity(name, event) {
   const safeName = String(name || "").trim().slice(0, 160);
   const safeEvent = normalize_monitor_activity_event(event);
@@ -208,6 +216,7 @@ async function append_monitor_activity(name, event) {
         .sort((left, right) => Date.parse(right.time) - Date.parse(left.time))
         .slice(0, PI_MONITOR_ACTIVITY_LIMIT);
       store.updatedAt = Date.now();
+      monitor_activity_changes++;
       pi_monitor_activity_timer ||= setTimeout(save_monitor_activity, 15000).unref();
     }
     return store;
@@ -1484,14 +1493,31 @@ function local_storage_snapshot(local_storage, storage_mode = SHARED_STORAGE_MOD
     sorted_entries[key] = entries[key];
   });
   const projected = project(sorted_entries);
-  const serialized = JSON.stringify(projected);
+  const revision = crypto.createHash("sha1");
+  for (const [key, value] of Object.entries(projected)) revision.update(key + "\0" + storage_print(key, value) + "\n");
   return {
     version: 1,
     storageMode: storage_mode,
     sharedWithPiClient: is_pi_shared_storage(storage_mode),
-    revision: crypto.createHash("sha1").update(serialized).digest("hex"),
+    revision: revision.digest("hex"),
     entries: projected,
   };
+}
+
+/** Fingerprint of one stored value. The last few values of a key are remembered, since each kind of view may show another cut of it, so what did not change is not hashed again. */
+function storage_print(key, value) {
+  const storage_prints = storage_print.known ||= new Map();
+  let known = storage_prints.get(key);
+  if (!known) {
+    if (storage_prints.size > 4000) storage_prints.clear();
+    storage_prints.set(key, known = []);
+  }
+  const match = known.find((entry) => entry.value === value);
+  if (match) return match.print;
+  const print = crypto.createHash("sha1").update(value).digest("base64");
+  known.unshift({ value, print });
+  known.length = Math.min(known.length, 4);
+  return print;
 }
 
 /** The dashboard windows' share of the storage: no joined metrics, no replaced formats, and one long history per character only while a window with graphs is open. */
@@ -1534,7 +1560,7 @@ const storage_versions = {
     const revision = scope + snapshot.revision;
     const prior = previous && this.known.get(scope + previous.revision);
     const prints = this.known.get(revision) || new Map(Object.entries(snapshot.entries).map(([key, value]) =>
-      [key, prior && previous.entries[key] === value && prior.has(key) ? prior.get(key) : crypto.createHash("sha1").update(value).digest("base64")]));
+      [key, prior && previous.entries[key] === value && prior.has(key) ? prior.get(key) : storage_print(key, value)]));
     const before = typeof since === "string" && this.known.get(scope + since);
     this.known.delete(revision);
     this.known.set(revision, prints);
@@ -2104,10 +2130,12 @@ function install_monitor_wrapper(
   wrapper.get("/pi-monitor/activity", async (req, res) => {
     try {
       const store = await read_monitor_activity_store();
+      const revision = monitor_activity_revision();
+      if (req.query.revision === revision) return res.json({ ok: true, unchanged: true, revision });
       const since = Date.parse(String(req.query.since || ""));
-      if (!Number.isFinite(since)) return res.json({ ok: true, ...store });
+      if (!Number.isFinite(since)) return res.json({ ok: true, ...store, revision });
       const newer = (events) => (Array.isArray(events) ? events.filter((event) => Date.parse(event?.time) > since) : events);
-      return res.json({ ok: true, ...store, characters: Object.fromEntries(Object.entries(store.characters || {}).map(([name, events]) => [name, newer(events)])) });
+      return res.json({ ok: true, ...store, revision, characters: Object.fromEntries(Object.entries(store.characters || {}).map(([name, events]) => [name, newer(events)])) });
     } catch (error) {
       return res.status(503).json({
         ok: false,

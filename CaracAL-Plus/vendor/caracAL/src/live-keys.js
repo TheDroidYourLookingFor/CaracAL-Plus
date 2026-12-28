@@ -1,6 +1,6 @@
 "use strict";
 
-const LIVE = /\.Trio\.(?:state|warriorState|metricsData|metricsState)$|(?:^|\.)CaracAL\.(?:Metrics|TrioMetrics|Dashboard|Activity)\.v\d$|(?:activityLog|ActivityLog\.entries|PontyLog\.entries)$/;
+const LIVE = /\.Trio\.(?:state|warriorState|metricsData|metricsState)$|\.TrioMovement\.position$|(?:^|\.)CaracAL\.(?:Metrics|TrioMetrics|Dashboard|Activity)\.v\d$|(?:activityLog|ActivityLog\.entries|PontyLog\.entries)$/;
 
 /**
  * State that is published again within seconds. The file gets it once a minute and at the end instead of on every change; after a crash
