@@ -1457,6 +1457,10 @@ async function make_game(proc_args, reusedVisit = false) {
     if (process.connected !== false) process.send({ type: "pi_log", kind: String(kind), line: { at: Number(at), category: String(category), message: String(message), level: String(level) } }, () => {});
   }, ponty: (entry) => {
     if (process.connected !== false) process.send({ type: "pi_ponty", entry }, () => {});
+  }, craft: (outcome) => {
+    if (process.connected === false) return false;
+    process.send({ type: "pi_craft", outcome }, () => {});
+    return true;
   } };
   await await_login_turn();
   vm.runInContext("the_game()", game_context);

@@ -20,9 +20,10 @@ function isDashboardOnlyKey(key) {
   return isServerKey(key);
 }
 
-/** What a character gets at his start: nothing that only the dashboards read. */
-function isStartKey(key) {
-  return !isDashboardOnlyKey(key);
+/** What a character gets at his start: nothing that only the dashboards read, and the long history of upgrades only for the one it belongs to. */
+function isStartKey(key, name) {
+  const history = /^(?:cstore_)?event_upgrader_(?:stats|runs)_v1_(.+)$/.exec(key);
+  return !isDashboardOnlyKey(key) && (!history || history[1] === name);
 }
 
 /**

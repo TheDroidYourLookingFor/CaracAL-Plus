@@ -823,6 +823,7 @@
     return result;
   }
   const parsedRecords = new WeakMap();
+  const huntRecord = () => (entry(LEADER_NAME + ".Trio.monsterHuntLog") || entry(LEADER_NAME + ".Trio.monsterHunt"))?.value;
   function entry(key) {
     const entries = activeSnapshot?.entries;
     if (!entries || !Object.hasOwn(entries, key) || !SAFE_KEY_PATTERN.test(key) || HIDDEN_KEY_PATTERN.test(key)) return null;
@@ -10732,7 +10733,7 @@
       (Array.isArray(deaths) ? deaths : []).forEach((death) => add(death.at, "death", `${name} died in ${death.map}${death.by ? " to " + monsterTitle(death.by) : ""}`));
     });
     const outcomes = { completed: "done", abandoned: "given up", expired: "ran out of time" };
-    (entry(LEADER_NAME + ".Trio.monsterHunt")?.value?.history || []).forEach((hunt) => add(hunt.at, "hunt", `${hunt.count} × ${monsterTitle(hunt.type)} ${outcomes[hunt.outcome] || hunt.outcome} (${merchantDuration(hunt.ms)})`));
+    (huntRecord()?.history || []).forEach((hunt) => add(hunt.at, "hunt", `${hunt.count} × ${monsterTitle(hunt.type)} ${outcomes[hunt.outcome] || hunt.outcome} (${merchantDuration(hunt.ms)})`));
     (entry("CaracAL.Loot.v2")?.value?.events || []).filter((event) => isValuable(event.item)).forEach((event) => add(event.at, "drop", `${event.characterName} found ${number(event.quantity, 1) > 1 ? event.quantity + " × " : ""}${itemTitle(event.item)}`));
     (savedRecord("cstore_droid_trio_cave_history_v1") || []).forEach((run) => add(run.at, "cave", `Cave run: ${run.minutes} min, floor ${run.floor}, ${run.deaths ? run.deaths + " deaths" : "no deaths"}`));
     const watchdog = entry(TRIO_WATCHDOG_LOG_KEY)?.value;
@@ -10779,7 +10780,7 @@
     if (!data) { body.append(make("div", { class: "gx-label", text: "Reading…" })); return; }
     const total = (map) => Object.values(map || {}).reduce((sum, value) => sum + value, 0), seen = all.filter((item) => item.at >= since), hours = Math.max(0.05, (Date.now() - since) / 3600000);
     const kills = total(data.kills), xp = total(data.xp), net = total(gold.income) - total(gold.spending), deaths = seen.filter((item) => item.kind === "death").length;
-    const hunts = (entry(LEADER_NAME + ".Trio.monsterHunt")?.value?.history || []).filter((hunt) => hunt.at >= since && hunt.outcome === "completed").reduce((sum, hunt) => sum + number(hunt.holders, 1), 0);
+    const hunts = (huntRecord()?.history || []).filter((hunt) => hunt.at >= since && hunt.outcome === "completed").reduce((sum, hunt) => sum + number(hunt.holders, 1), 0);
     body.append(make("div", { class: "gx-label", text: `From ${clockText(since)} until now, ${merchantDuration(Date.now() - since)}` }));
     body.append(panelTiles(panelTile("Gold", (net < 0 ? "−" : "+") + compact(Math.abs(net)), "income minus spending"), panelTile("XP", compact(xp), compact(xp / hours) + " per hour"), panelTile("Kills", compact(kills), compact(kills / hours) + " per hour"),
       panelTile("Hunts done", hunts, "one token each"), panelTile("Deaths", deaths, deaths ? "see below" : "nobody died")));

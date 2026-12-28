@@ -232,6 +232,18 @@ function merchantOn(event, handler) {
     merchantCleanupRegistry().listeners.push({ event: event, handler: handler, id: listenerId });
 }
 
+(function () {
+
+    ["__merchantV3Cleanup", "__merchantV2Cleanup", "__merchantReloadCleanup"].forEach(function (key) {
+        var previous = parent[key];
+        if (!previous) return;
+        (previous.intervals || []).forEach(function (id) { clearInterval(id); });
+        (previous.timeouts || []).forEach(function (id) { clearTimeout(id); });
+        (previous.listeners || []).forEach(removeMerchantCharacterListener);
+    });
+    parent.__merchantV3Cleanup = { intervals: [], timeouts: [], listeners: [] };
+})();
+
 function merchantClearRuntimeRestartTimers() {
     if (typeof merchantTrioRuntimeRestartTimers === "undefined" || !merchantTrioRuntimeRestartTimers) return;
     Object.keys(merchantTrioRuntimeRestartTimers).forEach(function (name) {

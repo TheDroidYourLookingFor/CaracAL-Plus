@@ -329,7 +329,14 @@ var sessionDeaths = savedTrioSessionMetrics && Number.isFinite(Number(savedTrioS
 var sessionTownTrips = savedTrioSessionMetrics && Number.isFinite(Number(savedTrioSessionMetrics.townTrips)) ?
     Number(savedTrioSessionMetrics.townTrips) : 0;
 
+var trioSessionMetricsSaved = { kills: "", rest: "", at: 0 };
+
+/** Saved when something changed, but for kills alone at most once a minute. */
 function persistTrioSessionMetrics() {
+    var rest = [sessionStartedAt, sessionStartGold, sessionStartXp, sessionStartLevel, sessionDeaths, sessionTownTrips].join("|");
+    var saved = trioSessionMetricsSaved;
+    if (rest === saved.rest && (sessionTotalKills === saved.kills || now() - saved.at < 60000)) return;
+    trioSessionMetricsSaved = { kills: sessionTotalKills, rest: rest, at: now() };
     alStorageWrite(TRIO_SESSION_METRICS_KEY, {
         version: 1,
         startedAt: sessionStartedAt,

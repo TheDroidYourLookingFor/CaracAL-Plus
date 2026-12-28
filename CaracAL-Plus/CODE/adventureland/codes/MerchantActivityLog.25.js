@@ -11,21 +11,6 @@ var MERCHANT_LOG_CATEGORIES = [
     { key: "system", label: "System", color: "#9a9db3" }
 ];
 
-var MERCHANT_OUTCOME_TYPES = {
-    SUCCESS: "success",
-    ERROR: "error",
-    NO_OP: "no-op",
-    WARNING: "warning"
-};
-
-var MERCHANT_JOB_TYPES = {
-    bank: { key: "bank", category: "banking" },
-    loot: { key: "loot", category: "gathering" },
-    courier: { key: "courier", category: "courier" },
-    craft: { key: "craft", category: "production" },
-    upgrade: { key: "upgrade", category: "production" }
-};
-
 var merchantLogSearchDebounceTimer = null;
 var merchantLogSearchGeneration = 0;
 
@@ -152,69 +137,6 @@ function openMerchantLogPanel() {
         }, 150);
     });
     refreshMerchantLogList();
-}
-
-function merchantLogJobOutcome(jobType, outcome, details) {
-    var job = MERCHANT_JOB_TYPES[jobType];
-    if (!job) return;
-    if ([MERCHANT_OUTCOME_TYPES.SUCCESS, MERCHANT_OUTCOME_TYPES.ERROR,
-        MERCHANT_OUTCOME_TYPES.NO_OP, MERCHANT_OUTCOME_TYPES.WARNING].indexOf(outcome) === -1) {
-        outcome = MERCHANT_OUTCOME_TYPES.ERROR;
-    }
-
-    var message = details && details.message ? String(details.message).slice(0, 160) : "";
-    var level = outcome === MERCHANT_OUTCOME_TYPES.ERROR ? "error" :
-        (outcome === MERCHANT_OUTCOME_TYPES.SUCCESS ? "success" :
-            (outcome === MERCHANT_OUTCOME_TYPES.WARNING ? "warning" : "info"));
-
-    if (!message) {
-        switch (outcome) {
-            case MERCHANT_OUTCOME_TYPES.SUCCESS:
-                message = job.key + " job completed successfully";
-                break;
-            case MERCHANT_OUTCOME_TYPES.ERROR:
-                message = job.key + " job failed";
-                break;
-            case MERCHANT_OUTCOME_TYPES.NO_OP:
-                message = job.key + " job skipped (no-op)";
-                break;
-            case MERCHANT_OUTCOME_TYPES.WARNING:
-                message = job.key + " job completed with warnings";
-                break;
-        }
-    }
-
-    if (typeof errlog_count === "function") errlog_count("merchant job " + job.key + " " + outcome);
-    if (typeof errlog_sample === "function") errlog_sample("merchant job outcome", {
-        job: job.key,
-        outcome: outcome
-    });
-
-    if (details && details.reason) {
-        message += " (" + String(details.reason).slice(0, 80) + ")";
-    }
-
-    merchantActivity(job.category, "[" + job.key + "][" + outcome + "] " + message, level);
-}
-
-function merchantLogBankJobOutcome(outcome, details) {
-    merchantLogJobOutcome("bank", outcome, details);
-}
-
-function merchantLogLootJobOutcome(outcome, details) {
-    merchantLogJobOutcome("loot", outcome, details);
-}
-
-function merchantLogCourierJobOutcome(outcome, details) {
-    merchantLogJobOutcome("courier", outcome, details);
-}
-
-function merchantLogCraftJobOutcome(outcome, details) {
-    merchantLogJobOutcome("craft", outcome, details);
-}
-
-function merchantLogUpgradeJobOutcome(outcome, details) {
-    merchantLogJobOutcome("upgrade", outcome, details);
 }
 
 var merchantV4AnniversaryPanelInterval = null;

@@ -124,12 +124,24 @@ async function fundedCraft(kind, indexes, scrollIndex, offeringIndex, intent) {
     }
 }
 
+/** Hands one outcome to CaracAL+, which keeps the history. False without it; then the script writes the history itself. */
+function merchantCraftTold(outcome) {
+    try { return typeof parent.caracalNative.craft === "function" && parent.caracalNative.craft(outcome) === true; } catch (_) { return false; }
+}
+
 /**
  * Writes upgrade/compound outcomes in the exact Halloween-Combine.28.js schema so
  * Merchant Upgrade & Compound Rules -> Queue & Stats tracks cumulative stats and saved runs.
  */
 function merchantRecordUpgraderAttempt(itemName, level, kind, scrollName, ok, goldCost, offeringName) {
     if (typeof window === "undefined" || !window.localStorage || !character || !character.name) return;
+    var rule = typeof merchantProductionRule === "function" && merchantProductionRule(itemName, kind);
+    var maxed = !!(ok && rule && level + 1 >= Number(rule.maxLevel));
+    var bankTrips = mrt.upgradeBankTrips || 0;
+    if (merchantCraftTold({ at: Date.now(), item: itemName, level: level, kind: kind, ok: !!ok, scroll: scrollName, offering: offeringName || null, gold: goldCost, trips: bankTrips, maxed: maxed })) {
+        mrt.upgradeBankTrips = 0;
+        return;
+    }
     var statsKey = "event_upgrader_stats_v1_" + character.name;
     var runsKey = "event_upgrader_runs_v1_" + character.name;
     var nowMs = Date.now();
@@ -174,9 +186,8 @@ function merchantRecordUpgraderAttempt(itemName, level, kind, scrollName, ok, go
         if (Math.abs(st.streak) > (Number(st.worstStreak) || 0)) st.worstStreak = Math.abs(st.streak);
     }
     if (offeringName) st.scrollsUsed[offeringName] = (Number(st.scrollsUsed[offeringName]) || 0) + 1;
-    var rule = typeof merchantProductionRule === "function" && merchantProductionRule(itemName, kind);
-    if (ok && rule && level + 1 >= Number(rule.maxLevel)) st.maxed = (Number(st.maxed) || 0) + 1;
-    st.bankTrips = (Number(st.bankTrips) || 0) + (mrt.upgradeBankTrips || 0);
+    if (maxed) st.maxed = (Number(st.maxed) || 0) + 1;
+    st.bankTrips = (Number(st.bankTrips) || 0) + bankTrips;
     mrt.upgradeBankTrips = 0;
     if (scrollName) st.scrollsUsed[scrollName] = (Number(st.scrollsUsed[scrollName]) || 0) + 1;
     if (goldCost > 0) st.goldSpent = (Number(st.goldSpent) || 0) + goldCost;

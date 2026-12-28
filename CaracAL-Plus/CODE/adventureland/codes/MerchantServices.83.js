@@ -103,7 +103,7 @@ function merchantPontyLogAddRun(run) {
     }
 }
 
-function merchantPontyLogAddEvent(text, level) {
+function merchantPontyLogAddEvent(text, level, since) {
     try {
         var entry = {
             kind: "event",
@@ -112,6 +112,7 @@ function merchantPontyLogAddEvent(text, level) {
             level: level || "info",
             text: String(text || "").slice(0, 300)
         };
+        if (since > 0) entry.since = since;
         if (alNativeRecords()) return parent.caracalNative.ponty(entry) !== false;
         var entries = merchantPontyLogRead();
         entries.push(entry);

@@ -5597,6 +5597,12 @@
     return value && typeof value === "object" && !Array.isArray(value) ? value : null;
   }
 
+  /** What a leader keeps about his Monster Hunts: the running one, and the lists that are stored apart. */
+  function operationsHuntRecord(entries, name) {
+    const state = operationsStoredObject(entries, `${name}.Trio.monsterHunt`), lists = operationsStoredObject(entries, `${name}.Trio.monsterHuntLog`);
+    return state || lists ? { ...lists, ...state } : null;
+  }
+
   function operationsStoredFirst(entries, keys) {
     for (const key of keys || []) {
       const value = operationsStoredObject(entries, key);
@@ -13576,8 +13582,8 @@
       if (!panel.isConnected) { clearInterval(timer); return; }
       const entries = operationsStorageSnapshot?.entries, team = window.CARACAL_TEAM?.members || [];
       const states = team.map((name) => operationsStoredObject(entries, `${name}.Trio.state`)).filter((state) => state?.monsterHunt && Date.now() - state.updatedAt < 120000);
-      const savedByChar = Object.fromEntries(team.map((name) => [name, operationsStoredObject(entries, `${name}.Trio.monsterHunt`)]));
-      const saved = savedByChar[LEADER_NAME] || operationsStoredObject(entries, `${LEADER_NAME}.Trio.monsterHunt`);
+      const savedByChar = Object.fromEntries(team.map((name) => [name, operationsHuntRecord(entries, name)]));
+      const saved = savedByChar[LEADER_NAME] || operationsHuntRecord(entries, LEADER_NAME);
       const now = Date.now(), view = huntGuideView(states, now, saved?.abandoned), tokens = huntTokens();
       const stats = huntGuideStats(team, states, savedByChar, tokens, now);
       const key = activeTab === "hunts"
@@ -14410,7 +14416,7 @@
       const state = name === MERCHANT_NAME ? read(`${name}.CaracAL.Dashboard.v2`) : read(`${name}.Trio.state`);
       if (state?.updatedAt) states[name] = { rip: !!state.rip, offline: now - Number(state.updatedAt) > 120000, low: Number.isFinite(state.hpPotionCount) && Math.min(state.hpPotionCount, state.mpPotionCount) < 100 };
     }
-    const ticked = read(`${LEADER_NAME}.Trio.state`)?.interruptBossTypes || {}, history = read(`${LEADER_NAME}.Trio.monsterHunt`)?.history || [];
+    const ticked = read(`${LEADER_NAME}.Trio.state`)?.interruptBossTypes || {}, history = (read(`${LEADER_NAME}.Trio.monsterHuntLog`) || read(`${LEADER_NAME}.Trio.monsterHunt`))?.history || [];
     const drops = (read("CaracAL.Loot.v2")?.events || []).filter((event) => value(event.item) >= 100000 || ALERT_KEYS.includes(event.item));
     return { states, drops, hunts: history.slice(0, 20), bosses: bosses.filter((boss) => ticked[boss.id]), cave: !!read("cstore_droid_trio_cave_v1")?.status };
   }

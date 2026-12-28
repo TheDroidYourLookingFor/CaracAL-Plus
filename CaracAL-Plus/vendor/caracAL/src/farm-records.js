@@ -258,13 +258,25 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     return true;
   }
 
+  /** What the looks since the beginning of a round did, for the line at its end. */
+  function roundTotals(entries, since) {
+    const runs = entries.filter((entry) => entry.kind === "run" && (entry.lastAt ?? entry.at) >= since - 1000), many = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
+    const servers = new Set(runs.map((run) => run.server).filter(Boolean)).size, bought = runs.flatMap((run) => run.bought || []), gold = bought.reduce((sum, item) => sum + known(Number(item.price)), 0);
+    const problems = runs.filter((run) => ["error", "interrupted"].includes(run.outcome) || run.failed?.length).length;
+    return { problems, text: `${many(servers, "server")} checked, ${many(bought.length, "listing")} bought for ${gold.toLocaleString("en-US")} gold${problems ? `, ${many(problems, "check")} with errors` : ""}.` };
+  }
+
   /** Looks without a purchase that found the same as the one before are counted there instead of filling the log. */
   function saveLooks() {
     for (const [name, fresh] of looks) {
       const key = name + ".MerchantPontyLog.entries", saved = parse(read(key));
       let entries = saved?.version === 1 && Array.isArray(saved.entries) ? saved.entries : [];
-      for (const entry of fresh) {
+      for (const { since, ...entry } of fresh) {
         const last = entries.at(-1);
+        if (entry.kind === "event" && Number.isFinite(since)) {
+          const { problems, text } = roundTotals(entries, since);
+          Object.assign(entry, { text: `${String(entry.text).replace(/\.$/, "")}: ${text}` }, problems && { level: "warning" });
+        }
         if (entry.kind === "run" && last?.kind === "run" && last.sig === entry.sig && !effect(last) && !effect(entry)) {
           Object.assign(last, { count: (Number(last.count) || 1) + 1, lastAt: entry.end, end: entry.end, listings: entry.listings }, entry.goldAfter === undefined ? {} : { goldAfter: entry.goldAfter });
         } else entries.push(entry);

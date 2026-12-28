@@ -50,33 +50,6 @@ function merchantServerForSelection(selection) {
     })[0] || null;
 }
 
-function requestMerchantServerSwitch(region, id) {
-    if (character.rip) return false;
-    if (typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive()) {
-        game_log("The Trio stays on its home server until the Ponty sweep is over.", "orange");
-        return false;
-    }
-    var match = merchantAvailableServers().filter(function (entry) {
-        return entry.region === region && entry.name === id;
-    })[0];
-    if (!match) return false;
-    if (server.region === region && server.id === id) return "current";
-
-    var request = {
-        owner: MERCHANT_CONFIG.leader,
-        region: region,
-        id: id,
-        requestedAt: now(),
-        commandId: character.name + ":" + now() + ":" + region + ":" + id,
-        switchAt: null,
-        cancelled: false
-    };
-    set(MERCHANT_SERVER_SWITCH_KEY, request);
-    merchantActivity("courier", "Requested coordinated trio switch to " + region + " " + id + ".", "info");
-    handleMerchantServerSwitch();
-    return true;
-}
-
 function merchantServerOptionsHtml() {
     var servers = merchantAvailableServers();
     if (!servers.length) return "<option value=''>Server list unavailable</option>";
@@ -362,25 +335,6 @@ function merchantRenderDashboardContent(content, force) {
     return true;
 }
 
-function requestPontyRun() {
-    if (!MERCHANT_CONFIG.ponty || !MERCHANT_CONFIG.ponty.enabled) {
-        game_log("Ponty buying is disabled in configuration.", "orange");
-        merchantActivity("market", "Manual Ponty request ignored because Ponty buying is disabled.", "warning");
-        return false;
-    }
-    if (typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive()) {
-        mrt.forcePonty = false;
-        setMerchantStep("Ponty server sweep already in progress");
-        merchantActivity("market", "Manual Ponty request is already covered by the active server sweep.", "info");
-        return true;
-    }
-    mrt.forcePonty = true;
-    game_log("Ponty run queued from the merchant dashboard.", "#f0c766");
-    merchantActivity("market", "Manual Ponty run requested from the dashboard.", "info");
-    mainLoop();
-    return true;
-}
-
 function openMerchantPanel() {
     if (merchantPanel) {
         merchantPanel.remove();
@@ -464,18 +418,6 @@ function merchantDashboardAddButton() {
         .insertAfter($("#toprightcorner").children().first());
 }
 
-(function () {
-
-    ["__merchantV3Cleanup", "__merchantV2Cleanup", "__merchantReloadCleanup"].forEach(function (key) {
-        var previous = parent[key];
-        if (!previous) return;
-        (previous.intervals || []).forEach(function (id) { clearInterval(id); });
-        (previous.timeouts || []).forEach(function (id) { clearTimeout(id); });
-        (previous.listeners || []).forEach(removeMerchantCharacterListener);
-    });
-    parent.__merchantV3Cleanup = { intervals: [], timeouts: [], listeners: [] };
-})();
-
 (function removeDeprecatedMerchantTopButtons() {
     try {
         ["merchant_config_v3", "merchant_loot_v3", "merchant_anniversary_v4", "merchant_server", "merchant_dashboard", "merchant_bank_viewer", "merchant_trio_inventory"].forEach(function (id) {
@@ -493,65 +435,10 @@ function merchantDashboardAddButton() {
     } catch (_) { }
 })();
 
-if (Array.isArray(savedReturnQueue)) mrt.courierReturnQueue = savedReturnQueue;
-
 if (character.name !== MERCHANT_CONFIG.merchant || character.ctype !== "merchant") {
     game_log("merchant-v7.js is only for " + MERCHANT_CONFIG.merchant + ".", "red");
     throw new Error("Wrong character: " + character.name);
 }
-
-merchantOn("item_received", function (data) {
-
-    invalidateInventoryCaches();
-    if (!data || MERCHANT_TEAM.indexOf(data.from) === -1) return;
-    courierReceivedStacks[data.from] = (courierReceivedStacks[data.from] || 0) + 1;
-    mrt.sessionPickupStacks++;
-});
-
-merchantOn("cm", function (msg) {
-    if (!msg || !msg.message) return;
-    var cmd = msg.message;
-    var inventoryResponse = typeof MERCHANT_TRIO_INVENTORY_RESPONSE_TYPE !== "undefined" && cmd.type === MERCHANT_TRIO_INVENTORY_RESPONSE_TYPE;
-    var trioMember = inventoryResponse && typeof merchantTrioActiveTeam === "function" && merchantTrioActiveTeam().indexOf(msg.name) !== -1;
-    if (!isTrusted(msg.name) && !trioMember) return;
-    if (typeof MERCHANT_TRIO_INVENTORY_RESPONSE_TYPE !== "undefined" &&
-        typeof merchantTrioInventoryPending !== "undefined" &&
-        cmd.type === MERCHANT_TRIO_INVENTORY_RESPONSE_TYPE) {
-        if ((MERCHANT_TEAM.indexOf(msg.name) === -1 && !trioMember) ||
-            merchantTrioInventoryPending[msg.name] !== cmd.requestId ||
-            !Array.isArray(cmd.items)) return;
-        set(merchantTrioInventoryResponseKey(msg.name), {
-            name: msg.name,
-            items: cmd.items,
-            size: typeof cmd.size === "number" ? cmd.size : cmd.items.length,
-            slots: cmd.slots && typeof cmd.slots === "object" ? cmd.slots : null,
-            gold: typeof cmd.gold === "number" && isFinite(cmd.gold) ? Math.max(0, Math.round(cmd.gold)) : null,
-            updatedAt: typeof cmd.updatedAt === "number" ? cmd.updatedAt : now()
-        });
-        if (cmd.slots && typeof merchantTrioStoreEquipmentSnapshot === "function") {
-            merchantTrioStoreEquipmentSnapshot(msg.name, cmd.slots, cmd.updatedAt);
-        }
-        delete merchantTrioInventoryPending[msg.name];
-        if (typeof merchantRefreshTrioInventoryPanel === "function") merchantRefreshTrioInventoryPanel();
-        return;
-    }
-    if (cmd.type !== "merchant") return;
-
-    if (cmd.action === "status") {
-        send_cm(msg.name, { type: "merchant_status", status: statusSnapshot() });
-    } else if (cmd.action === "bank") {
-        mrt.forceBank = true;
-        merchantActivity("banking", "Bank run requested by " + msg.name + ".", "info");
-    } else if (cmd.action === "supply" && MERCHANT_CONFIG.supplies.enabled) {
-        if (!enqueuePendingDelivery({ receiver: msg.name, item: cmd.item, quantity: cmd.quantity })) return;
-        merchantActivity("supplies", "Supply request from " + msg.name + ": " +
-            (cmd.quantity || 1) + " × " + cmd.item + ".", "info");
-    } else if (cmd.action === "gold" && MERCHANT_CONFIG.supplies.enabled) {
-        if (!enqueuePendingDelivery({ receiver: msg.name, gold: cmd.quantity })) return;
-        merchantActivity("supplies", "Gold request from " + msg.name + ": " +
-            Math.max(0, Math.floor(cmd.quantity || 0)).toLocaleString() + ".", "info");
-    }
-});
 
 try {
     if (typeof merchantTrioEquipmentSnapshotInterval !== "undefined" && merchantTrioEquipmentSnapshotInterval) {

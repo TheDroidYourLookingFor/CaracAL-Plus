@@ -537,7 +537,7 @@ function handleMerchantRogueCourier() {
 }
 
 merchantOn("item_received", function (data) {
-    if (!data || !merchantRogueIsRogueName(data.from)) return;
+    if (!data || MERCHANT_TEAM.indexOf(data.from) !== -1 || !merchantRogueIsRogueName(data.from)) return;
     courierReceivedStacks[data.from] = (courierReceivedStacks[data.from] || 0) + 1;
     mrt.sessionPickupStacks++;
 });

@@ -105,7 +105,12 @@ function merchantSlotsForMode(includeFullOnly) {
 var merchantModuleSlotsLite = merchantSlotsForMode(false);
 var merchantModuleSlotsFull = merchantSlotsForMode(true);
 
-var merchantModuleSlots = merchantModuleSlotsFull;
+/** CaracAL+ has no screen: its dashboards show all of this, so the windows are not even fetched there. */
+function merchantHasNoScreen() {
+    try { return !!(parent && parent.no_graphics && parent.caracalNative && parent.caracalNative.records); } catch (_) { return false; }
+}
+
+var merchantModuleSlots = merchantHasNoScreen() ? merchantModuleSlotsLite : merchantModuleSlotsFull;
 
 var merchantDeferredModuleSlots = merchantModuleSlots === merchantModuleSlotsFull ?
     merchantModules.filter(function (entry) { return entry[1] === IN_FULL_ONLY; })

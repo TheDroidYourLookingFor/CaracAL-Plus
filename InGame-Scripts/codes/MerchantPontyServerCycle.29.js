@@ -110,10 +110,10 @@ function merchantPontyServerCycleClear() {
     set(MERCHANT_PONTY_SERVER_CYCLE_KEY, null);
 }
 
-/** One line in the persistent Ponty log (MerchantPontyLog.97.js); a missing or failing log never disturbs the sweep. */
-function merchantPontyServerCycleLog(text, level) {
+/** One line in the persistent Ponty log (MerchantPontyLog.97.js); a missing or failing log never disturbs the sweep. With `since` CaracAL+ adds what the checks since then did. */
+function merchantPontyServerCycleLog(text, level, since) {
     try {
-        if (typeof merchantPontyLogAddEvent === "function") merchantPontyLogAddEvent(text, level);
+        if (typeof merchantPontyLogAddEvent === "function") merchantPontyLogAddEvent(text, level, since);
     } catch (_) { }
 }
 
@@ -251,12 +251,12 @@ async function runMerchantPontyServerCycle(options) {
                 setMerchantStep("Returned home from the sales trip");
                 return false;
             }
-            var totals = typeof merchantPontyLogTotalsSince === "function" ? merchantPontyLogTotalsSince(state.startedAt) : null;
+            var totals = typeof merchantPontyLogTotalsSince === "function" && !alNativeRecords() ? merchantPontyLogTotalsSince(state.startedAt) : null;
             merchantPontyServerCycleLog("Server sweep finished" + (state.reason ? " (" + state.reason + ")" : "") + ", back on the home server" +
                 (totals ? ": " + totals.servers + " server" + (totals.servers === 1 ? "" : "s") + " checked, " + totals.bought + " listing" +
                     (totals.bought === 1 ? "" : "s") + " bought for " + totals.spent.toLocaleString() + " gold" +
                     (totals.problems ? ", " + totals.problems + " check" + (totals.problems === 1 ? "" : "s") + " with errors" : "") : "") + ".",
-                totals && totals.problems ? "warning" : "success");
+                totals && totals.problems ? "warning" : "success", state.startedAt);
             merchantPontyServerCycleClear();
             alStorageWrite(MERCHANT_PONTY_LAST_SWEEP_KEY, { at: Date.now() });
             mrt.lastPontyCheck = now();

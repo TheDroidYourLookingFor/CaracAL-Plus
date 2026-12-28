@@ -58,6 +58,8 @@ var MONSTER_HUNT_FEW_KILLS = 5;
 
 var MONSTER_HUNT_RARE_WAIT_MS = 4 * 60 * 1000;
 
+var MONSTER_HUNT_LOG_KEY = alStorageKey(character.name, "Trio", "monsterHuntLog", "droid_trio_monster_hunt_log_v1");
+
 var MONSTER_HUNT_DEADLY_MS = 24 * 60 * 60 * 1000;
 
 var MONSTER_HUNT_UNLUCKY_MS = 4 * 60 * 60 * 1000;
@@ -71,6 +73,9 @@ var MONSTER_HUNT_MIN_TRIP_HP_RATIO = 0.70;
 function monsterHuntLoadState() {
     var saved = null;
     try { saved = get(MONSTER_HUNT_STATE_KEY); } catch (_) { saved = null; }
+    var kept = null;
+    try { kept = get(MONSTER_HUNT_LOG_KEY); } catch (_) { kept = null; }
+    if (kept && typeof kept === "object") saved = Object.assign({}, kept, saved);
     var stats = { seen: 0, accepted: 0, skipped: 0, abandoned: 0, expired: 0, completed: 0, tokens: 0 };
     if (saved && saved.stats) {
         Object.keys(stats).forEach(function (key) {
@@ -180,13 +185,27 @@ function monsterHuntLog(message, level, gameLogColor) {
     if (gameLogColor && typeof game_log === "function") game_log("Monster Hunt: " + message, gameLogColor);
 }
 
+var monsterHuntSavedLog = [];
+
+/** What the Hunt Guide shows is long and seldom changes, so it is kept apart from the running hunt. */
+function monsterHuntSaveLog() {
+    var state = monsterHuntState;
+    var parts = [state.log, state.turnins, state.history, state.idle, state.idle[0] ? state.idle[0].ms : 0];
+    if (parts.every(function (part, index) { return part === monsterHuntSavedLog[index]; })) return;
+    set(MONSTER_HUNT_LOG_KEY, { updatedAt: now(), log: state.log, turnins: state.turnins, history: state.history, idle: state.idle });
+    monsterHuntSavedLog = parts;
+}
+
 function monsterHuntSave(force) {
     var timestamp = now();
     if (!force && timestamp - monsterHuntRuntime.savedAt < 5000) return;
     monsterHuntRuntime.savedAt = timestamp;
     if (!monsterHuntState.startedAt) monsterHuntState.startedAt = timestamp;
     monsterHuntState.updatedAt = timestamp;
-    try { set(MONSTER_HUNT_STATE_KEY, monsterHuntState); } catch (_) { }
+    try {
+        monsterHuntSaveLog();
+        set(MONSTER_HUNT_STATE_KEY, Object.assign({}, monsterHuntState, { log: undefined, turnins: undefined, history: undefined, idle: undefined }));
+    } catch (_) { }
 }
 
 function monsterHuntPublishNow() {

@@ -622,3 +622,273 @@ function merchantProcessCaracALSettingsApplyRequest() {
     try { set(MERCHANT_CARACAL_SETTINGS_APPLY_KEY, request); }
     catch (error) { logError("CaracAL Merchant settings acknowledgement", error, "system"); }
 }
+
+var MERCHANT_TRIO_INVENTORY_RECOVERY_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+function merchantTrioInventoryRecoveryKey(name) {
+    return alStorageKey(name, "MerchantTrioUI", "inventoryRecovery", "droid_merchant_trio_inventory_recovery_v1_" + encodeURIComponent(String(name)));
+}
+
+function merchantTrioBankRecoveryKey(name) {
+    return alStorageKey(name, "MerchantTrioUI", "bankRecovery", "droid_merchant_trio_bank_recovery_v1_" + encodeURIComponent(String(name)));
+}
+
+function merchantTrioInventoryLiveReady() {
+    return !!(character && character.name && Array.isArray(character.items) && character.items.length > 0);
+}
+
+function merchantTrioInventoryRecoveryUsable(snapshot, name) {
+    if (!snapshot || snapshot.name !== name || snapshot.verified !== true ||
+        !Array.isArray(snapshot.items) || snapshot.items.length === 0 ||
+        typeof snapshot.updatedAt !== "number" || typeof snapshot.verifiedAt !== "number") return false;
+    return now() - snapshot.verifiedAt <= MERCHANT_TRIO_INVENTORY_RECOVERY_MAX_AGE_MS;
+}
+
+function merchantTrioStoreInventoryRecovery(snapshot) {
+    if (!snapshot || !snapshot.name || !merchantTrioInventoryRecoveryUsable(snapshot, snapshot.name)) return false;
+    try { return alStorageWrite(merchantTrioInventoryRecoveryKey(snapshot.name), snapshot); } catch (_) { return false; }
+}
+
+function merchantTrioReadInventoryRecovery(name) {
+    try {
+        var snapshot = alStorageRead(merchantTrioInventoryRecoveryKey(name), null);
+        return merchantTrioInventoryRecoveryUsable(snapshot, name) ? snapshot : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function merchantTrioBankLiveReady() {
+    if (!character || !character.name || !character.bank || typeof character.bank !== "object") return false;
+    return Object.keys(character.bank).some(function (pack) {
+        return /^items\d+$/.test(pack) && Array.isArray(character.bank[pack]);
+    });
+}
+
+function merchantTrioBankSnapshot() {
+    if (!merchantTrioBankLiveReady()) return null;
+    var packs = {};
+    Object.keys(character.bank).forEach(function (pack) {
+        if (!/^items\d+$/.test(pack) || !Array.isArray(character.bank[pack])) return;
+        packs[pack] = character.bank[pack].map(merchantTrioInventoryCloneItem);
+    });
+    return {
+        name: character.name,
+        packs: packs,
+        gold: Math.max(0, Math.round(character.bank.gold || 0)),
+        updatedAt: now(),
+        verified: true,
+        verifiedAt: now()
+    };
+}
+
+function merchantTrioBankRecoveryUsable(snapshot, name) {
+    if (!snapshot || snapshot.name !== name || snapshot.verified !== true ||
+        !snapshot.packs || typeof snapshot.packs !== "object" ||
+        typeof snapshot.updatedAt !== "number" || typeof snapshot.verifiedAt !== "number") return false;
+    var hasPack = Object.keys(snapshot.packs).some(function (pack) {
+        return /^items\d+$/.test(pack) && Array.isArray(snapshot.packs[pack]);
+    });
+    return hasPack && now() - snapshot.verifiedAt <= MERCHANT_TRIO_INVENTORY_RECOVERY_MAX_AGE_MS;
+}
+
+function merchantTrioStoreBankRecovery(snapshot) {
+    if (!snapshot || !snapshot.name || !merchantTrioBankRecoveryUsable(snapshot, snapshot.name)) return false;
+    try { return alStorageWrite(merchantTrioBankRecoveryKey(snapshot.name), snapshot); } catch (_) { return false; }
+}
+
+function merchantTrioReadBankRecovery(name) {
+    try {
+        var snapshot = alStorageRead(merchantTrioBankRecoveryKey(name), null);
+        return merchantTrioBankRecoveryUsable(snapshot, name) ? snapshot : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function merchantTrioInventoryLocalSnapshot() {
+    var items = (character.items || []).map(merchantTrioInventoryCloneItem);
+    var slots = merchantTrioEquipmentSlotsSnapshot();
+    return {
+        name: character.name,
+        items: items,
+        size: items.length,
+        slots: slots,
+        gold: Math.max(0, Math.round(character.gold || 0)),
+        updatedAt: now()
+    };
+}
+
+function merchantTrioInventoryRequest(name) {
+    if (merchantTrioActiveTeam().indexOf(name) === -1 && name !== character.name) return;
+    var key = merchantTrioInventoryResponseKey(name);
+    var requestId = character.name + "-" + now() + "-" + Math.floor(Math.random() * 1000000);
+    merchantTrioInventoryPending[name] = requestId;
+    if (name === character.name) {
+        if (!merchantTrioInventoryLiveReady()) return;
+        var localSnapshot = merchantTrioInventoryLocalSnapshot();
+        localSnapshot.verified = true;
+        localSnapshot.verifiedAt = now();
+        set(key, localSnapshot);
+        merchantTrioStoreInventoryRecovery(localSnapshot);
+        merchantTrioStoreBankRecovery(merchantTrioBankSnapshot());
+        merchantTrioStoreEquipmentSnapshot(name, localSnapshot.slots, localSnapshot.updatedAt);
+        return;
+    }
+    if (typeof send_cm !== "function") {
+        game_log("Cannot sync " + name + " inventory: send_cm is unavailable.", "orange");
+        return;
+    }
+    try {
+        send_cm(name, { type: MERCHANT_TRIO_INVENTORY_REQUEST_TYPE, requestId: requestId });
+    } catch (error) {
+        game_log("Couldn't request " + name + " inventory: " + (error.message || error), "orange");
+    }
+}
+
+function merchantTrioInventoryRequestAll() {
+    merchantTrioActiveTeam().forEach(merchantTrioInventoryRequest);
+}
+
+var MERCHANT_TRIO_INVENTORY_CONTROL_REQUEST_KEY = alStorageKey(
+    MERCHANT_CONFIG.merchant, "MerchantTrioUI", "inventoryControlRequest", "droid_trio_inventory_control_v1");
+
+function merchantTrioInventoryProcessExternalRequest() {
+    if (!character || character.name !== MERCHANT_CONFIG.merchant) return;
+
+    var request = null;
+    try { request = get(MERCHANT_TRIO_INVENTORY_CONTROL_REQUEST_KEY); } catch (_) { return; }
+    if (!request || typeof request !== "object" || Array.isArray(request) || request.handledAt) return;
+
+    var requestId = typeof request.id === "string" ? request.id : "";
+    var requestedAt = Number(request.requestedAt) || 0;
+    if (!requestId || requestId.length > 120 || request.source !== "CaracAL+" ||
+        !requestedAt || now() - requestedAt > 120000 || requestedAt > now() + 30000) return;
+
+    var ok = false;
+    var message = "Unsupported Trio Inventory action.";
+    var action = String(request.action || "");
+    try {
+        if (action === "syncAll") {
+            merchantTrioInventoryRequestAll();
+            ok = true;
+            message = "Inventory sync requested for the active Trio.";
+        } else if (action === "sync" && merchantTrioActiveTeam().indexOf(String(request.name || "")) !== -1) {
+            merchantTrioInventoryRequest(String(request.name));
+            ok = true;
+            message = "Inventory sync requested for " + String(request.name) + ".";
+        }
+    } catch (error) {
+        message = "Inventory sync failed: " + String(error && error.message || error);
+        logError("CaracAL Trio Inventory control", error, "system");
+    }
+
+    request.handledAt = now();
+    request.handledBy = character.name;
+    request.ok = ok;
+    request.message = message;
+    try { set(MERCHANT_TRIO_INVENTORY_CONTROL_REQUEST_KEY, request); } catch (error) {
+        logError("CaracAL Trio Inventory acknowledgement", error, "system");
+    }
+}
+
+function requestMerchantServerSwitch(region, id) {
+    if (character.rip) return false;
+    if (typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive()) {
+        game_log("The Trio stays on its home server until the Ponty sweep is over.", "orange");
+        return false;
+    }
+    var match = merchantAvailableServers().filter(function (entry) {
+        return entry.region === region && entry.name === id;
+    })[0];
+    if (!match) return false;
+    if (server.region === region && server.id === id) return "current";
+
+    var request = {
+        owner: MERCHANT_CONFIG.leader,
+        region: region,
+        id: id,
+        requestedAt: now(),
+        commandId: character.name + ":" + now() + ":" + region + ":" + id,
+        switchAt: null,
+        cancelled: false
+    };
+    set(MERCHANT_SERVER_SWITCH_KEY, request);
+    merchantActivity("courier", "Requested coordinated trio switch to " + region + " " + id + ".", "info");
+    handleMerchantServerSwitch();
+    return true;
+}
+
+function requestPontyRun() {
+    if (!MERCHANT_CONFIG.ponty || !MERCHANT_CONFIG.ponty.enabled) {
+        game_log("Ponty buying is disabled in configuration.", "orange");
+        merchantActivity("market", "Manual Ponty request ignored because Ponty buying is disabled.", "warning");
+        return false;
+    }
+    if (typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive()) {
+        mrt.forcePonty = false;
+        setMerchantStep("Ponty server sweep already in progress");
+        merchantActivity("market", "Manual Ponty request is already covered by the active server sweep.", "info");
+        return true;
+    }
+    mrt.forcePonty = true;
+    game_log("Ponty run queued from the merchant dashboard.", "#f0c766");
+    merchantActivity("market", "Manual Ponty run requested from the dashboard.", "info");
+    mainLoop();
+    return true;
+}
+
+if (Array.isArray(savedReturnQueue)) mrt.courierReturnQueue = savedReturnQueue;
+
+merchantOn("item_received", function (data) {
+
+    invalidateInventoryCaches();
+    if (!data || MERCHANT_TEAM.indexOf(data.from) === -1) return;
+    courierReceivedStacks[data.from] = (courierReceivedStacks[data.from] || 0) + 1;
+    mrt.sessionPickupStacks++;
+});
+
+merchantOn("cm", function (msg) {
+    if (!msg || !msg.message) return;
+    var cmd = msg.message;
+    var inventoryResponse = typeof MERCHANT_TRIO_INVENTORY_RESPONSE_TYPE !== "undefined" && cmd.type === MERCHANT_TRIO_INVENTORY_RESPONSE_TYPE;
+    var trioMember = inventoryResponse && typeof merchantTrioActiveTeam === "function" && merchantTrioActiveTeam().indexOf(msg.name) !== -1;
+    if (!isTrusted(msg.name) && !trioMember) return;
+    if (typeof MERCHANT_TRIO_INVENTORY_RESPONSE_TYPE !== "undefined" &&
+        typeof merchantTrioInventoryPending !== "undefined" &&
+        cmd.type === MERCHANT_TRIO_INVENTORY_RESPONSE_TYPE) {
+        if ((MERCHANT_TEAM.indexOf(msg.name) === -1 && !trioMember) ||
+            merchantTrioInventoryPending[msg.name] !== cmd.requestId ||
+            !Array.isArray(cmd.items)) return;
+        set(merchantTrioInventoryResponseKey(msg.name), {
+            name: msg.name,
+            items: cmd.items,
+            size: typeof cmd.size === "number" ? cmd.size : cmd.items.length,
+            slots: cmd.slots && typeof cmd.slots === "object" ? cmd.slots : null,
+            gold: typeof cmd.gold === "number" && isFinite(cmd.gold) ? Math.max(0, Math.round(cmd.gold)) : null,
+            updatedAt: typeof cmd.updatedAt === "number" ? cmd.updatedAt : now()
+        });
+        if (cmd.slots && typeof merchantTrioStoreEquipmentSnapshot === "function") {
+            merchantTrioStoreEquipmentSnapshot(msg.name, cmd.slots, cmd.updatedAt);
+        }
+        delete merchantTrioInventoryPending[msg.name];
+        if (typeof merchantRefreshTrioInventoryPanel === "function") merchantRefreshTrioInventoryPanel();
+        return;
+    }
+    if (cmd.type !== "merchant") return;
+
+    if (cmd.action === "status") {
+        send_cm(msg.name, { type: "merchant_status", status: statusSnapshot() });
+    } else if (cmd.action === "bank") {
+        mrt.forceBank = true;
+        merchantActivity("banking", "Bank run requested by " + msg.name + ".", "info");
+    } else if (cmd.action === "supply" && MERCHANT_CONFIG.supplies.enabled) {
+        if (!enqueuePendingDelivery({ receiver: msg.name, item: cmd.item, quantity: cmd.quantity })) return;
+        merchantActivity("supplies", "Supply request from " + msg.name + ": " +
+            (cmd.quantity || 1) + " × " + cmd.item + ".", "info");
+    } else if (cmd.action === "gold" && MERCHANT_CONFIG.supplies.enabled) {
+        if (!enqueuePendingDelivery({ receiver: msg.name, gold: cmd.quantity })) return;
+        merchantActivity("supplies", "Gold request from " + msg.name + ": " +
+            Math.max(0, Math.floor(cmd.quantity || 0)).toLocaleString() + ".", "info");
+    }
+});

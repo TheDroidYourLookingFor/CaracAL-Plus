@@ -2817,7 +2817,9 @@ function read_trio_map_details(map_id) {
     try { localStorage.flush(); } catch (error) { console.error("Could not save the live state", error); }
   };
   const farm_records = require("../src/farm-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value), share: (key, value) => { localStorage.set(key, value); broadcast_local_storage({ type: "stor", op: "set", ident: "ls", storage_mode, data: { [key]: value } }); }, append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
-  process.on("exit", () => { farm_records.saveLogs(); farm_records.saveTotals(); farm_records.saveLedger(); save_live_state(); });
+  const craft_records = require("../src/craft-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value) });
+  setInterval(() => craft_records.save(), 30000).unref();
+  process.on("exit", () => { craft_records.save(); farm_records.saveLogs(); farm_records.saveTotals(); farm_records.saveLedger(); save_live_state(); });
   process.on("SIGUSR2", save_live_state);
 
   log.info(
@@ -3196,6 +3198,9 @@ function read_trio_map_details(map_id) {
         case "pi_log":
           if (char_block.instance === result) farm_records.log(char_name, char_block.ctype === "merchant" || m.kind === "merchant" ? "merchant" : "trio", m.line);
           break;
+        case "pi_craft":
+          if (char_block.instance === result) craft_records.learn(char_name, m.outcome);
+          break;
         case "pi_ponty":
           if (char_block.instance === result) farm_records.ponty(char_name, m.entry);
           break;
@@ -3307,7 +3312,7 @@ function read_trio_map_details(map_id) {
             case "init":
               const catchup_data = {};
               for (let [key, value] of trg_store.entries()) {
-                if (m.ident !== "ls" || isStartKey(key)) catchup_data[key] = value;
+                if (m.ident !== "ls" || isStartKey(key, char_name)) catchup_data[key] = value;
               }
               safe_send(char_block.instance, {
                 type: "stor",
