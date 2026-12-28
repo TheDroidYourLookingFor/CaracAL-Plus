@@ -1471,6 +1471,7 @@ async function make_game(proc_args, reusedVisit = false) {
     let nextTimersAt = 0;
     const gearChange = require("./live-gear").gearWatch();
     const { goldEvent } = require("./GoldLedger");
+    const chestsSeen = require("./chest-watch")();
     const spectatorEvents = [];
     const rollingDps = createRollingDps();
     const healHits = [];
@@ -1495,6 +1496,8 @@ async function make_game(proc_args, reusedVisit = false) {
       if (spectatorSocketBound || !game_context.socket || typeof game_context.socket.on !== "function") return;
       spectatorSocketBound = true;
       game_context.socket.on("disconnect", latency.reset);
+      game_context.socket.on("drop", (data) => chestsSeen.drop(data));
+      game_context.socket.on("chest_opened", (data) => chestsSeen.opened(data));
       ["game_response", "ui", "chest_opened", "game_log"].forEach((kind) => game_context.socket.on(kind, (data) => {
         try {
           const entry = goldEvent(kind, data, game_context);
@@ -1618,7 +1621,7 @@ async function make_game(proc_args, reusedVisit = false) {
           type: "pi_spectator_frame",
           latency: sample,
           gear: gearChange(ch, game_context.G),
-          frame: { at: Date.now(), self, entities: ents, events },
+          frame: { at: Date.now(), self, entities: ents, events, chests: chestsSeen.list(self.map) },
         }, () => {});
       } catch (_) {}
     }, frameInterval).unref();

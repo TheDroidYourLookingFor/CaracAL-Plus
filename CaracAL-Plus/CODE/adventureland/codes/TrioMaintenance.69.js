@@ -291,6 +291,94 @@ function vitalityElixirRestockNeeded(count) {
     return count < restockAt ? Math.max(0, target - count) : 0;
 }
 
+var TRIO_GOLD_ITEMS = ["handofmidas", "nightmarketsash", "mimicgrin"];
+var trioChests = {};
+var trioGoldReturn = null;
+
+function trioGoldOf(item) {
+    var definition = item && G.items[item.name];
+    return definition ? (definition.gold || 0) + ((definition.upgrade || definition.compound || {}).gold || 0) * (item.level || 0) : 0;
+}
+
+/** Gold pieces in the bag that beat what is worn in their slot by 5% or more, put on only for the moment chests are opened. */
+function trioGoldSwaps() {
+    var swaps = {};
+    character.items.forEach(function (item, num) {
+        if (!item || TRIO_GOLD_ITEMS.indexOf(item.name) === -1 || !G.items[item.name]) return;
+        var slot = G.items[item.name].type, gain = trioGoldOf(item) - trioGoldOf(character.slots[slot]);
+        if (character.slots[slot] && gain >= 5 && !(swaps[slot] && swaps[slot].gain >= gain)) swaps[slot] = { num: num, slot: slot, gain: gain, worn: character.slots[slot] };
+    });
+    return Object.keys(swaps).map(function (slot) { return swaps[slot]; });
+}
+
+/** Gold bonus with which this member opens a chest. */
+function trioGoldBonus() {
+    return trioGoldSwaps().reduce(function (sum, swap) { return sum + swap.gain / 100; }, character.goldm || 1);
+}
+
+/** One of each gold piece stays with the fighter who has it. */
+function trioKeepsGoldPiece(item) {
+    return !!item && TRIO_GOLD_ITEMS.indexOf(item.name) !== -1 && character.items.find(function (other) { return other && other.name === item.name; }) === item;
+}
+
+/**
+ * A chest pays its gold times the bonus of whoever opens it, within 8 seconds and 400 pixels; after that the bonus is lost.
+ * So the member with the best bonus opens it, and gold pieces are worn just for that. The server works off commands in order, so
+ * dressing, opening and dressing back take one moment. It costs 0.12 s per piece, which has passed before the next hit when it is done right after one.
+ */
+function trioLoot() {
+    var ids = Object.keys(parent.chests || {}), time = now();
+    if (character.cave || !ids.length && !trioGoldReturn) { trioChests = {}; return loot(); }
+    if (trioGoldReturn && time - trioGoldReturn.at > 800) {
+        var stuck = trioGoldReturn.pieces.filter(function (piece) {
+            var worn = character.slots[piece.slot], back = character.items.findIndex(function (item) {
+                return item && item.name === piece.name && (item.level || 0) === piece.level && (item.p || "") === piece.p;
+            });
+            if (!worn || TRIO_GOLD_ITEMS.indexOf(worn.name) === -1 || back < 0) return false;
+            Promise.resolve(equip(back, piece.slot)).catch(function () {});
+            return true;
+        });
+        if (stuck.length) { trioGoldReturn.at = time; return; }
+        trioGoldReturn = null;
+    }
+    Object.keys(trioChests).forEach(function (id) { if (!parent.chests[id]) delete trioChests[id]; });
+    var oldest = 0, near = [], open = [];
+    ids.forEach(function (id) {
+        var chest = parent.chests[id], known = trioChests[id] || (trioChests[id] = { at: time, tried: 0 });
+        if (chest.items > character.esize || time - known.tried < 1600) return;
+        var age = time - known.at;
+        if (chest.map && chest.map !== character.map || Math.hypot(chest.x - character.x, chest.y - character.y) > 380) { if (age > 4000) open.push(id); return; }
+        near.push(id);
+        oldest = Math.max(oldest, age);
+    });
+    if (near.length) {
+        var mine = trioGoldBonus(), better = !!character.party && freshTeamStates().some(function (state) {
+            var mate = state.name !== character.name && trioVisiblePlayer(state.name);
+            return mate && !mate.rip && isCurrentPartyMember(mate) && distance(character, mate) < 250 && (state.goldBonus > mine || state.goldBonus === mine && state.name < character.name);
+        });
+        var swaps = trioGoldSwaps(), busy = courierTransferActive || courierEquipmentActive || !!trioGoldReturn || typeof warriorGearBusy !== "undefined" && warriorGearBusy;
+        if (better) {
+            if (oldest > 4500) open = open.concat(near);
+        } else if (!swaps.length || busy || oldest > 6000) open = open.concat(near);
+        else if (oldest > 2000 && (!trioCombatPlan || msToNextAttack() >= swaps.length * 240 + 60)) {
+            var again = [];
+            swaps.forEach(function (swap) { again.push(equip(swap.num, swap.slot)); });
+            near.concat(open).slice(0, 30).forEach(function (id) { trioChests[id].tried = time; again.push(parent.open_chest(id)); });
+            swaps.forEach(function (swap) { again.push(equip(swap.num, swap.slot)); });
+            again.forEach(function (request) { if (request && request.catch) request.catch(function () {}); });
+            trioGoldReturn = { at: time, pieces: swaps.map(function (swap) {
+                return { slot: swap.slot, name: swap.worn.name, level: swap.worn.level || 0, p: swap.worn.p || "" };
+            }) };
+            return;
+        }
+    }
+    open.slice(0, 8).forEach(function (id) {
+        trioChests[id].tried = time;
+        var request = parent.open_chest(id);
+        if (request && request.catch) request.catch(function () {});
+    });
+}
+
 var trioBoosterRetryAt = 0;
 
 /** The boosters switched on for this character. Both are off unless the user ticks them. */

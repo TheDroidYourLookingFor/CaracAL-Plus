@@ -37,7 +37,8 @@ module.exports = function createSpectatorFeed() {
     const round = (thing) => ({ ...thing, x: Math.round(thing.x), y: Math.round(thing.y),
       goingX: undefined, goingY: undefined, moving: undefined, speed: undefined });
     return { at: frame.at, character: frame.character, sequence: frame.sequence, self: round(frame.self || {}),
-      entities: frame.character === view ? (frame.entities || []).map(round) : undefined };
+      entities: frame.character === view ? (frame.entities || []).map(round) : undefined,
+      chests: frame.character === view ? frame.chests : undefined };
   }
 
   function subscribeSlim(res, view, every) {

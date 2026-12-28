@@ -673,77 +673,86 @@
     },
   }; }
   const GEAR_TIER_GUIDE = gearTierGuide();
-  /** Travel sets, low to high, worn only on the way from one place to the next. Speeds are at level 80 without buffs, first without any gear, then for each set with Dexterity scrolls on the armor. */
+  /** AOE sets for the tiers in which the guide has none. They are our own; where even these are missing, the single target set is the AOE set too. */
+  function aoeTierExtras() { return {
+    mage: ["intearring+1 helmet+6 intearring+1 intamulet+2 sparkstaff+5 coat+6 - cape+4 intring+2 pants+6 intring+2 cave_loaded_die+0 intbelt+1 shoes+6 gloves+6 pumpkinspice", null, "moonshardearring+4 mmhat+9 moonshardearring+4 intamulet+5 sparkstaff+9 coat+10 - ecape+9 cring+5 starkillers+9 cring+5 cave_loaded_die+3 intbelt+5 wingedboots+10 supermittens+9 pumpkinspice"],
+    paladin: ["strearring+1 helmet+6 strearring+1 stramulet+2 ololipop+6 coat+6 wshield+6 cape+4 strring+2 pants+6 strring+2 cave_loaded_die+0 strbelt+1 shoes+6 gloves+6 pumpkinspice", null, null],
+    ranger: ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 pouchbow+5 coat+6 quiver+5 cape+4 dexring+2 pants+6 dexring+2 cave_loaded_die+0 dexbelt+1 shoes+6 gloves+6 pumpkinspice", null, null],
+    rogue: ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 cclaw+6 coat+6 cclaw+6 cape+4 dexring+2 pants+6 dexring+2 cave_loaded_die+0 knifebelt shoes+6 gloves+6 pumpkinspice", null, null],
+    warrior: ["strearring+1 helmet+6 strearring+1 stramulet+2 ololipop+6 coat+6 ololipop+6 cape+4 strring+2 pants+6 strring+2 cave_loaded_die+0 strbelt+1 shoes+6 gloves+6 pumpkinspice", null, null],
+  }; }
+  const AOE_TIER_EXTRAS = aoeTierExtras();
+  /** Travel sets, low to high: only pieces that add speed themselves, because they are carried in the bag. Every other slot stays as it is. The gains are the speed the whole set adds, after what a weapon or shield costs the class. */
   function speedTierGuide() { return {
     merchant: {
       tiers: [
-        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 broom+7 coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
-        ["dexearring+3 mchat+7 dexearring+3 jinglebell+0 broom+8 tshirt4+7 wbookhs+3 angelwings+8 dexring+3 mcpants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 mcgloves+7 cipherdraught"],
-        ["watchersearring+4 mchat+9 watchersearring+4 jinglebell+4 broom+9 tshirt4+9 wbookhs+4 angelwings+9 stonegaze+4 mcpants+9 stonegaze+4 orbofdex+4 windbelt+4 xboots+9 mcgloves+9 cipherdraught"],
+        ["- - - - broom+7 tshirt4+0 - horsecape+0 - wbreeches+0 - - lbelt+2 wingedboots+7 - -"],
+        ["- - - jinglebell+0 broom+8 tshirt4+7 - angelwings+8 - wbreeches+0 - ftrinket+0 lbelt+3 wingedboots+8 - -"],
+        ["- horsemanpumpkin+0 - jinglebell+0 broom+9 tshirt4+9 - angelwings+10 - wbreeches+0 - ftrinket+4 lbelt+5 xboots+9 - -"],
       ],
-      speeds: [64, 89, 115, 127],
-      swaps: "vstaff candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
-      note: "Leave the off hand empty without a Book of Cheer, a shield slows him down. Close the stand before walking. Courage (level 70) adds 25 speed for 10 seconds.",
+      gains: [28, 44, 63],
+      swaps: "vstaff mcboots cipherdraught candleboots vboots hboots cave_mothsteps mbelt windbelt tshirt88",
+      note: "Keep the off hand as it is: nothing for it is faster. Close the stand before walking. Courage (level 70) adds 25 speed for 10 seconds.",
     },
     mage: {
       tiers: [
-        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 broom+7 coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
-        ["dexearring+3 mmhat+7 dexearring+3 jinglebell+0 broom+8 tshirt4+7 wbookhs+3 angelwings+8 dexring+3 mmpants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 mmgloves+7 cipherdraught"],
-        ["watchersearring+4 mmhat+9 watchersearring+4 jinglebell+4 broom+9 tshirt4+9 wbookhs+4 angelwings+9 stonegaze+4 mmpants+9 stonegaze+4 orbofdex+4 windbelt+4 xboots+9 mmgloves+9 cipherdraught"],
+        ["- - - - broom+7 tshirt4+0 - horsecape+0 - wbreeches+0 - - lbelt+2 wingedboots+7 - -"],
+        ["- - - jinglebell+0 broom+8 tshirt4+7 - angelwings+8 - wbreeches+0 - ftrinket+0 lbelt+3 wingedboots+8 - -"],
+        ["- horsemanpumpkin+0 - jinglebell+0 broom+9 tshirt4+9 - angelwings+10 - wbreeches+0 - ftrinket+4 lbelt+5 xboots+9 - -"],
       ],
-      speeds: [53, 78, 104, 116],
-      swaps: "vstaff starcloak candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
-      note: "Leave the off hand empty without a Book of Cheer. Blink beats any gear on the same map.",
+      gains: [28, 44, 63],
+      swaps: "vstaff starcloak cipherdraught candleboots vboots hboots cave_mothsteps mbelt windbelt tshirt88",
+      note: "Blink beats any gear on the same map.",
     },
     priest: {
       tiers: [
-        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 broom+7 coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
-        ["dexearring+3 mphat+7 dexearring+3 jinglebell+0 broom+8 tshirt4+7 wbookhs+3 angelwings+8 dexring+3 mppants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 mpgloves+7 cipherdraught"],
-        ["watchersearring+4 mphat+9 watchersearring+4 jinglebell+4 broom+9 tshirt4+9 wbookhs+4 angelwings+9 stonegaze+4 mppants+9 stonegaze+4 orbofdex+4 windbelt+4 xboots+9 mpgloves+9 cipherdraught"],
+        ["- - - - broom+7 tshirt4+0 - horsecape+0 - wbreeches+0 - - lbelt+2 wingedboots+7 - -"],
+        ["- - - jinglebell+0 broom+8 tshirt4+7 - angelwings+8 - wbreeches+0 - ftrinket+0 lbelt+3 wingedboots+8 - -"],
+        ["- horsemanpumpkin+0 - jinglebell+0 broom+9 tshirt4+9 - angelwings+10 - wbreeches+0 - ftrinket+4 lbelt+5 xboots+9 - -"],
       ],
-      speeds: [53, 78, 104, 116],
-      swaps: "vstaff starcloak candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
-      note: "Leave the off hand empty without a Book of Cheer.",
+      gains: [28, 44, 63],
+      swaps: "vstaff starcloak cipherdraught candleboots vboots hboots cave_mothsteps mbelt windbelt tshirt88",
+      note: "The broom replaces a staff, which costs 4 speed.",
     },
     warrior: {
       tiers: [
-        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 - coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
-        ["dexearring+3 mwhelmet+7 dexearring+3 jinglebell+0 carrotsword+0 tshirt4+7 xshield+0 angelwings+8 dexring+3 mwpants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 mwgloves+7 cipherdraught"],
-        ["watchersearring+4 mwhelmet+9 watchersearring+4 jinglebell+4 carrotsword+0 tshirt4+9 xshield+9 angelwings+9 stonegaze+4 mwpants+9 stonegaze+4 orbofdex+4 windbelt+4 xboots+9 mwgloves+9 cipherdraught"],
+        ["- - - - - tshirt4+0 - horsecape+0 - wbreeches+0 - - lbelt+2 wingedboots+7 - -"],
+        ["- - - jinglebell+0 - tshirt4+7 xshield+0 angelwings+8 - wbreeches+0 - ftrinket+0 lbelt+3 wingedboots+8 - -"],
+        ["- horsemanpumpkin+0 - jinglebell+0 - tshirt4+9 xshield+0 angelwings+10 - fallen+0 - ftrinket+4 lbelt+5 xboots+9 - -"],
       ],
-      speeds: [66, 86, 111, 121],
-      swaps: "heartwood swordofthedead wbreeches frankypants candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
-      note: "Swords, maces and axes slow him down, so the low set leaves both hands empty. Charge adds 30 speed for 3 seconds.",
-    },
-    ranger: {
-      tiers: [
-        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 - coat+6 quiver+5 cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
-        ["dexearring+3 mrnhat+7 dexearring+3 jinglebell+0 - tshirt4+7 t2quiver+7 angelwings+8 dexring+3 mrnpants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 mrngloves+7 cipherdraught"],
-        ["watchersearring+4 cyber+9 watchersearring+4 jinglebell+4 - tshirt4+9 t2quiver+9 angelwings+9 vring+4 reedpants+9 vring+4 orbofstr+4 windbelt+4 xboots+9 vgloves+9 cipherdraught"],
-      ],
-      speeds: [57, 78, 99, 109],
-      swaps: "frostquiver candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
-      note: "Every bow costs 3 speed: travel without one and keep the quiver.",
+      gains: [23, 40, 59],
+      swaps: "rimeboots frankypants cipherdraught candleboots vboots hboots cave_mothsteps mbelt windbelt tshirt88",
+      note: "No weapon adds speed. Swords cost 5 each, maces 4: with both hands free, or Shield X in the off hand, he is faster still. Charge adds 30 for 3 seconds.",
     },
     rogue: {
       tiers: [
-        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 - coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 softstepgloves+5 -"],
-        ["dexearring+3 helmet1+7 dexearring+3 jinglebell+0 stinger+0 tshirt4+7 stinger+0 angelwings+8 dexring+3 reedpants+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 softstepgloves+7 cipherdraught"],
-        ["watchersearring+4 cyber+9 watchersearring+4 jinglebell+4 stinger+9 tshirt4+9 stinger+9 angelwings+9 vring+4 reedpants+9 vring+4 orbofstr+4 windbelt+4 xboots+9 softstepgloves+9 cipherdraught"],
+        ["- - - - - tshirt4+0 - horsecape+0 - reedpants+0 - - lbelt+2 wingedboots+7 softstepgloves+5 -"],
+        ["- - - jinglebell+0 - tshirt4+7 - angelwings+8 - reedpants+0 - ftrinket+0 lbelt+3 wingedboots+8 softstepgloves+7 -"],
+        ["- horsemanpumpkin+0 - jinglebell+0 - tshirt4+9 - angelwings+10 - fallen+0 - ftrinket+4 lbelt+5 xboots+9 softstepgloves+9 -"],
       ],
-      speeds: [62, 86, 109, 119],
-      swaps: "sapstone xhelmet candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
-      note: "Daggers, claws and throwing stars cost no speed, so in the low set he keeps his own. Swiftness gives everybody 7 speed for 45 minutes.",
+      gains: [27, 42, 61],
+      swaps: "bogwalkers cipherdraught candleboots vboots hboots cave_mothsteps mbelt windbelt tshirt88",
+      note: "Daggers, claws and throwing stars cost no speed, so he keeps his own. Swiftness gives everybody 7 speed for 45 minutes.",
+    },
+    ranger: {
+      tiers: [
+        ["- - - - - tshirt4+0 - horsecape+0 - reedpants+0 - - lbelt+2 wingedboots+7 - -"],
+        ["- - - jinglebell+0 - tshirt4+7 - angelwings+8 - reedpants+0 - ftrinket+0 lbelt+3 wingedboots+8 - -"],
+        ["- horsemanpumpkin+0 - jinglebell+0 - tshirt4+9 - angelwings+10 - reedpants+0 - ftrinket+4 lbelt+5 xboots+9 - -"],
+      ],
+      gains: [24, 38, 55],
+      swaps: "bogwalkers cipherdraught candleboots vboots hboots cave_mothsteps mbelt windbelt tshirt88",
+      note: "Every bow costs 3 speed: taking it off for the way is worth as much as a belt.",
     },
     paladin: {
       tiers: [
-        ["dexearring+1 helmet+6 dexearring+1 dexamulet+2 - coat+6 - cape+5 dexring+2 pants+6 dexring+2 - lbelt+2 wingedboots+7 gloves+6 -"],
-        ["dexearring+3 helmet1+7 dexearring+3 jinglebell+0 glolipop+0 tshirt4+7 xshield+0 angelwings+8 dexring+3 wbreeches+7 dexring+3 orbofdex+3 windbelt+3 wingedboots+8 gloves1+7 cipherdraught"],
-        ["watchersearring+4 cyber+9 watchersearring+4 jinglebell+4 glolipop+0 tshirt4+9 xshield+9 angelwings+9 stonegaze+4 wbreeches+9 stonegaze+4 orbofdex+4 windbelt+4 xboots+9 vgloves+9 cipherdraught"],
+        ["- - - - - tshirt4+0 - horsecape+0 - wbreeches+0 - - lbelt+2 wingedboots+7 - -"],
+        ["- - - jinglebell+0 - tshirt4+7 xshield+0 angelwings+8 - wbreeches+0 - ftrinket+0 lbelt+3 wingedboots+8 - -"],
+        ["- horsemanpumpkin+0 - jinglebell+0 - tshirt4+9 xshield+0 angelwings+10 - wbreeches+0 - ftrinket+4 lbelt+5 xboots+9 - -"],
       ],
-      speeds: [55, 75, 99, 110],
-      swaps: "ololipop wbookhs frankypants candleboots xboots vboots hboots cave_mothsteps horsecape mbelt lbelt",
-      note: "Maces cost no speed, so in the low set he keeps his own.",
+      gains: [23, 39, 56],
+      swaps: "rimeboots frankypants cipherdraught candleboots vboots hboots cave_mothsteps mbelt windbelt tshirt88",
+      note: "Maces cost no speed. Shield X is the only faster off hand.",
     },
   }; }
   const SPEED_TIER_GUIDE = speedTierGuide();
@@ -4286,12 +4295,11 @@
     return parts.join(" · ");
   }
 
-  /** One bar for no gear and one for each travel set; the chosen one is lit. */
+  /** One bar for each travel set; the chosen one is lit. */
   function gearTierSpeeds(guide, tierIndex, color) {
     const grid = make("div", { class: "gt-scores" });
-    ["No gear", "Low", "Medium", "High"].forEach((label, index) => {
-      const width = Math.round(guide.speeds[index] / 1.3);
-      grid.append(make("span", { text: label }), make("div", { class: "gt-score-bar" }, make("div", { style: { width: `${width}%`, height: "100%", background: index === tierIndex + 1 ? color : "var(--gx-dim)" } })), make("strong", { text: String(guide.speeds[index]), style: { fontVariantNumeric: "tabular-nums" } }));
+    ["Low", "Medium", "High"].forEach((label, index) => {
+      grid.append(make("span", { text: label }), make("div", { class: "gt-score-bar" }, make("div", { style: { width: `${Math.round(guide.gains[index] / 0.65)}%`, height: "100%", background: index === tierIndex ? color : "var(--gx-dim)" } })), make("strong", { text: "+" + guide.gains[index], style: { fontVariantNumeric: "tabular-nums" } }));
     });
     return grid;
   }
@@ -4305,8 +4313,9 @@
     const color = GEAR_TIER_CLASS_COLORS[className];
     const tierIndex = Math.max(0, Math.min(2, gearTiersSelectedTier - 1));
     const sets = guide.tiers[tierIndex];
-    const aoe = gearTiersRole === "aoe" && sets.length > 1;
-    const targets = sets[aoe ? 1 : 0].split(" ").map(gearTierItem);
+    const aoe = gearTiersRole === "aoe" && !travel, own = sets.length > 1, extra = AOE_TIER_EXTRAS[className]?.[tierIndex];
+    const targets = (aoe && !own && extra || sets[aoe && own ? 1 : 0]).split(" ").map(gearTierItem);
+    const notes = [guide.note, aoe && !own && (extra ? "The guide has no AOE set for this tier. This one is our own suggestion." : className === "priest" ? "Priests have no AOE attack: the same set as for one target." : "The set for one target is the AOE set too." + (className === "rogue" ? " Fan of Knives needs the Knife Belt and level 65." : ""))].filter(Boolean);
     const { classBest, teamBest } = gearTierEquippedMap(className);
     const title = panel.querySelector(".pi-title");
     panel.style.borderColor = color;
@@ -4343,7 +4352,7 @@
       button.addEventListener("click", () => { gearTiersSelectedTier = tier; renderActive(panel); });
       tierRow.append(button);
     });
-    const roles = [...(GEAR_TIER_GUIDE[className] ? [["single", "Single Target"]] : []), ...(GEAR_TIER_GUIDE[className]?.tiers[tierIndex].length > 1 ? [["aoe", "AOE"]] : []), ["speed", "Travel Speed"]];
+    const roles = [...(GEAR_TIER_GUIDE[className] ? [["single", "Single Target"]] : []), ...(GEAR_TIER_GUIDE[className] ? [["aoe", "AOE"]] : []), ["speed", "Travel Speed"]];
     const roleNow = travel ? "speed" : aoe ? "aoe" : "single";
     tierRow.append(make("span", { class: "gt-label", text: "Role", style: { marginLeft: "8px" } }));
     roles.forEach(([key, label]) => {
@@ -4389,7 +4398,7 @@
     const summary = make("div", { class: "gt-summary" },
       make("div", { class: "gt-progress-wrap" },
         make("div", { class: "gt-progress-head" },
-          make("strong", { text: `${GEAR_TIER_CLASS_LABELS[className]} · ${tierNames[tierIndex]}${aoe ? " (AOE)" : travel ? ` travel set, ${guide.speeds[tierIndex + 1]} speed` : ""}`, style: { color } }),
+          make("strong", { text: `${GEAR_TIER_CLASS_LABELS[className]} · ${tierNames[tierIndex]}${aoe ? " (AOE)" : travel ? ` travel set, +${guide.gains[tierIndex]} speed` : ""}`, style: { color } }),
           make("span", { text: `${readyCount} / ${totalSlots} at target (${pct}%)`, style: { color: "var(--gx-dim)", fontVariantNumeric: "tabular-nums" } }),
         ),
         make("div", { class: "gt-progress-bar" }, make("div", { class: "gt-progress-fill", style: { width: `${pct}%`, background: color } })),
@@ -4401,7 +4410,7 @@
       ),
     );
     body.append(summary);
-    if (guide.note) body.append(make("div", { class: "gt-note", style: { borderLeftColor: color }, text: guide.note }));
+    if (notes.length) body.append(make("div", { class: "gt-note", style: { borderLeftColor: color }, text: notes.join(" ") }));
 
     const visible = evaluated.filter((entry) => {
       if (gearTiersSlotFilter !== "all" && gearTierSlotGroup(entry.index) !== gearTiersSlotFilter) return false;
@@ -4413,7 +4422,7 @@
     visible.forEach(({ item, index, eqLevel, bankCount, state }) => {
       const slotName = GEAR_TIER_SLOT_NAMES[index] || "Slot";
       if (!item) {
-        grid.append(make("div", { text: `${slotName}: empty`, style: { display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed var(--gx-edge)", borderRadius: "7px", color: "#555B74", fontSize: "9.5px", textTransform: "uppercase", minHeight: "100px" } }));
+        grid.append(make("div", { text: travel ? `${slotName}: keep yours` : `${slotName}: empty`, style: { display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed var(--gx-edge)", borderRadius: "7px", color: "#555B74", fontSize: "9.5px", textTransform: "uppercase", minHeight: "100px" } }));
         return;
       }
       const itemData = gameCatalogItem(item.name);
@@ -4467,8 +4476,8 @@
 
     const bottom = make("div", { class: "gt-bottom" },
       make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Possible Swaps" }), swapsGrid),
-      travel ? make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Speed at Level 80" }), gearTierSpeeds(guide, tierIndex, color),
-        make("div", { text: "Without buffs, with Dexterity scrolls on the armor. For walking only: put the combat gear back on before a fight. Nothing here is worn automatically.", style: { marginTop: "7px", color: "var(--gx-dim)", fontSize: "10px" } })) :
+      travel ? make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Speed the Set Adds" }), gearTierSpeeds(guide, tierIndex, color),
+        make("div", { text: "Compared with nothing in these slots, whatever your level. Only pieces that add speed themselves are listed; the game has none that add a percentage. Sleighbell Charm drops until January 4, Trinket of Faith and Horseman's Pumpkin only at their events.", style: { marginTop: "7px", color: "var(--gx-dim)", fontSize: "10px" } })) :
       make("div", { class: "gt-panel" }, make("div", { class: "gt-panel-title", style: { color }, text: "Class Scores (0–10)" }), scoresGrid,
         make("div", { text: "Last two scores (gear dependency & cost) are better when low.", style: { marginTop: "7px", color: "var(--gx-dim)", fontSize: "10px" } })),
     );

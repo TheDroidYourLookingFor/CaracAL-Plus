@@ -468,6 +468,48 @@ function installHubZoneMap() {
   });
 }
 
+/** Draws the chests the dashboard reports for the character on screen, and opens or takes them away with him. */
+function installHubChests() {
+  const shown = new Map();
+  const open = (id) => {
+    const chest = window.chests?.[id];
+    if (!chest || chest.openning) return;
+    chest.openning = new Date();
+    window.set_texture(chest, ++chest.frame);
+    chest.alpha = 0.8;
+  };
+  const remove = (id) => {
+    const chest = window.chests?.[id];
+    if (!chest) return;
+    window.destroy_sprite(chest);
+    delete window.chests[id];
+  };
+  window.addEventListener("message", (event) => {
+    const data = event.data;
+    if (event.source !== window.parent || data?.type !== "caracal-chests" || !Array.isArray(data.chests) || typeof window.add_chest !== "function") return;
+    if (window.character || window.observing?.name !== data.character || !window.map) return;
+    window.draw_trigger(() => {
+      const here = data.map === window.current_map ? data.chests.slice(0, 40) : [], now = Date.now();
+      for (const { id, x, y, kind, open: opened } of here) {
+        if (typeof id !== "string" || !Number.isFinite(x) || !Number.isFinite(y) || !/^[a-z0-9_]{1,24}$/.test(kind)) continue;
+        if (!window.chests[id]) {
+          if (shown.has(id)) continue;
+          window.add_chest({ id, x, y, chest: kind, items: 0, map: data.map });
+          if (window.chests[id]) window.chests[id].interactive = window.chests[id].buttonMode = false;
+          shown.set(id, now);
+        }
+        if (opened) setTimeout(() => window.draw_trigger(() => open(id)), Math.max(0, 450 - (now - shown.get(id))));
+      }
+      const listed = new Set(here.map((chest) => chest.id));
+      for (const [id, at] of shown) {
+        if (listed.has(id)) continue;
+        remove(id);
+        if (now - at > 60000) shown.delete(id);
+      }
+    });
+  });
+}
+
 /** Center each spectator frame on the drawn character. Keep the game's arrival coordinates while the new entity loads. */
 function installHubFollow() {
   function steer() {
@@ -752,7 +794,7 @@ function injectHubMinimapStyle(html, remotePath) {
   } catch (_) {}
   if (!minimap || html.includes('id="pi-hub-minimap-mode"')) return html;
   if (fullview) html = useViewerFiles(html).replace("</head>", () => `<script>(${installHubNameplates.toString()})();(${installHubGround.toString()})();</script></head>`);
-  html = html.replace("</head>", `<script>(${installHubFollow.toString()})();(${installHubZoneMap.toString()})();</script></head>`);
+  html = html.replace("</head>", `<script>(${installHubFollow.toString()})();(${installHubZoneMap.toString()})();(${installHubChests.toString()})();</script></head>`);
   if (!fullview) {
     html = html.replace(/(\bscale\s*=\s*['"])(\d+)(['"])/, (_match, prefix, value, quote) =>
       `${prefix}${Math.max(1, Math.floor(Number(value) * 0.8))}${quote}`,

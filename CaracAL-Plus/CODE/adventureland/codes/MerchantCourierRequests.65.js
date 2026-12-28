@@ -475,7 +475,7 @@ var courierBoosterHeldUntil = 0;
 
 /** A booster bought for a fighter stays in the bag until it is handed over. */
 function courierHoldsBooster(item) {
-    return !item.expires && now() < courierBoosterHeldUntil && (COURIER_BOOSTERS.indexOf(item.name) !== -1 || COURIER_ELIXIRS.indexOf(item.name) !== -1);
+    return !item.expires && now() < courierBoosterHeldUntil && (COURIER_BOOSTERS.indexOf(item.name) !== -1 || COURIER_ELIXIRS.indexOf(item.name) !== -1 || item.name === "handofmidas");
 }
 
 var COURIER_ELIXIRS = ["elixirluck", "pumpkinspice", "cipherdraught"];
@@ -502,6 +502,19 @@ function courierBoostersNeeded(request) {
     });
 }
 
+var courierGlovesAskedAt = 0;
+
+/** A Hand of Midas from the bag or bank for the leader, who wears it only while he opens chests. One that a storage character holds is asked for. It is never bought. */
+function courierGoldGloves(request) {
+    if (!(request && request.courier && request.courier.goldGloves) || !G.items.handofmidas) return false;
+    if (craftMaterialStock("handofmidas") > 0) return true;
+    if (now() - courierGlovesAskedAt > 9 * 60000 && typeof storageNeed === "function") {
+        courierGlovesAskedAt = now();
+        storageNeed("handofmidas", undefined, 1);
+    }
+    return false;
+}
+
 /** Everything bought for this fighter alone that he lacks: tomes, boosters and his own elixir, as { name: quantity }. */
 function courierPremiumNeeds(request) {
     var needs = {}, tomes = courierTomeNeed(request);
@@ -509,6 +522,7 @@ function courierPremiumNeeds(request) {
     courierBoostersNeeded(request).forEach(function (name) { needs[name] = 1; });
     var elixir = courierElixirNeed(request);
     if (elixir) needs[elixir.name] = elixir.count;
+    if (courierGoldGloves(request)) needs.handofmidas = 1;
     return needs;
 }
 

@@ -11230,6 +11230,10 @@
     }
     msg._receivedAt = performance.now();
     opsSpectatorFrames.set(key, msg);
+    if (msg.chests || prev?.chests) {
+      const view = document.querySelector(`.clive-hub-frame.is-active[data-hub-char="${CSS.escape(key)}"]`);
+      try { view?.contentWindow?.postMessage({ type: "caracal-chests", character: key, map: msg.self.map, chests: msg.chests || [] }, new URL(view.src).origin); } catch (_) {}
+    }
     if (Array.isArray(msg.events) && msg.events.length && prev) {
       msg.events.forEach((ev) => {
         if (ev && ev.heal > 0) opsLiveRecordHealEvent(ev.hid || msg.self.name, Number(ev.heal) || 0);
@@ -18527,7 +18531,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-185";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-186";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

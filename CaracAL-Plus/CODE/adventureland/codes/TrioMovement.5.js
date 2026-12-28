@@ -680,7 +680,8 @@ function mainLoop() {
         return;
     }
 
-    loot();
+    if (typeof trioLoot === "function") trioLoot();
+    else loot();
     usePotions();
     trioSwiftness();
     trioGrinchTick();
