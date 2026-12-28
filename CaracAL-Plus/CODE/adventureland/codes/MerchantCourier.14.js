@@ -537,6 +537,32 @@ function preparePendingCraftForPickup(request) {
     set(SAFE_CRAFT_KEY, safeCraftState);
 }
 
+/** What this fighter wears now where a better piece is about to go: he takes it off when he puts the new one on. */
+function courierOldPieces(name) {
+    var request = readCourierRequest(name), worn = request && request.equipment || {};
+    return mrt.courierReturnQueue.filter(function (entry) {
+        return entry.member === name && entry.slot !== "travelBroom" && worn[entry.slot] && courierReturnReady(entry, request);
+    }).length;
+}
+
+/** Stays with the fighter until he has changed and handed the old pieces over, 12 seconds at most. True when all of them came. */
+async function courierAwaitOldPieces(name, expected, owner) {
+    var before = courierReceivedStacks[name] || 0;
+    for (var until = now() + 12000; now() < until && freeSlots() > 1;) {
+        merchantOperationCheckpoint(owner);
+        if ((courierReceivedStacks[name] || 0) - before >= expected) return true;
+        if (!merchantCourierPlayerInRange(name)) {
+            var request = readCourierRequest(name);
+            if (!request) return false;
+            await merchantOperationAwait(rendezvousWithMember(request, owner), owner);
+        }
+        publishCourierState("servicing", name);
+        setMerchantStep("Waiting for the old gear of " + name);
+        await merchantOperationAwait(sleep(500), owner);
+    }
+    return (courierReceivedStacks[name] || 0) - before >= expected;
+}
+
 async function serviceCourierMember(request, operationOwner) {
     operationOwner = operationOwner || merchantOperationOwner();
     merchantOperationCheckpoint(operationOwner);
@@ -677,7 +703,7 @@ async function serviceCourierMember(request, operationOwner) {
     }
     publishCourierState("delivering", name, { hpSent: hpSent, mpSent: mpSent });
 
-    var returnedItems = 0;
+    var returnedItems = 0, oldPieces = courierOldPieces(name);
     merchantOperationCheckpoint(operationOwner);
     publishCourierState("delivering", name, { hpSent: hpSent, mpSent: mpSent });
     var returnStateBefore = merchantCourierHandoffState();
@@ -689,6 +715,15 @@ async function serviceCourierMember(request, operationOwner) {
         logError("Equipment return to " + name, error);
     }
     merchantOperationCheckpoint(operationOwner);
+    if (returnedItems && oldPieces) {
+        try {
+            if (!await courierAwaitOldPieces(name, Math.min(oldPieces, returnedItems), operationOwner)) remainingPickupCount = Math.max(1, remainingPickupCount);
+        } catch (error) {
+            merchantOperationCheckpoint(operationOwner);
+            if (error && error.merchantInterrupted) throw error;
+            logError("Old gear of " + name, error, "courier");
+        }
+    }
     mrt.courierPendingPickups[name] = remainingPickupCount > 0;
     var pickedUp = Math.max(0, (courierReceivedStacks[name] || 0) - receivedBefore);
 
