@@ -237,7 +237,7 @@ async function runMerchantSnowballs() {
             thrown++;
         } catch (error) {
             if (error && error.merchantInterrupted) throw error;
-            failed++;
+            if (!failed++) merchantActivity("system", "A snowball was refused: " + errMsg(error), "warning");
         }
         await sleep(100);
     }
@@ -386,7 +386,7 @@ async function runMerchantSnowFight() {
             failed = 0;
         } catch (error) {
             if (error && error.merchantInterrupted) throw error;
-            failed++;
+            if (!failed++) merchantActivity("system", "A snowball was refused: " + errMsg(error), "warning");
             await sleep(200);
         }
     }
