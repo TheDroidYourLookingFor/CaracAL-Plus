@@ -150,6 +150,7 @@ async function runMerchantBoss() {
             if (stopTrip() || character.slots.mainhand?.name !== "dartgun") break;
             target = get_nearest_monster({ type: boss });
             if (!merchantBossSafe(boss, target) || String(target.id) !== id || target.type !== "monster") break;
+            merchantCircleBoss(target, Math.max(60, character.range * 0.8));
             var c = MERCHANT_CONFIG.bossHunt, cost = Math.ceil(character.attack * 2);
             if (!Number.isSafeInteger(cost) || cost <= 0 || entry.spent + cost > merchantBossLimit(boss) ||
                 character.gold < c.reserveGold + cost) break;
@@ -285,12 +286,25 @@ function merchantSnowReport(state, name) {
     state.thrown = state.points = 0;
 }
 
-/** Keeps the wanted distance to the boss with short steps. A snowball flies only 180 px a second and misses who has moved on, so near is better. */
-function merchantSnowStep(target, wanted) {
-    var gap = distance(character, target) || 1;
-    if (is_moving(character) || Math.abs(gap - wanted) < 45) return;
-    var share = (gap - wanted) / gap, x = character.x + (target.x - character.x) * share, y = character.y + (target.y - character.y) * share;
-    if (can_move_to(x, y)) Promise.resolve(move(x, y)).catch(function () { });
+/**
+ * Walks around the boss at the wanted distance and never stands still. A blocked way turns him round. When both ways are blocked he takes the straight way to that distance.
+ * A snowball flies only 180 px a second and misses who has moved on, so near is better.
+ */
+function merchantCircleBoss(target, wanted) {
+    var state = merchantSnowFight, gap = distance(character, target) || 1, angle = Math.atan2(character.y - target.y, character.x - target.x);
+    if (is_moving(character) && now() - (state.steppedAt || 0) < 250) return;
+    state.steppedAt = now();
+    var turn = Math.min(0.8, 90 / wanted), side = state.side || 1;
+    var ways = [[turn * side, wanted], [-turn * side, wanted], [turn * side, wanted * 0.75], [-turn * side, wanted * 0.75]];
+    if (gap > wanted * 1.5) ways.unshift([0, wanted]);
+    else if (Math.abs(gap - wanted) >= 45) ways.push([0, wanted]);
+    for (var way of ways) {
+        var x = target.x + Math.cos(angle + way[0]) * way[1], y = target.y + Math.sin(angle + way[0]) * way[1];
+        if (!can_move_to(x, y)) continue;
+        if (way[0]) state.side = way[0] > 0 ? 1 : -1;
+        Promise.resolve(move(x, y)).catch(function () { });
+        return;
+    }
 }
 
 /** Goes to the boss and throws for up to 45 seconds, then lets the courier and the server hops have their turn before he goes on. */
@@ -332,7 +346,7 @@ async function runMerchantSnowFight() {
             continue;
         }
         readyAt = now();
-        merchantSnowStep(target, wanted);
+        merchantCircleBoss(target, wanted);
         if (character.s && character.s.coop) state.points = character.s.coop.p;
         await merchantWearFrostStaff(owner);
         if (character.mp < G.skills.snowball.mp || is_on_cooldown("snowball")) { await sleep(60); continue; }

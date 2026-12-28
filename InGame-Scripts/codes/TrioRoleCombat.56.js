@@ -34,7 +34,7 @@ function recordObservedKill(elapsed) {
 function on_disappear(entity, data) {
     if (entity && entity.mtype === "rudolph" && data && data.reason === "rescued" &&
         bossInterruptState && bossInterruptState.type === "rudolph") bossInterruptState.rescued = true;
-    if (entity && data && (data.death === true || data.reason === "dead") && typeof multiTargetSkillsAllowed === "function" && multiTargetSkillsAllowed() &&
+    if (entity && data && (data.death === true || data.reason === "dead") && typeof farmBucket === "function" && typeof multiTargetSkillsAllowed === "function" && multiTargetSkillsAllowed() &&
         entity.type === "monster" && currentCombatType(entity.mtype) && trioMayFight(entity) &&
         !(observedFight && observedFight.id === entity.id)) {
         farmBucket().kills++;
