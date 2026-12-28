@@ -17,7 +17,7 @@ module.exports = function chestWatch(now = Date.now) {
 
   function opened(data) {
     const chest = chests.get(String(data?.id));
-    if (chest && !chest.openedAt) chest.openedAt = now();
+    if (chest && !chest.openedAt) Object.assign(chest, { openedAt: now(), bonus: Number(data.goldm) || undefined });
   }
 
   /** Undefined when there is nothing to show, so an empty field costs nothing. */
@@ -26,7 +26,7 @@ module.exports = function chestWatch(now = Date.now) {
       if (chest.map !== map || chest.openedAt && now() - chest.openedAt > SHOWN_AFTER_OPENING_MS || now() - chest.at > FORGOTTEN_AFTER_MS) chests.delete(id);
     }
     if (!chests.size) return undefined;
-    return [...chests.values()].slice(-LIMIT).map(({ id, x, y, kind, openedAt }) => ({ id, x, y, kind, open: openedAt ? true : undefined }));
+    return [...chests.values()].slice(-LIMIT).map(({ id, x, y, kind, openedAt, bonus }) => ({ id, x, y, kind, open: openedAt ? true : undefined, bonus }));
   }
 
   return { drop, opened, list };
