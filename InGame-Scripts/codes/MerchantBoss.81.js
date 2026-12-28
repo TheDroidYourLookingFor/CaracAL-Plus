@@ -150,7 +150,8 @@ async function runMerchantBoss() {
             if (stopTrip() || character.slots.mainhand?.name !== "dartgun") break;
             target = get_nearest_monster({ type: boss });
             if (!merchantBossSafe(boss, target) || String(target.id) !== id || target.type !== "monster") break;
-            merchantCircleBoss(target, Math.max(60, character.range * 0.8));
+            if (MERCHANT_SNOW_PILE[boss]) merchantJoinPile(target);
+            else merchantCircleBoss(target, Math.max(60, character.range * 0.8));
             var c = MERCHANT_CONFIG.bossHunt, cost = Math.ceil(character.attack * 2);
             if (!Number.isSafeInteger(cost) || cost <= 0 || entry.spent + cost > merchantBossLimit(boss) ||
                 character.gold < c.reserveGold + cost) break;
@@ -194,7 +195,8 @@ async function runMerchantBoss() {
 
 var MERCHANT_SNOW_BOSSES = ["grinch", "rudolph", "icegolem", "franky", "crabxx", "dragold", "mrpumpkin", "mrgreen"];
 var MERCHANT_SNOW_CALM = { grinch: true, rudolph: true };
-var MERCHANT_SNOW_DISTANCE = { grinch: 110, rudolph: 110, icegolem: 500, dragold: 500, franky: 300 };
+var MERCHANT_SNOW_DISTANCE = { grinch: 110, rudolph: 110, icegolem: 500, dragold: 500, franky: 60 };
+var MERCHANT_SNOW_PILE = { franky: true };
 var merchantSnowFight = { boss: null, thrown: 0, points: 0, retryAt: 0, misses: 0, away: false };
 
 function merchantSnowTicked(boss) {
@@ -286,6 +288,17 @@ function merchantSnowReport(state, name) {
     state.thrown = state.points = 0;
 }
 
+/** At Franky everybody stands on one spot; whoever is alone is killed by the Mummies. He stands on the own fighter nearest to the boss, or on the boss while none is there. */
+function merchantJoinPile(target) {
+    var spot = alTeam().members.map(function (name) { return get_player(name); }).filter(function (mate) {
+        return mate && !mate.rip && distance(mate, target) < 200;
+    }).sort(function (a, b) { return distance(a, target) - distance(b, target); })[0] || target;
+    if (is_moving(character) && now() - (merchantSnowFight.steppedAt || 0) < 250 || distance(character, spot) < 12) return;
+    merchantSnowFight.steppedAt = now();
+    if (can_move_to(spot.x, spot.y)) Promise.resolve(move(spot.x, spot.y)).catch(function () { });
+    else if (!smart.moving) Promise.resolve(smart_move({ map: character.map, x: spot.x, y: spot.y })).catch(function () { });
+}
+
 /**
  * Walks around the boss at the wanted distance and never stands still. A blocked way turns him round. When both ways are blocked he takes the straight way to that distance.
  * A snowball flies only 180 px a second and misses who has moved on, so near is better.
@@ -346,7 +359,8 @@ async function runMerchantSnowFight() {
             continue;
         }
         readyAt = now();
-        merchantCircleBoss(target, wanted);
+        if (MERCHANT_SNOW_PILE[boss]) merchantJoinPile(target);
+        else merchantCircleBoss(target, wanted);
         if (character.s && character.s.coop) state.points = character.s.coop.p;
         await merchantWearFrostStaff(owner);
         if (character.mp < G.skills.snowball.mp || is_on_cooldown("snowball")) { await sleep(60); continue; }
