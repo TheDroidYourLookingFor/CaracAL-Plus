@@ -346,11 +346,10 @@ function trioRaidStandDown(target) {
 function trioPiercingWins(target, name) {
     if (!skillReady(name) || target.immune) return false;
     var skill = G.skills[name], magic = name === "arcane_needle";
-    var stats = liveMonsterCombatStats(target);
-    var defense = (magic ? stats.resistance : stats.armor) || 0;
+    var defense = monsterStat(target, magic ? "resistance" : "armor") || 0;
     defense -= (magic ? character.rpiercing : character.apiercing) || 0;
     var pierce = magic ? skill.rpiercing : skill.apiercing;
-    return !!(magic && stats.reflection && skill.no_reflection) ||
+    return !!(magic && monsterStat(target, "reflection") && skill.no_reflection) ||
         defense > 0 && skill.damage_multiplier * defenseMultiplier(defense - pierce) > defenseMultiplier(defense);
 }
 
@@ -830,10 +829,9 @@ function approvedExtraTarget(entity) {
 
 /** Dies to one hit of this strength, so shooting it pulls nothing. */
 function dyingToOneShot(entity, multiplier) {
-    var stats = liveMonsterCombatStats(entity);
-    var defense = role === "priest" || role === "mage" ? (stats.resistance || 0) - (character.rpiercing || 0) :
-        (stats.armor || 0) - (character.apiercing || 0);
-    return !stats.avoidance && !stats.evasion && !stats.reflection &&
+    var defense = role === "priest" || role === "mage" ? (monsterStat(entity, "resistance") || 0) - (character.rpiercing || 0) :
+        (monsterStat(entity, "armor") || 0) - (character.apiercing || 0);
+    return !monsterStat(entity, "avoidance") && !monsterStat(entity, "evasion") && !monsterStat(entity, "reflection") &&
         character.attack * multiplier * 0.9 * defenseMultiplier(defense) >= (entity.hp || Infinity);
 }
 

@@ -134,6 +134,12 @@ function liveMonsterCombatStats(monster) {
     return stats;
 }
 
+/** One value of a monster in sight, or of its kind when it has none of its own. */
+function monsterStat(monster, field) {
+    var own = monster[field];
+    return own !== undefined ? own : (G.monsters[monster.mtype] || {})[field];
+}
+
 function isCurrentPartyMember(nameOrEntity) {
     var name = typeof nameOrEntity === "string" ? nameOrEntity :
         (nameOrEntity && nameOrEntity.name);
