@@ -529,10 +529,10 @@ function fastestIndependentPlot(from, to, options, G, speed) {
   const spawn = G.maps[from.map]?.spawns?.[0];
   if (!spawn || best[0].town || !Number.isFinite(spawn[0]) || !Number.isFinite(spawn[1]) ||
       Math.hypot(from.x - spawn[0], from.y - spawn[1]) < 1) return best;
-  if (best.length === 1 && !best[0].transport &&
-      cast + Math.hypot(to.x - spawn[0], to.y - spawn[1]) / speed >= seconds) return best;
+  const near = Number(options.getWithin) > 0 ? Number(options.getWithin) : 0, beyond = Math.hypot(to.x - spawn[0], to.y - spawn[1]);
+  if (best.length === 1 && !best[0].transport && cast + Math.max(0, beyond - near) / speed >= seconds) return best;
   const warp = {map:from.map, x:spawn[0], y:spawn[1], town:true};
-  if (to.map === from.map && to.x === warp.x && to.y === warp.y) consider([warp]);
+  if (to.map === from.map && (beyond === 0 || beyond < near)) consider([warp]);
   else {
     const rest = computeRoute({ ...from, x:warp.x, y:warp.y }, to, { ...options, canStep: undefined }, G);
     if (rest?.length && !rest[0].town) consider([warp, ...rest]);

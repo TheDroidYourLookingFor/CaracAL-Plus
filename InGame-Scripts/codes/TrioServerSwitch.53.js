@@ -627,7 +627,11 @@ function grinchDropOthers() {
     if (bossInterruptState && bossInterruptState.type !== "grinch") resumeFromBossInterrupt(true);
 }
 
+var grinchSilentSince = 0;
+var GRINCH_SILENCE_MS = 120000;
+
 /**
+ * Without the list nobody sets out, but the way home is open after two minutes of silence. A trip to another server than the one they are on is not theirs any more.
  * The Warrior takes the Trio from server to server for the Grinch, and home again when none is due within half an hour. A server the user
  * picked himself is left alone. The Merchant stays at home.
  */
@@ -638,6 +642,12 @@ function trioGrinchTick() {
     if (!home.key || !home.region || !parent.S) return;
     var away = here !== home.key, wanted = CONFIG.grinchHop && !!parent.S.holidayseason && !!(interruptBossTypes && interruptBossTypes.grinch);
     if (away && !trip.left) return;
+    if (away && trip.region && trip.region + trip.id !== here) {
+        set(TRIO_GRINCH_KEY, { hoppedAt: trip.hoppedAt, known: trip.known });
+        return;
+    }
+    if (grinchList.rows.length) grinchSilentSince = 0;
+    else if (!grinchSilentSince) grinchSilentSince = now();
     if (!wanted && !away) return;
     if (wanted) askForGrinch();
     var known = Object.assign({}, trip.known), status = parent.S.grinch, spawn = status && !status.live && Date.parse(status.spawn) || 0;
@@ -660,7 +670,7 @@ function trioGrinchTick() {
         if (away || trip.left || spawn && spawn !== trip.known?.[here]) set(TRIO_GRINCH_KEY, next);
         return;
     }
-    if (now() - (trip.hoppedAt || 0) < 60000 || !grinchList.rows.length && wanted || !grinchMayTravel()) return;
+    if (now() - (trip.hoppedAt || 0) < 60000 || wanted && !grinchList.rows.length && !(away && !best && now() - grinchSilentSince > GRINCH_SILENCE_MS) || !grinchMayTravel()) return;
     set(TRIO_GRINCH_KEY, { region: target.region, id: target.id, until: now() + 180000, left: true, hoppedAt: now(), known: known });
     trioActivity("movement", (best ? "Going to " + target.region + " " + target.id + " for the Grinch: " + (best.hp ? "he is there with " + Math.round(best.hp / 1e6) + "M HP left." :
         "he appears in about " + Math.max(1, Math.round((best.spawn - now()) / 60000)) + " min.") : "No Grinch within reach: going home to " + target.region + " " + target.id + ".") + grinchAlsoUp(rows, target.region + target.id), "info");

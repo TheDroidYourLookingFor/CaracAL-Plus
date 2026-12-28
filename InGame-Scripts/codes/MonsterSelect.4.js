@@ -222,8 +222,9 @@ function startRegroupTownWarp(plan) {
             }, 500);
             if (timerId === null) resolve(false);
         });
-        if (typeof alLifecycleStoppedPromise !== "function") return poll;
-        return Promise.race([poll, alLifecycleStoppedPromise().then(function () { return false; })]);
+        if (typeof alLifecycleStopWatch !== "function") return poll;
+        var stopWatch = alLifecycleStopWatch();
+        return Promise.race([poll, stopWatch.promise.catch(function () { return false; })]).finally(stopWatch.off);
     }
 
     completion = Promise.resolve(request).then(function (result) {

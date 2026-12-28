@@ -495,6 +495,13 @@ async function runMarketWithBackoff() {
 
 var standBuyersOff = {};
 
+/** The game picks what leaves the bag for a buy order: the first piece of that name and level that is not locked, whatever title it has. */
+function standGameTakes(wanted, quantity) {
+    return character.items.find(function (item) {
+        return item && !item.l && item.name === wanted.name && itemLevel(item) === itemLevel(wanted) && itemQty(item) >= quantity;
+    });
+}
+
 /** Buy orders on the stands he can see for something he is about to sell to a vendor, when the player pays more. The best one first. */
 function standBuyers() {
     var offers = [];
@@ -527,6 +534,15 @@ async function sellToStands(owner) {
             await merchantOperationAwait(merchantGo({ map: character.map, x: offer.player.real_x || offer.player.x, y: offer.player.real_y || offer.player.y }, { useTown: false }), owner);
         }
         merchantOperationCheckpoint(owner);
+        var agreed = offer;
+        offer = standBuyers().find(function (other) {
+            return other.player.name === agreed.player.name && other.slot === agreed.slot && other.rid === agreed.rid && other.price >= agreed.price && distance(character, other.player) <= 400;
+        });
+        var given = offer && standGameTakes(offer.item, offer.quantity);
+        if (!given || given.p || explicitSellIdentity(given) !== explicitSellIdentity(offer.item)) {
+            standBuyersOff[agreed.player.name + agreed.rid] = now() + 600000;
+            continue;
+        }
         try {
             await merchantAwait("Sale to a player", trade_sell(offer.player, offer.slot, offer.quantity), owner);
             earned += offer.price * offer.quantity;
@@ -550,9 +566,10 @@ var standJobsLook = { at: 0, jobs: [] };
 /** What the user ordered in the Merchant Stand window and is not done yet: list (sell), buy, offer (item for item), gift, sellto (bring it to a buyer), price or remove. */
 function standJobs() {
     if (now() - standJobsLook.at < 1000) return standJobsLook.jobs;
-    var request = get(STAND_REQUEST_KEY), done = (get(STAND_STATUS_KEY) || {}).done || {};
+    standSaveDone();
+    var request = get(STAND_REQUEST_KEY), done = Object.assign({}, (get(STAND_STATUS_KEY) || {}).done, standDoneUnsaved), known = {};
     standJobsLook = { at: now(), jobs: (request && Array.isArray(request.jobs) ? request.jobs : []).filter(function (job) {
-        return job && typeof job.id === "string" && !done[job.id] && now() - Number(job.at) < 24 * 3600 * 1000 && G.items[job.name] &&
+        return job && typeof job.id === "string" && !done[job.id] && !known[job.id] && (known[job.id] = true) && now() - Number(job.at) < 24 * 3600 * 1000 && G.items[job.name] &&
             (job.op === "remove" || (job.op === "offer" ? job.want && G.items[job.want.name] : job.op === "gift" || Number(job.price) >= 1 && (job.op !== "sellto" || job.buyer && job.region && job.server)));
     }) };
     return standJobsLook.jobs;
@@ -624,11 +641,32 @@ function standJobsNeeded() {
     return standJobs().length > 0 && now() >= (mrt.standJobsRetryAt || 0) && !mrt.forceCourier && !safeCraftState.pending && !craftLedger.pending;
 }
 
+var standDoneUnsaved = {};
+
+/** Saves the answers that are still only in memory. The last 60 stay, and every answer whose order is still in the queue, so that no order is done twice. */
+function standSaveDone() {
+    if (!Object.keys(standDoneUnsaved).length) return;
+    var request = get(STAND_REQUEST_KEY), status = get(STAND_STATUS_KEY) || {}, done = Object.assign({}, status.done, standDoneUnsaved), sales = Object.assign({}, status.sales);
+    var queued = request && Array.isArray(request.jobs) ? request.jobs.map(function (job) { return job && job.id; }) : Object.keys(done);
+    Object.keys(done).sort(function (a, b) { return done[b].at - done[a].at; }).slice(60).forEach(function (id) { if (queued.indexOf(id) === -1) delete done[id]; });
+    Object.keys(sales).forEach(function (id) { if (done[id] || queued.indexOf(id) === -1) delete sales[id]; });
+    if (set(STAND_STATUS_KEY, { done: done, sales: sales, updatedAt: now() }) !== false) standDoneUnsaved = {};
+}
+
+/** How far a sale to a player has come: { sold, earned, sent }. `sent` is what was handed over without an answer yet. */
+function standSaleProgress(job) {
+    return ((get(STAND_STATUS_KEY) || {}).sales || {})[job.id] || { sold: 0, earned: 0, sent: 0 };
+}
+
+function standSaleSave(job, progress) {
+    var status = get(STAND_STATUS_KEY) || {}, sales = Object.assign({}, status.sales);
+    sales[job.id] = progress;
+    if (set(STAND_STATUS_KEY, Object.assign({ done: {} }, status, { sales: sales })) === false) throw new Error("the progress of the sale could not be saved");
+}
+
 function standJobDone(job, ok, message, silent) {
-    var status = get(STAND_STATUS_KEY) || {}, done = status.done || {};
-    done[job.id] = { ok: ok, message: message, at: now() };
-    Object.keys(done).sort(function (a, b) { return done[b].at - done[a].at; }).slice(60).forEach(function (id) { delete done[id]; });
-    set(STAND_STATUS_KEY, { done: done, updatedAt: now() });
+    standDoneUnsaved[job.id] = { ok: ok, message: message, at: now() };
+    standSaveDone();
     standJobsLook.at = 0;
     if (!silent) merchantActivity("market", "Merchant stand: " + message, ok ? "success" : "warning");
 }
@@ -800,37 +838,63 @@ async function standFindBuyer(job, owner) {
     return player;
 }
 
+/** True while the order is still in the queue. The user may cancel it at any time. */
+function standOrdered(job) {
+    var request = get(STAND_REQUEST_KEY);
+    return !!request && Array.isArray(request.jobs) && request.jobs.some(function (entry) { return entry && entry.id === job.id; });
+}
+
 /** Sells to the buyer the user picked, never below the price of the order. When the buyer is short of gold, fewer are offered. */
 async function standSellTo(job, owner) {
-    var label = (G.items[job.name].name || job.name) + (Number(job.level) > 0 ? " +" + job.level : ""), left = Math.min(Math.max(1, Math.floor(Number(job.q) || 1)), standHeld(job)), sold = 0, earned = 0, most = Infinity;
-    if (!left) throw new Error("the item is neither in his bag nor in the bank");
-    var player = await standFindBuyer(job, owner);
+    var label = (G.items[job.name].name || job.name) + (Number(job.level) > 0 ? " +" + job.level : ""), before = standSaleProgress(job), sold = before.sold, earned = before.earned, most = Infinity;
+    if (before.sent) throw new Error("he was interrupted while a sale of " + before.sent + " was on its way, " + sold + " are confirmed. Look into his bag before you order the rest");
+    var left = Math.min(Math.max(1, Math.floor(Number(job.q) || 1)) - sold, standHeld(job)), player = null, stopped = "";
+    if (left < 1) throw new Error("the item is neither in his bag nor in the bank");
     for (var turn = 0; left > 0 && most > 0 && turn < 60; turn++) {
         merchantOperationCheckpoint(owner);
+        if (!standOrdered(job)) { stopped = "the order was cancelled"; break; }
+        try { player = await standFindBuyer(job, owner); }
+        catch (error) {
+            merchantOperationCheckpoint(owner);
+            if (!sold || error && error.merchantInterrupted) throw error;
+            stopped = error.message;
+            break;
+        }
+        if (distance(character, player) > 350) {
+            await merchantOperationAwait(merchantGo({ map: character.map, x: player.real_x || player.x, y: player.real_y || player.y }, { useTown: false }), owner);
+            if (turn < 59) continue;
+        }
+        if (!standSaleHere(job) || !standOrdered(job) || !(distance(character, player) <= 400)) { stopped = "the buyer is out of reach"; break; }
         var slot = Object.keys(player.slots || {}).filter(function (key) {
             var order = player.slots[key];
             return /^trade/.test(key) && order && order.b && order.name === job.name && itemLevel(order) === (Number(job.level) || 0) && Number(order.price) >= Number(job.price);
         }).sort(function (a, b) { return player.slots[b].price - player.slots[a].price; })[0];
         if (!slot) break;
-        if (distance(character, player) > 350) await merchantOperationAwait(merchantGo({ map: character.map, x: player.real_x || player.x, y: player.real_y || player.y }, { useTown: false }), owner);
         var stack = character.items.reduce(function (best, item) { return standJobMatches(job, item) ? Math.max(best, itemQty(item)) : best; }, 0);
         var price = Number(player.slots[slot].price), amount = Math.min(left, stack, itemQty(player.slots[slot]), most);
+        if (!standJobMatches(job, standGameTakes(job, amount))) {
+            stopped = "the game would take another piece of the same kind from his bag";
+            break;
+        }
+        standSaleSave(job, { sold: sold, earned: earned, sent: amount });
         try {
             await merchantAwait("Sale to a player", trade_sell(player, slot, amount), owner);
             sold += amount;
             earned += price * amount;
             left -= amount;
+            standSaleSave(job, { sold: sold, earned: earned, sent: 0 });
         } catch (error) {
             merchantOperationCheckpoint(owner);
             if (error && error.merchantInterrupted) throw error;
-            if (!error || error.reason !== "buyer_gold") { if (sold) break; throw error; }
+            if (!error || error.reason !== "buyer_gold") { if (sold) { stopped = error && (error.reason || error.message) || "no answer from the game"; break; } throw error; }
             most = Math.floor(amount / 2);
+            standSaleSave(job, { sold: sold, earned: earned, sent: 0 });
         }
         invalidateInventoryCaches();
         await merchantOperationAwait(sleep(400), owner);
     }
-    if (!sold) throw new Error(most === 0 ? job.buyer + " does not have the gold for even one" : job.buyer + " does not pay that price any more");
-    return "Sold " + sold + " x " + label + " to " + job.buyer + " for " + earned.toLocaleString("en-US") + " gold" + (left > 0 ? ", " + left + " were not taken" : "") + ".";
+    if (!sold) throw new Error(stopped ? stopped : most === 0 ? job.buyer + " does not have the gold for even one" : job.buyer + " does not pay that price any more");
+    return "Sold " + sold + " x " + label + " to " + job.buyer + " for " + earned.toLocaleString("en-US") + " gold" + (left > 0 ? ", " + left + " were not taken" + (stopped ? ": " + stopped : "") : "") + ".";
 }
 
 /** A trip to a player, distinct from putting a wishlist on our own stand. */

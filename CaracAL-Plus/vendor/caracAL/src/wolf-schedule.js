@@ -123,7 +123,7 @@ function upcoming({ rows = [], known = new Map(), others = new Map(), realms = [
 function createWolfSchedule(ports, clock = Date.now) {
   const known = new Map(), others = new Map(), skipped = new Map(), waiting = new Map(), appeared = new Map(), servers = new Set(), idOf = ({ kind, place }) => kind + "@" + place;
   const started = clock();
-  let busy = false, shown = "", note = "", noted = "", arriving = null, asked = null;
+  let busy = false, again = false, shown = "", note = "", noted = "", arriving = null, asked = null;
   const history = [...(ports.history?.() || [])].slice(0, 40);
 
   /** Keeps what happened for the guide, the newest first. */
@@ -161,8 +161,8 @@ function createWolfSchedule(ports, clock = Date.now) {
   }
 
   async function step() {
-    const now = clock(), wolf = ports.wolf(), leader = ports.leader(), home = ports.home(), schedule = ports.schedule();
-    const rows = await ports.radar().catch(() => []), realms = ports.realms();
+    const rows = await ports.radar().catch(() => []);
+    const now = clock(), wolf = ports.wolf(), leader = ports.leader(), home = ports.home(), schedule = ports.schedule(), realms = ports.realms();
     noteGrinches(known, rows, now);
     noteSpawns(others, rows, now);
     for (const row of rows) servers.add(row.region + row.id);
@@ -233,12 +233,18 @@ function createWolfSchedule(ports, clock = Date.now) {
     if (text !== shown) { shown = text; ports.publish(seen); }
   }
 
-  /** `wish` is "trio" or "wolf" for a swap by hand; it is done at the next free moment. */
+  /** `wish` is "trio" or "wolf" for a swap by hand; it is done at the next free moment. A call while one runs makes it look once more afterwards. */
   async function tick(wish) {
     if (wish) asked = wish;
+    again = busy;
     if (busy) return;
     busy = true;
-    try { do await step(); while (asked); } finally { busy = false; }
+    try {
+      do {
+        again = false;
+        await step();
+      } while (asked || again);
+    } finally { busy = false; }
   }
 
   return tick;

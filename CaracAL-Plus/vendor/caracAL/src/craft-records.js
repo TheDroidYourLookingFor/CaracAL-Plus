@@ -82,8 +82,8 @@ function addOutcome(name, stats, store, one) {
  * Keeps the upgrade and compound history on the server. The Merchant sends only what came out of one attempt. The records are read when they are
  * written, so what somebody cleared stays cleared.
  */
-module.exports = function craftRecords({ read, write }) {
-  const waiting = new Map();
+module.exports = function craftRecords({ read, write, warn = console.warn }) {
+  const waiting = new Map(), unwritten = new Map(), failing = new Set();
 
   function learn(name, raw) {
     const one = craftOutcome(raw);
@@ -101,14 +101,39 @@ module.exports = function craftRecords({ read, write }) {
     return null;
   }
 
+  /** The four records of one character with everything he reported, worked out once. */
+  function batch(name) {
+    const keys = ["event_upgrader_stats_v1_" + name, "event_upgrader_runs_v1_" + name];
+    let kept = keys.map(stored);
+    for (const one of waiting.get(name)) kept = addOutcome(name, ...kept, one);
+    const texts = kept.map((value) => JSON.stringify(value));
+    waiting.delete(name);
+    return [...keys.map((key, index) => [key, texts[index]]), ...keys.map((key, index) => ["cstore_" + key, texts[index]])];
+  }
+
+  /**
+   * Writes what is waiting. When a write fails, the finished texts of that character stay and only the ones that are missing are written next time, so that no
+   * outcome counts twice. What he reports in the meantime waits for that, and the others are written all the same. False while something is left.
+   */
   function save() {
-    for (const [name, list] of waiting) {
-      const keys = ["event_upgrader_stats_v1_" + name, "event_upgrader_runs_v1_" + name];
-      let kept = keys.map(stored);
-      for (const one of list) kept = addOutcome(name, ...kept, one);
-      keys.forEach((key, index) => { const text = JSON.stringify(kept[index]); write(key, text); write("cstore_" + key, text); });
+    for (const name of new Set([...unwritten.keys(), ...waiting.keys()])) {
+      try {
+        do {
+          const left = unwritten.get(name) || batch(name);
+          unwritten.set(name, left);
+          while (left.length) {
+            write(...left[0]);
+            left.shift();
+          }
+          unwritten.delete(name);
+        } while (waiting.has(name));
+        failing.delete(name);
+      } catch (error) {
+        if (!failing.has(name)) warn(`The craft history of ${name} could not be written, it is tried again: ${error.message}`);
+        failing.add(name);
+      }
     }
-    waiting.clear();
+    return !failing.size;
   }
 
   return { learn, save };

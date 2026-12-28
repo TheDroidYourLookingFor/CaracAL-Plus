@@ -12,9 +12,9 @@ function createPathGuard() {
     if (account?.bank_b || character.map === "bank_b") unlocked.bank_b = true;
     if (account?.bank_u || character.map === "bank_u") unlocked.bank_u = true;
   }
-  const stats = globalThis.__caracalPathStats ||= { plans: 0, rejected: 0, lost: 0, stalls: 0, fallbacks: 0, recovered: 0 };
+  const stats = globalThis.__caracalPathStats ||= { firstAt: Date.now(), plans: 0, rejected: 0, lost: 0, stalls: 0, fallbacks: 0, recovered: 0 };
   const travelTimes = globalThis.__caracalTravelTimes ||= { town: [], door: [] };
-  let crossing = null, trip = null;
+  let crossing = null, trip = null, paced = 0;
   /** Times each Town cast and door from the order until the character can walk again. Transporters are not doors and are left out. */
   function measure(now) {
     if (!crossing) return;
@@ -27,6 +27,7 @@ function createPathGuard() {
       const list = travelTimes[crossing.town ? "town" : "door"];
       if (crossing.town ? seconds >= 3 : (G.maps[crossing.map]?.doors || []).some(door => door[4] === character.map)) list.push(seconds);
       if (list.length > 9) list.shift();
+      if (trip) trip[crossing.town ? "town" : "door"] += seconds;
       crossing = null;
     }
   }
@@ -38,13 +39,14 @@ function createPathGuard() {
   function endTrip(now) {
     if (trip?.seconds > 0 && !character.rip && trip.map === smart.map && trip.x === smart.x && trip.y === smart.y && character.map === smart.map && Math.hypot(character.real_x - smart.x, character.real_y - smart.y) <= Math.max(60, trip.edge + 20)) {
       stats.arrival = { at: now, map: trip.map, x: trip.x, y: trip.y, seconds: (now - trip.at) / 1000 };
-      stats.route = { ...trip.route, took: (now - trip.at) / 1000 };
+      stats.route = { ...trip.route, took: (now - trip.at) / 1000, town: trip.town, door: trip.door, wait: trip.wait / 1000 };
       stats.trips = (stats.trips || 0) + 1;
       stats.planned = (stats.planned || 0) + trip.seconds;
       stats.took = (stats.took || 0) + (now - trip.at) / 1000;
     }
     if (trip && stats.route?.took == null) stats.route = null;
     trip = null;
+    paced = 0;
   }
   let map, instance, x, y, since, failed, failures = 0, townFailures = 0, retryAt = 0, pending = false, active = false;
   function observe(now) {
@@ -87,9 +89,9 @@ function createPathGuard() {
     },
     /** Keeps why the planner chose this route. The first plan of a trip is the one its time is compared with. */
     planned(report, peers) {
-      const now = Date.now(), route = { to: smart.map, maps: report.maps.join(" > "), reason: report.reason, seconds: report.ownSeconds,
+      const now = Date.now(), route = { to: smart.map, x: smart.x, y: smart.y, maps: report.maps.join(" > "), reason: report.reason, seconds: report.ownSeconds,
         slowest: report.slowest < 0 ? (report.group ? character.name : "") : peers?.[report.slowest]?.name || "", team: !report.group && report.slowest < 0 ? null : report.seconds };
-      if (!trip || trip.x !== smart.x || trip.y !== smart.y || trip.map !== smart.map) trip = { at: now, edge: smart.edge || 0, map: smart.map, x: smart.x, y: smart.y, seconds: report.ownSeconds, route };
+      if (!trip || trip.x !== smart.x || trip.y !== smart.y || trip.map !== smart.map) trip = { at: now, edge: smart.edge || 0, map: smart.map, x: smart.x, y: smart.y, seconds: report.ownSeconds, route, town: 0, door: 0, wait: 0 };
       stats.route = route;
     },
     /** A bank key must be redeemed in the bank. Instance keys are spent by enter, never by transport. */
@@ -208,9 +210,11 @@ function createPathGuard() {
       const flags = smart.flags;
       if (flags?.trioPace && !character.moving && smart.plot.length) {
         if (flags.trioPace(smart.plot[0], flags)) {
-          since = now;
+          if (trip && paced) trip.wait += Math.min(1000, now - paced);
+          paced = since = now;
           return true;
         }
+        paced = 0;
         flags.lastMap = character.map;
       }
       if (flags?.trioCheckTown && character.map !== flags.trioCheckMap && smart.plot.length) {

@@ -271,14 +271,14 @@ function recoverStaleCraftReservation() {
         if (!safeAge || safeAge < 60000) return false;
         var safeShape = Array.isArray(safePending.slots);
         if (safeShape && !safePending.unresolved && !craftIntentValid(safePending)) return false;
-        finishSafeCraft("rejected");
+        var outcome = abandonSafeCraft();
     }
 
     var reason = pending.safetyId ? "unacknowledged craft" : "legacy transaction";
     var charge = Number(pending.charge);
     var used = pending.used;
     if (used && typeof used === "object" && Number.isFinite(charge) && charge >= 0) {
-        merchant_reconcile_crafting("not_started");
+        merchant_reconcile_crafting(outcome === "uncertain" ? "spent" : "not_started");
     } else {
 
         craftLedger.pending = null;
@@ -331,10 +331,10 @@ function reconcileMerchantCraft() {
     if (pendingTimestamp && now() - pendingTimestamp > 120000 && linkedSafePending &&
         !safeCraftAwaitingAck && !(character.q && character.q.upgrade) &&
         !(character.q && character.q.compound)) {
-        if (safeCraftState.pending) finishSafeCraft("rejected");
+        var outcome = safeCraftState.pending ? abandonSafeCraft() : "";
         game_log("Craft ledger recovered after 120s without an active craft queue.", "orange");
         merchantActivity("production", "Recovered a stale craft ledger reservation so courier service and production can resume.", "warning");
-        merchant_reconcile_crafting("not_started");
+        merchant_reconcile_crafting(outcome === "uncertain" ? "spent" : "not_started");
         return;
     }
 
@@ -343,8 +343,7 @@ function reconcileMerchantCraft() {
         var scId = safeCraftState.pending.id || "";
         var scTs = parseInt(scId.split("-").pop(), 10);
         if (scTs && now() - scTs > 120000) {
-            game_log("Auto-clearing stuck safe-craft pending (unresolved >120s).", "orange");
-            finishSafeCraft("rejected");
+            game_log("No answer to a craft for two minutes: " + (abandonSafeCraft() === "rejected" ? "it was not started." : "its outcome is unknown. See craft_safety_status()."), "orange");
             reconcileSafeCraft();
         }
     }

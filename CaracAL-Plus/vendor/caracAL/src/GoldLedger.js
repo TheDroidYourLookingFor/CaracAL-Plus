@@ -3,10 +3,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { bossShares } = require("./ledger-watch");
+const { readSaved } = require("./saved-file");
 
 const LIMIT = 40000;
 const BOSSES = 1000;
 const LOOT = "Loot Gold";
+const HOUR = 3600000;
+const SLICE = 300000;
 
 const JOBS = { "Lucky slot search": "Lucky Slot Search", "Upgrade goal": "Upgrade Goal", "Leo crafting": "Leo Crafting" };
 const GROUPS = {
@@ -69,31 +72,48 @@ function goldEvent(kind, data, game) {
 }
 
 /**
+ * What of a line happened since a time. Lines hold five minutes at most, but loot is one line an hour: its gold is kept in slices of five minutes. Older
+ * loot lines have none, so their part is an estimate by time.
+ */
+function rowSince(row, since) {
+  if (row.at >= since || row.category !== LOOT) return row;
+  const from = Math.floor(since / SLICE) * SLICE, hour = Math.floor(row.at / HOUR) * HOUR;
+  const parts = row.m && Object.entries(row.m).filter(([slice]) => hour + slice * SLICE >= from);
+  const gold = parts ? parts.reduce((sum, [, part]) => sum + part, 0) : Math.round(row.gold * Math.min(1, (row.last - since) / Math.max(1, row.last - row.at)));
+  return { ...row, at: Math.max(row.at, from), gold, q: Math.max(1, Math.round(row.q * gold / row.gold)), ...(parts ? { m: Object.fromEntries(parts) } : { estimated: true }) };
+}
+
+/**
  * Keeps every movement of gold in one file. Equal ones close together become one line, loot one line per hour. Next to them what exchanges gave,
  * one line per hour and prize (a line without a prize counts the turn-ins and the pieces they took), and the points of everybody at every boss.
  */
 function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
-  let rows = null, prizes = [], bosses = [], dirty = false, savedAt = 0;
+  let rows = null, prizes = [], bosses = [], revision = 0, dirty = false, savedAt = 0, unread = 0, timer = null;
 
-  function load() {
-    if (rows) return rows;
-    rows = [];
-    let text = "";
-    try { text = fs.readFileSync(file, "utf8"); } catch { return rows; }
+  /** While the file cannot be read, what comes in is kept apart and joined to it as soon as it can. Until then it is not written. */
+  function load(again = false) {
+    if (rows && (!unread || !again && clock() - unread < 5000)) return rows;
     try {
-      const saved = JSON.parse(text);
-      if (!Array.isArray(saved.rows)) throw new Error("no rows");
-      rows = saved.rows;
-      if (Array.isArray(saved.prizes)) prizes = saved.prizes;
-      if (Array.isArray(saved.bosses)) bosses = saved.bosses;
-    } catch { fs.renameSync(file, `${file}.damaged-${clock()}`); }
+      const saved = readSaved(file, (value) => Array.isArray(value?.rows), clock) || {}, list = (value) => (Array.isArray(value) ? value : []);
+      rows = list(saved.rows).concat(rows || []);
+      prizes = list(saved.prizes).concat(prizes);
+      bosses = list(saved.bosses).concat(bosses);
+      revision = Number(saved.revision) || 0;
+      unread = 0;
+    } catch (error) {
+      if (!unread) console.warn("The gold ledger cannot be read, new lines are kept in memory: %s", error.message);
+      rows ||= [];
+      unread = clock();
+    }
     return rows;
   }
 
   function save() {
     if (!dirty) return;
+    load(true);
+    if (unread) throw new Error("the saved ledger cannot be read");
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file + ".tmp", JSON.stringify({ version: 1, rows, prizes, bosses }), { mode: 0o600 });
+    fs.writeFileSync(file + ".tmp", JSON.stringify({ version: 1, revision, rows, prizes, bosses }), { mode: 0o600 });
     fs.renameSync(file + ".tmp", file);
     dirty = false;
     savedAt = clock();
@@ -101,16 +121,17 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
 
   function add(name, entry, own = []) {
     if (!name || !entry || !(entry.gold > 0) || own.includes(entry.partner)) return;
-    const at = clock(), loot = entry.category === LOOT;
+    const at = clock(), loot = entry.category === LOOT, slice = Math.floor(at % HOUR / SLICE);
     load();
     for (let i = rows.length - 1, seen = 0; i >= 0 && seen < 60; i--, seen++) {
       const row = rows[i];
       if (row.name !== name || row.category !== entry.category || row.income !== entry.income || row.item !== entry.item || row.level !== entry.level || row.partner !== entry.partner || (row.mob || null) !== (entry.mob || null)) continue;
       if (loot ? Math.floor(row.at / 3600000) !== Math.floor(at / 3600000) : at - row.at > 300000) break;
+      if (loot && row.m) row.m[slice] = (row.m[slice] || 0) + entry.gold;
       Object.assign(row, { last: at, gold: row.gold + entry.gold, q: row.q + entry.q });
       return changed();
     }
-    rows.push({ at, last: at, name, ...entry });
+    rows.push({ at, last: at, name, ...entry, ...(loot && { m: { [slice]: entry.gold } }) });
     if (rows.length > LIMIT) rows.splice(0, rows.length - LIMIT);
     changed();
   }
@@ -163,9 +184,27 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
     return [...found.values()].map((source) => ({ ...source, prizes: Object.values(source.prizes).sort((a, b) => b.times - a.times) })).sort((a, b) => b.turns - a.turns);
   }
 
+  function trySave() {
+    clearTimeout(timer);
+    timer = null;
+    try { save(); } catch (error) {
+      savedAt = clock();
+      console.warn("gold ledger was not saved: %s", error.message);
+    }
+    if (dirty) saveLater();
+  }
+
+  /** The last change is written within the interval too when nothing else happens. */
+  function saveLater() {
+    if (timer) return;
+    timer = setTimeout(trySave, saveEvery);
+    timer.unref?.();
+  }
+
   function changed() {
     dirty = true;
-    if (clock() - savedAt >= saveEvery) try { save(); } catch (error) { savedAt = clock(); console.warn("gold ledger was not saved: %s", error.message); }
+    if (clock() - savedAt >= saveEvery) trySave();
+    else saveLater();
   }
 
   /** True while lines from before the finer categories are left. */
@@ -178,7 +217,9 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
       const search = row.item === "helmet" || row.item === "scroll0" && row.q >= 100 && helmets.some((other) => other.name === row.name && row.at >= other.at - 600000 && row.at <= other.last + 600000);
       row.category = vendorCategory(row.item, G, row.income, search && helmets.length ? "Lucky slot search" : "");
     }
-    if (old.length) changed();
+    if (!old.length) return;
+    revision += 1;
+    changed();
   }
 
   /** Income and spending over the range in equal steps. A line that was added up over a while is spread over that while. */
@@ -186,15 +227,17 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
     const now = clock(), from = Math.max(since, found.reduce((first, row) => Math.min(first, row.at), now - 3600000)), step = Math.max(1, (now - from) / steps), income = Array(steps).fill(0), spending = Array(steps).fill(0);
     const place = (time) => Math.max(0, Math.min(steps - 1, Math.floor((time - from) / step)));
     for (const row of found) {
-      const first = place(row.at), last = place(row.last), side = row.income ? income : spending;
-      for (let i = first; i <= last; i++) side[i] += row.gold / (last - first + 1);
+      const side = row.income ? income : spending, hour = Math.floor(row.at / HOUR) * HOUR;
+      const spread = (start, end, gold) => { const first = place(start), last = Math.max(first, place(end)); for (let i = first; i <= last; i++) side[i] += gold / (last - first + 1); };
+      if (!row.m) spread(row.at, row.last, row.gold);
+      else for (const [slice, part] of Object.entries(row.m)) spread(Math.max(row.at, hour + slice * SLICE), Math.min(row.last, hour + (Number(slice) + 1) * SLICE), part);
     }
     return { from, step, income: income.map(Math.round), spending: spending.map(Math.round) };
   }
 
   /** Totals of everything since a time, and its newest lines. With `after` all lines that changed since then instead, for a page that has the others; NaN stands for none. */
   function read(since = 0, limit = 1000, after) {
-    const found = load().filter((row) => row.last >= since);
+    const found = load().filter((row) => row.last >= since).map((row) => rowSince(row, since));
     const sum = { income: {}, spending: {}, characters: {}, items: { income: {}, spending: {} } };
     for (const row of found) {
       const side = row.income ? sum.income : sum.spending;
@@ -208,8 +251,8 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
       if (row.category === LOOT) own.loot += row.gold;
       else own.net += row.income ? row.gold : -row.gold;
     }
-    return { recordedFrom: rows[0]?.at || null, count: found.length, jobs: Object.values(JOBS), ...sum, flow: flow(found, since),
-      exchangesFrom: prizes[0]?.at || null, exchanges: exchanges(since), bosses: bosses.filter((row) => row.at >= since).slice(-100).reverse().map(({ players, ...row }) => ({ ...row, shares: bossShares(players) })), rows: (after === undefined ? found : found.filter((row) => row.last >= after)).sort((a, b) => b.last - a.last).slice(0, after === undefined ? limit : LIMIT) };
+    return { recordedFrom: rows[0]?.at || null, revision, precision: SLICE, estimated: found.some((row) => row.estimated), incomplete: !!unread, count: found.length, jobs: Object.values(JOBS), ...sum, flow: flow(found, since),
+      exchangesFrom: prizes[0]?.at || null, exchanges: exchanges(since), bosses: bosses.filter((row) => row.at >= since).slice(-100).reverse().map(({ players, ...row }) => ({ ...row, shares: bossShares(players) })), rows: (after === undefined ? found : rows.filter((row) => row.last >= since && row.last >= after)).sort((a, b) => b.last - a.last).slice(0, after === undefined ? limit : LIMIT) };
   }
 
   return { add, boss, exchanged, outdated, read, refine, save };

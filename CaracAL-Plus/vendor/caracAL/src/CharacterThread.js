@@ -1214,9 +1214,10 @@ function await_login_turn() {
 const release_login_turn = () => process.send({ type: "login_turn_release" }, () => {});
 
 /** Copy only the current runner's numeric counters into the once-per-second diagnostic sample. */
-function reportPathfinding(sample, runner) {
+function reportPathfinding(sample, runner, start = {}) {
   try {
     const counters = runner?.__caracalPathStats;
+    if (start.at) sample.start = { ...start, ...(Number.isSafeInteger(counters?.firstAt) && { first: Math.max(0, Math.round((counters.firstAt - start.at) / 100) / 10) }) };
     if (!counters) return;
     const paths = {};
     for (const key of ["plans", "rejected", "lost", "stalls", "fallbacks", "recovered"]) {
@@ -1228,7 +1229,8 @@ function reportPathfinding(sample, runner) {
     const usual = (list) => (Array.isArray(list) && list.length >= 3 ? seconds(list.slice().sort((a, b) => a - b)[list.length >> 1]) : null);
     const { route, trips, planned, took } = counters, times = runner.__caracalTravelTimes;
     if (route) paths.route = { to: String(route.to).slice(0, 40), maps: String(route.maps).slice(0, 160), reason: String(route.reason).slice(0, 40), slowest: String(route.slowest).slice(0, 20),
-      seconds: seconds(route.seconds), team: seconds(route.team), took: seconds(route.took) };
+      seconds: seconds(route.seconds), team: seconds(route.team), took: seconds(route.took), x: Math.round(route.x) || 0, y: Math.round(route.y) || 0,
+      ...(route.took != null && { town: seconds(route.town), door: seconds(route.door), wait: seconds(route.wait) }) };
     if (trips > 0) Object.assign(paths, { trips, planned: seconds(planned / trips), took: seconds(took / trips) });
     if (times) Object.assign(paths, { town: usual(times.town), door: usual(times.door) });
     for (const key of ["arrival", "crossed"]) {
@@ -1400,8 +1402,21 @@ async function make_game(proc_args, reusedVisit = false) {
     game_context,
   );
   process.send({ type: "initialized" });
+  const storedAsked = new Map();
+  /** Resolves true once the coordinator has a value with this mark in its storage file, false when it does not answer. */
+  function storedOnDisk(key, mark) {
+    if (process.connected === false) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const id = `${Date.now()}:${storedAsked.size}:${mark}`, answer = (ok) => { clearTimeout(timer); storedAsked.delete(id); resolve(ok); }, timer = setTimeout(answer, 3500, false);
+      storedAsked.set(id, answer);
+      process.send({ type: "pi_stored", id, key: String(key), mark: String(mark) }, () => {});
+    });
+  }
   function gameMessage(m) {
     switch (m.type) {
+      case "pi_stored":
+        storedAsked.get(m.id)?.(m.ok === true);
+        break;
       case "clear_chests":
         void require("./last-chests").clearChests(game_context, (left) => { if (process.connected !== false) process.send({ type: "pi_chests", left }, () => {}); });
         break;
@@ -1457,12 +1472,13 @@ async function make_game(proc_args, reusedVisit = false) {
     if (process.connected === false) return false;
     process.send({ type: "pi_craft", outcome }, () => {});
     return true;
-  } };
+  }, stored: storedOnDisk };
   await await_login_turn();
   vm.runInContext("the_game()", game_context);
   game_context.socket?.once("start", release_login_turn);
-  const warmStart = performance.now();
+  const warmStart = performance.now(), start = { at: 0, visit: Boolean(proc_args.pontyVisit) };
   if (warmPathfinder(game_context.G, game_context._localStorage, proc_args.cname)) {
+    start.scenery = Math.round(performance.now() - warmStart);
     console.info("ALPathfinder ready with scenery in " + Math.round(performance.now() - warmStart) + " ms");
   }
   if (reusedVisit) void collectRetiredVisit();
@@ -1485,6 +1501,7 @@ async function make_game(proc_args, reusedVisit = false) {
     const latency = require("./character-latency").characterLatency(frameInterval, performance.now());
     let nextTimersAt = 0;
     const gearChange = require("./live-gear").gearWatch();
+    const { pickNearby } = require("./nearby-pick");
     const { goldEvent } = require("./GoldLedger");
     const ledgerWatch = require("./ledger-watch")(game_context, (kind, data) => { if (process.connected !== false) process.send({ type: "pi_ledger", kind, data }, () => {}); });
     let bossShare;
@@ -1567,7 +1584,8 @@ async function make_game(proc_args, reusedVisit = false) {
         const sample = latency.tick();
         if (sample) {
           sample.rssMiB = Math.round(process.memoryUsage.rss() / 1048576);
-          reportPathfinding(sample, extensions.runner);
+          start.at ||= game_context.character?.name ? Date.now() : 0;
+          reportPathfinding(sample, extensions.runner, start);
         }
         const ch = game_context.character;
         if (!ch || !ch.name) {
@@ -1614,15 +1632,11 @@ async function make_game(proc_args, reusedVisit = false) {
         };
         const nearbyDue = Date.now() - nearbyAt >= nearbyInterval - 5 || nearbyMap !== self.map;
         if (nearbyDue) { nearbyAt = Date.now(); nearbyMap = self.map; }
-        const rawEnts = nearbyDue && game_context.entities && typeof game_context.entities === "object" ? game_context.entities : {};
         const ents = nearbyDue ? [] : undefined;
-        for (const id of Object.keys(rawEnts)) {
-          const e = rawEnts[id];
-          if (!e || typeof e !== "object") continue;
-          const kind = e.type === "character" ? "player" : (e.type === "monster" || e.mtype ? "monster" : "");
-          if (!kind) continue;
+        for (const e of nearbyDue ? pickNearby(game_context) : []) {
+          const kind = e.type === "character" ? "player" : "monster";
           ents.push({
-            id: String(e.id !== undefined ? e.id : id),
+            id: String(e.id),
             kind,
             name: e.name ? String(e.name) : (e.mtype ? String(e.mtype) : ""),
             mtype: e.mtype ? String(e.mtype) : "",
@@ -1647,7 +1661,6 @@ async function make_game(proc_args, reusedVisit = false) {
             npc: e.npc ? true : undefined,
             dead: Boolean(e.dead || e.rip),
           });
-          if (ents.length >= 140) break;
         }
         const events = spectatorEvents.splice(0, spectatorEvents.length);
         const totalsDue = Date.now() - telemetryAt >= 1000;

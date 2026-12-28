@@ -3,6 +3,22 @@ var safeCraftState = get(SAFE_CRAFT_KEY) || { sequence: 0, pending: null, last: 
     counts: { attempted: 0, succeeded: 0, failed: 0, destroyed: 0, rejected: 0, unresolved: 0 } };
 var safeCraftPreviewActive = false;
 var safeCraftAwaitingAck = false;
+var safeCraftUnsaved = 0;
+var SAFE_CRAFT_REVIEW = 20;
+
+/** Saves the state. A failed save is tried again every five seconds, so that a finished attempt does not come back as an open one after a restart. */
+function saveSafeCraft() {
+    var saved = set(SAFE_CRAFT_KEY, safeCraftState) !== false;
+    safeCraftUnsaved = saved ? 0 : now() + 5000;
+    return saved;
+}
+
+/** Without a screen the scripts only hand their storage over. This waits until CaracAL+ has the intent on the disk; in a browser it is there at once. */
+async function safeCraftOnDisk(intent) {
+    var native = typeof parent !== "undefined" && parent && parent.caracalNative;
+    if (!native || typeof native.stored !== "function") return true;
+    return await Promise.race([native.stored("cstore_" + SAFE_CRAFT_KEY, intent.id), sleep(4000).then(function () { return false; })]) === true;
+}
 
 function craftItemIdentity(item) {
     if (!item) return "null";
@@ -110,15 +126,32 @@ function craftCountsMatch(expected, actual, keys) {
 function finishSafeCraft(outcome) {
     var pending = safeCraftState.pending;
     if (!pending) return null;
-    safeCraftState.counts[outcome]++;
+    safeCraftState.counts[outcome] = (safeCraftState.counts[outcome] || 0) + 1;
     if (outcome === "failed") safeCraftState.counts.destroyed += pending.indices.length;
     safeCraftState.last = { id: pending.id, outcome: outcome, at: now(), kind: pending.kind };
     safeCraftState.pending = null;
-    set(SAFE_CRAFT_KEY, safeCraftState);
+    saveSafeCraft();
     return outcome;
 }
 
+/**
+ * Ends an attempt that got no answer for too long, so that the next one can start. When the bag still holds everything it was not started; otherwise
+ * nobody knows how it ended, and it goes on the list to look at instead of being counted as not started.
+ */
+function abandonSafeCraft() {
+    var pending = safeCraftState.pending;
+    if (!pending) return null;
+    var actual = pending.before && pending.failure && pending.result === undefined && craftInventoryCountsForReconciliation(pending);
+    var used = actual && Object.keys(pending.failure).filter(function (key) { return pending.failure[key] !== pending.before[key]; });
+    if (!pending.before || !pending.failure || used && craftCountsMatch(pending.before, actual, used)) return finishSafeCraft("rejected");
+    var item = {};
+    try { item = JSON.parse(pending.slots[0].identity); } catch (_) {}
+    safeCraftState.review = (safeCraftState.review || []).concat({ id: pending.id, kind: pending.kind, item: item.name || "", level: item.level || 0, at: now() }).slice(-SAFE_CRAFT_REVIEW);
+    return finishSafeCraft("uncertain");
+}
+
 function reconcileSafeCraft() {
+    if (safeCraftUnsaved && now() >= safeCraftUnsaved) saveSafeCraft();
     var pending = safeCraftState.pending;
     if (!pending || safeCraftAwaitingAck || (character.q && character.q[pending.kind])) return null;
 
@@ -142,7 +175,17 @@ async function submitSafeCraft(intent, submit) {
     intent.id = character.name + "-" + (++safeCraftState.sequence) + "-" + now();
     safeCraftState.pending = intent;
     safeCraftState.counts.attempted++;
-    set(SAFE_CRAFT_KEY, safeCraftState);
+    safeCraftAwaitingAck = true;
+    var ready = false;
+    try { ready = saveSafeCraft() && await safeCraftOnDisk(intent); } catch (_) {}
+    safeCraftAwaitingAck = false;
+    if (safeCraftState.pending !== intent) return { deferred: true };
+    if (!ready || typeof alIsStopped === "function" && alIsStopped() || !craftIntentValid(intent)) {
+        safeCraftState.counts.attempted--;
+        safeCraftState.pending = null;
+        saveSafeCraft();
+        return { deferred: true };
+    }
     try {
         var timeout;
         var result;
@@ -152,14 +195,19 @@ async function submitSafeCraft(intent, submit) {
                 timeout = alTrackTimeout(function () { reject(new Error("Craft acknowledgement timed out")); }, 30000);
                 if (timeout === null) reject(alLifecycleAbortError());
             })];
-            if (typeof alLifecycleStoppedPromise === "function") {
-                craftRaces.push(alLifecycleStoppedPromise().then(function () { throw alLifecycleAbortError(); }));
+            if (typeof alLifecycleStopWatch === "function") {
+                var stop = alLifecycleStopWatch();
+                craftRaces.push(stop.promise);
             }
             result = await Promise.race(craftRaces);
-        } finally { safeCraftAwaitingAck = false; clearTimeout(timeout); }
+        } finally {
+            safeCraftAwaitingAck = false;
+            alClearTimeout(timeout);
+            if (stop) stop.off();
+        }
         if (!result || typeof result.success !== "boolean") throw new Error("Craft result unconfirmed");
         intent.result = result.success;
-        set(SAFE_CRAFT_KEY, safeCraftState);
+        saveSafeCraft();
         var deadline = now() + 2000;
         do {
             if (typeof alIsStopped === "function" && alIsStopped()) return { deferred: true, stopped: true };
@@ -174,7 +222,7 @@ async function submitSafeCraft(intent, submit) {
             if (safeCraftState.pending && !safeCraftState.pending.unresolved) {
                 safeCraftState.pending.unresolved = true;
                 safeCraftState.counts.unresolved++;
-                set(SAFE_CRAFT_KEY, safeCraftState);
+                saveSafeCraft();
             }
             return { deferred: true, stopped: true };
         }
@@ -188,7 +236,7 @@ async function submitSafeCraft(intent, submit) {
         if (safeCraftState.pending && !safeCraftState.pending.unresolved) {
             safeCraftState.pending.unresolved = true;
             safeCraftState.counts.unresolved++;
-            set(SAFE_CRAFT_KEY, safeCraftState);
+            saveSafeCraft();
         }
         throw error;
     }

@@ -643,8 +643,7 @@ function mainLoop() {
         var _scId = safeCraftState.pending.id || "";
         var _scTs = parseInt(_scId.split("-").pop(), 10);
         if (_scTs && now() - _scTs > 120000) {
-            game_log("Auto-clearing stuck safe-craft pending (unresolved >120s).", "orange");
-            finishSafeCraft("rejected");
+            game_log("No answer to a craft for two minutes: " + (abandonSafeCraft() === "rejected" ? "it was not started." : "its outcome is unknown. See craft_safety_status()."), "orange");
         }
     }
     justCancelledTravel = false;
@@ -922,20 +921,34 @@ function mainLoop() {
     runRoleCombat(target);
 }
 
-async function stock_up() {
-    var gold = character.gold - CONFIG.maintenanceGoldReserve;
-    var orders = [[trioHealthPotion(), "hpot0"], [trioManaPotion(), "mpot0"]].map(function (pair) {
-        var name = pair[0], needed = Math.max(0, CONFIG.potionTarget - quantity(name));
-        if (name !== pair[1] && needed) {
-            needed = Math.min(needed, Math.floor(gold / (G.items[name].g || 1)));
-            if (needed < 100) { name = pair[1]; needed = Math.max(0, CONFIG.potionTarget - quantity(name)); }
+/** How many potions of a kind he lacks and may pay with this gold, never less than none. */
+function potionsAffordable(name, gold) {
+    return Math.max(0, Math.min(Math.ceil(CONFIG.potionTarget - quantity(name)), Math.floor(gold / (G.items[name].g || 1))));
+}
+
+/** The potions to buy without touching the reserve. When both kinds are short, health leaves enough gold for as many plain mana potions, or half of it. */
+function potionOrders() {
+    var gold = Math.max(0, character.gold - CONFIG.maintenanceGoldReserve), kinds = [[trioHealthPotion(), "hpot0"], [trioManaPotion(), "mpot0"]];
+    var orders = [];
+    kinds.forEach(function (pair, index) {
+        var other = kinds[index + 1], kept = other ? Math.min(gold / 2, Math.max(0, CONFIG.potionTarget - quantity(other[0])) * (G.items[other[1]].g || 0)) : 0;
+        var name = pair[0], needed = potionsAffordable(name, gold - kept);
+        if (name !== pair[1] && needed < Math.min(100, CONFIG.potionTarget - quantity(name))) {
+            name = pair[1];
+            needed = potionsAffordable(name, gold - kept);
         }
         gold -= needed * (G.items[name].g || 0);
-        return { name: name, needed: needed };
-    }).filter(function (order) { return order.needed > 0; });
-    if (!orders.length) return false;
+        if (needed > 0) orders.push({ name: name, needed: needed });
+    });
+    return orders;
+}
 
+async function stock_up() {
+    if (!potionOrders().length) return false;
     await alGoToNpc("fancypots");
-    for (var order of orders) await buy(order.name, order.needed);
+    for (var order of potionOrders()) {
+        var part = Math.min(order.needed, potionsAffordable(order.name, character.gold - CONFIG.maintenanceGoldReserve));
+        if (part > 0) await buy(order.name, part);
+    }
     return true;
 }

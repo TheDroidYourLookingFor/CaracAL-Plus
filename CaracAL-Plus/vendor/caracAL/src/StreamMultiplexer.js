@@ -28,19 +28,19 @@ function redirect_into_process(stdout, stderr, target_proc) {
 }
 
 function setup_log_pipes(log_sinks, module_path, ...args) {
-  const log_sink_processes = log_sinks.map((command) =>
-    command ? spawn_sink(...command) : null,
-  );
-
-  const runner = fork(module_path, args, {
-    stdio: ["inherit", "pipe", "pipe", "ipc"],
-  });
+  const log_sink_processes = [];
+  let runner;
+  try {
+    for (const command of log_sinks.length ? log_sinks : [null]) log_sink_processes.push(command ? spawn_sink(...command) : null);
+    runner = fork(module_path, args, {
+      stdio: ["inherit", "pipe", "pipe", "ipc"],
+    });
+  } catch (error) {
+    log_sink_processes.forEach((sink) => sink?.kill());
+    throw error;
+  }
   const stdout_clone = cloneable(runner.stdout);
   const stderr_clone = cloneable(runner.stderr);
-
-  if (log_sink_processes.length < 1) {
-    log_sink_processes = [null];
-  }
 
   for (let i = 1; i < log_sink_processes.length; i++) {
     redirect_into_process(
@@ -57,18 +57,19 @@ function setup_log_pipes(log_sinks, module_path, ...args) {
  * As process 1 of a container this process gets Docker's "stop" and, without a handler, ignores it until it is killed after 10 seconds.
  * Passed on, the coordinator logs the characters out and closes its files first.
  */
-function forward_stop(runner, limit_ms = 8000) {
+function forward_stop(runner, limit_ms = 8000, own = process, wait = setTimeout) {
   let stopping = false;
   ["SIGINT", "SIGTERM"].forEach((signal) =>
-    process.on(signal, () => {
+    own.on(signal, () => {
       if (stopping) return;
       stopping = true;
+      if (runner.exitCode != null || runner.signalCode != null) return own.exit(0);
       runner.kill(signal);
-      setTimeout(() => process.exit(0), limit_ms);
+      wait(() => own.exit(0), limit_ms);
     }),
   );
   runner.once("exit", () => {
-    if (stopping) setTimeout(() => process.exit(0), 100);
+    if (stopping) wait(() => own.exit(0), 100);
   });
 }
 

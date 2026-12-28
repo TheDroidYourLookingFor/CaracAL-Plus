@@ -41,6 +41,8 @@ function alLifecycleStopState(state) {
         state.stopResolve = null;
         resolve();
     }
+    (state.watches || []).slice().forEach(function (stop) { stop(); });
+    state.watches = [];
     (state.intervals || []).forEach(function (id) { try { clearInterval(id); } catch (_) { } });
     (state.timeouts || []).forEach(function (id) { try { clearTimeout(id); } catch (_) { } });
     (state.frames || []).forEach(function (entry) {
@@ -176,6 +178,21 @@ function alLifecycleStoppedPromise() {
         state.stopPromise = new Promise(function (resolve) { state.stopResolve = resolve; });
     }
     return state.stopPromise;
+}
+
+/** One operation's own notice that the scripts stop: `promise` rejects then, after `onStop`. Call `off` when the operation is over, so that nothing of it stays behind. */
+function alLifecycleStopWatch(onStop) {
+    var state = alLifecycleState(), stop;
+    var promise = new Promise(function (_, reject) {
+        stop = function () {
+            try { if (onStop) onStop(); } catch (_) { }
+            reject(alLifecycleAbortError());
+        };
+    });
+    promise.catch(function () { });
+    if (!state || state.stopped) stop();
+    else (state.watches = state.watches || []).push(stop);
+    return { promise: promise, off: function () { alLifecycleRemove(state && state.watches, stop); } };
 }
 
 function alLifecycleAbortError() {

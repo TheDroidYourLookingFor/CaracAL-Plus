@@ -108,7 +108,7 @@
   let operationsLiveLedgerTxFilter = "all";
   let operationsLiveLedgerSearch = "";
   let operationsLiveLedgerCategory = "";
-  const operationsLiveLedger = { range: null, data: null, askedAt: 0, asking: false, lines: new Map(), from: Infinity, newest: 0 };
+  const operationsLiveLedger = { range: null, data: null, askedAt: 0, asking: false, lines: new Map(), from: Infinity, newest: 0, revision: 0 };
   const operationsLiveGear = new Map();
   let operationsLiveGearTimer = null;
   let operationsLiveControlsModalOpen = false;
@@ -130,7 +130,7 @@
   const liveBattleTextOn = () => operationsLiveBattleText !== "0";
   const LIVE_UI_KEY = "caracal-live-ui";
   const LIVE_UI_DEFAULTS = {
-    bar: 16, party: 1, logs: 10, buffSize: 16, sharedBuffs: false, bossBars: true, lowPower: false,
+    bar: 16, party: 1, logs: 10, buffSize: 16, sharedBuffs: false, bossBars: true, lowPower: false, oneView: false,
     rotate: true, rotateSeconds: 30, bars: "blade",
     text: {
       size: 1, time: 1, icons: true, iconSize: 1, debuffs: true,
@@ -351,6 +351,7 @@
     { id: "merchant-dashboard", label: "Merchant Hub", shortLabel: "Merchant Hub", icon: "🏪", group: "Merchant" },
     { id: "merchant-config", label: "Merchant Configuration", shortLabel: "Settings", icon: "⚙️", group: "Merchant" },
     { id: "merchant-route", label: "Merchant Patrol Route Editor", shortLabel: "Patrol", icon: "🧭", group: "Merchant" },
+    { id: "merchant-orders", label: "Merchant Orders", shortLabel: "Orders", icon: "📋", group: "Merchant" },
     { id: "merchant-log", label: "Merchant Activity Log", shortLabel: "Activity", icon: "📜", group: "Merchant" },
     { id: "merchant-server", label: "Switch Trio Server", shortLabel: "Server", icon: "🌐", group: "Merchant" },
     { id: "merchant-loot", label: "Merchant V3 Loot Policies", shortLabel: "Loot rules", icon: "📦", group: "Merchant" },
@@ -6726,7 +6727,10 @@
     operationsStorageRefresh = operationsFetchJsonDeadline(endpoint, { cache: "no-store" })
       .then(({ response, payload }) => {
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Shared character storage is unavailable");
-        if (payload.changed === false && operationsStorageSnapshot) return;
+        if (payload.changed === false && operationsStorageSnapshot) {
+          operationsStorageSnapshot.receivedAt = Date.now();
+          return;
+        }
         if (payload.base) {
           if (operationsStorageSnapshot?.revision !== payload.base || operationsStorageSnapshot.lite !== isLite) {
             operationsStorageSnapshot = operationsStorageSnapshot && { ...operationsStorageSnapshot, revision: "" };
@@ -6750,7 +6754,7 @@
           payload.entries = { ...operationsStorageSnapshot.entries, ...payload.entries };
           (payload.removed || []).forEach((key) => { delete payload.entries[key]; });
         }
-        operationsStorageSnapshot = { ...payload, lite: isLite };
+        operationsStorageSnapshot = { ...payload, lite: isLite, receivedAt: Date.now() };
         bindPartyFrameTiles();
         renderOperationsDashboard();
       })
@@ -11299,11 +11303,6 @@
       const view = document.querySelector(`.clive-hub-frame.is-active[data-hub-char="${CSS.escape(key)}"]`);
       try { view?.contentWindow?.postMessage({ type: "caracal-chests", character: key, map: msg.self.map, chests: msg.chests || [] }, new URL(view.src).origin); } catch (_) {}
     }
-    if (Array.isArray(msg.events) && msg.events.length && prev) {
-      msg.events.forEach((ev) => {
-        if (ev && ev.heal > 0) opsLiveRecordHealEvent(ev.hid || msg.self.name, Number(ev.heal) || 0);
-      });
-    }
     if (opsSpectatorCtxRef.canvas?.isConnected && Array.isArray(msg.events) && msg.events.length && prev) {
       const entPos = new Map();
       entPos.set(msg.self.name, { x: msg.self.x, y: msg.self.y });
@@ -11771,13 +11770,23 @@
     body.append(cards, pair);
   }
 
-  /** Puts new and changed lines to the ones this page has, and returns all of a range, the newest first. */
-  function ledgerLines(ledger, rows, since) {
+  /** The part of a line inside a range, by the same rule as the server: loot is one line an hour, with its gold in slices of five minutes. */
+  function ledgerRowSince(row, since) {
+    if (row.at >= since || row.category !== "Loot Gold") return row;
+    const from = Math.floor(since / 300000) * 300000, hour = Math.floor(row.at / 3600000) * 3600000;
+    const gold = row.m ? Object.entries(row.m).reduce((sum, [slice, part]) => sum + (hour + slice * 300000 >= from ? part : 0), 0) : Math.round(row.gold * Math.min(1, (row.last - since) / Math.max(1, row.last - row.at)));
+    return { ...row, at: Math.max(row.at, from), gold, q: Math.max(1, Math.round(row.q * gold / row.gold)), estimated: !row.m };
+  }
+
+  /** Puts new and changed lines to the ones this page has, drops those the server does not keep any more, and returns all of a range, the newest first. */
+  function ledgerLines(ledger, rows, since, oldest = 0) {
+    if (oldest !== ledger.oldest) for (const [key, row] of ledger.lines) if (row.at < oldest) ledger.lines.delete(key);
+    ledger.oldest = oldest;
     for (const row of rows) {
       ledger.lines.set([row.at, row.name, row.category, row.income, row.item, row.level, row.partner, row.mob].join("|"), row);
       ledger.newest = Math.max(ledger.newest, row.last);
     }
-    return [...ledger.lines.values()].filter((row) => row.last >= since).sort((a, b) => b.last - a.last);
+    return [...ledger.lines.values()].filter((row) => row.last >= since).map((row) => ledgerRowSince(row, since)).sort((a, b) => b.last - a.last);
   }
 
   /** Asks the server for the ledger of a time range. It is the server that keeps it, so nothing scrolls away. The lines come whole once, and only while they are looked at. */
@@ -11789,11 +11798,12 @@
     try {
       const { response, payload } = await operationsFetchJsonDeadline(`${OPERATIONS_STATS_ENDPOINT}?ledger=${since}&after=${!listed ? "none" : whole ? 0 : ledger.newest}`, { cache: "no-store", credentials: "same-origin" });
       if (!response.ok || !payload?.ok) throw new Error(payload?.error || "The ledger could not be read");
-      if (whole) {
+      const revised = (payload.revision || 0) !== ledger.revision && !whole;
+      if (whole || revised) {
         ledger.lines.clear();
-        Object.assign(ledger, { from: since, newest: 0 });
+        Object.assign(ledger, { from: revised ? Infinity : since, newest: 0, revision: payload.revision || 0 });
       }
-      payload.rows = listed || since >= ledger.from ? ledgerLines(ledger, payload.rows, since) : null;
+      payload.rows = listed && !revised || since >= ledger.from ? ledgerLines(ledger, payload.rows, since, payload.recordedFrom || 0) : null;
       Object.assign(ledger, { range, data: payload });
     } catch (error) { console.warn("Ledger:", error?.message || error); }
     ledger.asking = false;
@@ -12294,21 +12304,8 @@
   const opsLiveDmgBase = new Map();
   const opsLiveXpRing = new Map();
   const opsLiveXpPrev = new Map();
-  const opsLiveHealEvents = new Map();
-  const opsLiveHealTotals = new Map();
   const opsLiveHealRing = new Map();
   const opsLiveHpsRing = new Map();
-  function opsLiveRecordHealEvent(sourceName, amount) {
-    if (!sourceName || !(amount > 0)) return;
-    const nowMs = Date.now();
-    const total = (opsLiveHealTotals.get(sourceName) || 0) + amount;
-    opsLiveHealTotals.set(sourceName, total);
-    let evs = opsLiveHealEvents.get(sourceName);
-    if (!evs) { evs = []; opsLiveHealEvents.set(sourceName, evs); }
-    evs.push({ time: nowMs, amount });
-    const cutoff = nowMs - 10000;
-    while (evs.length && evs[0].time < cutoff) evs.shift();
-  }
   const BOSS_RANGES = ["Live", "24h", "7d", "30d", "All"];
   const liveBoss = { id: "", mob: "", at: 0, players: new Map(), ring: new Map() };
   const bossRecords = {};
@@ -12393,25 +12390,47 @@
       label: `${heading} · our share ${percent(ours(rows))} · ${rows.length} player${rows.length === 1 ? "" : "s"}` };
   }
 
+  /** What a character's own picture says now, a number or null: null when it is older than five seconds or has none. A zero is a zero. */
+  function liveReading(name, field) {
+    const frame = opsSpectatorFrames.get(name), value = frame && performance.now() - frame._receivedAt < 5000 ? frame.self?.[field] : null;
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+  }
+
+  /** Adds a point every four seconds. A missing reading becomes one gap in the line, never a value. */
+  function liveSample(ring, name, value, now) {
+    let points = ring.get(name);
+    if (!points) {
+      if (value === null) return;
+      ring.set(name, points = []);
+    }
+    const last = points[points.length - 1];
+    if (value === null ? !last || last.value === null : last && last.value !== null && now - last.time < 4000) return;
+    points.push({ time: now, value });
+    if (points.length > 90) points.shift();
+  }
+
+  /** The lines of everybody who was seen in the last minute. Who left the team is dropped. */
+  function liveSeries(ring, roles) {
+    const now = Date.now(), series = [];
+    for (const [name, points] of ring) {
+      const seen = points.findLast((point) => point.value !== null)?.time || 0;
+      if (now - seen > 600000) ring.delete(name);
+      else if (now - seen < 60000) series.push({ name, color: opsLiveClassColor(name, roles.get(name)), points });
+    }
+    return series;
+  }
+
+  /** Bars of the last reading of each line, the highest first. */
+  function liveBars(series) {
+    return series.map(({ name, color, points }) => ({ name, color, value: points[points.length - 1]?.value ?? null })).filter((row) => row.value !== null).sort((a, b) => b.value - a.value);
+  }
+
   function opsLiveRecordDpsSample(snapshots) {
     recordLiveBoss();
     const nowMs = Date.now();
-    const nowPerf = performance.now();
     (snapshots || []).forEach((snap) => {
       if (!snap || !snap.name) return;
-      const sp = opsSpectatorFrames.get(snap.name);
-      const dps10s = sp && nowPerf - sp._receivedAt < 5000 ? Number(sp.self?.dps10s) : NaN;
-      const fallbackDps = Number(String(snap.dps || "").replace(/[^0-9.]/g, ""));
-      const value = Number.isFinite(dps10s) && dps10s >= 0 ? dps10s : (Number.isFinite(fallbackDps) && fallbackDps >= 0 ? fallbackDps : NaN);
-      if (Number.isFinite(value)) {
-        let arr = opsLiveDpsRing.get(snap.name);
-        if (!arr) { arr = []; opsLiveDpsRing.set(snap.name, arr); }
-        const last = arr[arr.length - 1];
-        if (!last || nowMs - last.time >= 4000) {
-          arr.push({ time: nowMs, value });
-          if (arr.length > 90) arr.shift();
-        }
-      }
+      liveSample(opsLiveDpsRing, snap.name, liveReading(snap.name, "dps10s"), nowMs);
       const mSource = snap.shared?.metrics && typeof snap.shared.metrics === "object" ? snap.shared.metrics : {};
       const mTrio = snap.shared?.trio && typeof snap.shared.trio === "object" ? snap.shared.trio : null;
       const mMember = mTrio?.members?.[snap.name]?.metrics || null;
@@ -12423,19 +12442,12 @@
         ? [dRaw.damage, dRaw.damageReturn, dRaw.reflect].filter((v) => typeof v === "number" && Number.isFinite(v) && v >= 0).reduce((s, v) => s + v, 0)
         : (typeof dRaw === "number" && Number.isFinite(dRaw) ? dRaw : NaN);
       if (Number.isFinite(dmgVal) && dmgVal > 0) {
-        if (!opsLiveDmgBase.has(snap.name) || dmgVal < opsLiveDmgBase.get(snap.name)) {
-          opsLiveDmgBase.set(snap.name, dmgVal);
-          opsLiveDmgRing.set(snap.name, [{ time: nowMs, value: 0 }]);
-        } else {
-          const delta = Math.max(0, dmgVal - opsLiveDmgBase.get(snap.name));
-          let dArr = opsLiveDmgRing.get(snap.name);
-          if (!dArr) { dArr = []; opsLiveDmgRing.set(snap.name, dArr); }
-          const dLast = dArr[dArr.length - 1];
-          if (!dLast || nowMs - dLast.time >= 4000) {
-            dArr.push({ time: nowMs, value: delta });
-            if (dArr.length > 90) dArr.shift();
-          }
-        }
+        const known = opsLiveDmgBase.get(snap.name), since = dRaw?.since ?? null;
+        if (!known || dmgVal < known.last || since !== known.since) {
+          if (known) liveSample(opsLiveDmgRing, snap.name, null, nowMs);
+          opsLiveDmgBase.set(snap.name, { base: dmgVal, last: dmgVal, since });
+        } else known.last = dmgVal;
+        liveSample(opsLiveDmgRing, snap.name, liveReading(snap.name, "hp") === null ? null : dmgVal - opsLiveDmgBase.get(snap.name).base, nowMs);
       }
       const xpVal = Number(normMetrics?.xpGained ?? rawMetrics?.xpGained);
       if (Number.isFinite(xpVal) && xpVal > 0) {
@@ -12455,37 +12467,12 @@
           }
         }
       }
-      const selfHealTotal = sp && nowPerf - sp._receivedAt < 5000 ? Number(sp.self?.healTotal) : NaN;
-      const selfHps10s = sp && nowPerf - sp._receivedAt < 5000 ? Number(sp.self?.hps10s) : NaN;
-      const healRaw = Number(normMetrics?.damage?.[snap.name]?.heal ?? rawMetrics?.damage?.[snap.name]?.heal);
-      const healCum = Number.isFinite(selfHealTotal) && selfHealTotal > 0
-        ? selfHealTotal
-        : ((opsLiveHealTotals.get(snap.name) || 0) > 0
-          ? opsLiveHealTotals.get(snap.name)
-          : (Number.isFinite(healRaw) && healRaw > 0 ? healRaw : 0));
-      if (healCum > 0) {
-        let hArr = opsLiveHealRing.get(snap.name);
-        if (!hArr) { hArr = [{ time: nowMs, value: 0 }]; opsLiveHealRing.set(snap.name, hArr); }
-        const hLast = hArr[hArr.length - 1];
-        if (!hLast || nowMs - hLast.time >= 4000) {
-          hArr.push({ time: nowMs, value: healCum });
-          if (hArr.length > 90) hArr.shift();
-        }
+      const healed = liveReading(snap.name, "healTotal"), hps = liveReading(snap.name, "hps10s"), before = opsLiveHealRing.get(snap.name)?.findLast((point) => point.value !== null);
+      if (healed > 0 || before) {
+        if (before && healed !== null && healed < before.value) liveSample(opsLiveHealRing, snap.name, null, nowMs);
+        liveSample(opsLiveHealRing, snap.name, healed, nowMs);
       }
-      const evs = opsLiveHealEvents.get(snap.name) || [];
-      const hCutoff = nowMs - 10000;
-      while (evs.length && evs[0].time < hCutoff) evs.shift();
-      const hpsFallback = evs.reduce((s, e) => s + e.amount, 0) / 10;
-      const hpsVal = Number.isFinite(selfHps10s) && selfHps10s >= 0 ? selfHps10s : hpsFallback;
-      if (hpsVal > 0 || (opsLiveHpsRing.get(snap.name) || []).length > 0) {
-        let pArr = opsLiveHpsRing.get(snap.name);
-        if (!pArr) { pArr = []; opsLiveHpsRing.set(snap.name, pArr); }
-        const pLast = pArr[pArr.length - 1];
-        if (!pLast || nowMs - pLast.time >= 4000) {
-          pArr.push({ time: nowMs, value: hpsVal });
-          if (pArr.length > 90) pArr.shift();
-        }
-      }
+      if (hps > 0 || opsLiveHpsRing.has(snap.name)) liveSample(opsLiveHpsRing, snap.name, hps, nowMs);
     });
   }
   function opsLiveBuildCharRateSeries(since, field, roleColors) {
@@ -12598,7 +12585,7 @@
     valid.forEach((s) => s.points.forEach((p) => {
       if (p.time < t0) t0 = p.time;
       if (p.time > t1) t1 = p.time;
-      if (p.value > rawMax) rawMax = p.value;
+      if (p.value !== null && p.value > rawMax) rawMax = p.value;
     }));
     const span = Math.max(1, t1 - t0);
     const maxV = opsLiveNiceCeil(rawMax);
@@ -12645,9 +12632,10 @@
       ctx.strokeStyle = s.color;
       ctx.beginPath();
       s.points.forEach((p, idx) => {
+        if (p.value === null) return;
         const x = xAt(p.time);
         const y = yAt(p.value);
-        const gap = !s.joined && idx > 0 && (p.time - s.points[idx - 1].time) > gapThreshold;
+        const gap = idx > 0 && s.points[idx - 1].value === null || !s.joined && idx > 0 && (p.time - s.points[idx - 1].time) > gapThreshold;
         if (idx === 0 || gap) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
@@ -12657,7 +12645,7 @@
       const time = t0 + ((event.offsetX - pad.l) / gw) * span;
       const lines = [new Date(time).toLocaleString()];
       valid.forEach((s) => {
-        const near = s.points.reduce((best, p) => (Math.abs(p.time - time) < Math.abs(best.time - time) ? p : best));
+        const near = s.points.filter((p) => p.value !== null).reduce((best, p) => (Math.abs(p.time - time) < Math.abs(best.time - time) ? p : best));
         lines.push(`${s.name}: ${operationsFormatCompact(near.value)}`);
       });
       canvas.title = lines.join("\n");
@@ -12797,7 +12785,7 @@
     let bossSeries = null;
     const hour = 3600000;
     const ranges = { "1h": hour, "6h": 6 * hour, "24h": 24 * hour, "7d": 168 * hour, "30d": 720 * hour, "1y": 8760 * hour, All: Infinity };
-    const activeRanges = active === "boss" ? Object.fromEntries(BOSS_RANGES.map((id) => [id, ranges[id] || 0])) : (active === "dps" || active === "damage" || active === "xp" || active === "heal" || active === "hps") ? { Live: 0, ...ranges } : ranges;
+    const activeRanges = active === "boss" ? Object.fromEntries(BOSS_RANGES.map((id) => [id, ranges[id] || 0])) : (active === "heal" || active === "hps") ? { Live: 0 } : (active === "dps" || active === "damage" || active === "xp") ? { Live: 0, ...ranges } : ranges;
     const defaultRange = (active === "boss" || active === "dps" || active === "heal" || active === "hps") ? "Live" : "24h";
     const savedRange = liveChartRange(active);
     const range = savedRange in activeRanges ? savedRange : defaultRange;
@@ -12822,33 +12810,19 @@
       rowText = (row) => found.text(row.value, row);
       addRanges();
     } else if (active === "heal") {
-      const roleMap = new Map((snapshots || []).map((s) => [s.name, s.role || ""]));
-      rows = Array.from(opsLiveHealRing.entries()).map(([name, pts]) => ({
-        name,
-        value: pts.length ? pts[pts.length - 1].value : 0,
-        color: opsLiveClassColor(name, roleMap.get(name)),
-      })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+      rows = liveBars(liveSeries(opsLiveHealRing, new Map((snapshots || []).map((s) => [s.name, s.role || ""])))).filter((row) => row.value > 0);
       const totalHeal = rows.reduce((sum, r) => sum + r.value, 0);
       rowText = (row) => `${format(row.value)} · ${Math.round(row.value / Math.max(1, totalHeal) * 100)}%`;
       addRanges();
     } else if (active === "hps") {
-      const roleMap = new Map((snapshots || []).map((s) => [s.name, s.role || ""]));
-      rows = Array.from(opsLiveHpsRing.entries()).map(([name, pts]) => ({
-        name,
-        value: pts.length ? pts[pts.length - 1].value : 0,
-        color: opsLiveClassColor(name, roleMap.get(name)),
-      })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+      rows = liveBars(liveSeries(opsLiveHpsRing, new Map((snapshots || []).map((s) => [s.name, s.role || ""]))));
       rowText = (row) => format(row.value);
       addRanges();
     } else if (active === "damage" && range === "Live") {
       const roleMap = new Map((snapshots || []).map((s) => [s.name, s.role || ""]));
       const hasLiveDmg = Array.from(opsLiveDmgRing.values()).some((pts) => pts.length >= 2);
       if (hasLiveDmg) {
-        rows = Array.from(opsLiveDmgRing.entries()).map(([name, pts]) => ({
-          name,
-          value: pts.length ? pts[pts.length - 1].value : 0,
-          color: opsLiveClassColor(name, roleMap.get(name)),
-        })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+        rows = liveBars(liveSeries(opsLiveDmgRing, roleMap));
       } else {
         const dmgRecent = opsLiveBuildCharRateSeries(Date.now() - 3600000, "damage", roleMap);
         rows = dmgRecent.map((s) => ({
@@ -12888,14 +12862,8 @@
       const roleMap = new Map((snapshots || []).map((s) => [s.name, s.role || ""]));
       const dpsColor = (name) => opsLiveClassColor(name, roleMap.get(name));
       if (range === "Live") {
-        const nowPerf = performance.now();
-        rows = (snapshots || []).map((snap) => {
-          const sp = opsSpectatorFrames.get(snap.name);
-          const dps10s = sp && nowPerf - sp._receivedAt < 5000 ? Number(sp.self?.dps10s) : NaN;
-          const fallbackDps = Number(String(snap.dps || "").replace(/[^0-9.]/g, ""));
-          const value = Number.isFinite(dps10s) && dps10s >= 0 ? dps10s : (Number.isFinite(fallbackDps) && fallbackDps > 0 ? fallbackDps : 0);
-          return { name: snap.name, value, color: dpsColor(snap.name) };
-        }).filter((row) => row.value > 0).sort((a, b) => b.value - a.value);
+        rows = (snapshots || []).map((snap) => ({ name: snap.name, value: liveReading(snap.name, "dps10s"), color: dpsColor(snap.name) }))
+          .filter((row) => row.value !== null).sort((a, b) => b.value - a.value);
         const totalLive = rows.reduce((sum, row) => sum + row.value, 0);
         label = `Party ${format(totalLive)} DPS · Live (10s)`;
         addRanges();
@@ -13021,11 +12989,7 @@
     if (active === "heal" || active === "hps") {
       const roleColors = new Map((snapshots || []).map((s) => [s.name, s.role || ""]));
       const ring = active === "heal" ? opsLiveHealRing : opsLiveHpsRing;
-      const series = Array.from(ring.entries()).map(([name, pts]) => ({
-        name,
-        color: opsLiveClassColor(name, roleColors.get(name)),
-        points: pts,
-      }));
+      const series = liveSeries(ring, roleColors);
       const canvas = operationsMake("canvas", "clive-chart-canvas");
       canvas.style.flex = "1 1 118px";
       canvas.style.minHeight = "112px";
@@ -13036,10 +13000,10 @@
     if (active === "dps" || active === "damage") {
       const roleColors = new Map((snapshots || []).map((s) => [s.name, s.role || ""]));
       const ring = active === "dps" ? opsLiveDpsRing : opsLiveDmgRing;
-      const liveSeries = Array.from(ring.entries()).map(([name, pts]) => ({ name, color: opsLiveClassColor(name, roleColors.get(name)), points: pts }));
-      const hasLive = liveSeries.some((s) => s.points.length >= 2);
+      const shown = liveSeries(ring, roleColors);
+      const hasLive = shown.some((s) => s.points.length >= 2);
       const series = range === "Live" && hasLive
-        ? liveSeries
+        ? shown
         : opsLiveBuildCharRateSeries(range === "Live" ? Date.now() - 3600000 : since, active === "dps" ? "dps" : "damage", roleColors);
       const canvas = operationsMake("canvas", "clive-chart-canvas");
       canvas.style.flex = "1 1 118px";
@@ -13227,19 +13191,19 @@
     addMultiCard("xp", "XP / hour", allWithLive, xpSeries, xpBars, (v) => `${operationsChartFormat(v)}/h`);
 
     const dpsRange = opsLiveGetExpandedRange("dps", allWithLive);
-    const liveDpsSeries = Array.from(opsLiveDpsRing.entries()).map(([name, pts]) => ({ name, color: opsLiveClassColor(name, roleColors.get(name)), points: pts }));
+    const liveDpsSeries = liveSeries(opsLiveDpsRing, roleColors);
     const dpsSeries = dpsRange === "Live" && liveDpsSeries.some((s) => s.points.length >= 2)
       ? liveDpsSeries
       : opsLiveBuildCharRateSeries(dpsRange === "Live" ? Date.now() - hour : sinceFor(dpsRange), "dps", roleColors);
     const dpsBars = dpsSeries.map((s) => ({
       name: s.name,
       color: s.color,
-      value: dpsRange === "Live" ? (s.points.length ? s.points[s.points.length - 1].value : 0) : s.points.reduce((sum, p) => sum + p.value, 0) / Math.max(1, s.points.length),
+      value: dpsRange === "Live" ? s.points[s.points.length - 1]?.value || 0 : s.points.reduce((sum, p) => sum + p.value, 0) / Math.max(1, s.points.length),
     })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
     addMultiCard("dps", "DPS", allWithLive, dpsSeries, dpsBars, (v) => operationsChartFormat(v));
 
     const dmgRange = opsLiveGetExpandedRange("damage", allWithLive);
-    const liveDmgSeries = Array.from(opsLiveDmgRing.entries()).map(([name, pts]) => ({ name, color: opsLiveClassColor(name, roleColors.get(name)), points: pts }));
+    const liveDmgSeries = liveSeries(opsLiveDmgRing, roleColors);
     const dmgSeries = dmgRange === "Live" && liveDmgSeries.some((s) => s.points.length >= 2)
       ? liveDmgSeries
       : opsLiveBuildCharRateSeries(dmgRange === "Live" ? Date.now() - hour : sinceFor(dmgRange), "damage", roleColors);
@@ -13251,14 +13215,14 @@
     const dmgTotal = Math.max(1, dmgBars.reduce((sum, r) => sum + r.value, 0));
     addMultiCard("damage", "Damage", allWithLive, dmgSeries, dmgBars, (v) => `${operationsChartFormat(v)} · ${Math.round((v / dmgTotal) * 100)}%`);
 
-    const healSeries = Array.from(opsLiveHealRing.entries()).map(([name, pts]) => ({ name, color: opsLiveClassColor(name, roleColors.get(name)), points: pts }));
+    const healSeries = liveSeries(opsLiveHealRing, roleColors);
     const healBars = healSeries.map((s) => ({ name: s.name, color: s.color, value: s.points.length ? s.points[s.points.length - 1].value : 0 })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
     const healTotal = Math.max(1, healBars.reduce((sum, r) => sum + r.value, 0));
-    addMultiCard("heal", "Heal", allWithLive, healSeries, healBars, (v) => `${operationsChartFormat(v)} · ${Math.round((v / healTotal) * 100)}%`);
+    addMultiCard("heal", "Heal", ["Live"], healSeries, healBars, (v) => `${operationsChartFormat(v)} · ${Math.round((v / healTotal) * 100)}%`);
 
-    const hpsSeries = Array.from(opsLiveHpsRing.entries()).map(([name, pts]) => ({ name, color: opsLiveClassColor(name, roleColors.get(name)), points: pts }));
+    const hpsSeries = liveSeries(opsLiveHpsRing, roleColors);
     const hpsBars = hpsSeries.map((s) => ({ name: s.name, color: s.color, value: s.points.length ? s.points[s.points.length - 1].value : 0 })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
-    addMultiCard("hps", "HPS", allWithLive, hpsSeries, hpsBars, (v) => operationsChartFormat(v));
+    addMultiCard("hps", "HPS", ["Live"], hpsSeries, hpsBars, (v) => operationsChartFormat(v));
 
     const boss = bossContribution(opsLiveGetExpandedRange("boss", BOSS_RANGES), roleColors);
     addMultiCard("boss", `Boss Contribution · ${boss.label}`, BOSS_RANGES, boss.series, boss.rows, boss.text);
@@ -14698,16 +14662,22 @@
     return { on: saved.on === true, sound: saved.sound === true, system: saved.system === true, rules: { death: true, offline: true, drop: true, boss: true, potions: true, hunt: false, cave: false, ...saved.rules } };
   }
 
-  /** What the alerts look at, taken out of the shared storage. */
-  function alertView(entries, bosses, value, now = Date.now()) {
-    const read = (key) => operationsStoredObject(entries, key), team = [...(window.CARACAL_TEAM?.members || []), MERCHANT_NAME], states = {};
+  /** What the alerts look at, taken out of the shared storage as it was at `now`. Who is stopped on purpose has no state, and only bosses on the fighters' server count, the Merchant's when none of them plays. */
+  function alertView(entries, realms, value, now = Date.now(), idle = () => false) {
+    const read = (key) => operationsStoredObject(entries, key), team = [...(window.CARACAL_TEAM?.members || []), MERCHANT_NAME], states = {}, deaths = [], places = [];
     for (const name of team) {
+      const log = operationsStoredValue(entries[`${name}.FarmMetrics.deaths`]);
+      if (Array.isArray(log)) deaths.push(...log.slice(-20).map(({ at }) => ({ at, name })));
+      if (idle(name)) continue;
       const state = name === MERCHANT_NAME ? read(`${name}.CaracAL.Dashboard.v2`) : read(`${name}.Trio.state`);
-      if (state?.updatedAt) states[name] = { rip: !!state.rip, offline: now - Number(state.updatedAt) > 120000, low: Number.isFinite(state.hpPotionCount) && Math.min(state.hpPotionCount, state.mpPotionCount) < 100 };
+      if (name !== MERCHANT_NAME && state?.serverRegion && now - Number(state.updatedAt) < 120000) places.push(state.serverRegion + state.serverId);
+      if (state?.updatedAt) states[name] = { rip: !!state.rip, logged: Array.isArray(log), offline: now - Number(state.updatedAt) > 120000, low: Number.isFinite(state.hpPotionCount) && Math.min(state.hpPotionCount, state.mpPotionCount) < 100 };
     }
     const ticked = read(`${LEADER_NAME}.Trio.state`)?.interruptBossTypes || {}, history = (read(`${LEADER_NAME}.Trio.monsterHuntLog`) || read(`${LEADER_NAME}.Trio.monsterHunt`))?.history || [];
     const drops = (read("CaracAL.Loot.v2")?.events || []).filter((event) => value(event.item) >= 100000 || ALERT_KEYS.includes(event.item));
-    return { states, drops, hunts: history.slice(0, 20), bosses: bosses.filter((boss) => ticked[boss.id]), cave: !!read("cstore_droid_trio_cave_v1")?.status };
+    const merchant = read(`${MERCHANT_NAME}.CaracAL.Dashboard.v2`)?.connection, here = new Set(places.length ? places : [String(merchant?.serverRegion || "") + String(merchant?.serverId || "")]);
+    const bosses = realms.filter((realm) => here.has(String(realm.realm).replace(/\s/g, ""))).flatMap((realm) => (realm.bosses || []).filter((boss) => boss.live && ticked[boss.id]).map((boss) => ({ ...boss, realm: realm.realm })));
+    return { states, deaths, drops, hunts: history.slice(0, 20), bosses, cave: !!read("cstore_droid_trio_cave_v1")?.status };
   }
 
   /** The messages for what changed between two looks: [rule, text]. The first look only remembers. */
@@ -14717,14 +14687,16 @@
     for (const [name, state] of Object.entries(after.states)) {
       const old = before.states[name];
       if (!old) continue;
-      if (state.rip && !old.rip) out.push(["death", `${name} died`]);
+      if (state.rip && !old.rip && !state.logged) out.push(["death", `${name} died`]);
       if (state.offline && !old.offline) out.push(["offline", `${name} has not reported for two minutes`]);
       if (state.low && !old.low) out.push(["potions", `${name} has less than 100 potions left`]);
     }
+    const lastDeath = Math.max(0, ...(before.deaths || []).map((death) => death.at));
+    for (const death of after.deaths || []) if (death.at > lastDeath) out.push(["death", `${death.name} died`]);
     const newest = Math.max(0, ...before.drops.map((event) => event.at)), lastHunt = Math.max(0, ...before.hunts.map((hunt) => hunt.at));
     for (const event of after.drops) if (event.at > newest) out.push(["drop", `${event.characterName} found ${event.quantity > 1 ? event.quantity + " × " : ""}${itemName(event.item)}`]);
     for (const hunt of after.hunts) if (hunt.at > lastHunt) out.push(["hunt", `Hunt ${hunt.outcome === "completed" ? "done" : "lost"}: ${hunt.count} × ${monsterName(hunt.type)}`]);
-    for (const boss of after.bosses) if (!before.bosses.some((old) => old.id === boss.id)) out.push(["boss", `${boss.name} is here`]);
+    for (const boss of after.bosses) if (!before.bosses.some((old) => old.id === boss.id && old.realm === boss.realm)) out.push(["boss", `${boss.name} is here`]);
     if (after.cave !== before.cave) out.push(["cave", after.cave ? "The daily cave has started" : "The daily cave is over"]);
     return out;
   }
@@ -14777,9 +14749,11 @@
     if (settings.rules.boss && Date.now() - alertsBosses.at > 25000) {
       alertsBosses.at = Date.now();
       await operationsFetchJsonDeadline("/pi-monitor/spectator/snapshot?timers=1", { cache: "no-store" }, 4500)
-        .then(({ payload }) => { alertsBosses.live = (payload.realms || []).flatMap((realm) => realm.bosses || []).filter((boss) => boss.live); }).catch(() => {});
+        .then(({ payload }) => { alertsBosses.live = payload.realms || []; }).catch(() => {});
     }
-    const after = alertView(entries, alertsBosses.live, (name) => Number(window.G?.items?.[name]?.g) || 0);
+    const received = operationsStorageSnapshot.receivedAt || 0;
+    if (Date.now() - received > 30000) return;
+    const after = alertView(entries, alertsBosses.live, (name) => Number(window.G?.items?.[name]?.g) || 0, received, (name) => { const state = controlStates.get(name); return !!state && (state.paused || state.stopped); });
     alertChanges(alertsPrevious, after, (name) => window.G?.items?.[name]?.name || name, (type) => window.G?.monsters?.[type]?.name || type)
       .filter(([rule]) => settings.rules[rule]).forEach(([, text]) => alertShow(text, settings));
     alertsPrevious = after;
@@ -14788,7 +14762,7 @@
 
   const WINDOW_GROUPS = [
     { title: "⚔️ Combat Hub", hub: true, tabs: [["trio-hunt", "Hunt"], ["trio-combat", "Combat & XP"], ["trio-dungeons", "Cave & Crypt"], ["trio-ai", "Party AI"], ["trio-options", "Session Options"], ["trio-log", "Activity"]] },
-    { title: "🏪 Merchant Hub", hub: true, tabs: [["merchant-loot", "Loot"], ["merchant-upgrade", "Upgrades"], ["merchant-ponty", "Ponty"], ["merchant-craft", "Craft"], ["merchant-route", "Patrol"], ["merchant-deliver", "Deliver"], ["merchant-config", "Settings"]] },
+    { title: "🏪 Merchant Hub", hub: true, tabs: [["merchant-orders", "Orders"], ["merchant-loot", "Loot"], ["merchant-upgrade", "Upgrades"], ["merchant-ponty", "Ponty"], ["merchant-craft", "Craft"], ["merchant-route", "Patrol"], ["merchant-deliver", "Deliver"], ["merchant-config", "Settings"]] },
     { title: "📚 Compendium", tabs: [["bestiary", "Bestiary"], ["catalog", "Catalog"], ["drop-calculator", "Drops"], ["skills", "Skills"]] },
     { title: "🛡️ Gear", tabs: [["trio-gear", "Equipped"], ["gear-tiers", "Gear Tiers"]] },
     { title: "🧳 Characters & Storage", tabs: [["alts", "Characters"], ["logistics", "Logistics"]] },
@@ -14971,7 +14945,7 @@
       ["Combat Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
         dash("trio-timeline", "Session & Loot"), dash("trio-warrior-options", "Warrior Options"), dash("trio-priest-options", "Priest Options"), dash("trio-ranger-options", "Ranger Options"), dash("trio-rogue-options", "Rogue Options"),
         dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf Schedule", "🐺", () => window.caracalLoneWolf()], ["team-roles", "Team Roles", "👥", () => window.caracalTeamRoles()], dash("trio-log", "Trio Activity")]],
-      ["Merchant Hub", "🏪", [dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
+      ["Merchant Hub", "🏪", [dash("merchant-orders", "Orders"), dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
         dash("merchant-deliver", "Deliver"), dash("merchant-config", "Merchant Settings"), ["merchant-stand", "Merchant Stand", "🛒", null], dash("merchant-server", "Switch Server"), dash("merchant-log", "Merchant Activity")]],
       ["Economy", "🪙", [["ledger", "Ledger", "📒", modal(() => { operationsLiveLedgerModalOpen = true; })], ["merchant-market", "Player Market", "🛍️", null], ["merchant-market-trends", "Market Trends", "📈", null],
         dash("logistics", "Bank & Logistics"), ["mail", "Mail", "✉", null]]],
@@ -15558,6 +15532,7 @@
         row("Combine party buffs", toggle(liveUi.sharedBuffs, on => { liveUi.sharedBuffs = on; operationsRequestLiveRender(); }, "One row for the whole party. Shows the longest remaining duration and lists recipients in the tooltip.")),
         row("Nearby boss health", toggle(liveUi.bossBars, on => { liveUi.bossBars = on; operationsRequestLiveRender(); }, "Health, target and estimated time to defeat based on recent damage")),
         row("Low power mode", toggle(liveUi.lowPower, on => { liveUi.lowPower = on; }, "Reduce panel effects and refresh dashboard panels less often")),
+        row("Keep only the selected view ready", toggle(liveUi.oneView, on => { liveUi.oneView = on; operationsRequestLiveRender(); }, "Saves memory and work on phones and small computers. Another character's view then loads when you select it, instead of being there at once.")),
         row("Log text", slider(liveUi, "logs", 9, 18, 1, "px")),
       );
       const foot = operationsMake("div", "clive-ui-foot");
@@ -16018,14 +15993,14 @@
         return frame;
       };
       const scheduleNextWarm = () => {
-        if (document.hidden || spectatorSuspended || operationsLiveHubWarmTimer) return;
+        if (document.hidden || spectatorSuspended || operationsLiveHubWarmTimer || liveUi.oneView) return;
         const nextChar = snapshots.find((s) => activeNames.has(s.name) &&
           !hubStack.querySelector(`.clive-hub-frame[data-hub-char="${CSS.escape(s.name)}"]`),
         );
         if (!nextChar) return;
         operationsLiveHubWarmTimer = window.setTimeout(() => {
           operationsLiveHubWarmTimer = null;
-          if (document.hidden || spectatorSuspended || operationsLayoutMode !== "live" || !hubStack.isConnected) return;
+          if (document.hidden || spectatorSuspended || liveUi.oneView || operationsLayoutMode !== "live" || !hubStack.isConnected) return;
           if (!liveClients.has(nextChar.name)) mountHubFrame(nextChar.name);
         }, 1200);
       };
@@ -16048,6 +16023,11 @@
         }
         liveBattleTextSync(frame, active, selected.name);
         liveCowModelsSync(frame, active);
+        if (active) delete frame.dataset.idleSince;
+        else if (liveUi.oneView && now - (frame.dataset.idleSince ||= now) > 15000 && operationsLiveHubLoadedChars.has(selected.name)) {
+          operationsLiveHubLoadedChars.delete(frame.dataset.hubChar);
+          frame.remove();
+        }
       });
       if (operationsLiveHubLoadedChars.has(selected.name)) {
         scheduleNextWarm();
@@ -16603,7 +16583,7 @@
         ? selSpFrame.self?.dps10s : null;
       const role = String(selected.ctype || selected.role || "").toLowerCase(), title = operationsMake("div", "clive-kpi-title"), kpis = operationsMake("div", "clive-kpis"), mods = operationsMake("div", "clive-kpi clive-kpi-mods"), more = operationsMake("details", "clive-diagnostics");
       title.append(operationsMake("span", "", INGAME_SCRIPT_DASHBOARDS.find((entry) => entry.id === `trio-${role}-options`)?.icon || (role === "merchant" ? "🏪" : "👤")), colorName(operationsMake("strong", "", selected.name), selected.name));
-      [["Gold / hr", selected.goldRate, "is-gold"], ["XP / hr", selected.xpRate, "is-xp"], ["Time to level", selected.ttl, ""], ["Live DPS (10s)", Number.isFinite(dps10s) ? operationsFormatInteger(dps10s) : selected.dps, ""]].forEach(([label, value, tone]) => {
+      [["Gold / hr", selected.goldRate, "is-gold"], ["XP / hr", selected.xpRate, "is-xp"], ["Time to level", selected.ttl, ""], ["Live DPS (10s)", Number.isFinite(dps10s) ? operationsFormatInteger(dps10s) : "—", ""]].forEach(([label, value, tone]) => {
         const card = operationsMake("div", "clive-kpi " + tone);
         card.append(operationsMake("span", "", label), operationsMake("strong", "", String(value ?? "—")));
         kpis.append(card);
@@ -17076,6 +17056,8 @@
       topBar.append(tabRow, rangeRow);
       mBody.appendChild(topBar);
 
+      const doubt = ledger?.incomplete ? "The saved ledger cannot be read at the moment. Only what came in since the restart is shown." : ledger?.estimated ? "The first hour of this range holds older loot, which is estimated by time." : "";
+      if (doubt) mBody.append(operationsMake("div", "clive-pcard-ping", doubt));
       const deaths = ledgerDeaths([...new Set([...snapshots.map((snapshot) => snapshot.name), ...Object.keys(ledger?.characters || {})])], since);
       if (operationsLiveLedgerTab === "jobs") ledgerJobsPage(mBody, ledger);
       else if (operationsLiveLedgerTab === "exchanges") ledgerExchangePage(mBody, ledger);
@@ -18876,7 +18858,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-191";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-192";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
@@ -19388,6 +19370,13 @@
       for (const line of lines) traffic.append(Object.assign(document.createElement("div"), { textContent: line }));
     }
     const memory = new Map();
+    /** How a character came in and when he first had to go somewhere. Standing around is not planning. */
+    function startLines(row) {
+      const start = row.start;
+      if (!start?.at) return [];
+      const first = start.first != null ? "first route asked for after " + start.first + " s" : "no route requested yet";
+      return [(start.visit ? "Short visit" : "In the game") + " since " + new Date(start.at).toLocaleTimeString() + (start.scenery != null ? " · scenery ready in " + start.scenery + " ms" : "") + " · " + first];
+    }
     function render(rows, network) {
       const fragment = document.createDocumentFragment();
       const compact = box.clientWidth < 680;
@@ -19423,14 +19412,16 @@
           const paths = style(document.createElement("div"), {
             gridColumn: "1 / -1", order: "2", fontSize: "12px", lineHeight: "1.5", color: "var(--clive-muted,#98a1b6)",
           });
-          const p = row.paths;
+          const p = row.paths, lines = [];
           paths.textContent = "Paths this session · Plans " + p.plans + " · Rejected " + p.rejected +
             " · Lost " + p.lost + " · Stalls " + p.stalls + " · Native fallbacks " + p.fallbacks +
             " · Recovered " + p.recovered;
           paths.title = "Counts reset when the game runner restarts. A fallback uses the game's built-in pathfinder.";
-          const lines = [], time = (value) => value == null ? "—" : value + " s", route = p.route;
+          const time = (value) => value == null ? "—" : value + " s", route = p.route;
+          lines.push(...startLines(row));
           if (route) lines.push((route.took == null ? "Now: " : "Last trip: ") + (route.maps || route.to) + " · " + route.reason + " · planned " + time(route.seconds) +
             (route.took == null ? "" : ", took " + time(route.took)) + (route.slowest ? " · slowest is " + route.slowest + " with " + time(route.team) : ""));
+          if (route?.took != null && (route.town || route.door || route.wait)) lines.push("Of that: Town " + time(route.town || 0) + " · doors " + time(route.door || 0) + " · waiting for the team " + time(route.wait || 0) + " · walking " + time(Math.max(0, Math.round(10 * (route.took - (route.town || 0) - (route.door || 0) - (route.wait || 0))) / 10)));
           if (p.hold) lines.push(p.hold);
           if (p.crossed) lines.push("Crossed " + p.crossed.from + " → " + p.crossed.map + " in " + time(p.crossed.seconds) + " at " + new Date(p.crossed.at).toLocaleTimeString());
           if (p.arrival) {
@@ -19438,13 +19429,15 @@
             const times = rows.filter(r => !r.stale).map(r => r.paths?.arrival).filter(b => b?.map === a.map && Math.abs(a.at-b.at) < 60000 && Math.hypot(a.x-b.x,a.y-b.y) <= 60).map(b => b.at);
             lines.push("Arrived " + a.map + " (" + a.x + ", " + a.y + ") at " + new Date(a.at).toLocaleTimeString() + " after " + time(a.seconds) +
               (times.length > 1 ? " · " + times.length + " nearby arrivals within " + time(((Math.max(...times)-Math.min(...times))/1000).toFixed(1)) : ""));
+            const late = Date.now() - a.at < 60000 ? rows.filter(r => r !== row && !r.stale && r.paths?.route && r.paths.route.took == null && r.paths.route.x === a.x && r.paths.route.y === a.y && r.paths.route.to === a.map).map(r => r.name) : [];
+            if (late.length) lines.push("Still on the way there: " + late.join(", "));
           }
           for (const h of p.history || []) lines.push("Fallback " + new Date(h.at).toLocaleTimeString() + " · " + h.from + " → " + h.map + " · " + h.reason);
           if (p.trips) lines.push(p.trips + (p.trips === 1 ? " trip" : " trips") + " · planned " + time(p.planned) + " on average, took " + time(p.took) + " (waiting for the team included)");
           if (p.town || p.door) lines.push("Measured: Town " + time(p.town) + " · door " + time(p.door) + ". The planner counts with these.");
           for (const line of lines) paths.append(style(Object.assign(document.createElement("div"), { textContent: line }), { color: "var(--clive-muted,#98a1b6)" }));
           card.append(paths);
-        }
+        } else if (startLines(row).length) card.append(style(Object.assign(document.createElement("div"), { textContent: startLines(row)[0] }), { gridColumn: "1 / -1", order: "2", fontSize: "12px", color: "var(--clive-muted,#98a1b6)" }));
         card.append(who);
         for (const [title, key, warn, high] of [
           ["Current", "pingMs", 100, 250], ["Average", "averageMs", 100, 250], ["Jitter", "jitterMs", 20, 60],

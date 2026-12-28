@@ -100,9 +100,8 @@ function rememberVisibleMonsterStats() {
     });
 
     if (monsterObservationsUnsaved && now() - lastMonsterObservationPersistAt >= 5000) {
-        monsterObservationsUnsaved = false;
         lastMonsterObservationPersistAt = now();
-        set(MONSTER_OBSERVATIONS_KEY, monsterObservations);
+        try { monsterObservationsUnsaved = set(MONSTER_OBSERVATIONS_KEY, monsterObservations) === false; } catch (_) { }
     }
 }
 

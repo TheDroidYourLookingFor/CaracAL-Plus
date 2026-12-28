@@ -2353,8 +2353,8 @@
     const gearTiers = dashboardId === "gear-tiers";
     const companionPanel = ["merchant-dashboard", "merchant-config", "merchant-settings", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "merchant-log", "trio-options", "trio-warrior-options", "trio-priest-options", "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-hunt-menu", "trio-inventory", "trio-runtime", "trio-stats", "trio-graphs"].includes(dashboardId) || !!TRIO_PANELS[dashboardId];
     const controlMenu = dashboardId === "trio-ai" || trioOptions || trioHunt || trioHuntMenu || trioHuntSub;
-    const native = /^trio-/.test(dashboardId || "") || ["merchant-dashboard", "merchant-stand", "merchant-server", "merchant-log", "merchant-market", "merchant-market-trends", "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "gear-tiers", "mail", "catalog", "bestiary", "skills", "bank", "logs"].includes(dashboardId);
-    const merchant = ["merchant-dashboard", "merchant-stand", "merchant-server", "merchant-log", "merchant-market", "merchant-market-trends", "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "logs"].includes(dashboardId);
+    const native = /^trio-/.test(dashboardId || "") || ["merchant-dashboard", "merchant-stand", "merchant-server", "merchant-log", "merchant-market", "merchant-market-trends", "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "merchant-orders", "gear-tiers", "mail", "catalog", "bestiary", "skills", "bank", "logs"].includes(dashboardId);
+    const merchant = ["merchant-dashboard", "merchant-stand", "merchant-server", "merchant-log", "merchant-market", "merchant-market-trends", "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-anniversary", "merchant-deliver", "merchant-craft", "merchant-orders", "logs"].includes(dashboardId);
     const wide = ["catalog", "bestiary", "skills", "bank", "logistics", "logs", "merchant-stand", "merchant-market", "merchant-market-trends", "trio-graphs"].includes(dashboardId);
     const windowClass = (native ? (merchant ? "pi-native-window pi-merchant-window" : "pi-native-window") : "") +
       (controlMenu ? " pi-control-menu-window" : "") + (merchantDashboard ? " pi-merchant-dashboard-window" : "") +
@@ -2878,6 +2878,52 @@
     if (!gift && !want) main.append(make("div", { class: "gx-h", text: "What do you want for it?" }), standCatalog(standUi.wantSearch, (id) => { Object.assign(standUi, { want: id, wantLevel: 0, wantQ: 1 }); renderActive(panel); const scroll = panel.querySelector(".gx-main"); if (scroll) scroll.scrollTop = 0; }));
   }
 
+  const ORDER_STATES = { review: ["Look at this", "red"], waiting: ["Awaiting confirmation", "gold"], transit: ["On the way", "blue"], partial: ["Partly done", "gold"], working: ["Working", "blue"], queued: ["Queued", ""], stopped: ["Stopped", "red"], done: ["Done", "green"] };
+
+  /**
+   * Everything the user has ordered from the Merchant, as { state, name, level, p, title, facts, reason, at }, what needs a look first. It is read from the same
+   * records that he works with, so nothing here is a second list. An answer that never came is not a failure and not a success: it needs a look.
+   */
+  function orderReview({ jobs, status, trip, goal, craft, safety, now = Date.now() }) {
+    const list = [], done = status?.done || {}, sales = status?.sales || {}, unsure = /on its way|Purchase sent|check inventory|check your bag/i, count = (value) => Math.max(1, Math.floor(number(value, 1)));
+    const what = { buyfrom: "Buy from", sellto: "Sell to", list: "Put on the stand", buy: "Buy order on the stand", offer: "Trade offer", gift: "Giveaway", price: "Change a price", remove: "Take off the stand" };
+    for (const job of Array.isArray(jobs) ? jobs : []) {
+      const answer = done[job.id], sale = sales[job.id] || {}, trips = job.op === "sellto" || job.op === "buyfrom", late = now - job.at >= 864e5;
+      const state = answer ? answer.ok ? "done" : unsure.test(answer.message) ? "review" : "stopped" : sale.sent ? "waiting" : late ? "stopped" : sale.sold ? "partial" : trips && trip?.sale && trip.target?.region === job.region && trip.target?.id === job.server ? "transit" : "queued";
+      const facts = [];
+      if (Number(job.price) > 0 && job.op !== "remove") facts.push(`Agreed: ${formatNumber(job.price)} each, ${formatNumber(job.price * count(job.q))} in all`);
+      if (sale.sold) facts.push(`${formatNumber(sale.sold)} sold for ${formatNumber(sale.earned)}, ${formatNumber(Math.max(0, count(job.q) - sale.sold))} left`);
+      list.push({ state, name: job.name, level: job.level, p: job.p, title: `${what[job.op] || job.op}${trips ? ` ${job.seller || job.buyer} on ${job.region} ${job.server}` : ""} · ${marketLabel(job)}${count(job.q) > 1 ? " × " + formatNumber(count(job.q)) : ""}`, facts, reason: answer?.message || (sale.sent ? `${formatNumber(sale.sent)} were handed over, no answer yet` : late ? "Not done within a day" : ""), at: answer?.at || job.at });
+    }
+    const known = new Set((Array.isArray(jobs) ? jobs : []).map((job) => job.id));
+    for (const [id, answer] of Object.entries(done)) if (!known.has(id)) list.push({ state: answer.ok ? "done" : unsure.test(answer.message) ? "review" : "stopped", title: "Earlier order", facts: [], reason: answer.message, at: answer.at });
+    if (goal?.id) {
+      const stopped = goal.finishedAt && goal.done < goal.count;
+      list.push({ state: goal.finishedAt ? stopped ? "stopped" : "done" : goal.done || goal.lost ? "partial" : "working", name: goal.name, level: goal.level, title: `Manual upgrade · ${marketLabel({ name: goal.name, level: goal.level })} × ${formatNumber(goal.count)}`,
+        facts: [`${formatNumber(goal.done)} of ${formatNumber(goal.count)} made, ${formatNumber(goal.lost)} lost`, `Spent ${formatNumber(goal.spent)}${goal.maxGold ? " of " + formatNumber(goal.maxGold) : ""}`], reason: goal.finishedAt ? goal.message : goal.step, at: goal.finishedAt || goal.updatedAt || goal.startedAt });
+    }
+    if (craft?.id) list.push({ state: craft.finishedAt ? /^(Stopped|Gave up)/.test(craft.message || "") ? "stopped" : "done" : "working", name: craft.items?.[0]?.name, title: `Leo's workshop · ${(craft.items || []).map((item) => `${formatNumber(item.done)}/${formatNumber(item.count)} ${marketLabel({ name: item.name })}`).slice(0, 4).join(", ")}`,
+      facts: [`Spent ${formatNumber(craft.spent)}${craft.maxGold ? " of " + formatNumber(craft.maxGold) : ""}`], reason: craft.finishedAt ? craft.message : craft.step, at: craft.finishedAt || craft.updatedAt || craft.startedAt });
+    for (const attempt of safety?.review || []) list.push({ state: "review", name: attempt.item, level: attempt.level, title: `${attempt.kind === "compound" ? "Compound" : "Upgrade"} without an answer · ${marketLabel({ name: attempt.item, level: attempt.level })}`, facts: [], reason: "Nobody knows how this one ended. Compare his bag with what you expect.", at: attempt.at });
+    const order = Object.keys(ORDER_STATES);
+    return list.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || b.at - a.at).slice(0, 120);
+  }
+
+  /** Read only: nothing in this window sends anything to the Merchant. */
+  function renderMerchantOrders(content, panel) {
+    const value = (key) => entry(MERCHANT_NAME + key)?.value, main = make("div", { class: "gx-main" });
+    const list = orderReview({ jobs: entry(STAND_REQUEST_KEY)?.value?.jobs, status: value(".MerchantStand.status"), trip: value(".MerchantPontyServerCycle.state"), goal: value(".UpgradeGoal.status"), craft: value(".LeoCraft.status"), safety: value(".SafeCraft.state") });
+    const open = list.filter((order) => !["done", "stopped"].includes(order.state)), look = list.filter((order) => order.state === "review").length;
+    gxSide(panel, gxPill(`${open.length} open`, open.length ? "blue" : ""), look ? gxPill(`${look} to look at`, "red") : null);
+    if (!list.length) main.append(make("div", { class: "gx-label", text: "No orders. What you order in the Player Market, on the stand, as a manual upgrade or from Leo shows up here." }));
+    for (const order of list) {
+      const [text, tone] = ORDER_STATES[order.state];
+      main.append(make("div", { class: "gx-item" + (order.state === "review" ? " now" : "") }, order.name ? gxPicture(order.name, 32) : make("span", { text: "📋" }), make("div", { style: { minWidth: "0" } }, make("div", { class: "name", text: order.title }), ...order.facts.map((fact) => make("small", { text: fact, style: { display: "block" } })), order.reason ? make("small", { class: "t-dim", text: order.reason, style: { display: "block" } }) : null),
+        make("div", { style: { textAlign: "right" } }, gxPill(text, tone), make("small", { class: "t-dim", text: order.at ? new Date(order.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "", style: { display: "block" } }))));
+    }
+    content.append(main);
+  }
+
   /** Orders the Merchant has not worked off yet, and his answers to the last ones. */
   function standOrders() {
     const jobs = entry(STAND_REQUEST_KEY)?.value?.jobs, done = entry(MERCHANT_NAME + ".MerchantStand.status")?.value?.done || {};
@@ -2892,6 +2938,7 @@
         statusNode(panel, "This purchase is already queued.");
         return;
       }
+      if (jobs.length >= 60) throw new Error("There is room for 60 orders. Wait until some are done.");
       await writeEntries({ [STAND_REQUEST_KEY]: { jobs: [...jobs, { id: "stand:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), at: Date.now(), ...job }], updatedAt: Date.now() } }, { [STAND_REQUEST_KEY]: activeSnapshot.entries[STAND_REQUEST_KEY] ?? null });
       activeSnapshot = await readSnapshot();
       renderActive(panel);
@@ -3171,6 +3218,7 @@
     const raw = signedOut() ? null : snapshot.entries?.[MARKET_CART_KEY] ?? null;
     if (raw === marketCartRaw) return;
     const saved = parseJson(raw), restored = new Map();
+    const ordered = (parseJson(snapshot.entries?.[STAND_REQUEST_KEY] ?? null)?.jobs || []).filter(job => job?.cart && job.at >= (saved?.updatedAt || Infinity));
     for (const item of Array.isArray(saved?.items) ? saved.items : []) {
       if (!item?.name || !item.seller || !item.region || !item.realm || item.realm === "PVP" || !item.map ||
           !Number.isSafeInteger(item.q) || item.q < 1 || !Number.isSafeInteger(item.price) || item.price < 1 ||
@@ -3181,7 +3229,8 @@
       offer.server = offer.region + " " + offer.realm;
       offer.quantity = offer.listings.reduce((sum, listing) => sum + listing.quantity, 0);
       if (q > offer.quantity) continue;
-      restored.set(marketCartKey(group, offer), { group, offer, job: marketBuyJob(group, offer, q) });
+      const job = marketBuyJob(group, offer, q);
+      if (!ordered.some(other => marketPurchaseConflict(other, job))) restored.set(marketCartKey(group, offer), { group, offer, job });
     }
     marketCartRaw = raw;
     marketCart.clear();
@@ -4538,7 +4587,7 @@
     content.append(body);
   }
   /** Placeholder class options window for storage/bank characters. */
-  function dashboardTitle(id) { return TRIO_PANELS[id]?.[0] || ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", logistics: "Logistics", "drop-calculator": "Drop Calculator", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
+  function dashboardTitle(id) { return TRIO_PANELS[id]?.[0] || ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-orders": "Merchant Orders", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", logistics: "Logistics", "drop-calculator": "Drop Calculator", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
   /** Shows another tab of the same window. */
   function switchTab(panel, id) {
     const tab = panel.querySelector(`[data-window-tab="${id}"]`);
@@ -10243,7 +10292,7 @@
   }
   const gxTab = {};
   const GX_WINDOWS = {
-    "merchant-loot": ["", "Merchant Loot Policies", 1010, "min(86vh,820px)"], "merchant-upgrade": ["⚒️", "Merchant Upgrades & Compound Lab", 960, "min(86vh,800px)"], "merchant-stand": ["🛒", "Merchant Stand", 760, "min(84vh,760px)"],
+    "merchant-loot": ["", "Merchant Loot Policies", 1010, "min(86vh,820px)"], "merchant-upgrade": ["⚒️", "Merchant Upgrades & Compound Lab", 960, "min(86vh,800px)"], "merchant-stand": ["🛒", "Merchant Stand", 760, "min(84vh,760px)"], "merchant-orders": ["📋", "Merchant Orders", 760, "min(84vh,760px)"],
     "trio-hunt": ["🎯", "Trio Hunt", 760, "min(86vh,760px)"],
     "merchant-ponty": ["", "Ponty — Auto-Buy & Server Sweep", 830, "min(86vh,780px)"], "merchant-anniversary": ["🎪", "Events", 900, "min(86vh,720px)"],
     "trio-combat": ["⚔️", "Combat & XP", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 1060, "min(88vh,860px)"],
@@ -10905,6 +10954,7 @@
      content.replaceChildren();
      if (dashboardId === "merchant-dashboard") renderMerchantDashboard(content);
      else if (dashboardId === "merchant-stand") renderMerchantStand(content, panel);
+     else if (dashboardId === "merchant-orders") renderMerchantOrders(content, panel);
      else if (dashboardId === "merchant-market") renderMerchantMarket(content, panel);
      else if (dashboardId === "merchant-market-trends") renderMerchantMarketTrendsWindow(content, panel);
      else if (dashboardId === "merchant-log") renderMerchantLog(content);

@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { entries } = Object;
@@ -13,6 +14,10 @@ class FileStoredKeyValues {
   #backend;
   #main_signature;
   #refactorTask;
+  #retryTask = null;
+  #base = 0;
+  #journal = 0;
+  #stats = { compactions: 0, appends: 0, deferred: 0, failed: 0, waited: 0, longestLock: 0, longestCompaction: 0 };
   #isLive;
   #waiting = new Set();
   #generation = 0;
@@ -35,22 +40,28 @@ class FileStoredKeyValues {
     this.#backend = new Map();
     this.#main_signature = null;
     this.#initializeStore();
-    this.#refactorTask = setInterval(() => this.refactor(), refactor_interval);
+    this.#refactorTask = setInterval(() => this.#tidy(0), refactor_interval);
     this.refactor();
   }
 
+  /** False only when there is no such file. A file that cannot be read at the moment is not a missing one. */
   #checkFileExistence(path) {
-    let handle = null;
     try {
-      handle = fs.openSync(path, "r");
-    } catch (err) {
-      return false;
-    } finally {
-      if (handle !== null) {
-        fs.closeSync(handle);
-      }
+      fs.closeSync(fs.openSync(path, "r"));
+      return true;
+    } catch (error) {
+      if (error.code === "ENOENT") return false;
+      throw error;
     }
-    return true;
+  }
+
+  /** Makes sure that there is a main file: the one of an interrupted change, else an empty one. Never touches one that is there. */
+  #ensureMain() {
+    if (this.#checkFileExistence(this.#main_path)) return;
+    const left = [this.#replacer_path, `${this.#main_path}.old`].find((path) => this.#checkFileExistence(path));
+    if (left) return fs.renameSync(left, this.#main_path);
+    fs.mkdirSync(path.dirname(this.#main_path), { recursive: true });
+    fs.closeSync(fs.openSync(this.#main_path, "wx"));
   }
 
   #readFromDisk(locked = false) {
@@ -118,17 +129,33 @@ class FileStoredKeyValues {
     for (const [key, value] of waiting) this.#backend.set(key, value);
   }
 
-  #acquireLock() {
+  /** True when the process that holds the lock ran on this machine and is not there any more, as after a crash. */
+  #ownerIsGone() {
+    try {
+      const owner = JSON.parse(fs.readFileSync(this.#lock_path, "utf8"));
+      if (owner.host !== os.hostname() || !(owner.pid > 0) || owner.pid === process.pid) return false;
+      process.kill(owner.pid, 0);
+      return false;
+    } catch (error) {
+      return error.code === "ESRCH";
+    }
+  }
+
+  /** With `once` it does not wait and returns null while another process has the lock. */
+  #acquireLock(once = false) {
     const directory = path.dirname(this.#lock_path);
     fs.mkdirSync(directory, { recursive: true });
     for (let attempt = 0; attempt < FileStoredKeyValues.#LOCK_WAIT_MS / FileStoredKeyValues.#LOCK_RETRY_MS; attempt += 1) {
       try {
-        return fs.openSync(this.#lock_path, "wx", 0o600);
+        const handle = fs.openSync(this.#lock_path, "wx", 0o600);
+        fs.writeSync(handle, JSON.stringify({ host: os.hostname(), pid: process.pid }));
+        return handle;
       } catch (error) {
         if (error.code !== "EEXIST") throw error;
+        if (once) return null;
         try {
           const lock = fs.statSync(this.#lock_path);
-          if (Date.now() - lock.mtimeMs > FileStoredKeyValues.#LOCK_STALE_MS) {
+          if (Date.now() - lock.mtimeMs > FileStoredKeyValues.#LOCK_STALE_MS || attempt % 50 === 0 && this.#ownerIsGone()) {
             fs.unlinkSync(this.#lock_path);
             continue;
           }
@@ -159,8 +186,12 @@ class FileStoredKeyValues {
     }
   }
 
-  #withLock(callback) {
-    const lockHandle = this.#acquireLock();
+  #withLock(callback, once = false) {
+    const asked = performance.now(), lockHandle = this.#acquireLock(once);
+    if (lockHandle === null) return false;
+    const waited = performance.now() - asked;
+    if (waited > 4) this.#stats.waited += 1;
+    this.#stats.longestLock = Math.max(this.#stats.longestLock, waited);
     try {
       return callback();
     } finally {
@@ -170,59 +201,105 @@ class FileStoredKeyValues {
 
   #initializeStore() {
     this.#withLock(() => {
-      if (
-        this.#checkFileExistence(this.#replacer_path) &&
-        !this.#checkFileExistence(this.#main_path)
-      ) {
-        fs.renameSync(this.#replacer_path, this.#main_path);
-      }
-      if (!this.#checkFileExistence(this.#main_path)) {
-        fs.mkdirSync(path.dirname(this.#main_path), { recursive: true });
-        fs.writeFileSync(this.#main_path, "", { encoding: "utf8" });
-      }
+      this.#ensureMain();
       this.#readFromDisk(true);
     });
   }
 
-  refactor() {
-    this.#withLock(() => {
-      if (
-        this.#checkFileExistence(this.#replacer_path) &&
-        !this.#checkFileExistence(this.#main_path)
-      ) {
-        fs.renameSync(this.#replacer_path, this.#main_path);
-      }
-      if (!this.#checkFileExistence(this.#main_path)) {
-        fs.mkdirSync(path.dirname(this.#main_path), { recursive: true });
-        fs.writeFileSync(this.#main_path, "", { encoding: "utf8" });
-      }
+  /**
+   * The regular upkeep. The file is written anew only when what was added to it is as large as the rest; until then the live values are added too, and
+   * without any change nothing is written. It never waits for another process: it tries again soon, and an error leaves everything for the next time.
+   */
+  #tidy(attempt) {
+    if (this.#retryTask) clearTimeout(this.#retryTask);
+    this.#retryTask = null;
+    let done = false;
+    try {
+      let size = this.#journal;
+      for (const key of this.#waiting) size += this.#backend.get(key)?.length || 0;
+      done = size > this.#base ? this.refactor(true) : this.#appendWaiting(true);
+      if (done === false) this.#stats.deferred += 1;
+    } catch (error) {
+      this.#stats.failed += 1;
+      console.error("Storage upkeep failed, it is tried again:", error.message);
+    }
+    if (done === false && attempt < 5) {
+      this.#retryTask = setTimeout(() => this.#tidy(attempt + 1), 1000 * 2 ** attempt);
+      this.#retryTask.unref?.();
+    }
+    return done;
+  }
+
+  #append(text) {
+    fs.appendFileSync(this.#main_path, text, { encoding: "utf8" });
+    this.#journal += Buffer.byteLength(text);
+    this.#stats.appends += 1;
+  }
+
+  /** Adds the live values that are only in memory to the file. */
+  #appendWaiting(once = false) {
+    if (!this.#waiting.size) return true;
+    return this.#withLock(() => {
+      this.#ensureMain();
+      this.#refreshFromDiskIfChanged();
+      this.#append([...this.#waiting].map((key) => JSON.stringify({ [key]: this.#backend.get(key) ?? null }) + "\n").join(""));
+      this.#waiting.clear();
+      this.#main_signature = this.#readMainSignature();
+      return true;
+    }, once);
+  }
+
+  /** Writes the file anew with one line per key. With `once` it returns false instead of waiting for the lock. */
+  refactor(once = false) {
+    const started = performance.now();
+    return this.#withLock(() => {
+      this.#ensureMain();
       this.#refreshFromDiskIfChanged();
       const k_v_list = [];
       for (const [key, value] of this.#backend.entries()) {
         k_v_list.push(JSON.stringify({ [key]: value }) + "\n");
       }
-      fs.writeFileSync(this.#replacer_path, k_v_list.join(""), {
+      const text = k_v_list.join("");
+      fs.writeFileSync(this.#replacer_path, text, {
         encoding: "utf8",
       });
       try {
         fs.renameSync(this.#replacer_path, this.#main_path);
       } catch (error) {
         if (!(["EEXIST", "EPERM", "ENOTEMPTY"].includes(error.code))) throw error;
-        fs.unlinkSync(this.#main_path);
-        fs.renameSync(this.#replacer_path, this.#main_path);
+        const old = `${this.#main_path}.old`;
+        fs.renameSync(this.#main_path, old);
+        try {
+          fs.renameSync(this.#replacer_path, this.#main_path);
+        } catch (failure) {
+          fs.renameSync(old, this.#main_path);
+          throw failure;
+        }
+        fs.unlinkSync(old);
       }
       this.#main_signature = this.#readMainSignature();
       this.#waiting.clear();
-    });
+      this.#base = Buffer.byteLength(text);
+      this.#journal = 0;
+      this.#stats.compactions += 1;
+      this.#stats.longestCompaction = Math.max(this.#stats.longestCompaction, performance.now() - started);
+      return true;
+    }, once);
+  }
+
+  /** What the upkeep cost since the start: times in milliseconds, sizes in bytes. */
+  get stats() {
+    return { ...this.#stats, bytes: this.#base, journal: this.#journal };
   }
 
   /** Writes the live values that have only been kept in memory so far. */
   flush() {
-    if (this.#waiting.size) this.refactor();
+    this.#appendWaiting();
   }
 
   close() {
     clearInterval(this.#refactorTask);
+    clearTimeout(this.#retryTask);
     this.flush();
   }
 
@@ -239,9 +316,7 @@ class FileStoredKeyValues {
     return this.#withLock(() => {
       this.#refreshFromDiskIfChanged();
       if (this.#backend.get(key) !== value) {
-        fs.appendFileSync(this.#main_path, JSON.stringify({ [key]: value }) + "\n", {
-          encoding: "utf8",
-        });
+        this.#append(JSON.stringify({ [key]: value }) + "\n");
         this.#backend.set(key, value);
         this.#generation++;
         this.#main_signature = this.#readMainSignature();
@@ -253,9 +328,7 @@ class FileStoredKeyValues {
   delete(key) {
     return this.#withLock(() => {
       this.#refreshFromDiskIfChanged();
-      fs.appendFileSync(this.#main_path, JSON.stringify({ [key]: null }) + "\n", {
-        encoding: "utf8",
-      });
+      this.#append(JSON.stringify({ [key]: null }) + "\n");
       if (this.#backend.delete(key)) this.#generation++;
       this.#waiting.delete(key);
       this.#main_signature = this.#readMainSignature();
@@ -270,9 +343,7 @@ class FileStoredKeyValues {
         JSON.stringify({ [key]: null }),
       );
       if (tombstones.length) {
-        fs.appendFileSync(this.#main_path, tombstones.join("\n") + "\n", {
-          encoding: "utf8",
-        });
+        this.#append(tombstones.join("\n") + "\n");
       }
       if (this.#backend.size) this.#generation++;
       this.#backend.clear();

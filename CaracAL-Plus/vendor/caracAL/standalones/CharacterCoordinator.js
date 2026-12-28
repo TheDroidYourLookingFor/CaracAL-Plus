@@ -80,8 +80,9 @@ const { log, console, ctype_to_clid } = require("../src/LogUtils");
 
 const FileStoredKeyValues = require("../src/FileStoredKeyValues");
 const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTrendStorage");
-const { start_market_feed, fetch_merchants, fetch_reported, cart_issue } = require("../src/MarketFeed");
+const { start_market_feed, fetch_merchants, fetch_reported, cart_issues, checked_orders } = require("../src/MarketFeed");
 const { isLiveKey, isServerKey, isStartKey, storageReaders } = require("../src/live-keys");
+const { readiness, writeReady } = require("../src/ready-file");
 const { chestsCleared } = require("../src/last-chests");
 const { createStorageAlts } = require("../src/storage-alts");
 const { createProfileReader } = require("../src/account-characters");
@@ -1582,12 +1583,17 @@ const storage_versions = {
   },
 };
 
-/** Share one synchronous projection per storage generation, never across accounts, permissions or view types. */
+const STORAGE_BASES = 8;
+
+/**
+ * STORAGE_BASES older pictures of the quickly changing records are kept, so that several pages that ask at different moments all get only the changed fields.
+ * Share one synchronous projection per storage generation, never across accounts, permissions or view types.
+ */
 function create_storage_reader(publicEntries) {
   const versions = { known: new Map(), changes: storage_versions.changes };
-  const projections = new Map(), bases = new Map();
+  const projections = new Map(), bases = new Map(), counts = {};
   let source, mode, account, generation;
-  return (store, storageMode, owner, authenticated, query) => {
+  const read = (store, storageMode, owner, authenticated, query) => {
     if (source !== store || mode !== storageMode || account !== owner) {
       versions.known.clear();
       bases.clear();
@@ -1619,18 +1625,21 @@ function create_storage_reader(publicEntries) {
       });
       projections.set(scope, snapshot);
     }
+    const count = counts[(authenticated ? "owner " : "visitor ") + view + (liveFields ? " live" : "")] ||= { asked: 0, unchanged: 0, first: 0, missed: 0, changed: 0, patched: 0, whole: 0, characters: 0 };
+    count.asked += 1;
     if (query.revision === snapshot.revision) {
+      count.unchanged += 1;
       const { entries, ...metadata } = snapshot;
       return { ok: true, ...metadata, changed: false };
     }
     const delta = versions.changes(snapshot, query.since, scope, previous);
     if (compact) {
-      const base = bases.get(scope);
-      if (delta && base?.revision === delta.base) {
+      const base = delta && bases.get(scope + delta.base);
+      if (base) {
         for (const [key, raw] of Object.entries(delta.entries)) {
-          if (!base.entries[key]) continue;
+          if (!base[key]) continue;
           try {
-            const old = JSON.parse(base.entries[key]), next = JSON.parse(raw);
+            const old = JSON.parse(base[key]), next = JSON.parse(raw);
             if (!old || !next || Array.isArray(next) || typeof next !== "object") continue;
             const patch = { fields: {}, remove: Object.keys(old).filter(k => !Object.hasOwn(next, k)) };
             for (const k of Object.keys(next)) {
@@ -1652,16 +1661,24 @@ function create_storage_reader(publicEntries) {
           } catch {}
         }
       }
-      if (base?.revision !== snapshot.revision) {
-        bases.delete(scope);
-        bases.set(scope, { revision: snapshot.revision, entries: Object.fromEntries(Object.entries(snapshot.entries)
-          .filter(([key]) => liveFields ? /\.(Trio\.state|CaracAL\.Dashboard\.v2)$/.test(key) :
-            /\.(Trio\.state|TrioBase\.activityLog|Merchant(Activity|Ponty)Log\.entries)$/.test(key))) });
-        if (bases.size > 2) bases.delete(bases.keys().next().value);
-      }
+      const own = scope + snapshot.revision, held = bases.get(own) || Object.fromEntries(Object.entries(snapshot.entries)
+        .filter(([key]) => liveFields ? /\.(Trio\.state|CaracAL\.Dashboard\.v2)$/.test(key) :
+          /\.(Trio\.state|TrioBase\.activityLog|Merchant(Activity|Ponty)Log\.entries)$/.test(key)));
+      bases.delete(own);
+      bases.set(own, held);
+      while (bases.size > STORAGE_BASES) bases.delete(bases.keys().next().value);
     }
+    count[delta ? "changed" : query.since ? "missed" : "first"] += 1;
+    if (delta) {
+      count.patched += Object.keys(delta.patches || {}).length;
+      count.whole += Object.keys(delta.entries).length;
+    }
+    for (const value of Object.values((delta || snapshot).entries)) count.characters += value.length;
     return { ok: true, ...snapshot, ...delta, changed: true };
   };
+  /** How often each kind of view asked, what it got, and how many characters of whole values that were. At most ten kinds. */
+  read.counts = () => ({ ...counts });
+  return read;
 }
 
 function clear_local_storage_entries(local_storage) {
@@ -2281,14 +2298,23 @@ function install_monitor_wrapper(
         Object.entries(expected).some(([key, value]) => (local_storage.get(key) ?? null) !== value)) {
       return res.status(409).json({ ok: false, error: "The cart or pending orders changed on another device. Review the latest entries and try again." });
     }
+    const queues = {};
+    for (const queueKey of Object.keys(body.set || {}).filter(key => key.endsWith(".MerchantStand.request"))) {
+      try {
+        queues[queueKey] = checked_orders(String(body.set[queueKey]), local_storage.get(queueKey.slice(0, -7) + "status"));
+        body.set[queueKey] = queues[queueKey].text;
+      } catch (error) {
+        return res.status(409).json({ ok: false, error: error instanceof SyntaxError ? "Could not read the orders." : error.message });
+      }
+    }
     for (const cartKey of cartKeys) {
       const queueKey = cartKey.slice(0, -4) + "request";
-      if (!Object.hasOwn(body.set, queueKey)) continue;
+      if (!queues[queueKey]) continue;
       try {
         const previous = new Set((JSON.parse(local_storage.get(queueKey) || "{}").jobs || []).map(job => job.id));
-        const orders = JSON.parse(body.set[queueKey]).jobs.filter(job => job.op === "buyfrom" && !previous.has(job.id));
+        const orders = queues[queueKey].jobs.filter(job => job.op === "buyfrom" && !previous.has(job.id));
         const market = pi_market_feed?.response(0, false);
-        if (!orders.length || !market || Date.now() - market.updatedAt > 30000 || orders.some(job => cart_issue(job, market.playerStands)))
+        if (!orders.length || !market || Date.now() - market.updatedAt > 30000 || cart_issues(orders, market.playerStands, queues[queueKey].jobs.filter(job => previous.has(job.id))).some(Boolean))
           return res.status(409).json({ ok: false, error: "Market data changed or expired. Check out again to verify the listings." });
       } catch {
         return res.status(400).json({ ok: false, error: "Could not validate the purchase orders." });
@@ -2303,14 +2329,25 @@ function install_monitor_wrapper(
       }
     }
     const set_values = body.set && typeof body.set === "object" ? body.set : {};
-    const accepted_set = {};
-    for (const [key, value] of Object.entries(set_values)) {
-      if (!key || key.length > 512 || value === undefined || value === null) continue;
-      const string_value = key === MARKET_TRENDS_KEY
-        ? mergeMarketTrendStorage(local_storage.get(key), String(value))
-        : String(value);
-      local_storage.set(key, string_value);
-      if (!cartKeys.includes(key)) accepted_set[key] = string_value;
+    const accepted_set = {}, replaced = [];
+    try {
+      for (const [key, value] of Object.entries(set_values)) {
+        if (!key || key.length > 512 || value === undefined || value === null) continue;
+        const string_value = key === MARKET_TRENDS_KEY
+          ? mergeMarketTrendStorage(local_storage.get(key), String(value))
+          : String(value);
+        if (cartKeys.length) replaced.push([key, local_storage.get(key)]);
+        local_storage.set(key, string_value);
+        if (!cartKeys.includes(key)) accepted_set[key] = string_value;
+      }
+    } catch (error) {
+      for (const [key, before] of replaced.reverse()) {
+        try {
+          if (before === undefined) local_storage.delete(key);
+          else local_storage.set(key, before);
+        } catch (_) {}
+      }
+      return res.status(500).json({ ok: false, error: "The change could not be saved, nothing was ordered. Try again." });
     }
     if (Object.keys(accepted_set).length && typeof broadcast_local_storage === "function") {
       broadcast_local_storage({
@@ -2385,7 +2422,9 @@ function install_monitor_wrapper(
       return res.status(400).json({ ok: false, error: "Check between 1 and 60 purchase orders at a time." });
     if (!pi_market_feed) return res.status(503).json({ ok: false, error: "Market feed is not ready." });
     try {
-      const issues = await pi_market_feed.check_cart(jobs);
+      const storage = get_local_storage && get_local_storage(), waiting = JSON.parse(storage?.get(req.params.character + ".MerchantStand.request") || "{}")?.jobs || [];
+      const done = JSON.parse(storage?.get(req.params.character + ".MerchantStand.status") || "{}")?.done || {};
+      const issues = await pi_market_feed.check_cart(jobs, waiting.filter(job => job && !done[job.id]));
       return res.json({ ok: true, issues });
     } catch {
       return res.status(503).json({ ok: false, error: "Could not verify the market. Try again shortly." });
@@ -2641,7 +2680,8 @@ function read_trio_map_details(map_id) {
     return account_characters();
   }));
   wrapper.get("/pi-monitor/resources", (req, res) => {
-    return res.json(resource_snapshot());
+    const storage = get_local_storage && get_local_storage();
+    return res.json({ ...resource_snapshot(), storage: { file: storage?.stats || null, views: read_storage.counts() } });
   });
   wrapper.post("/pi-control/team-roles", async (req, res) => {
     const controls = get_monitor_controls && get_monitor_controls();
@@ -2829,7 +2869,11 @@ function read_trio_map_details(map_id) {
   const farm_records = require("../src/farm-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value), share: (key, value) => { localStorage.set(key, value); broadcast_local_storage({ type: "stor", op: "set", ident: "ls", storage_mode, data: { [key]: value } }); }, append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
   const craft_records = require("../src/craft-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value) });
   setInterval(() => craft_records.save(), 30000).unref();
-  process.on("exit", () => { craft_records.save(); farm_records.saveLogs(); farm_records.saveTotals(); farm_records.saveLedger(); save_live_state(); });
+  process.on("exit", () => {
+    for (const save of [craft_records.save, farm_records.saveLogs, farm_records.saveTotals, farm_records.saveLedger, save_live_state]) {
+      try { save(); } catch (error) { console.error("Could not save at the end:", error?.message || error); }
+    }
+  });
   process.on("SIGUSR2", save_live_state);
 
   log.info(
@@ -3213,6 +3257,9 @@ function read_trio_map_details(map_id) {
           break;
         case "pi_craft":
           if (char_block.instance === result) craft_records.learn(char_name, m.outcome);
+          break;
+        case "pi_stored":
+          safe_send(result, { type: "pi_stored", id: m.id, ok: typeof m.key === "string" && !!m.mark && String(localStorage.get(m.key) ?? "").includes(m.mark) });
           break;
         case "pi_ponty":
           if (char_block.instance === result) farm_records.ponty(char_name, m.entry);
@@ -4207,6 +4254,18 @@ function read_trio_map_details(map_id) {
   setInterval(() => {
     try { farm_records.publish(Object.entries(character_manage).map(([name, block]) => ({ name, realm: String(block?.realm || "").replace(/^SR_/, ""), connected: Boolean(block?.connected) }))); }
     catch (error) { console.error("Farm records failed", error); }
+  }, 10000).unref();
+  const ready_since = Date.now();
+  let ready_failed = false;
+  setInterval(() => {
+    try {
+      writeReady(path.join(PI_PROJECT_ROOT, "runtime", "ready.json"), readiness({ startedAt: ready_since, caveUntil: stored_json("cstore_droid_trio_cave_v1")?.until, switching: lone_wolf_change || storage_alts.record().order,
+        members: Object.entries(character_manage).map(([name, block]) => ({ name, expected: is_switched_on(name), connected: Boolean(block?.connected), reportedAt: spectatorFeed.frames.get(name)?.at || 0 })) }));
+      ready_failed = false;
+    } catch (error) {
+      if (!ready_failed) console.warn("Could not write runtime/ready.json: %s", error.message);
+      ready_failed = true;
+    }
   }, 10000).unref();
   setInterval(() => run_wolf_tick(), 10000).unref();
   setInterval(() => storage_alts.tick().catch((error) => console.error("Storage trip failed", error)), 2000).unref();

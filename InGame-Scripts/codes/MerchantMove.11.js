@@ -77,7 +77,7 @@ async function merchantSafetyMove(destination, owner) {
                 };
                 owner.lifecycle.cleanups.push(stoppedCleanup);
             }));
-        } else if (typeof alLifecycleStoppedPromise === "function") races.push(alLifecycleStoppedPromise().then(function () {
+        } else if (typeof alLifecycleStopWatch === "function") races.push((stopWatch = alLifecycleStopWatch()).promise.catch(function () {
                 var error = new Error("Merchant recovery stopped");
                 error.merchantInterrupted = true; error.alStopped = true; throw error;
             }));
@@ -86,6 +86,7 @@ async function merchantSafetyMove(destination, owner) {
         if (result && (result.failed || result.success === false)) throw result;
         return result;
     } finally {
+        if (stopWatch) stopWatch.off();
         if (deadline !== null) merchantClearTimeout(deadline);
         if (watcher !== null) merchantClearInterval(watcher);
         if (stoppedCleanup && owner.lifecycle && Array.isArray(owner.lifecycle.cleanups)) {
@@ -621,14 +622,13 @@ async function merchantGo(destination, options) {
         try {
             var movementRaces = [movePromise, timeoutPromise];
             if (arrivalPromise) movementRaces.push(arrivalPromise);
-            if (typeof alLifecycleStoppedPromise === "function") {
-                movementRaces.push(alLifecycleStoppedPromise().then(function () {
-                    try { if (smart.moving) stop("smart"); } catch (_) { }
-                    throw typeof alLifecycleAbortError === "function" ? alLifecycleAbortError() : new Error("Merchant script stopped");
-                }));
+            if (typeof alLifecycleStopWatch === "function") {
+                var stopWatch = alLifecycleStopWatch(function () { if (smart.moving) stop("smart"); });
+                movementRaces.push(stopWatch.promise);
             }
             result = await Promise.race(movementRaces);
         } finally {
+            if (stopWatch) stopWatch.off();
             if (timeoutId) {
                 if (typeof merchantClearTimeout === "function") merchantClearTimeout(timeoutId);
                 else clearTimeout(timeoutId);

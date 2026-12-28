@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { MARKET_TRENDS_KEY } = require("./MarketTrendStorage");
+const { readSaved } = require("./saved-file");
 
 const REFRESH_MS = 2 * 60 * 1000;
 const SAVE_MS = 10 * 60 * 1000;
@@ -50,38 +51,43 @@ function normalize_stands(chars, own_names = []) {
   return stands.sort((left, right) => left.name.localeCompare(right.name));
 }
 
+/** Every quote counts with the time it was seen. A report of another player that was counted already, or that is older than what is known, changes nothing, and it never stands in for a listing the game itself shows. */
 function record_trends(trends, stands, now) {
   const best = new Map();
   for (const stand of stands) {
-    const { region, id } = stand.server;
+    const { region, id } = stand.server, seen = stand.seenAt || now, source = stand.seenAt ? "reported" : "realm";
     for (const listing of stand.listings) {
       const level = listing.level || 0;
-      const base = { name: listing.name, level, side: listing.side, currency: "gold", serverRegion: region, serverId: id, map: stand.map || "" };
+      const base = { source, name: listing.name, level, side: listing.side, currency: "gold", serverRegion: region, serverId: id, map: stand.map || "" };
       const key = JSON.stringify([region, id, listing.name, level, listing.side, "gold"]);
       const row = best.get(key);
-      if (!row) best.set(key, { ...base, price: listing.price, low: listing.price, high: listing.price });
-      else {
+      if (!row || row.source !== source) {
+        if (!row || source === "realm") best.set(key, { ...base, seen, price: listing.price, low: listing.price, high: listing.price });
+      } else {
+        row.seen = Math.max(row.seen, seen);
         row.low = Math.min(row.low, listing.price);
         row.high = Math.max(row.high, listing.price);
         row.price = listing.side === "BUY" ? row.high : row.low;
       }
       const listing_key = JSON.stringify([region, id, stand.name, listing.rid || "", listing.slot, listing.name, level, listing.side, "gold"]);
       const old = trends.listings[listing_key];
+      if (old && old.lastSeenAt >= seen) continue;
       const history = (old && old.priceHistory) || [];
       trends.listings[listing_key] = { ...base, seller: stand.name, ownerId: stand.name, slot: listing.slot, rid: listing.rid || "",
-        firstSeenAt: (old && old.firstSeenAt) || now, lastSeenAt: now, lastPrice: listing.price, seenCount: ((old && old.seenCount) || 0) + 1,
-        priceHistory: old && old.lastPrice === listing.price ? history : [...history, { at: now, price: listing.price }].slice(-LISTING_HISTORY_LIMIT) };
+        firstSeenAt: (old && old.firstSeenAt) || seen, lastSeenAt: seen, lastPrice: listing.price, seenCount: ((old && old.seenCount) || 0) + 1,
+        priceHistory: old && old.lastPrice === listing.price ? history : [...history, { at: seen, price: listing.price }].slice(-LISTING_HISTORY_LIMIT) };
     }
   }
-  for (const [key, { price, low, high, ...base }] of best) {
+  for (const [key, { price, low, high, seen, ...base }] of best) {
     const old = trends.items[key] || {};
+    if (old.lastSeenAt >= seen) continue;
     let history = Array.isArray(old.history) ? old.history : [];
     const last = history[history.length - 1];
-    if (!last || last.price !== price || now - last.at >= STEADY_SAMPLE_MS) history = [...history, { at: now, price }].slice(-HISTORY_LIMIT);
+    if (!last || last.price !== price || seen - last.at >= STEADY_SAMPLE_MS) history = [...history, { at: seen, price }].slice(-HISTORY_LIMIT);
     trends.items[key] = { ...base, lastPrice: price,
       lowestPrice: Number.isFinite(old.lowestPrice) ? Math.min(old.lowestPrice, low) : low,
       highestPrice: Number.isFinite(old.highestPrice) ? Math.max(old.highestPrice, high) : high,
-      firstSeenAt: old.firstSeenAt || now, lastSeenAt: now, lastSampleAt: history[history.length - 1].at,
+      firstSeenAt: old.firstSeenAt || seen, lastSeenAt: seen, lastSampleAt: history[history.length - 1].at,
       samples: (old.samples || 0) + 1, history };
   }
   const recent = Object.entries(trends.listings).filter(([, listing]) => now - listing.lastSeenAt < LISTING_KEEP_MS);
@@ -120,19 +126,40 @@ async function fetch_reported() {
 /** Adds reported sellers that the game's list does not have, with the time they were last seen. */
 function add_reported(chars, reported, now) {
   const known = new Set(chars.map((char) => char && char.name));
-  const extra = reported.filter((entry) => entry && entry.id && !known.has(entry.id) && now - Date.parse(entry.lastSeen) < REPORTED_FRESH_MS)
-    .map((entry) => ({ name: entry.id, map: entry.map, x: entry.x, y: entry.y, server: `${entry.serverRegion} ${entry.serverIdentifier}`, slots: entry.slots, seenAt: Date.parse(entry.lastSeen) }));
+  const extra = reported.filter((entry) => entry && entry.id && !known.has(entry.id) && now - Date.parse(entry.lastSeen) < REPORTED_FRESH_MS && Date.parse(entry.lastSeen) <= now + 60000)
+    .map((entry) => ({ name: entry.id, map: entry.map, x: entry.x, y: entry.y, server: `${entry.serverRegion} ${entry.serverIdentifier}`, slots: entry.slots, seenAt: Math.min(now, Date.parse(entry.lastSeen)) }));
   return chars.concat(extra);
 }
 
+/** Throws when the file is there but cannot be read, so that nobody writes over it. */
 function read_trends(file, seed) {
-  for (const read of [() => fs.readFileSync(file, "utf8"), () => seed]) {
-    try {
-      const value = JSON.parse(read());
-      if (value && value.items && typeof value.items === "object") return { ...value, listings: value.listings || {} };
-    } catch (_) {}
-  }
-  return { schema: MARKET_TRENDS_KEY, version: 2, updatedAt: 0, items: {}, listings: {} };
+  const valid = (value) => value && value.items && typeof value.items === "object";
+  let value = readSaved(file, valid);
+  if (!value) try { value = JSON.parse(seed); } catch (_) {}
+  return valid(value) ? { ...value, listings: value.listings || {} } : { schema: MARKET_TRENDS_KEY, version: 2, updatedAt: 0, items: {}, listings: {} };
+}
+
+const slots_of = (job) => (Array.isArray(job?.parts) ? job.parts : [job]).map((part) => job.region + job.server + "|" + job.seller + "|" + part?.tradeSlot);
+
+/** The problem of every order, or null, for orders that are sent together. No slot may be asked for twice, not within an order, among them, or by one that is waiting already. */
+function cart_issues(jobs, stands, waiting = [], now = Date.now()) {
+  const taken = new Set(waiting.filter((job) => job?.op === "buyfrom").flatMap(slots_of));
+  return jobs.map((job) => {
+    const slots = slots_of(job), twice = new Set(slots).size < slots.length || slots.some((slot) => taken.has(slot));
+    slots.forEach((slot) => taken.add(slot));
+    return twice ? "A slot from " + job.seller + " is ordered twice or already waiting." : cart_issue(job, stands, now);
+  });
+}
+
+/** Checks the whole list of orders for the Merchant before it is stored: 60 at most, each with its own ID, and none that he has finished. Throws what is wrong, else returns the list. */
+function checked_orders(text, status) {
+  const request = JSON.parse(text), done = (() => { try { return JSON.parse(status || "null")?.done || {}; } catch { return {}; } })();
+  if (request === null) return { text, jobs: [] };
+  if (!Array.isArray(request?.jobs)) throw new Error("Could not read the orders.");
+  const jobs = request.jobs.filter((job) => !(job && done[job.id])), ids = new Set(jobs.map((job) => (typeof job?.id === "string" ? job.id : "")));
+  if (jobs.length > 60) throw new Error("There is room for 60 orders. Wait until some are done.");
+  if (ids.size !== jobs.length || ids.has("")) throw new Error("Two orders have the same ID. Send them again.");
+  return { text: jobs.length === request.jobs.length ? text : JSON.stringify({ ...request, jobs }), jobs };
 }
 
 /** Confirm the exact slots the Merchant will visit. A reported stand is not a live game listing. */
@@ -141,28 +168,42 @@ function cart_issue(job, stands, now = Date.now()) {
   if (!stand) return "Seller not found on this server.";
   if (stand.seenAt && (now - stand.seenAt > 5 * 60000 || stand.seenAt > now + 60000)) return "Unverified stand. No report in the last 5 minutes.";
   if (stand.map !== job.map || stand.x !== job.x || stand.y !== job.y) return "Stand moved. Add it again from the market.";
-  if (!Array.isArray(job.parts) || !job.parts.length || job.parts.reduce((sum, part) => sum + part.q, 0) !== job.q) return "Invalid quantity.";
+  if (!Array.isArray(job.parts) || !job.parts.length || job.parts.some((part) => !Number.isSafeInteger(part?.q) || part.q < 1) || new Set(job.parts.map((part) => part.tradeSlot)).size < job.parts.length ||
+    job.parts.reduce((sum, part) => sum + part.q, 0) !== job.q || !Number.isSafeInteger(job.q * job.price)) return "Invalid quantity.";
   for (const part of job.parts) {
     const item = stand.listings.find(entry => entry.slot === part.tradeSlot);
     if (!item || item.side !== "SELL" || item.name !== job.name || (item.level || 0) !== job.level || (item.p || "") !== job.p)
       return "The selected item is no longer in " + part.tradeSlot + ".";
     if (item.price !== job.price) return "Price changed to " + item.price.toLocaleString("en-US") + " gold each.";
     if (part.rid && item.rid !== part.rid) return "Listing replaced. Add it again from the market.";
-    if (!Number.isSafeInteger(part.q) || part.q < 1 || item.quantity < part.q)
+    if (item.quantity < part.q)
       return "Only " + item.quantity + " left in " + part.tradeSlot + " of " + part.q + " requested.";
   }
   return null;
 }
 
 function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own_names = [], log = console }) {
-  const trends = read_trends(file, seed);
+  let trends = null, unread = false;
+  function known_trends() {
+    if (trends && !unread) return trends;
+    try {
+      trends = read_trends(file, seed);
+      unread = false;
+    } catch (error) {
+      if (!unread) log.warn("The price history cannot be read and is left alone: " + error.message);
+      trends ||= { schema: MARKET_TRENDS_KEY, version: 2, updatedAt: 0, items: {}, listings: {} };
+      unread = true;
+    }
+    return trends;
+  }
+  known_trends();
   let state = null;
   let running = null;
   let saved_at = Date.now();
   let dirty = false;
 
   function save() {
-    if (!dirty) return;
+    if (!dirty || unread) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file + ".tmp", JSON.stringify(trends));
     fs.renameSync(file + ".tmp", file);
@@ -178,7 +219,7 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
       const [chars, reported] = await Promise.all([fetch_chars(), fetch_reported ? fetch_reported().catch((error) => { log.warn("ALData is not available: " + error.message); return []; }) : []]);
       const now = Date.now();
       const stands = normalize_stands(add_reported(chars, reported, now), own_names);
-      record_trends(trends, stands, now);
+      record_trends(known_trends(), stands, now);
       dirty = true;
       state = { live: true, source: "realm", updatedAt: now, visibleStandCount: stands.length, playerStands: stands };
       if (now - saved_at >= SAVE_MS) save();
@@ -195,10 +236,10 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
   process.on("exit", on_exit);
   return {
     refresh, save,
-    async check_cart(jobs) {
+    async check_cart(jobs, waiting) {
       const current = await refresh();
       if (!current) throw new Error("Market refresh failed. Try again shortly.");
-      return jobs.map(job => cart_issue(job, current.playerStands));
+      return cart_issues(jobs, current.playerStands, waiting);
     },
     /** `since` lets an open panel poll without downloading an unchanged market. */
     response(since, with_trends) {
@@ -210,4 +251,4 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
   };
 }
 
-module.exports = { cart_issue, start_market_feed, fetch_merchants, fetch_reported, add_reported, normalize_stands, record_trends };
+module.exports = { cart_issue, cart_issues, checked_orders, start_market_feed, fetch_merchants, fetch_reported, add_reported, normalize_stands, record_trends };
