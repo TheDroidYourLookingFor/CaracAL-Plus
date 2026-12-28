@@ -459,6 +459,11 @@ function mainLoop() {
         return;
     }
 
+    if (typeof merchantSnowGearDue === "function" && merchantSnowGearDue()) {
+        startAction("Fetching the boss gear", function () { return runFiniteTask(runMerchantSnowGear); });
+        return;
+    }
+
     if (typeof merchantGoldShort === "function" && merchantGoldShort()) {
         startAction("Fetching gold", function () { return runFiniteTask(runMerchantGoldTopUp); });
         return;

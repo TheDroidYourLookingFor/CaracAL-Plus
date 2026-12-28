@@ -192,17 +192,18 @@ async function runMerchantBoss() {
 }
 
 var MERCHANT_SNOWBALLS = 15;
-var merchantSnow = { top: 0, done: false, retryAt: 0 };
+var merchantSnow = { seen: [], done: false, retryAt: 0 };
 
 /**
  * The Snowman loses one HP a hit, whoever hits him, and everybody with a small share gets the kill and the full roll for his drops. Snowballs are
- * the one thing a Merchant can throw for free. He leaves town only once the Snowman loses HP, which shows that his five-minute shield is gone.
+ * the one thing a Merchant can throw for free. He leaves town only while the Snowman loses
+ * at least 8 HP in 15 seconds: under his five-minute shield it is a few in a minute.
  */
 function merchantSnowballDue() {
     var event = parent.S && parent.S.snowman, config = MERCHANT_CONFIG.bossHunt || {};
-    if (!event || !event.live) { merchantSnow = { top: 0, done: false, retryAt: 0 }; return false; }
-    merchantSnow.top = Math.max(merchantSnow.top, event.hp || 0);
-    if (!merchantSnowTicked("snowman") || merchantSnow.done || now() < merchantSnow.retryAt || trioGrinchTrip() || !(event.hp <= merchantSnow.top - 3)) return false;
+    if (!event || !event.live) { merchantSnow = { seen: [], done: false, retryAt: 0 }; return false; }
+    merchantSnow.seen = merchantSnow.seen.filter(function (sample) { return now() - sample.at <= 15000; }).concat({ at: now(), hp: event.hp || 0 });
+    if (!merchantSnowTicked("snowman") || merchantSnow.done || now() < merchantSnow.retryAt || trioGrinchTrip() || !(merchantSnow.seen[0].hp - event.hp >= 8)) return false;
     return !!merchantBossEvent("snowman") && !character.targets && character.hp * 100 >= character.max_hp * (config.minHpPercent || 80) &&
         !mrt.forceCourier && !courierTripNeeded() && holidayExchangeStock("snowball") >= 5;
 }
@@ -285,6 +286,32 @@ function merchantSnowFightDue() {
 /** The Frost Staff for the snowballs stays with the Merchant: it is no material for upgrades and never goes to the bank. */
 function merchantSnowStaff(item) {
     return !!item && item.name === "froststaff" && (MERCHANT_CONFIG.bossHunt || {}).snowballs !== false;
+}
+
+/** What he always carries for the bosses: the best Frost Staff and one stack of snowballs. */
+function merchantSnowGear(item) {
+    if (!item || (MERCHANT_CONFIG.bossHunt || {}).snowballs === false || item.name !== "froststaff" && item.name !== "snowball") return false;
+    return item === character.items.filter(function (other) { return other && other.name === item.name; }).sort(function (a, b) {
+        return item.name === "froststaff" ? itemLevel(b) - itemLevel(a) : (b.q || 1) - (a.q || 1);
+    })[0];
+}
+
+/** What is missing of the staff and the 200 snowballs and lies in the bank, or null. */
+function merchantSnowGearMissing() {
+    var needs = {}, balls = merchantTotalItemQuantity("snowball"), worn = character.slots.mainhand && character.slots.mainhand.name === "froststaff";
+    if (balls < 150 && holidayExchangeStock("snowball") - balls >= 50) needs.snowball = Math.min(200, holidayExchangeStock("snowball"));
+    if (!worn && merchantTotalItemQuantity("froststaff") < 1 && holidayExchangeStock("froststaff") > 0) needs.froststaff = 1;
+    return Object.keys(needs).length ? needs : null;
+}
+
+function merchantSnowGearDue() {
+    return (MERCHANT_CONFIG.bossHunt || {}).snowballs !== false && MERCHANT_CONFIG.bank.enabled && now() - (mrt.lastSnowGear || 0) > 60000 && freeSlots() >= 3 && !!merchantSnowGearMissing();
+}
+
+async function runMerchantSnowGear() {
+    mrt.lastSnowGear = now();
+    var needs = merchantSnowGearMissing();
+    if (needs) await merchantFetchBankItems(needs, "banking");
 }
 
 /** The best Frost Staff goes into the hand for the throws. The broom comes back before the next walk. */
