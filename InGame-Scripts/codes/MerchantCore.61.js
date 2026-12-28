@@ -523,6 +523,11 @@ function rebuildProtectedSlotsSet() {
     return s;
 }
 
+/** The slots of the bag. The game's list of items ends at the last one, so it is shorter than the bag when he carries little. */
+function merchantBagSize() {
+    return Math.max(character.isize || 42, character.items.length);
+}
+
 function freeSlots() {
     return cachedResult("freeSlots", 250, function () {
         if (typeof character.esize === "number") return character.esize;

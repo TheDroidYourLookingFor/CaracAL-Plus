@@ -788,7 +788,7 @@ async function luckySlotPlace(index) {
     try {
         target = luckySlotPick();
         var item = character.items[index], other = character.items[target];
-        if (target < 0 || target === index || target >= character.items.length || !item || other && other.name === "placeholder") return stay;
+        if (target < 0 || target === index || target >= (typeof merchantBagSize === "function" ? merchantBagSize() : 42) || !item || other && other.name === "placeholder") return stay;
         var wanted = craftItemIdentity(item);
         Promise.resolve(swap(index, target)).catch(function () { });
         for (var until = now() + 1500; craftItemIdentity(character.items[target]) !== wanted && now() < until;) await sleep(50);

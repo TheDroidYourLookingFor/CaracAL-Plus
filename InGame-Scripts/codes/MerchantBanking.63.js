@@ -214,7 +214,7 @@ async function runBankCrafts() {
     await doBank(false);
     setMerchantStep("Fetching items on the upgrade list from the bank");
     await merchantOperationAwait(merchantRefreshBank("production", owner), owner);
-    var taken = { compound: 0, upgrade: 0 }, free = function () { return character.items.filter(function (item) { return !item; }).length; };
+    var taken = { compound: 0, upgrade: 0 }, free = function () { return merchantBagSize() - character.items.filter(Boolean).length; };
     for (var set of merchantBankCraftSets(character.bank)) {
         var take = set.kind === "upgrade" ? Math.min(set.take, 12, free() - 6) : set.take;
         while (set.kind === "compound" && take > 0 && free() - take < 4) take -= 3;
@@ -281,7 +281,7 @@ function fireDismantleNeeded() {
 }
 
 async function runFireDismantle() {
-    var owner = merchantOperationOwner(), free = function () { return character.items.filter(function (item) { return !item; }).length; };
+    var owner = merchantOperationOwner(), free = function () { return merchantBagSize() - character.items.filter(Boolean).length; };
     var held = function () { return character.items.filter(merchantBaseFireWeapon).length; };
     mrt.lastFireDismantle = now();
     setMerchantStep("Fetching plain Fire weapons from the bank");
