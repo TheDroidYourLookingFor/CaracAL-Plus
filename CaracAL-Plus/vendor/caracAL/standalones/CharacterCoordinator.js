@@ -2131,11 +2131,11 @@ function install_monitor_wrapper(
     try {
       const store = await read_monitor_activity_store();
       const revision = monitor_activity_revision();
-      if (req.query.revision === revision) return res.json({ ok: true, unchanged: true, revision });
+      if (req.query.revision === revision) return res.json({ ok: true, unchanged: true, native: true, revision });
       const since = Date.parse(String(req.query.since || ""));
-      if (!Number.isFinite(since)) return res.json({ ok: true, ...store, revision });
+      if (!Number.isFinite(since)) return res.json({ ok: true, ...store, native: true, revision });
       const newer = (events) => (Array.isArray(events) ? events.filter((event) => Date.parse(event?.time) > since) : events);
-      return res.json({ ok: true, ...store, revision, characters: Object.fromEntries(Object.entries(store.characters || {}).map(([name, events]) => [name, newer(events)])) });
+      return res.json({ ok: true, ...store, native: true, revision, characters: Object.fromEntries(Object.entries(store.characters || {}).map(([name, events]) => [name, newer(events)])) });
     } catch (error) {
       return res.status(503).json({
         ok: false,
@@ -2143,21 +2143,7 @@ function install_monitor_wrapper(
       });
     }
   });
-  wrapper.post("/pi-monitor/activity", async (req, res) => {
-    const body = req.body && typeof req.body === "object" ? req.body : {};
-    try {
-      await append_monitor_activity(body.name, {
-        message: body.message,
-        time: body.time,
-      });
-      return res.json({ ok: true });
-    } catch (error) {
-      return res.status(400).json({
-        ok: false,
-        error: error && error.message ? error.message : String(error),
-      });
-    }
-  });
+  wrapper.post("/pi-monitor/activity", (req, res) => res.json({ ok: true, native: true }));
   wrapper.get("/pi-monitor/stats", async (req, res) => {
     try {
       if (req.query.ledger !== undefined) {
@@ -3205,6 +3191,9 @@ function read_trio_map_details(map_id) {
         case "pi_latency":
           if (char_block.instance === result && m.latency) recordLatency(latencyReports, char_name, m.latency);
           break;
+        case "stat_beat":
+          if (char_block.instance === result) char_block.activityBeat = { status: m.current_status, target: m.t_name || m.t_mtype };
+          break;
         case "pi_spectator_frame":
           if (m.frame && typeof m.frame === "object" && m.frame.self && m.frame.self.name) {
             if (char_block.instance === result) {
@@ -4170,6 +4159,15 @@ function read_trio_map_details(map_id) {
     history: () => stored_json("CaracAL.LoneWolf")?.log,
   });
   const run_wolf_tick = (wish) => wolf_tick(wish).catch((error) => console.error("Lone Wolf schedule failed", error));
+  const activity_watch = require("../src/activity-watch")({ read: (key) => localStorage.get(key), append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
+  setInterval(() => {
+    for (const [name, block] of Object.entries(character_manage)) {
+      if (!block?.instance) { activity_watch.forget(name); continue; }
+      const self = spectatorFeed.frames.get(name)?.self;
+      activity_watch.observe(name, { ...block.activityBeat, map: self?.map, x: self?.x, y: self?.y });
+      activity_watch.follow(name);
+    }
+  }, 2000).unref();
   setInterval(() => run_wolf_tick(), 10000).unref();
   setInterval(() => storage_alts.tick().catch((error) => console.error("Storage trip failed", error)), 2000).unref();
 

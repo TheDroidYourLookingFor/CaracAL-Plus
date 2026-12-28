@@ -811,12 +811,14 @@
 
   let operationsActivityLoadedTo = 0;
   let operationsActivityRevision = "";
+  let operationsActivityNative = false;
   function operationsLoadActivity() {
     if (operationsActivityLoad) return operationsActivityLoad;
     const since = operationsActivityHydrated && operationsActivityLoadedTo ? `?since=${new Date(operationsActivityLoadedTo - 60000).toISOString()}&revision=${encodeURIComponent(operationsActivityRevision)}` : "";
     operationsActivityLoad = operationsFetchJsonDeadline(OPERATIONS_ACTIVITY_ENDPOINT + since, { cache: "no-store" })
       .then(({ response, payload }) => {
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Server activity history is unavailable");
+        if (payload.native) operationsActivityNative = true;
         if (payload.unchanged) return;
         operationsActivityRevision = String(payload.revision || "");
         const loaded = Object.entries(payload.characters || {}).flatMap(([name, events]) => (Array.isArray(events) ? events : [])
@@ -849,7 +851,7 @@
   }
 
   function operationsPersistActivity(event) {
-    if (!event || operationsViewOnly) return;
+    if (!event || operationsViewOnly || operationsActivityNative) return;
     fetch(OPERATIONS_ACTIVITY_ENDPOINT, {
       method: "POST",
       credentials: "same-origin",
@@ -6723,6 +6725,7 @@
   }
 
   function operationsRecordActivity(snapshot) {
+    if (operationsActivityNative) return;
     const previous = operationsPrevious.get(snapshot.name);
     let recorded = false;
     let recordedEvent = null;
