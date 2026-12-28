@@ -1449,10 +1449,6 @@ async function make_game(proc_args, reusedVisit = false) {
     }
   }
   process.on("message", gameMessage);
-  const warmStart = performance.now();
-  if (warmPathfinder(game_context.G, game_context._localStorage, proc_args.cname)) {
-    console.info("ALPathfinder ready before login in " + Math.round(performance.now() - warmStart) + " ms");
-  }
   game_context.caracalNative = { records: true, log: (kind, at, category, message, level) => {
     if (process.connected !== false) process.send({ type: "pi_log", kind: String(kind), line: { at: Number(at), category: String(category), message: String(message), level: String(level) } }, () => {});
   }, ponty: (entry) => {
@@ -1465,6 +1461,10 @@ async function make_game(proc_args, reusedVisit = false) {
   await await_login_turn();
   vm.runInContext("the_game()", game_context);
   game_context.socket?.once("start", release_login_turn);
+  const warmStart = performance.now();
+  if (warmPathfinder(game_context.G, game_context._localStorage, proc_args.cname)) {
+    console.info("ALPathfinder ready with scenery in " + Math.round(performance.now() - warmStart) + " ms");
+  }
   if (reusedVisit) void collectRetiredVisit();
   const reload_timeout = 14;
   const reload_task = setTimeout(

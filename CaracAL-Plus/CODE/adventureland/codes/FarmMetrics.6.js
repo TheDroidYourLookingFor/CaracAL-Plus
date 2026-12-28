@@ -336,8 +336,7 @@ function persistTrioSessionMetrics() {
     var rest = [sessionStartedAt, sessionStartGold, sessionStartXp, sessionStartLevel, sessionDeaths, sessionTownTrips].join("|");
     var saved = trioSessionMetricsSaved;
     if (rest === saved.rest && (sessionTotalKills === saved.kills || now() - saved.at < 60000)) return;
-    trioSessionMetricsSaved = { kills: sessionTotalKills, rest: rest, at: now() };
-    alStorageWrite(TRIO_SESSION_METRICS_KEY, {
+    var written = alStorageWrite(TRIO_SESSION_METRICS_KEY, {
         version: 1,
         startedAt: sessionStartedAt,
         startGold: sessionStartGold,
@@ -348,6 +347,7 @@ function persistTrioSessionMetrics() {
         townTrips: sessionTownTrips,
         updatedAt: now()
     });
+    if (written !== false) trioSessionMetricsSaved = { kills: sessionTotalKills, rest: rest, at: now() };
 }
 
 var sessionXpSnapshots = {};

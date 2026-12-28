@@ -1597,8 +1597,9 @@ function create_storage_reader(publicEntries) {
       account = owner;
     }
     const view = query.lite === "1" ? "lite" : query.metrics === undefined ? "full" : query.metrics === "1" ? "metrics" : "windows";
-    const compact = (view === "windows" || view === "metrics") && /^[0-7]$/.test(query.logs);
-    const scope = (authenticated ? "private:" : "public:") + view + ":" + (compact ? query.logs : "");
+    const liveFields = view === "lite" && query.fields === "1";
+    const compact = liveFields || ((view === "windows" || view === "metrics") && /^[0-7]$/.test(query.logs));
+    const scope = (authenticated ? "private:" : "public:") + view + ":" + (liveFields ? "fields" : compact ? query.logs : "");
     const current = store.generation;
     let previous;
     if (!Number.isSafeInteger(current) || generation !== current) {
@@ -1633,7 +1634,7 @@ function create_storage_reader(publicEntries) {
             if (!old || !next || Array.isArray(next) || typeof next !== "object") continue;
             const patch = { fields: {}, remove: Object.keys(old).filter(k => !Object.hasOwn(next, k)) };
             for (const k of Object.keys(next)) {
-              if (k === "entries" && Array.isArray(next.entries) && Array.isArray(old.entries) && next.entries.length) {
+              if (!liveFields && k === "entries" && Array.isArray(next.entries) && Array.isArray(old.entries) && next.entries.length) {
                 const offset = old.entries.findIndex(row => row?.at === next.entries[0]?.at);
                 let count = 0;
                 while (offset >= 0 && count < next.entries.length && offset + count < old.entries.length &&
@@ -1654,7 +1655,8 @@ function create_storage_reader(publicEntries) {
       if (base?.revision !== snapshot.revision) {
         bases.delete(scope);
         bases.set(scope, { revision: snapshot.revision, entries: Object.fromEntries(Object.entries(snapshot.entries)
-          .filter(([key]) => /\.(Trio\.state|TrioBase\.activityLog|Merchant(Activity|Ponty)Log\.entries)$/.test(key))) });
+          .filter(([key]) => liveFields ? /\.(Trio\.state|CaracAL\.Dashboard\.v2)$/.test(key) :
+            /\.(Trio\.state|TrioBase\.activityLog|Merchant(Activity|Ponty)Log\.entries)$/.test(key))) });
         if (bases.size > 2) bases.delete(bases.keys().next().value);
       }
     }

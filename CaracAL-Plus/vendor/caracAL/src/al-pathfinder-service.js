@@ -184,7 +184,7 @@ function stopAtDoorReach(plot, from, G) {
   return result.concat(walk);
 }
 
-/** Prepare static geometry before login, skipping short-lived Ponty visits. */
+/** Prepare geometry once the game has applied scenery collisions, skipping short-lived Ponty visits. */
 function warmPathfinder(G, storage, name) {
   try {
     const sweep = JSON.parse(storage?.getItem(name + ".MerchantPontyServerCycle.state") || "null");

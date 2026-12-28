@@ -6710,7 +6710,7 @@
     if (operationsStorageRefresh) return operationsStorageRefresh;
     const isLite = typeof operationsLayoutMode !== "undefined" && operationsLayoutMode === "live";
     const known = operationsStorageSnapshot?.lite === isLite ? operationsStorageSnapshot.revision : "";
-    const endpoint = `${OPERATIONS_STORAGE_ENDPOINT}?${isLite ? "lite=1&" : ""}since=${encodeURIComponent(known || "")}&revision=${encodeURIComponent(known || "")}`;
+    const endpoint = `${OPERATIONS_STORAGE_ENDPOINT}?${isLite ? "lite=1&fields=1&" : ""}since=${encodeURIComponent(known || "")}&revision=${encodeURIComponent(known || "")}`;
     operationsStorageRefresh = operationsFetchJsonDeadline(endpoint, { cache: "no-store" })
       .then(({ response, payload }) => {
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Shared character storage is unavailable");
@@ -6719,6 +6719,19 @@
           if (operationsStorageSnapshot?.revision !== payload.base || operationsStorageSnapshot.lite !== isLite) {
             operationsStorageSnapshot = operationsStorageSnapshot && { ...operationsStorageSnapshot, revision: "" };
             return;
+          }
+          if (payload.patches) {
+            try {
+              for (const [key, patch] of Object.entries(payload.patches)) {
+                const value = { ...JSON.parse(operationsStorageSnapshot.entries[key]), ...patch.fields };
+                for (const field of patch.remove) delete value[field];
+                payload.entries[key] = JSON.stringify(value);
+              }
+              delete payload.patches;
+            } catch {
+              operationsStorageSnapshot = { ...operationsStorageSnapshot, revision: "" };
+              return;
+            }
           }
           const bankTabs = (entries) => JSON.stringify(operationsStoredObject(entries, "CaracAL.Bank.v2")?.tabs);
           if (payload.entries["CaracAL.Bank.v2"] && bankTabs(payload.entries) !== bankTabs(operationsStorageSnapshot.entries)) operationsBankMovedAt = Date.now();

@@ -1683,6 +1683,7 @@ function trioLeaveEmptyField() {
 
 /** The place to fight a kind of monster at. Packs that attack all at once are left out when it also lives somewhere calm (Mummies: Underground instead of Spooky Forest). */
 function findTrainingDestination(monsterType) {
+    var packs = monsterSpawnPacks(monsterType);
     if (_trainingDestCacheMap !== character.map) {
         _trainingDestCache = {};
         _trainingDestCacheMap = character.map;
@@ -1691,7 +1692,7 @@ function findTrainingDestination(monsterType) {
 
     var locations = [];
 
-    monsterSpawnPacks(monsterType).forEach(function (place) {
+    packs.forEach(function (place) {
         var map = place.map, pack = place.pack;
         if (map.ignore || map.instance || map.pvp || map.event || pack.count === 0) return;
 

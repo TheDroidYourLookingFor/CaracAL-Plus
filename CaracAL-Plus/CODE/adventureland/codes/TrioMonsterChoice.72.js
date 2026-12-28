@@ -254,13 +254,17 @@ function autoBestGearTargetForTrio(states) {
 
 var spawnPackIndex = { maps: null, at: 0, stamp: [], types: null };
 
-/** False when a map or its list of packs was added, removed or replaced since the index was built. */
+/** Check replacements within a pack list too, including a new type or count on the same object. */
 function spawnPacksUnchanged(maps) {
     var stamp = spawnPackIndex.stamp, i = 0;
     for (var mapName in maps) {
         var packs = maps[mapName] && maps[mapName].monsters;
-        if (stamp[i] !== mapName || stamp[i + 1] !== packs || stamp[i + 2] !== (packs && packs.length)) return false;
-        i += 3;
+        if (stamp[i++] !== mapName || stamp[i++] !== maps[mapName] || stamp[i++] !== packs || stamp[i++] !== (packs && packs.length)) return false;
+        if (!Array.isArray(packs)) continue;
+        for (var j = 0; j < packs.length; j++) {
+            var pack = packs[j], place = stamp[i++];
+            if (place.pack !== pack || place.type !== (pack && pack.type) || place.count !== (pack && pack.count)) return false;
+        }
     }
     return i === stamp.length;
 }
@@ -268,20 +272,30 @@ function spawnPacksUnchanged(maps) {
 /** The places where a kind of monster lives, as { name, map, pack } in the order of the game data. All maps are read once for all kinds, and looked over for changes at most once a second. */
 function monsterSpawnPacks(monsterType) {
     var maps = typeof G !== "undefined" && G.maps || {}, time = now();
-    if (spawnPackIndex.maps !== maps || time - spawnPackIndex.at >= 1000 || time < spawnPackIndex.at) {
+    var destinations = typeof _trainingDestCache === "undefined" ? null : _trainingDestCache;
+    if (spawnPackIndex.maps !== maps || destinations !== spawnPackIndex.destinations || time - spawnPackIndex.at >= 1000 || time < spawnPackIndex.at) {
         if (spawnPackIndex.maps !== maps || !spawnPacksUnchanged(maps)) {
             var types = Object.create(null), stamp = [];
             for (var mapName in maps) {
                 var map = maps[mapName], packs = map && map.monsters;
-                stamp.push(mapName, packs, packs && packs.length);
+                stamp.push(mapName, map, packs, packs && packs.length);
                 if (!Array.isArray(packs)) continue;
                 for (var i = 0; i < packs.length; i++) {
                     var pack = packs[i];
-                    if (pack && pack.type) (types[pack.type] || (types[pack.type] = [])).push({ name: mapName, map: map, pack: pack });
+                    var place = { name: mapName, map: map, pack: pack, type: pack && pack.type, count: pack && pack.count };
+                    stamp.push(place);
+                    if (place.type) (types[place.type] || (types[place.type] = [])).push(place);
                 }
             }
+            if (destinations && spawnPackIndex.types) Object.keys(destinations).forEach(function (kind) {
+                var old = spawnPackIndex.types[kind] || [], next = types[kind] || [];
+                if (old.length !== next.length || next.some(function (entry, n) {
+                    return entry.pack !== old[n].pack || entry.map !== old[n].map || entry.name !== old[n].name || entry.count !== old[n].count;
+                })) delete destinations[kind];
+            });
             spawnPackIndex = { maps: maps, at: time, stamp: stamp, types: types };
         }
+        spawnPackIndex.destinations = destinations;
         spawnPackIndex.at = time;
     }
     return spawnPackIndex.types[monsterType] || [];

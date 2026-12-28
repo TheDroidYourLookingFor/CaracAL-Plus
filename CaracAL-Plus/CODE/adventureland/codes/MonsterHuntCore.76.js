@@ -192,7 +192,7 @@ function monsterHuntSaveLog() {
     var state = monsterHuntState;
     var parts = [state.log, state.turnins, state.history, state.idle, state.idle[0] ? state.idle[0].ms : 0];
     if (parts.every(function (part, index) { return part === monsterHuntSavedLog[index]; })) return;
-    set(MONSTER_HUNT_LOG_KEY, { updatedAt: now(), log: state.log, turnins: state.turnins, history: state.history, idle: state.idle });
+    if (set(MONSTER_HUNT_LOG_KEY, { updatedAt: now(), log: state.log, turnins: state.turnins, history: state.history, idle: state.idle }) === false) return false;
     monsterHuntSavedLog = parts;
 }
 
@@ -203,7 +203,7 @@ function monsterHuntSave(force) {
     if (!monsterHuntState.startedAt) monsterHuntState.startedAt = timestamp;
     monsterHuntState.updatedAt = timestamp;
     try {
-        monsterHuntSaveLog();
+        if (monsterHuntSaveLog() === false) return;
         set(MONSTER_HUNT_STATE_KEY, Object.assign({}, monsterHuntState, { log: undefined, turnins: undefined, history: undefined, idle: undefined }));
     } catch (_) { }
 }
