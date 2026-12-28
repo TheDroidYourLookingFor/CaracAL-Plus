@@ -4,6 +4,7 @@ var safeCraftState = get(SAFE_CRAFT_KEY) || { sequence: 0, pending: null, last: 
 var safeCraftPreviewActive = false;
 var safeCraftAwaitingAck = false;
 var safeCraftUnsaved = 0;
+var safeCraftUnconfirmed = false;
 var SAFE_CRAFT_REVIEW = 20;
 
 /** Saves the state. A failed save is tried again every five seconds, so that a finished attempt does not come back as an open one after a restart. */
@@ -13,11 +14,18 @@ function saveSafeCraft() {
     return saved;
 }
 
-/** Without a screen the scripts only hand their storage over. This waits until CaracAL+ has the intent on the disk; in a browser it is there at once. */
+/**
+ * Without a screen the scripts only hand their storage over. This waits until CaracAL+ has the intent on the disk; in a browser it is there at once.
+ * No answer never holds a craft up: the intent has been handed over, only the confirmation is missing.
+ */
 async function safeCraftOnDisk(intent) {
     var native = typeof parent !== "undefined" && parent && parent.caracalNative;
     if (!native || typeof native.stored !== "function") return true;
-    return await Promise.race([native.stored("cstore_" + SAFE_CRAFT_KEY, intent.id), sleep(4000).then(function () { return false; })]) === true;
+    var key = typeof AL_STORAGE_MANAGED_KEYS !== "undefined" && AL_STORAGE_MANAGED_KEYS[SAFE_CRAFT_KEY] ? SAFE_CRAFT_KEY : "cstore_" + SAFE_CRAFT_KEY;
+    var saved = await Promise.race([native.stored(key, intent.id), sleep(1000).then(function () { return false; })]).catch(function () { return false; });
+    if (saved !== true && !safeCraftUnconfirmed) game_log("CaracAL+ does not confirm that crafts are saved. Crafting goes on.", "orange");
+    safeCraftUnconfirmed = saved !== true;
+    return true;
 }
 
 function craftItemIdentity(item) {

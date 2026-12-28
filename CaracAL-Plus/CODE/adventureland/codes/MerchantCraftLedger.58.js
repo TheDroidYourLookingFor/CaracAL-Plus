@@ -111,6 +111,7 @@ async function fundedCraft(kind, indexes, scrollIndex, offeringIndex, intent) {
             return kind === "upgrade" ? upgrade(indexes[0], scrollIndex, offeringIndex) :
                 compound(indexes[0], indexes[1], indexes[2], scrollIndex, offeringIndex);
         });
+        if (result && result.deferred && craftLedger.pending && !craftLedger.pending.safetyId) merchant_reconcile_crafting("not_started");
         reconcileMerchantCraft();
         try {
             if (targetItemSnapshot && result && typeof result.success === "boolean") {
