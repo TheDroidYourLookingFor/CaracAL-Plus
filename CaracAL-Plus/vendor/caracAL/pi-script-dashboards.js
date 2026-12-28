@@ -4413,6 +4413,7 @@
     if (notes.length) body.append(make("div", { class: "gt-note", style: { borderLeftColor: color }, text: notes.join(" ") }));
 
     const visible = evaluated.filter((entry) => {
+      if (travel && !entry.item) return false;
       if (gearTiersSlotFilter !== "all" && gearTierSlotGroup(entry.index) !== gearTiersSlotFilter) return false;
       if (gearTiersMissingOnly && entry.state !== "miss" && entry.state !== "low") return false;
       return true;
@@ -4422,7 +4423,7 @@
     visible.forEach(({ item, index, eqLevel, bankCount, state }) => {
       const slotName = GEAR_TIER_SLOT_NAMES[index] || "Slot";
       if (!item) {
-        grid.append(make("div", { text: travel ? `${slotName}: keep yours` : `${slotName}: empty`, style: { display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed var(--gx-edge)", borderRadius: "7px", color: "#555B74", fontSize: "9.5px", textTransform: "uppercase", minHeight: "100px" } }));
+        grid.append(make("div", { text: `${slotName}: empty`, style: { display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed var(--gx-edge)", borderRadius: "7px", color: "#555B74", fontSize: "9.5px", textTransform: "uppercase", minHeight: "100px" } }));
         return;
       }
       const itemData = gameCatalogItem(item.name);
