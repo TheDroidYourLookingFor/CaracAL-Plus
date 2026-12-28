@@ -98,9 +98,83 @@ function smartUpgradeSlot(state, item) {
     return best;
 }
 
+/** Any piece of gear counts, also one that is on no upgrade list: a higher level of what somebody wears is always worth bringing. */
 function smartUpgradeItem(item) {
-    return !!(item && MERCHANT_CONFIG.production.smartUpgrades && merchantItemMetadataReady(item) && merchantProductionPolicyActive(item) &&
-        (merchantProductionRule(item.name, "upgrade") || merchantProductionRule(item.name, "compound")));
+    var kind = item && G.items[item.name];
+    return !!(kind && (kind.upgrade || kind.compound) && MERCHANT_CONFIG.production.smartUpgrades && merchantItemMetadataReady(item));
+}
+
+/**
+ * Gear in the bank that is a higher level of what a fighter of the present team wears, the best first, each for one slot. Three alike that the upgrade list
+ * still makes into one of the next level stay where they are.
+ */
+function bankStepUps() {
+    var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null), found = [], alike = {}, planned = {}, result = [];
+    if (!bank || !MERCHANT_CONFIG.production.smartUpgrades || !MERCHANT_CONFIG.courier.enabled) return result;
+    MERCHANT_TEAM.forEach(function (name) {
+        var state = readCourierRequest(name);
+        if (state && courierServiceableRequest(state) && state.equipment && state.courier && state.courier.autoEquipUpgrades)
+            planned[name] = Object.assign({}, state, { equipment: Object.assign({}, state.equipment) });
+    });
+    mrt.courierReturnQueue.forEach(function (entry) {
+        if (planned[entry.member] && character.items[entry.inventoryIndex]) planned[entry.member].equipment[entry.slot] = character.items[entry.inventoryIndex];
+    });
+    if (!Object.keys(planned).length) return result;
+    Object.keys(bank).forEach(function (pack) {
+        if (!/^items\d+$/.test(pack) || !Array.isArray(bank[pack])) return;
+        bank[pack].forEach(function (item, index) {
+            if (!smartUpgradeItem(item) || item.l || item.b || item.name === "broom") return;
+            found.push({ pack: pack, index: index, item: item });
+            alike[item.name + "+" + itemLevel(item)] = (alike[item.name + "+" + itemLevel(item)] || 0) + 1;
+        });
+    });
+    found.sort(function (a, b) { return itemLevel(b.item) - itemLevel(a.item); }).forEach(function (entry) {
+        var item = entry.item, rule = G.items[item.name].compound && merchantProductionPolicyActive(item) && merchantProductionRule(item.name, "compound");
+        if (rule && alike[item.name + "+" + itemLevel(item)] >= 3 && itemLevel(item) < (Number(rule.maxLevel) || 0)) return;
+        var best = null;
+        Object.keys(planned).forEach(function (name) {
+            var slot = smartUpgradeSlot(planned[name], item), level = slot && itemLevel(planned[name].equipment[slot]);
+            if (slot && (!best || level < best.from)) best = { member: name, slot: slot, from: level };
+        });
+        if (!best) return;
+        planned[best.member].equipment[best.slot] = item;
+        result.push(Object.assign(best, { pack: entry.pack, index: entry.index, name: item.name, level: itemLevel(item) }));
+    });
+    return result;
+}
+
+function bankStepUpsDue() {
+    return MERCHANT_CONFIG.bank.enabled && now() >= (mrt.nextStepUpAt || 0) && freeSlots() >= 4 && !safeCraftState.pending && !craftLedger.pending &&
+        cachedResult("bankStepUps", 5000, function () { return bankStepUps().length > 0; });
+}
+
+/** Takes the better pieces out of the bank and reserves each for its wearer. The courier brings them on the next trip and takes the old ones back. */
+async function runBankStepUps() {
+    var owner = merchantOperationOwner(), taken = 0;
+    mrt.nextStepUpAt = now() + 120000;
+    await merchantRefreshBank("banking", owner);
+    for (var tries = 0; tries < 12 && freeSlots() >= 3; tries++) {
+        merchantOperationCheckpoint(owner);
+        var next = bankStepUps().filter(function (entry) { return bank_packs[entry.pack] && merchantBankFloorAllowed(bank_packs[entry.pack][0]); })
+            .sort(function (a, b) { return Number(bank_packs[b.pack][0] === character.map) - Number(bank_packs[a.pack][0] === character.map); })[0];
+        if (!next) break;
+        if (bank_packs[next.pack][0] !== character.map) { await merchantVisitSupplyFloor(bank_packs[next.pack][0], owner); continue; }
+        var signature = courierItemSignature(character.bank[next.pack][next.index]), before = character.items.slice();
+        await merchantAwait("Bank retrieve", bank_retrieve(next.pack, next.index), owner);
+        var index = -1;
+        for (var until = now() + 2500; index < 0 && now() < until; await sleep(100)) {
+            index = character.items.findIndex(function (item, i) { return item && item !== before[i] && courierItemSignature(item) === signature; });
+        }
+        if (index < 0) throw new Error("The bank did not hand over " + next.name);
+        invalidateInventoryCaches();
+        mrt.courierReturnQueue.push({ inventoryIndex: index, itemName: next.name, itemLevel: next.level, signature: signature, member: next.member, slot: next.slot, retryAt: 0 });
+        persistReturnQueue();
+        merchantActivity("courier", "Took " + next.name + " +" + next.level + " for " + next.member + ", who wears +" + next.from + ".", "success");
+        taken++;
+    }
+    if (taken) mrt.nextCourierAt = 0;
+    if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
+    return taken;
 }
 
 /** Bag slots production can still improve right now. Those are finished first; null while a craft is being settled. */

@@ -459,6 +459,11 @@ function mainLoop() {
         return;
     }
 
+    if (typeof bankStepUpsDue === "function" && bankStepUpsDue()) {
+        startAction("Better gear from the bank", function () { return runFiniteTask(runBankStepUps); });
+        return;
+    }
+
     if (typeof merchantGoldShort === "function" && merchantGoldShort()) {
         startAction("Fetching gold", function () { return runFiniteTask(runMerchantGoldTopUp); });
         return;
