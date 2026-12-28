@@ -6270,7 +6270,7 @@
     const meta = merchantItemMeta(id), grade = meta.grades.filter((from) => level >= from).length, base = MERCHANT_CRAFT_CHANCES[kind][meta.gradeAtZero][level] || 0;
     const auto = merchantUpgradeIsAuto(rule), cheap = MERCHANT_CHEAP_ITEMS.includes(id) && auto, minimum = cheap ? 0 : number(rule.minChance ?? 1) * 100, rareOk = policy[kind === "compound" ? "allowRareCompoundScroll" : "allowRareScroll"];
     const offering = rule.offering && !auto ? rule.offering : meta.gradeAtZero >= 2 ? MERCHANT_OFFERINGS.map(([name]) => name).find((name) => policy.offerings[name] && stock(name)) || "offeringp" : "", chance = (scroll) => Math.min(100, scroll > grade ? base * 1.2 + 1 : base);
-    let scroll = Math.max(grade, auto || offering ? (level >= 3 ? 1 : 0) : chance(grade) < number(rule.higherScrollAt) * 100 ? grade + 1 : grade);
+    let scroll = Math.max(grade, cheap && level >= 2 ? (level >= 3 && kind === "compound" && rareOk && stock("cscroll2") ? 2 : 1) : auto || offering ? (level >= 3 ? 1 : 0) : chance(grade) < number(rule.higherScrollAt) * 100 ? grade + 1 : grade);
     while (auto && scroll < 2 && chance(scroll) < minimum && (scroll + 1 < 2 || rareOk)) scroll += 1;
     const use = offering && chance(scroll) < 90 ? offering : "", prefix = kind === "compound" ? "cscroll" : "scroll";
     const hold = grade > 2 ? "NEEDS T" + grade : scroll === 2 && grade === 2 && !rareOk ? "T2 IS OFF" : chance(scroll) < minimum - 0.01 && !use ? "UNDER MIN %" : scroll === 2 && !stock(prefix + 2) ? "NEED T2" : "";

@@ -655,15 +655,17 @@ function trioStatsSnapshot() {
 
 function publishTrioStats() {
     try {
-        trioStatsSampleXp();
-        trioStatsRecordHistory();
-        alStorageWrite(merchantTrioMetricsDataKey(character.name), trioStatsSnapshot());
+        if (!alNativeRecords()) {
+            trioStatsSampleXp();
+            trioStatsRecordHistory();
+            alStorageWrite(merchantTrioMetricsDataKey(character.name), trioStatsSnapshot());
+        }
         persistTrioSessionMetrics();
     } catch (_) { }
 }
 
-trioSocketOn("hit", trioStatsOnHit);
+if (!alNativeRecords()) trioSocketOn("hit", trioStatsOnHit);
 trioSocketOn("kill_credit", trioStatsOnKillCredit);
-trioOn("loot", trioStatsOnLoot);
+if (!alNativeRecords()) trioOn("loot", trioStatsOnLoot);
 publishTrioStats();
 trioInterval(publishTrioStats, TRIO_STATS_PUBLISH_MS);

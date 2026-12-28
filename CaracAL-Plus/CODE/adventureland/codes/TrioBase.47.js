@@ -102,7 +102,12 @@ function loadTrioActivityEntries() {
     return entries;
 }
 
+/** Under CaracAL+ only the new line goes out; the server keeps the log. */
 function persistTrioActivityEntries() {
+    if (alNativeRecords()) {
+        var line = trioActivityEntries[trioActivityEntries.length - 1];
+        return parent.caracalNative.log("trio", line.at, line.category, line.message, line.level);
+    }
     alStorageWrite(TRIO_ACTIVITY_KEY, { version: 1, entries: trioActivityEntries });
 }
 

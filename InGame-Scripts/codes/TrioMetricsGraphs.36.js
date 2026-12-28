@@ -1705,7 +1705,7 @@ const toggleMetricsDashboard = () => {
 	}
 };
 
-trioSocketOn('hit', data => {
+if (!alNativeRecords()) trioSocketOn('hit', data => {
 	const isParty = id => id === character.name || parent.party_list.includes(id);
 	try {
 		if (!isParty(data.hid) && !isParty(data.id)) return;
@@ -1762,7 +1762,7 @@ trioSocketOn('hit', data => {
 	}
 });
 
-trioSocketOn("kill_credit", async (data) => {
+if (!alNativeRecords()) trioSocketOn("kill_credit", async (data) => {
 	const { mtype } = data;
 	if (!mtype) return;
 

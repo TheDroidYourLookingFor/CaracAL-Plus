@@ -1,6 +1,6 @@
 "use strict";
 
-const LIVE = /\.Trio\.(?:state|warriorState|metricsData|metricsState)$|\.TrioMovement\.position$|(?:^|\.)CaracAL\.(?:Metrics|TrioMetrics|Dashboard|Activity)\.v\d$|(?:activityLog|ActivityLog\.entries|PontyLog\.entries)$/;
+const LIVE = /\.Trio\.(?:state|warriorState|metricsData|metricsState)$|\.TrioMovement\.position$|(?:^|\.)CaracAL\.(?:Metrics|TrioMetrics|Dashboard|Activity|Loot)\.v\d$|(?:activityLog|ActivityLog\.entries|PontyLog\.entries)$/;
 
 /**
  * State that is published again within seconds. The file gets it once a minute and at the end instead of on every change; after a crash
@@ -10,9 +10,14 @@ function isLiveKey(key) {
   return LIVE.test(key);
 }
 
-/** The party's joined metrics are read by the dashboards alone; the fighters need no copy. */
+/** Records that the server writes itself (farm-records.js). What a script sends for them is ignored, so that there is only one writer. */
+function isServerKey(key) {
+  return /\.Trio\.metricsData$|(?:^|\.)CaracAL\.(?:Metrics|TrioMetrics|Loot|Bank)\.v2$|\.CaracAL\.Activity\.v1$|^CaracAL\.LootLedger\.v1$|\.(?:TrioBase\.activityLog|MerchantActivityLog\.entries)$/.test(key);
+}
+
+/** Read by the dashboards alone; the characters need no copy. */
 function isDashboardOnlyKey(key) {
-  return /^CaracAL\.TrioMetrics\.v\d$/.test(key);
+  return isServerKey(key) || /\.CaracAL\.Dashboard\.v\d$/.test(key);
 }
 
 /**
@@ -27,4 +32,4 @@ function storageReaders(message, sender, blocks) {
   return Object.entries(blocks).filter(([name]) => !own || name !== sender).map(([, block]) => block);
 }
 
-module.exports = { isLiveKey, isDashboardOnlyKey, storageReaders };
+module.exports = { isLiveKey, isServerKey, isDashboardOnlyKey, storageReaders };

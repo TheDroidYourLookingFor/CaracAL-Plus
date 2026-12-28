@@ -398,6 +398,11 @@ function alRegisterDurableStateKeys() {
     });
 }
 
+/** True under CaracAL+, which counts damage, XP, kills and loot itself and keeps the records and logs. The scripts do it only in the plain game. */
+function alNativeRecords() {
+    try { return !!(parent && parent.caracalNative && parent.caracalNative.records); } catch (_) { return false; }
+}
+
 /** Only the two Loot.v2 item maps can hold these numeric game currency counts. */
 function alDurableStateContainsSecretKey(value, depth, seen, lootPath) {
     if (depth > 8) return true;

@@ -405,6 +405,15 @@ function craftBankGold() {
 var CRAFT_CHEAP_ITEMS = ["ringsj", "hpbelt"];
 var CRAFT_SAFE_CHANCE = 0.9;
 
+/**
+ * Rings of Small Joys and Belts of HP take any chance, so nothing else makes them use a better scroll. From +2 on they get a High one, from +3 on
+ * a Rare compound scroll that is in stock and allowed. None is bought for it: it adds 3% and costs more than the rings.
+ */
+function craftCheapScrollGrade(kind, prefix, level) {
+    if (level < 2) return 0;
+    return level >= 3 && kind === "compound" && craftRareAllowed(kind) && craftMaterialStock(prefix + 2) > 0 ? 2 : 1;
+}
+
 function craftRuleIsAuto(rule) {
     if (!rule || rule.scroll) return false;
     if (rule.auto === undefined) return !rule.offering && !(Number(rule.higherScrollAt) > 0);
@@ -427,7 +436,8 @@ function craftRuleFor(kind, items, rule) {
     }) || CRAFT_PRIMLING : null);
     var cheap = CRAFT_CHEAP_ITEMS.indexOf(first.name) !== -1;
     var minChance = cheap ? 0 : rule.minChance === undefined ? 1 : Number(rule.minChance), plan = null;
-    for (var g = Math.max(needed, itemLevel(first) >= 3 ? 1 : 0); g <= 2; g++) {
+    var better = cheap ? craftCheapScrollGrade(kind, prefix, itemLevel(first)) : itemLevel(first) >= 3 ? 1 : 0;
+    for (var g = Math.max(needed, better); g <= 2; g++) {
         var scroll = prefix + g;
         if (!G.items[scroll] || (plan && g === 2 && g > needed && !(craftRareAllowed(kind) && (kind === "upgrade" || craftMaterialStock(scroll) > 0)))) break;
         var plain = localCraftChance(kind, items, scroll), use = offering && !(plain && plain.lower >= CRAFT_SAFE_CHANCE) ? offering : null;

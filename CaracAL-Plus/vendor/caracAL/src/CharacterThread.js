@@ -1449,6 +1449,9 @@ async function make_game(proc_args, reusedVisit = false) {
   if (warmPathfinder(game_context.G, game_context._localStorage, proc_args.cname)) {
     console.info("ALPathfinder ready before login in " + Math.round(performance.now() - warmStart) + " ms");
   }
+  game_context.caracalNative = { records: true, log: (kind, at, category, message, level) => {
+    if (process.connected !== false) process.send({ type: "pi_log", kind: String(kind), line: { at: Number(at), category: String(category), message: String(message), level: String(level) } }, () => {});
+  } };
   await await_login_turn();
   vm.runInContext("the_game()", game_context);
   game_context.socket?.once("start", release_login_turn);
@@ -1475,6 +1478,7 @@ async function make_game(proc_args, reusedVisit = false) {
     const { goldEvent } = require("./GoldLedger");
     const chestsSeen = require("./chest-watch")();
     const telemetry = require("./telemetry-capture")(game_context);
+    const bankChange = require("./live-gear").bankWatch();
     let telemetryAt = 0;
     const spectatorEvents = [];
     const rollingDps = createRollingDps();
@@ -1633,6 +1637,7 @@ async function make_game(proc_args, reusedVisit = false) {
           latency: sample,
           gear: gearChange(ch, game_context.G),
           totals: totalsDue ? telemetry.report() : undefined,
+          bank: bankChange(ch, game_context.G),
           frame: { at: Date.now(), self, entities: ents, events, chests: chestsSeen.list(self.map) },
         }, () => {});
       } catch (_) {}

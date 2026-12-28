@@ -1684,6 +1684,12 @@ function caracalV2StandRecord() {
 function caracalPublishV2() {
     var name = caracalCharacterName();
     if (!name) return;
+    if (alNativeRecords()) {
+        var own = caracalV2DashboardRecord(null);
+        own.economy.goldBanked = caracalV2MerchantGoldBanked(name);
+        caracalPublishIfValid(caracalV2Key(name, "Dashboard.v2"), own);
+        return;
+    }
     caracalInstallLootCapture();
     var dashboard = caracalV2DashboardRecord(null);
     var metrics = caracalV2MetricsRecord(name, dashboard);
@@ -1765,14 +1771,14 @@ function caracalPublishAll() {
         var name = caracalCharacterName();
         if (!name) return;
         if (name !== CARACAL_MERCHANT) return caracalPublishV2();
-        caracalPublishStages([caracalPublishV2, caracalPublishTeamV2,
-            caracalPublishMarket, caracalPublishTracktrixRecords]);
+        caracalPublishStages(alNativeRecords() ? [caracalPublishV2, caracalPublishMarket, caracalPublishTracktrixRecords] :
+            [caracalPublishV2, caracalPublishTeamV2, caracalPublishMarket, caracalPublishTracktrixRecords]);
     } catch (_) { }
 }
 
 var CARACAL_BANK_WATCH = { bank: null, seen: "" };
 
-/** Writes the bank within a second after something moved in it, and keeps how it looked when he left. */
+/** Keeps how the bank looked when he left, for his own plans. In the plain game he also writes it within a second after something moved in it. */
 function caracalWatchBank() {
     var bank = null, watch = CARACAL_BANK_WATCH;
     try { bank = character.bank || null; } catch (_) { }
@@ -1782,6 +1788,7 @@ function caracalWatchBank() {
         return;
     }
     watch.bank = bank;
+    if (alNativeRecords()) return;
     var seen = Object.keys(bank).map(function (key) {
         return Array.isArray(bank[key]) ? bank[key].map(function (item) {
             return item ? [item.name, item.level, item.q, item.p, item.l].join() : "";

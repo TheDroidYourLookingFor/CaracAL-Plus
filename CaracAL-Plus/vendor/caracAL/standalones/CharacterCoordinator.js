@@ -81,7 +81,7 @@ const { log, console, ctype_to_clid } = require("../src/LogUtils");
 const FileStoredKeyValues = require("../src/FileStoredKeyValues");
 const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTrendStorage");
 const { start_market_feed, fetch_merchants, fetch_reported, cart_issue } = require("../src/MarketFeed");
-const { isLiveKey, isDashboardOnlyKey, storageReaders } = require("../src/live-keys");
+const { isLiveKey, isServerKey, isDashboardOnlyKey, storageReaders } = require("../src/live-keys");
 const { createStorageAlts } = require("../src/storage-alts");
 const { createProfileReader } = require("../src/account-characters");
 const { monitorStatsResponseAsync: monitorStatsResponse, appendEarnings, thinEarnings, restoreEarnings, thinSamples } = require("../src/MonitorStatsSummary");
@@ -138,9 +138,6 @@ const { latencyRows, recordLatency, disconnectLatency } = require("../src/charac
 const spectatorFeed = require("./spectator-feed")();
 const goldLedger = require("../src/GoldLedger").createGoldLedger(path.join(PI_PROJECT_ROOT, "runtime", "gold-ledger.json"));
 process.on("exit", () => { try { goldLedger.save(); } catch (_) { } });
-const telemetryStore = require("../src/telemetry-store")(path.join(PI_PROJECT_ROOT, "runtime", "telemetry", "totals.json"));
-const telemetryShadow = require("../src/telemetry-shadow")();
-process.on("exit", () => { try { telemetryStore.save(); } catch (_) { } });
 let pi_monitor_server_latency_store = null;
 let pi_monitor_server_latency_write = Promise.resolve();
 let account_code_sync_in_progress = null;
@@ -403,9 +400,10 @@ function collect_monitor_stats_sample(local_storage, configured, now = Date.now(
   let bankGold = null;
   let latestObservation = 0;
   for (const key of bankKeys) {
-    const bank = readFresh(key, "CaracAL.Bank.v2");
+    let bank = null;
+    try { bank = JSON.parse(local_storage?.get(key) || "null"); } catch (_) { }
     const observed = Number(bank?.sourceObservedAt), gold = bank?.accountGold;
-    if (bank?.available === true && Number.isFinite(observed) && observed > 0 && observed <= now && now - observed <= 120000 &&
+    if (bank?.available === true && Number.isFinite(observed) && observed > 0 && observed <= now &&
         typeof gold === "number" && Number.isFinite(gold) && gold >= 0 && observed >= latestObservation) {
       bankGold = gold; latestObservation = observed;
     }
@@ -1547,6 +1545,7 @@ function lite_storage_entries(entries) {
         const whole = JSON.parse(value);
         const small = Object.fromEntries(Object.entries(whole).filter(([, part]) => part === null || typeof part !== "object"));
         if (whole.killsByMonster) small.killsByMonster = whole.killsByMonster;
+        if (whole.goldRates) small.goldRates = whole.goldRates;
         lite[key] = JSON.stringify(small);
         Object.assign(small_trio_metrics, { raw: value, text: lite[key] });
       } catch (_) { }
@@ -2023,10 +2022,6 @@ function install_monitor_wrapper(
       res.setHeader("Cache-Control", "no-store");
       return res.json({ characters: latencyRows(latencyReports),
         network: pi_auth.authenticated(req) ? network_snapshot(spectatorFeed) : undefined });
-    }
-    if (req.query.telemetry === "1") {
-      res.setHeader("Cache-Control", "no-store");
-      return pi_auth.authenticated(req) || /^(::ffff:)?127\.0\.0\.1$/.test(req.socket.remoteAddress || "") && !req.headers["x-forwarded-for"] ? res.json({ status: telemetryStore.status(), compared: telemetryShadow.results }) : res.status(401).json({ error: "Sign in first" });
     }
     if (req.query.timers === "1") {
       res.setHeader("Cache-Control", "no-store");
@@ -2820,7 +2815,8 @@ function read_trio_map_details(map_id) {
   const save_live_state = () => {
     try { localStorage.flush(); } catch (error) { console.error("Could not save the live state", error); }
   };
-  process.on("exit", save_live_state);
+  const farm_records = require("../src/farm-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value), append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
+  process.on("exit", () => { farm_records.saveLogs(); farm_records.saveLedger(); save_live_state(); });
   process.on("SIGUSR2", save_live_state);
 
   log.info(
@@ -3195,6 +3191,9 @@ function read_trio_map_details(map_id) {
         case "pi_gold":
           if (char_block.instance === result) goldLedger.add(char_name, m.entry, (my_acc.response.characters || []).map((character) => character.name));
           break;
+        case "pi_log":
+          if (char_block.instance === result) farm_records.log(char_name, char_block.ctype === "merchant" || m.kind === "merchant" ? "merchant" : "trio", m.line);
+          break;
         case "pi_latency":
           if (char_block.instance === result && m.latency) recordLatency(latencyReports, char_name, m.latency);
           break;
@@ -3208,7 +3207,8 @@ function read_trio_map_details(map_id) {
               if (m.latency) recordLatency(latencyReports, char_name, m.latency);
               spectatorFeed.publish(char_name, m.frame);
               if (m.gear) spectatorFeed.wear(char_name, m.gear);
-              if (m.totals) telemetryStore.add(char_name, m.totals);
+              if (m.totals) farm_records.learn(char_name, m.totals);
+              if (m.bank) farm_records.bank(char_name, m.bank);
             }
           }
           break;
@@ -3261,6 +3261,10 @@ function read_trio_map_details(map_id) {
             break;
           }
           const trg_store = m.ident == "ls" ? localStorage : sessionStorage;
+          if (m.op === "set" && m.ident === "ls") {
+            for (const key of Object.keys(m.data)) if (isServerKey(key)) delete m.data[key];
+            if (!Object.keys(m.data).length) break;
+          }
           if (m.op === "restoreState" && m.ident === "ls" && typeof m.key === "string" && m.key.endsWith(".Trio.state")) {
             const value = trg_store.get(m.key);
             if (typeof value === "string") safe_send(result, { ...m, op: "set", data: { [m.key]: value } });
@@ -4167,21 +4171,19 @@ function read_trio_map_details(map_id) {
     history: () => stored_json("CaracAL.LoneWolf")?.log,
   });
   const run_wolf_tick = (wish) => wolf_tick(wish).catch((error) => console.error("Lone Wolf schedule failed", error));
-  const activity_watch = require("../src/activity-watch")({ read: (key) => localStorage.get(key), append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
+  const activity_watch = require("../src/activity-watch")({ append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
   setInterval(() => {
     for (const [name, block] of Object.entries(character_manage)) {
       if (!block?.instance) { activity_watch.forget(name); continue; }
       const self = spectatorFeed.frames.get(name)?.self;
       activity_watch.observe(name, { ...block.activityBeat, map: self?.map, x: self?.x, y: self?.y });
-      activity_watch.follow(name);
     }
+    farm_records.saveLogs();
   }, 2000).unref();
   setInterval(() => {
-    for (const name of Object.keys(character_manage)) {
-      if (!character_manage[name]?.connected) continue;
-      try { telemetryShadow.compare(name, telemetryStore.get(name), JSON.parse(localStorage.get(name + ".CaracAL.Metrics.v2") || "null")); } catch (_) { }
-    }
-  }, 60000).unref();
+    try { farm_records.publish(Object.entries(character_manage).map(([name, block]) => ({ name, realm: String(block?.realm || "").replace(/^SR_/, ""), connected: Boolean(block?.connected) }))); }
+    catch (error) { console.error("Farm records failed", error); }
+  }, 10000).unref();
   setInterval(() => run_wolf_tick(), 10000).unref();
   setInterval(() => storage_alts.tick().catch((error) => console.error("Storage trip failed", error)), 2000).unref();
 

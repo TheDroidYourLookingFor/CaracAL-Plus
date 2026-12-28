@@ -80,7 +80,7 @@ const metrics = object({
 const trioMetrics = value => {
   const result = metrics(value);
   if (!result || typeof result !== "object") return result;
-  Object.assign(result, object({ ...fields("onlineCount activeCount unavailableReason"),
+  Object.assign(result, object({ ...fields("onlineCount activeCount unavailableReason"), goldRates: dictionary(number),
     killsByMonster: dictionary(number),
     members: dictionary(object({ ...fields("included unavailableReason"), dashboard, metrics })) })(value));
   return result;

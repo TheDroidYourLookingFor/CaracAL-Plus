@@ -256,7 +256,12 @@ function loadMerchantActivityEntries() {
     return entries;
 }
 
+/** Under CaracAL+ only the new line goes out; the server keeps the log. */
 function persistMerchantActivityEntries() {
+    if (alNativeRecords()) {
+        var line = merchantActivityEntries[merchantActivityEntries.length - 1];
+        return parent.caracalNative.log("merchant", line.at, line.category, line.message, line.level);
+    }
     alStorageWrite(MERCHANT_ACTIVITY_KEY, { version: 1, entries: merchantActivityEntries });
 }
 

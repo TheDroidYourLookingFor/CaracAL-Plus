@@ -26,4 +26,27 @@ function gearWatch() {
   };
 }
 
-module.exports = { gearWatch };
+/** Returns a function that gives the bank when something in it changed. It looks once a second while he is in it, and once more when he has left. */
+function bankWatch(now = Date.now) {
+  let last = "", at = 0, held = null;
+  return (character, G) => {
+    const inside = character?.bank, bank = inside || held;
+    held = inside || null;
+    if (!bank || typeof bank !== "object" || inside && now() - at < 1000) return undefined;
+    at = now();
+    const key = JSON.stringify(bank);
+    if (key === last) return undefined;
+    last = key;
+    const tabs = Object.keys(bank).filter((name) => /^items\d+$/.test(name) && Array.isArray(bank[name])).sort((a, b) => a.slice(5) - b.slice(5)).map((name) => {
+      const slots = Array.from({ length: Math.max(42, bank[name].length) }, (_, slot) => {
+        const item = gearItem(bank[name][slot], slot, G);
+        if (item) delete item.price;
+        return item;
+      });
+      return { name, index: Number(name.slice(5)), capacity: slots.length, used: slots.filter(Boolean).length, slots };
+    });
+    return tabs.length ? { gold: Number.isFinite(bank.gold) ? bank.gold : null, tabs } : undefined;
+  };
+}
+
+module.exports = { gearWatch, bankWatch };

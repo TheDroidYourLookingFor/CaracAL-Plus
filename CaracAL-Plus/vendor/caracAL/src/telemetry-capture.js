@@ -7,13 +7,13 @@ const amount = (value) => (typeof value === "number" && Number.isFinite(value) &
 
 /**
  * Counts what one character does, straight from the messages of the game server: his damage, healing, experience, kill credits, gold and items.
- * It runs beside the scripts and never touches the game. `totals` only grows until the process ends; the coordinator adds up the differences.
+ * It never touches the game. `totals` only grows until the process ends; the coordinator adds up the differences (farm-records.js).
  */
 module.exports = function telemetryCapture(game, now = Date.now) {
   const totals = { damage: 0, base: 0, burn: 0, blast: 0, cleave: 0, damageReturn: 0, reflect: 0, heal: 0, manaSteal: 0, xp: 0, gold: 0, kills: 0, deaths: 0, chests: 0, largestGold: 0, mobs: {}, items: {} };
   const visit = now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   const chests = new Map();
-  let last = null, dead = false;
+  let last = null, dead = false, loot = [];
   const player = (id) => (id && id === game.character?.name ? game.character : id ? game.entities?.[id] : null);
   const missing = (who, field) => (who ? Math.max(0, (who["max_" + field] || 0) - (who[field] || 0)) : 0);
   const add = (map, name, count) => { if (NAME.test(name) && !["__proto__", "constructor", "prototype"].includes(name)) map[name] = (Object.hasOwn(map, name) ? map[name] : 0) + count; };
@@ -55,10 +55,12 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     totals.chests++;
     totals.gold += gold;
     totals.largestGold = Math.max(totals.largestGold, gold);
-    for (const item of Array.isArray(data.items) ? data.items : []) {
+    for (const [index, item] of (Array.isArray(data.items) ? data.items : []).entries()) {
       const mine = item && Object.hasOwn(item, "looter") ? item.looter === me : data.opener === me && !data.party && !game.character.party;
       const count = item?.q === undefined ? 1 : item.q;
-      if (item && mine && !item.lostandfound && Number.isSafeInteger(count) && count > 0) add(totals.items, String(item.name), count);
+      if (!item || !mine || item.lostandfound || !Number.isSafeInteger(count) || count <= 0 || !NAME.test(item.name)) continue;
+      add(totals.items, item.name, count);
+      loot.push({ at, item: item.name, quantity: count, receipt: data.id === undefined ? null : [game.server_region, game.server_identifier, data.id, index].join(":").slice(0, 200) });
     }
   }
 
@@ -83,10 +85,24 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     dead = Boolean(me.rip);
   }
 
-  /** Everything so far, with the look at the experience that belongs to it. */
+  /** The points everybody has in the fight for the boss he is in, or null. */
+  function coop() {
+    const me = game.character, own = me?.s?.coop, players = {};
+    if (own?.id == null || !(own.p > 0)) return null;
+    players[me.name] = own.p;
+    for (const [id, other] of Object.entries(game.entities || {})) {
+      if (other?.s?.coop?.id === own.id && !other.npc && other.s.coop.p > 0 && Object.keys(players).length < 30) players[id] = other.s.coop.p;
+    }
+    return { id: own.id, players };
+  }
+
+  /** Everything so far, how he stands, and what he received since the last report. */
   function report() {
     look();
-    return { visit, at: now(), ...totals };
+    const me = game.character || {}, fresh = loot;
+    loot = [];
+    return { visit, at: now(), ...totals, coop: coop(), loot: fresh.length ? fresh.slice(-200) : undefined,
+      me: { ctype: me.ctype, map: me.map, level: me.level, xp: me.xp, maxXp: me.max_xp, gold: me.gold } };
   }
 
   return { hit, kill, chest, look, report };
