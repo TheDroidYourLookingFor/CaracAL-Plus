@@ -6450,7 +6450,7 @@
     if (!type || typeof window.sprite !== "function") return "";
     const own = ["armor", "body", "character", "full"].includes(type), onHead = ["hair", "head", "face", "makeup", "a_makeup", "hat", "a_hat", "beard", "mask"].includes(type);
     const cx = { head: "bwhead", ...(slot && !own && { [slot]: id }) }, scale = onHead ? 1.5 : 0.95;
-    const figure = window.sprite(own ? id : "mabw", { cx, scale, width: size, height: onHead ? size * 1.75 : size, j: ["s_wings", "tail"].includes(type) ? 3 : 0, rip: type === "gravestone" });
+    const figure = window.sprite(own ? id : "mabw", { cx, scale, width: size, height: onHead ? size * 1.35 : size, j: ["s_wings", "tail"].includes(type) ? 3 : 0, rip: type === "gravestone" });
     return `<div style="width:${size}px;height:${size}px;overflow:hidden;text-align:center;font-size:0">${figure}</div>`;
   }
   window.caracalJar = { content: jarContent, markup: jarMarkup };
