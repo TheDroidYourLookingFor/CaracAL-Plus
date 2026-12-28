@@ -387,30 +387,39 @@ function rogueFan(target) {
 
 var rogueRoamAt = 0;
 
+/** The field of the hunted monster when it is small, the monsters are weak and Fan of Knives is ready to be used there; else null. */
+function rogueFanField() {
+    var skill = G.skills.fanofknives, belt = character.slots && character.slots.belt, hunted = G.monsters[selectedMonster];
+    if (role !== "rogue" || !skill || !trioLeads || character.cave || character.rip || CONFIG.useFan === false || !multiTargetSkillsAllowed() || character.level < skill.level ||
+        !belt || belt.name !== "knifebelt" || !hunted || is_transporting(character) || character.c && character.c.town ||
+        !harmlessBystander({ mtype: selectedMonster, hp: hunted.hp, attack: hunted.attack, frequency: hunted.frequency })) return null;
+    var field = findTrainingDestination(selectedMonster), edge = field && field.map === character.map && field.boundary;
+    return edge && edge[2] - edge[0] <= skill.range * 3 && edge[3] - edge[1] <= skill.range * 3 &&
+        character.x >= edge[0] - 60 && character.x <= edge[2] + 60 && character.y >= edge[1] - 60 && character.y <= edge[3] + 60 ? edge : null;
+}
+
 /**
  * On a small field of weak monsters he does not run after single ones. He keeps walking to the spot from which the knives reach most of them,
- * a short way being worth more than a long one, and hits what is in reach meanwhile. False when this does not apply or nothing is in reach; then he goes to his target.
+ * a short way being worth more than a long one, and hits what is in reach meanwhile. It also bridges the moments without a target, which the route planner would spend standing.
  */
 function rogueRoam(target) {
-    var skill = G.skills.fanofknives, belt = character.slots && character.slots.belt;
-    if (role !== "rogue" || !skill || !trioLeads || character.cave || CONFIG.useFan === false || !multiTargetSkillsAllowed() || character.level < skill.level ||
-        !belt || belt.name !== "knifebelt" || target.mtype !== selectedMonster || !harmlessBystander(target) || smart.moving || travelPromise) return false;
-    var field = findTrainingDestination(selectedMonster), edge = field && field.map === character.map && field.boundary;
-    if (!edge || edge[2] - edge[0] > skill.range * 3 || edge[3] - edge[1] > skill.range * 3 ||
-        character.x < edge[0] - 60 || character.x > edge[2] + 60 || character.y < edge[1] - 60 || character.y > edge[3] + 60) return false;
+    var edge = (!target || target.mtype === selectedMonster) && rogueFanField(), skill = G.skills.fanofknives;
+    if (!edge) return false;
     var free = trioVisibleEntities().filter(function (entity) {
         return entity && entity.type === "monster" && entity.mtype === selectedMonster && (!entity.target || isCurrentPartyMember(entity.target)) && monsterIsSafeToClaim(entity, entity.mtype);
     });
-    var near = free.filter(function (entity) { return is_in_range(entity, "fanofknives"); }).sort(function (a, b) { return distance(character, a) - distance(character, b); });
-    var swing = near.length && is_in_range(near[0]);
-    if (!swing && (near.length < 2 || availableCombatMp() < skill.mp)) return false;
+    if (smart.moving || travelPromise) cancelSmartTravel();
     if (now() - rogueRoamAt >= 250) {
         rogueRoamAt = now();
-        var spot = null, middleX = (edge[0] + edge[2]) / 2, middleY = (edge[1] + edge[3]) / 2;
+        var spot = null, middleX = (edge[0] + edge[2]) / 2, middleY = (edge[1] + edge[3]) / 2, swingRange = (character.range || 0) - 10;
         for (var x = edge[0] + 15; x < edge[2]; x += 30) for (var y = edge[1] + 15; y < edge[3]; y += 30) {
-            var reached = 0;
-            for (var i = 0; i < free.length; i++) if (Math.hypot(free[i].x - x, free[i].y - y) < skill.range - 10) reached++;
-            var score = Math.min(5, reached) - Math.hypot(character.x - x, character.y - y) / 80 - Math.hypot(middleX - x, middleY - y) / 100;
+            var reached = 0, swings = false;
+            for (var i = 0; i < free.length; i++) {
+                var away = Math.hypot(free[i].x - x, free[i].y - y);
+                if (away < skill.range - 10) reached++;
+                if (away < swingRange) swings = true;
+            }
+            var score = Math.min(5, reached) + (swings ? 0.5 : 0) - Math.hypot(character.x - x, character.y - y) / 80 - Math.hypot(middleX - x, middleY - y) / 100;
             if ((!spot || score > spot.score) && can_move_to(x, y)) spot = { x: x, y: y, score: score };
         }
         if (spot && Math.hypot(character.x - spot.x, character.y - spot.y) > 15 && !(is_moving(character) && Math.hypot(character.going_x - spot.x, character.going_y - spot.y) < 15)) {
@@ -418,8 +427,9 @@ function rogueRoam(target) {
             if (moved && moved.catch) moved.catch(function () {});
         }
     }
-    if (swing) plainStrike(near[0]);
-    else rogueFan(near[0]);
+    var near = free.filter(function (entity) { return is_in_range(entity, "fanofknives"); }).sort(function (a, b) { return distance(character, a) - distance(character, b); });
+    if (near.length && is_in_range(near[0])) plainStrike(near[0]);
+    else if (near.length > 1) rogueFan(near[0]);
     return true;
 }
 

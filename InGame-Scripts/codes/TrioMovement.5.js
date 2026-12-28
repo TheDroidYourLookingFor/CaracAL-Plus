@@ -501,6 +501,7 @@ function runRoleCombat(target) {
     if (trioRaidStandDown(target)) return;
     if (trioLeads && role === "warrior") warriorCombat(target);
     else if (trioLeads && target) leaderCombat(target);
+    else if (trioLeads && role === "rogue") rogueRoam(null);
     else if (role === "ranger") rangerCombat(target);
     else if (role === "rogue") rogueTrioCombat(target);
     else if (role === "priest") priestCombat(target);
@@ -830,6 +831,11 @@ function mainLoop() {
     if (!target) {
         clearFollowerCombatTarget();
         maybeDowngradeMissingTarget();
+        if (role === "rogue" && rogueRoam(null)) {
+            trioCombatPlan = { id: null, at: now() };
+            set_message("Fighting " + selectedMonster);
+            return;
+        }
         if (role === "priest") {
             trioCombatPlan = { id: null, at: now() };
             priestCombat(null);

@@ -750,7 +750,8 @@ function startSmartTravel(destination, force, huntTransition) {
     lastTravelAt = now();
     lastTravelAttempt = lastTravelAt;
     lastTravelDestination = destinationKey;
-    trioActivity("movement", "Starting path to " + (destination.map || character.map) +
+    if ((destination.map || character.map) !== character.map || !(Math.hypot(destination.x - character.x, destination.y - character.y) < 400))
+        trioActivity("movement", "Starting path to " + (destination.map || character.map) +
         " (" + Math.round(destination.x || 0) + ", " + Math.round(destination.y || 0) + ").", "info");
     var attempt;
     var withTown = !destination.sharedTurn && trioTripMayUseTown(destination);

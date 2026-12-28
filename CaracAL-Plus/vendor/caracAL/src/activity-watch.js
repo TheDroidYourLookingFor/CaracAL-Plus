@@ -1,11 +1,11 @@
 "use strict";
 
-const MOVE_WORTH_NOTING = 200;
+const MOVE_WORTH_NOTING = 500;
 const LOG_KEYS = [".TrioBase.activityLog", ".MerchantActivityLog.entries"];
 
 /**
  * Keeps the activity history of every character on the server, whether a dashboard is open or not. Two sources: what a script notes in its own
- * log, with the script's time, and changes of status, target and place. A status that only counts on, and small steps, are not worth a line.
+ * log, with the script's time, and changes of status, target and place. A status that only counts on, small steps and the moment between two targets are not worth a line.
  */
 module.exports = function activityWatch({ append, read, now = Date.now }) {
   const states = new Map();
@@ -19,15 +19,15 @@ module.exports = function activityWatch({ append, read, now = Date.now }) {
   function observe(name, { status, target, map, x, y } = {}) {
     if (!name || !status || status === "Loading...") return;
     const place = map ? { map: String(map), x: Math.round(x) || 0, y: Math.round(y) || 0 } : null, last = states.get(name);
-    if (!last) return void states.set(name, { status, target: target || "None", place });
+    if (!last) return void states.set(name, { status, target: target || "", place });
     const changes = [];
     if (without(status) !== without(last.status)) changes.push("status: " + status);
-    if ((target || "None") !== last.target) changes.push("target: " + (target || "None"));
+    if (target && target !== last.target) changes.push("target: " + target);
     if (place && (!last.place || place.map !== last.place.map || Math.hypot(place.x - last.place.x, place.y - last.place.y) > MOVE_WORTH_NOTING)) {
       changes.push(`location: ${place.map} (${place.x}, ${place.y})`);
       last.place = place;
     }
-    Object.assign(last, { status, target: target || "None" });
+    Object.assign(last, { status, target: target || last.target });
     if (changes.length) note(name, changes.join(" · "), now());
   }
 
