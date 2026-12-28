@@ -209,11 +209,11 @@ function merchantSnowEvent(boss) {
     return event && event.live && map && !map.pvp && !map.instance && Number.isFinite(event.x) && Number.isFinite(event.y) ? event : null;
 }
 
-/** The ticked boss that is up and can be attacked from a distance now, or null. Grinch and Reindeer hurt nobody, the others are safe only while they fight somebody else. */
+/** The ticked boss that is up and can be attacked from a distance now, or null. Grinch and Reindeer hurt nobody, in Franky's pile his target changes all the time, and the others are safe only while they fight somebody else. */
 function merchantSnowBoss() {
     return MERCHANT_SNOW_BOSSES.find(function (boss) {
         var event = merchantSnowTicked(boss) && merchantSnowEvent(boss);
-        return event && (MERCHANT_SNOW_CALM[boss] || event.target && event.target !== character.name);
+        return event && (MERCHANT_SNOW_CALM[boss] || MERCHANT_SNOW_PILE[boss] || event.target && event.target !== character.name);
     }) || null;
 }
 
