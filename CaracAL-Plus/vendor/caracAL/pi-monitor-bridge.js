@@ -7855,6 +7855,31 @@
     return Array.isArray(record?.characters) ? record.characters : [];
   }
 
+  /** Places a storage character's items into a full slot array so empty bag and stand slots remain visible. */
+  function operationsStorageBagSlots(character) {
+    const items = Array.isArray(character?.items) ? character.items : [];
+    const highest = items.reduce((max, item) => {
+      const slot = Number(item?.slot);
+      return Number.isInteger(slot) && slot >= 0 ? Math.max(max, slot + 1) : max;
+    }, 0);
+    const size = Math.max(Number(character?.size) || 0, items.length, highest);
+    const slots = Array.from({ length: size }, () => null);
+    let nextOpen = 0;
+    items.forEach((item) => {
+      if (!item || typeof item !== "object") return;
+      let slot = Number(item.slot);
+      if (!Number.isInteger(slot) || slot < 0 || slot >= size || slots[slot]) {
+        while (nextOpen < size && slots[nextOpen]) nextOpen += 1;
+        slot = nextOpen;
+      }
+      if (slot >= 0 && slot < size && !slots[slot]) {
+        slots[slot] = item;
+        nextOpen = Math.max(nextOpen, slot + 1);
+      }
+    });
+    return slots;
+  }
+
   function operationsBankRecord(snapshots) {
     return snapshots.map((snapshot) => snapshot.shared?.bank).find((record) => record && Object.keys(record).length) || {};
   }
@@ -7950,7 +7975,7 @@
       const section = operationsMake("section", "caracal-ops-bank-group");
       section.appendChild(operationsMake("div", "caracal-ops-bank-group-title", `${character.name} · ${character.items.length}/${character.size}`));
       const grid = operationsMake("div", "caracal-ops-bank-grid");
-      character.items.forEach((item, index) => operationsBankSlot(grid, operationsNormalizeBankItem(item), index));
+      operationsStorageBagSlots(character).forEach((item, index) => operationsBankSlot(grid, operationsNormalizeBankItem(item), index));
       section.appendChild(grid);
       content.appendChild(section);
     });
@@ -10582,7 +10607,7 @@
 
     const packs = operationsMake("div", "caracal-det-bank-packs");
     const bags = operationsStorageBags().map((character) => ({ name: character.name, used: character.items.length, capacity: character.size,
-      slots: Array.from({ length: character.size }, (_, slot) => operationsNormalizeBankItem(character.items.find((item) => item.slot === slot))) }));
+      slots: operationsStorageBagSlots(character).map(operationsNormalizeBankItem) }));
     tabs.concat(bags).forEach((tab, idx) => {
       const pack = operationsMake("div", "caracal-det-bank-pack");
       const pHead = operationsMake("div", "caracal-det-bank-pack-head");
@@ -16603,13 +16628,15 @@
         mainBody.appendChild(g);
       });
       if (redraw) bags.forEach((character) => {
-        const items = character.items.filter(matches);
-        if ((q || kind !== "all" && kind !== "alts") && !items.length) return;
+        const some = Boolean(q || kind !== "all" && kind !== "alts");
+        const matched = character.items.filter(matches);
+        if (some && !matched.length) return;
         mainBody.appendChild(operationsMake("div", "clive-section-label", `${character.name} · ${character.items.length}/${character.size}`));
         const grid = operationsMake("div", "clive-slot-grid-7");
-        items.forEach((item) => {
+        const cells = some ? matched : operationsStorageBagSlots(character);
+        cells.forEach((item) => {
           const cell = opsSlotNode(item, selected);
-          if (!operationsViewOnly && !item.l) {
+          if (item && !operationsViewOnly && !item.l) {
             const pick = () => operationsOpenScriptDashboard("logistics", "Logistics", { owner: character.name, item });
             cell.setAttribute("role", "button");
             cell.tabIndex = 0;
