@@ -547,8 +547,10 @@ function freeSlots() {
 function itemQty(item) { return item && item.q ? item.q : (item ? 1 : 0); }
 
 function merchantSupplyReserve(itemName) {
-    if (itemName === "hpot0") return Math.max(0, Math.floor(MERCHANT_CONFIG.courier.personalHpStock || 0));
-    if (itemName === "mpot0") return Math.max(0, Math.floor(MERCHANT_CONFIG.courier.personalMpStock || 0));
+    var hp = typeof merchantHealthPotion === "function" ? merchantHealthPotion() : "hpot0";
+    var mp = typeof merchantManaPotion === "function" ? merchantManaPotion() : "mpot0";
+    if (itemName === hp) return Math.max(0, Math.floor(MERCHANT_CONFIG.courier.personalHpStock || 0));
+    if (itemName === mp) return Math.max(0, Math.floor(MERCHANT_CONFIG.courier.personalMpStock || 0));
     return 0;
 }
 

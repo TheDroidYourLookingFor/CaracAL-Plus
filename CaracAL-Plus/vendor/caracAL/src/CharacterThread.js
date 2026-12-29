@@ -592,7 +592,10 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
           sessionMluckOther: mrt.sessionMluckOther || 0, lastCourierService: mrt.lastCourierService || "None",
           courierPhase: mrt.courierPhase || "idle", courierMember: mrt.courierCurrentMember || null,
           freeSlots: safe(() => typeof freeSlots === "function" ? freeSlots() : null, base.freeSlots),
-          potions: { hp: safe(() => typeof quantity === "function" ? quantity("hpot0") : null, null), mp: safe(() => typeof quantity === "function" ? quantity("mpot0") : null, null) },
+          potions: {
+            hp: safe(() => typeof quantity === "function" ? quantity(typeof merchantHealthPotion === "function" ? merchantHealthPotion() : "hpot0") : null, null),
+            mp: safe(() => typeof quantity === "function" ? quantity(typeof merchantManaPotion === "function" ? merchantManaPotion() : "mpot0") : null, null),
+          },
           goldDelta: character.gold - (mrt.sessionStartGold || character.gold) + (mrt.sessionGoldBanked || 0),
           gathering: { skill: gatherSkill, waitMs: gatherWait,
             mining: safe(() => typeof gatheringCooldownMs === "function" ? gatheringCooldownMs("mining") : null, null),

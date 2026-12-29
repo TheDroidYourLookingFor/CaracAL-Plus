@@ -408,6 +408,51 @@ function publishCourierState(phase, currentMember, extra) {
     set(MERCHANT_CONFIG.courier.stateKey, state);
 }
 
+/** States of the fighters the Merchant serves, used to choose his own potions: online ones first, with recent saved states as backup. */
+function merchantTeamPotionStates() {
+    var team = typeof merchantTrioActiveTeam === "function" ? merchantTrioActiveTeam() :
+        (typeof MERCHANT_TEAM !== "undefined" && Array.isArray(MERCHANT_TEAM) ? MERCHANT_TEAM.slice() : []);
+    var rogue = typeof merchantRogueMemberName === "function" ? merchantRogueMemberName() : null;
+    if (rogue && team.indexOf(rogue) === -1) team.push(rogue);
+    var live = [], saved = [];
+    team.forEach(function (name) {
+        var fresh = typeof readCourierRequest === "function" ? readCourierRequest(name) : null;
+        if (fresh && fresh.courier) { live.push(fresh); return; }
+        var state = typeof storedCourierRequest === "function" ? storedCourierRequest(name) : null;
+        if (state && state.name === name && state.courier) saved.push(state);
+    });
+    if (!live.length) return saved;
+    var cutoff = now() - 24 * 60 * 60 * 1000;
+    return live.concat(saved.filter(function (state) { return (Number(state.updatedAt) || 0) >= cutoff; }));
+}
+
+/** The potion the Merchant stocks for himself: the large one once every member of his team uses it, else the plain one. */
+function merchantPersonalPotion(vital) {
+    var large = vital === "hp" ? "hpot1" : "mpot1", small = vital === "hp" ? "hpot0" : "mpot0";
+    if (!G.items || !G.items[large]) return small;
+    var states = merchantTeamPotionStates();
+    if (!states.length) return small;
+    var pick = vital === "hp" ? courierHealthPotion : courierManaPotion;
+    return states.every(function (state) { return pick(state) === large; }) ? large : small;
+}
+
+/** The health potion the Merchant keeps for himself and as his courier buffer. */
+function merchantHealthPotion() {
+    return merchantPersonalPotion("hp");
+}
+
+/** The mana potion the Merchant keeps for himself and as his courier buffer. */
+function merchantManaPotion() {
+    return merchantPersonalPotion("mp");
+}
+
+/** True while at least one fighter the Merchant serves asks for this potion. */
+function merchantTeamUsesPotion(itemName) {
+    if (itemName !== "hpot0" && itemName !== "hpot1" && itemName !== "mpot0" && itemName !== "mpot1") return false;
+    var pick = itemName[0] === "h" ? courierHealthPotion : courierManaPotion;
+    return merchantTeamPotionStates().some(function (state) { return pick(state) === itemName; });
+}
+
 /** The health potion this member asked for; the need itself is counted the same way for both kinds. */
 function courierHealthPotion(request) {
     return request && request.courier && request.courier.hpItem === "hpot1" ? "hpot1" : "hpot0";

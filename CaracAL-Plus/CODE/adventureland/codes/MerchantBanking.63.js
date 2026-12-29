@@ -337,11 +337,56 @@ function merchantExchangeWaits(item) {
         !MERCHANT_CONFIG.market.listings.some(function (listing) { return listing.name === item.name; });
 }
 
+/** True when the live bank or the saved snapshot holds an unlocked stack of this item on a floor the Merchant can reach. */
+function merchantBankSnapshotHas(itemName) {
+    var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null);
+    if (!bank || typeof bank !== "object") return false;
+    var unlocked = bank.unlocked || {};
+    var packs = Object.keys(bank);
+    for (var p = 0; p < packs.length; p++) {
+        var pack = packs[p];
+        if (!/^items\d+$/.test(pack) || !Array.isArray(bank[pack])) continue;
+        if (typeof bank_packs !== "undefined" && bank_packs[pack]) {
+            var floor = bank_packs[pack][0];
+            if (character.bank ? !merchantBankFloorAllowed(floor) :
+                floor === "bank_b" ? !unlocked.bank_b :
+                floor === "bank_u" ? !(unlocked.bank_b && unlocked.bank_u) : false) continue;
+        }
+        for (var i = 0; i < bank[pack].length; i++) {
+            var item = bank[pack][i];
+            if (item && item.name === itemName && !item.l && !item.b) return true;
+        }
+    }
+    return false;
+}
+
+/** Potions neither the Merchant nor any member of his team uses go into the bank once he carries enough of his own kind. */
+function merchantSurplusPotion(item) {
+    if (!item || !MERCHANT_CONFIG.bank.enabled || item.l || item.b || mrt.courierSuppliesHeld) return false;
+    if (mrt.courierPhase === "planning" || mrt.courierPhase === "shopping" ||
+        mrt.courierPhase === "rendezvous" || mrt.courierPhase === "delivering" ||
+        mrt.courierPhase === "servicing" || mrt.courierPhase === "banking") return false;
+    if ((MERCHANT_CONFIG.bank.neverStore && MERCHANT_CONFIG.bank.neverStore[item.name]) ||
+        merchantCraftReconciliationPending() || isPendingCraftItem(item) || reservedForReturn(item) ||
+        (typeof standJobHolds === "function" && standJobHolds(item)) ||
+        MERCHANT_CONFIG.market.listings.some(function (listing) { return listing.name === item.name; })) return false;
+    var vital = item.name === "hpot0" || item.name === "hpot1" ? "hp" :
+        item.name === "mpot0" || item.name === "mpot1" ? "mp" : null;
+    if (!vital || typeof merchantPersonalPotion !== "function") return false;
+    var own = merchantPersonalPotion(vital);
+    if (item.name === own) return false;
+    if (typeof merchantTeamUsesPotion === "function" && merchantTeamUsesPotion(item.name)) return false;
+    var target = vital === "hp" ? MERCHANT_CONFIG.courier.personalHpStock : MERCHANT_CONFIG.courier.personalMpStock;
+    var minReady = Math.min(500, Math.max(0, Math.floor(Number(target) || 0)));
+    return quantity(own) >= minReady;
+}
+
 /** How many stacks could be put into the bank. */
 function merchantBankableStacks(forCourierSpace) {
     var scrollPlan = merchantBankScrollPlan(forCourierSpace);
     return character.items.filter(function (item, index) {
-        if (merchantWaitingMaterial(item) || merchantExchangeWaits(item)) return true;
+        if (merchantWaitingMaterial(item) || merchantExchangeWaits(item) ||
+            (typeof merchantSurplusPotion === "function" && merchantSurplusPotion(item))) return true;
         if (!item || !merchantLootPolicyAllowsBank(item)) return false;
         var definition = G.items && G.items[item.name];
         var type = String(definition && definition.type || "").toLowerCase();
@@ -418,7 +463,10 @@ async function doBank(forCourierSpace) {
     var bankFull = false;
     var failedStores = 0;
     var scrollPlan = merchantBankScrollPlan(forCourierSpace, forced);
-    var waiting = character.items.map(function (item) { return merchantWaitingMaterial(item) || merchantExchangeWaits(item); });
+    var waiting = character.items.map(function (item) {
+        return merchantWaitingMaterial(item) || merchantExchangeWaits(item) ||
+            (typeof merchantSurplusPotion === "function" && merchantSurplusPotion(item));
+    });
     var storable = character.items.map(function (entry, slot) { return waiting[slot] || !!entry && merchantLootPolicyAllowsBank(entry); });
     for (var i = character.items.length - 1; canStore && i >= 0; i--) {
 

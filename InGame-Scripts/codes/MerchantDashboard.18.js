@@ -287,7 +287,9 @@ function merchantDashboardHtml() {
     html += "<div class='m-section'><div class='m-title'>Inventory and Funds</div><div class='m-grid m-grid-two'>";
     html += "<div class='m-metric'><div class='m-label'>Gold</div><div class='m-value'>" + merchantFormatNumber(character.gold) +
         "</div><div class='m-detail " + goldClass + "'>" + goldText + " net</div></div>";
-    html += "<div class='m-metric'><div class='m-label'>Potions</div><div class='m-value'>" + quantity("hpot0") + " / " + quantity("mpot0") +
+    var hpPotion = typeof merchantHealthPotion === "function" ? merchantHealthPotion() : "hpot0";
+    var mpPotion = typeof merchantManaPotion === "function" ? merchantManaPotion() : "mpot0";
+    html += "<div class='m-metric'><div class='m-label'>Potions</div><div class='m-value'>" + quantity(hpPotion) + " / " + quantity(mpPotion) +
         "</div><div class='m-detail'>HP / MP available</div></div></div></div>";
 
     html += "<div class='m-section'><div class='m-title'>Gathering</div><div class='m-grid m-grid-two'>";
