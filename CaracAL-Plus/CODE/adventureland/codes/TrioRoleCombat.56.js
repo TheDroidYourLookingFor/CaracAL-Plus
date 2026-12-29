@@ -794,9 +794,13 @@ async function warriorGearTick() {
                     warriorSugarNext = now() + 3500;
                     await warriorGearWait(Math.min(1200, msToNextAttack() + (character.ping || 0) + 150));
                 } else if (CONFIG.warriorSwap && warriorGearSafe() && !(typeof trioHoldActive !== "undefined" && trioHoldActive) && warriorCanSwapSkill(temp.skill)) {
-                    var victims = safeAreaSkillTargets(temp.skill);
+                    var current = trioCombatPlan;
+                    var live = current && current.id === plan.id && !current.supportOnly &&
+                        now() - current.at <= TRIO_COMBAT_PLAN_MAX_AGE_MS && get_entity(current.id);
+                    var victims = live && !live.dead && !character.cave && !character.s?.penalty_cd &&
+                        trioMayFight(live) && !monsterStat(live, "invincible") && safeAreaSkillTargets(temp.skill);
                     var minVictims = temp.skill === "stomp" ? 1 : 2;
-                    if (victims.length >= minVictims) {
+                    if (victims && victims.length >= minVictims) {
                         castRoleCombatSkill(temp.skill, victims, temp.skill === "cleave" ? warriorManaFloor() : (character.mp_cost || 0));
                     }
                 }

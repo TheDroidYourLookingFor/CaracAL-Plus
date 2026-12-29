@@ -135,6 +135,7 @@ function liveMonsterCombatStats(monster) {
 
 /** One value of a monster in sight, or of its kind when it has none of its own. */
 function monsterStat(monster, field) {
+    if (field === "invincible" && monster.s?.invincible) return true;
     var own = monster[field];
     return own !== undefined ? own : (G.monsters[monster.mtype] || {})[field];
 }
