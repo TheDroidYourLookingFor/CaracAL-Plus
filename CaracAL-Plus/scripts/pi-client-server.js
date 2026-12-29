@@ -468,12 +468,23 @@ function installHubZoneMap() {
   });
 }
 
-/** Draws the chests the dashboard reports for the character on screen, and opens or takes them away with him. */
+/** Draws the chests the dashboard reports for the character on screen, opens them with him and shows the gold, items and XP he gets: the game tells only him. */
 function installHubChests() {
   const shown = new Map();
-  const open = (id) => {
+  let lastGain = 0;
+  /** Gold and items rise from the chest, each with its icon. Without the styled text the game writes them its own way. */
+  const spill = ({ x, y, gold, loot }) => {
+    if (typeof window.d_text !== "function") return;
+    if (gold > 0) window.d_text("+" + Math.round(gold), x, y - 10, { color: "+gold", size: "large" });
+    for (const [name, quantity, level] of Array.isArray(loot) ? loot.slice(0, 8) : []) {
+      const item = window.G?.items?.[name];
+      if (item) window.d_text(item.name + (level > 0 ? " +" + level : "") + (quantity > 1 ? " x" + quantity : ""), x, y - 22, { color: "#4BAEAA", piKind: "loot", piSkin: item.skin });
+    }
+  };
+  const open = (id, found) => {
     const chest = window.chests?.[id];
     if (!chest || chest.openning) return;
+    spill(found);
     chest.openning = new Date();
     window.set_texture(chest, ++chest.frame);
     chest.alpha = 0.8;
@@ -490,7 +501,14 @@ function installHubChests() {
     if (window.character || window.observing?.name !== data.character || !window.map) return;
     window.draw_trigger(() => {
       const here = data.map === window.current_map ? data.chests.slice(0, 40) : [], now = Date.now();
-      for (const { id, x, y, kind, open: opened } of here) {
+      const him = window.entities?.[data.character];
+      for (const [id, amount] of Array.isArray(data.xp) ? data.xp : []) {
+        if (!(id > lastGain) || !(amount > 0)) continue;
+        lastGain = id;
+        if (him && !him.dead && data.map === window.current_map) window.d_text?.("+" + Math.round(amount), him, { color: "#753D8C", size: "large", piKind: "xp" });
+      }
+      for (const found of here) {
+        const { id, x, y, kind, open: opened } = found;
         if (typeof id !== "string" || !Number.isFinite(x) || !Number.isFinite(y) || !/^[a-z0-9_]{1,24}$/.test(kind)) continue;
         if (!window.chests[id]) {
           if (shown.has(id)) continue;
@@ -498,7 +516,7 @@ function installHubChests() {
           if (window.chests[id]) window.chests[id].interactive = window.chests[id].buttonMode = false;
           shown.set(id, now);
         }
-        if (opened) setTimeout(() => window.draw_trigger(() => open(id)), Math.max(0, 450 - (now - shown.get(id))));
+        if (opened) setTimeout(() => window.draw_trigger(() => open(id, found)), Math.max(0, 450 - (now - shown.get(id))));
       }
       const listed = new Set(here.map((chest) => chest.id));
       for (const [id, at] of shown) {

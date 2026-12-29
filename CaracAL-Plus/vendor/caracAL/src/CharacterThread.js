@@ -1540,6 +1540,7 @@ async function make_game(proc_args, reusedVisit = false) {
         game_context.socket.on(kind, (data) => { try { count(data); } catch (_) {} });
       }
       game_context.socket.on("chest_opened", (data) => chestsSeen.opened(data));
+      game_context.socket.on("disappearing_text", (data) => chestsSeen.floated(data, game_context.character?.id));
       for (const [kind, count] of [["kill_credit", ledgerWatch.kill], ["game_response", ledgerWatch.response], ["game_response", telemetry.fate], ["game_log", telemetry.fate]]) {
         game_context.socket.on(kind, (data) => { try { count(data); } catch (_) {} });
       }
@@ -1675,7 +1676,7 @@ async function make_game(proc_args, reusedVisit = false) {
           totals: totalsDue ? telemetry.report() : undefined,
           bank: bankChange(ch, game_context.G),
           records: records.report(),
-          frame: { at: Date.now(), self, entities: ents, events, chests: chestsSeen.list(self.map) },
+          frame: { at: Date.now(), self, entities: ents, events, chests: chestsSeen.list(self.map), xp: chestsSeen.xp() },
         }, () => {});
       } catch (_) {}
     }, frameInterval).unref();

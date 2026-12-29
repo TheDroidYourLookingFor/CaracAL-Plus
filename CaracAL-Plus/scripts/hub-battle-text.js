@@ -16,13 +16,13 @@ function installBattleText() {
     damage: "#ff8a3d", hurt: "#ff4646", heal: "#ff5fa5", hp: "#ff5fa5", mp: "#5f93ff", mana: "#5f93ff",
     gold: "#ffd23f", "+gold": "#ffd23f", crit: "#ffcf3a", evade: "#c3ced8", reflect: "#a99cff", stun: "#ffb03a",
     freeze: "#7fd6ff", burn: "#ff9a3d", poison: "#6fdc5c", burst: "#4fd0e6", sneak: "#5fd67a", sugar: "#ff8fb4",
-    elixir: "#ff9a93", supershot: "#ff6f8c", quickpunch: "#9a8cff", mentalburst: "#7dc0ff", "1mxp": "#ffffff",
+    elixir: "#ff9a93", supershot: "#ff6f8c", quickpunch: "#9a8cff", mentalburst: "#7dc0ff", "1mxp": "#ffffff", xp: "#c79bff", loot: "#e8edf2",
   };
   const DEFAULTS = {
     size: 1, time: 1, icons: true, iconSize: 1, debuffs: true, combo: "×",
     damage: { show: true, size: 1, mark: "", color: "" }, crit: { show: true, size: 1, mark: "", color: "" }, hurt: { show: true, size: 1, mark: "", color: "" },
     heal: { show: true, size: 1, mark: "+", color: "" }, mp: { show: true, size: 1, mark: "+", color: "" }, gold: { show: true, size: 1, mark: "+", color: "" },
-    word: { show: true, size: 1, mark: "", color: "" },
+    loot: { show: true, size: 1, mark: "", color: "" }, xp: { show: true, size: 1, mark: "+", color: "" }, word: { show: true, size: 1, mark: "", color: "" },
   };
   let options = DEFAULTS;
   let enabled = false;
@@ -269,6 +269,7 @@ function installBattleText() {
   function warmIcons() {
     for (const list of [window.G && G.skills, window.G && G.conditions]) Object.values(list || {}).forEach((entry) => iconTexture(first(entry.skin)));
     iconTexture(COINS);
+    for (const { load, file } of Object.values((window.G && G.imagesets) || {})) if (load) PIXI.BaseTexture.fromImage(/^\/(?!\/|_alhub\/)/.test(file) ? "/_alhub" + file : file);
     iconTexture(potionSkin("hp", 200));
   }
 
@@ -347,6 +348,8 @@ function installBattleText() {
   /** Turns the game's text call into one of our events. */
   function read(message, target, args) {
     const text = String(message);
+    if (args && args.piKind === "loot") return { kind: "loot", text, color: PALETTE.loot, skin: args.piSkin };
+    if (args && args.piKind === "xp") return { kind: "xp", amount: Number(text), sign: "+", color: PALETTE.xp };
     const color = (args && args.color) || "";
     const number = /^([+-])\s?([\d,]+)$/.exec(text.trim());
     if (color === "crit" && /^[\d.]+x$/i.test(text.trim())) {
@@ -372,13 +375,14 @@ function installBattleText() {
   }
 
   function label(item) {
-    if (item.kind === "word") return item.text;
+    if (item.kind === "word" || item.kind === "loot") return item.text;
     const mark = item.sign === "+" || item.kind === "damage" ? styleOf(item).mark : "";
-    return mark + (/^[+-]?$/.test(mark) ? "" : " ") + Math.round(item.amount).toLocaleString("en-US") + (item.hits > 1 ? " " + options.combo + item.hits : "");
+    return mark + (/^[+-]?$/.test(mark) ? "" : " ") + Math.round(item.amount).toLocaleString("en-US") + (item.kind === "xp" ? " XP" : item.hits > 1 ? " " + options.combo + item.hits : "");
   }
   const fontSize = (item) => Math.min(48, naturalSize(item) * options.size * styleOf(item).size);
   function naturalSize(item) {
     if (item.kind === "word") return 11 * item.weight;
+    if (item.kind === "loot") return 8;
     const base = item.kind === "damage" ? 11 : item.kind === "heal" ? 10.5 : 8.5;
     const size = base * (1 + Math.min(0.35, Math.max(0, Math.log10(Math.max(1, item.amount)) - 2.5) * 0.14));
     return (item.crit ? size * 1.4 : size) * (item.mine ? 1 : 0.86);
@@ -448,7 +452,7 @@ function installBattleText() {
 
   /** Where the text comes to rest: alternate sides, then step around whatever is already there. */
   function place(item, moving) {
-    const wide = item.kind === "word" || item.kind === "gold" ? 0 : item.kind === "damage" ? (item.crit ? 9 : 17) : 11;
+    const wide = ["word", "gold", "loot", "xp"].includes(item.kind) ? 0 : item.kind === "damage" ? (item.crit ? 9 : 17) : 11;
     if (wide && !moving) side = -side;
     const start = moving ? { x: item.dx, y: item.dy } : { x: side * (wide + Math.random() * wide * 0.5), y: item.kind === "word" ? -13 : item.kind === "damage" ? -5 : -9 };
     const busy = floats.filter((other) => other !== item && Math.abs(other.x - item.x) < 140 && Math.abs(other.y - item.y) < 110);
@@ -500,7 +504,7 @@ function installBattleText() {
       remove(victim || floats[0]);
     }
     const item = { ...event, key, target, mine, x, y, hits: 1, born: now, pop: now, touched: now,
-      life: (event.crit ? 1500 : event.kind === "word" ? 1300 : 1100) * options.time };
+      life: (event.kind === "loot" ? 2200 : event.crit ? 1500 : event.kind === "word" ? 1300 : 1100) * options.time };
     draw(item);
     place(item);
     floats.push(item);

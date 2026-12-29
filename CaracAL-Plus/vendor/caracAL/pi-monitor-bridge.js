@@ -135,7 +135,7 @@
     text: {
       size: 1, time: 1, icons: true, iconSize: 1, debuffs: true,
       damage: { show: true, size: 1, color: "" }, crit: { show: true, size: 1, color: "" }, hurt: { show: true, size: 1, color: "" }, heal: { show: true, size: 1, color: "" },
-      mp: { show: true, size: 1, color: "" }, gold: { show: true, size: 1, color: "" }, word: { show: true, size: 1, color: "" },
+      mp: { show: true, size: 1, color: "" }, gold: { show: true, size: 1, color: "" }, loot: { show: true, size: 1, color: "" }, xp: { show: true, size: 1, color: "" }, word: { show: true, size: 1, color: "" },
     },
   };
   const liveUiMerge = (base, saved) => Object.fromEntries(Object.entries(base).map(([key, standard]) => {
@@ -11351,9 +11351,9 @@
     }
     msg._receivedAt = performance.now();
     opsSpectatorFrames.set(key, msg);
-    if (msg.chests || prev?.chests) {
+    if (msg.chests || prev?.chests || msg.xp) {
       const view = document.querySelector(`.clive-hub-frame.is-active[data-hub-char="${CSS.escape(key)}"]`);
-      try { view?.contentWindow?.postMessage({ type: "caracal-chests", character: key, map: msg.self.map, chests: msg.chests || [] }, new URL(view.src).origin); } catch (_) {}
+      try { view?.contentWindow?.postMessage({ type: "caracal-chests", character: key, map: msg.self.map, chests: msg.chests || [], xp: msg.xp }, new URL(view.src).origin); } catch (_) {}
     }
     if (opsSpectatorCtxRef.canvas?.isConnected && Array.isArray(msg.events) && msg.events.length && prev) {
       const entPos = new Map();
@@ -15480,7 +15480,7 @@
       const preview = operationsMake("div", "clive-ui-preview");
       const samples = [
         ["damage", "1,240", "#ff8a3d", 11, "cleave"], ["crit", "3,580", "#ffcf3a", 15.4, "supershot"], ["hurt", "620 ×3", "#ff4646", 11],
-        ["heal", "+860", "#ff5fa5", 10.5, "heal"], ["mp", "+300", "#5f93ff", 8.5, "mana"], ["gold", "+266", "#ffd23f", 8.5, "coins"], ["word", "MISS", "#c3ced8", 11],
+        ["heal", "+860", "#ff5fa5", 10.5, "heal"], ["mp", "+300", "#5f93ff", 8.5, "mana"], ["gold", "+266", "#ffd23f", 8.5, "coins"], ["loot", "Seashell", "#e8edf2", 8], ["xp", "+1,250 XP", "#c79bff", 8.5], ["word", "MISS", "#c3ced8", 11],
       ];
       const update = () => {
         preview.replaceChildren(...samples.filter(([kind]) => text[kind].show).map(([kind, value, color, size, icon]) => {
@@ -15560,7 +15560,7 @@
         row("Debuff icons under the feet", toggle(text.debuffs, (on) => { text.debuffs = on; }, "Stunned, cursed, frozen and so on, until they wear off")),
       );
       [
-        ["damage", "Damage"], ["crit", "Critical hits"], ["hurt", "Damage taken"], ["heal", "Healing"], ["mp", "Mana"], ["gold", "Gold"], ["word", "Words (Miss...)"],
+        ["damage", "Damage"], ["crit", "Critical hits"], ["hurt", "Damage taken"], ["heal", "Healing"], ["mp", "Mana"], ["gold", "Gold"], ["loot", "Items from chests"], ["xp", "XP per kill"], ["word", "Words (Miss...)"],
       ].forEach(([kind, label]) => {
         const group = operationsMake("div", "clive-ui-group");
         group.append(row(label, toggle(text[kind].show, (on) => { text[kind].show = on; }, `Show ${label.toLowerCase()}`), colorPicker(text[kind], samples.find((sample) => sample[0] === kind)[2], label), slider(text[kind], "size", 0.5, 2.5, 0.05)));
