@@ -3,13 +3,11 @@
 /**
  * Runs inside the game page (Live Hub view or playable client), so it must be self-contained:
  * pi-client-server.js injects its source. Renders an optional HD-2D / 2.5D perspective view
- * using strictly Adventure Land's own live 2D map tiles, sprites, and geometry.
+ * using strictly Adventure Land's own live 2D map tiles, spritesheets, and geometry.
  */
 function installHubView3D() {
   const DEFAULTS = { tilt: 48, yaw: 0, zoom: 1.05, walls: true, shadows: true, fog: true };
   const GROUND_SIZE = 1024;
-  const ENTITY_TEX = 128;
-  const ENTITY_CAP = 64;
   const RANGE = 620;
 
   let enabled = false;
@@ -18,6 +16,7 @@ function installHubView3D() {
   let canvas = null;
   let gl = null;
   let program = null;
+  let locs = null;
   let vbo = null;
   let raf = 0;
   let groundRT = null;
@@ -26,7 +25,8 @@ function installHubView3D() {
   let shadowTex = null;
   let wallVerts = new Float32Array(0);
   let wallKey = "";
-  const spriteCache = new Map();
+  let sourceTex = new WeakMap();
+  const ownedTex = new Set();
 
   const VS = `
     attribute vec3 aPos;
@@ -51,7 +51,7 @@ function installHubView3D() {
     varying float vDepth;
     void main() {
       vec4 c = texture2D(uTex, vUv);
-      if (c.a < 0.02) discard;
+      if (c.a < 0.04) discard;
       vec3 rgb = c.rgb * uShade;
       if (uFog > 0.5) {
         float f = clamp((vDepth - 0.84) / 0.15, 0.0, 1.0);
@@ -106,12 +106,12 @@ function installHubView3D() {
 
   function mat4LookAt(eye, target, up) {
     let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
-    let zl = Math.hypot(zx, zy, zz) || 1;
+    const zl = Math.hypot(zx, zy, zz) || 1;
     zx /= zl; zy /= zl; zz /= zl;
     let xx = up[1] * zz - up[2] * zy;
     let xy = up[2] * zx - up[0] * zz;
     let xz = up[0] * zy - up[1] * zx;
-    let xl = Math.hypot(xx, xy, xz) || 1;
+    const xl = Math.hypot(xx, xy, xz) || 1;
     xx /= xl; xy /= xl; xz /= xl;
     const yx = zy * xz - zz * xy;
     const yy = zz * xx - zx * xz;
@@ -143,6 +143,7 @@ function installHubView3D() {
     const mode = nearest ? gl.NEAREST : gl.LINEAR;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mode);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mode);
+    ownedTex.add(tex);
     return tex;
   }
 
@@ -184,6 +185,15 @@ function installHubView3D() {
     gl.attachShader(program, fs);
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { teardown(); return false; }
+    locs = {
+      aPos: gl.getAttribLocation(program, "aPos"),
+      aUv: gl.getAttribLocation(program, "aUv"),
+      uMvp: gl.getUniformLocation(program, "uMvp"),
+      uShade: gl.getUniformLocation(program, "uShade"),
+      uFog: gl.getUniformLocation(program, "uFog"),
+      uFogColor: gl.getUniformLocation(program, "uFogColor"),
+      uTex: gl.getUniformLocation(program, "uTex"),
+    };
     vbo = gl.createBuffer();
     groundTex = createTexture(true);
     shadowTex = buildShadowTexture();
@@ -197,18 +207,16 @@ function installHubView3D() {
   function teardown() {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if (window.renderer?.view) window.renderer.view.style.visibility = "";
-    for (const entry of spriteCache.values()) {
-      try { gl?.deleteTexture(entry.tex); } catch (_) {}
-      try { entry.rt?.destroy(true); } catch (_) {}
+    for (const tex of ownedTex) {
+      try { gl?.deleteTexture(tex); } catch (_) {}
     }
-    spriteCache.clear();
+    ownedTex.clear();
+    sourceTex = new WeakMap();
     try { groundRT?.destroy(true); } catch (_) {}
     groundRT = null;
-    try { if (groundTex) gl?.deleteTexture(groundTex); } catch (_) {}
-    try { if (shadowTex) gl?.deleteTexture(shadowTex); } catch (_) {}
     try { if (vbo) gl?.deleteBuffer(vbo); } catch (_) {}
     try { if (program) gl?.deleteProgram(program); } catch (_) {}
-    groundTex = shadowTex = vbo = program = null;
+    groundTex = shadowTex = vbo = program = locs = null;
     if (canvas) { canvas.remove(); canvas = null; }
     gl = null;
     groundOrigin = { map: "", x: NaN, y: NaN, water: -1, at: 0 };
@@ -229,13 +237,42 @@ function installHubView3D() {
     return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
   }
 
+  function textureForSource(base) {
+    const src = base?.source;
+    if (!src) return null;
+    const isImg = typeof HTMLImageElement !== "undefined" && src instanceof HTMLImageElement;
+    if (isImg && (!src.complete || !src.naturalWidth)) return null;
+    const w = src.naturalWidth || src.width || base.realWidth || base.width || 0;
+    const h = src.naturalHeight || src.height || base.realHeight || base.height || 0;
+    if (!(w > 0 && h > 0)) return null;
+    let entry = sourceTex.get(src);
+    const dirty = base.dirtyId || 0;
+    if (!entry) {
+      entry = { tex: createTexture(true), w, h, dirty: -1 };
+      sourceTex.set(src, entry);
+    }
+    if (entry.dirty !== dirty) {
+      try {
+        gl.bindTexture(gl.TEXTURE_2D, entry.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        entry.w = w;
+        entry.h = h;
+        entry.dirty = dirty;
+      } catch (_) {
+        return null;
+      }
+    }
+    return entry;
+  }
+
   function captureGround(camX, camY) {
     if (!window.map || !window.renderer || !window.PIXI) return false;
     const mapName = String(window.current_map || "");
     const water = Number(window.last_water_frame || 0);
     const now = performance.now();
     const moved = Math.hypot(camX - groundOrigin.x, camY - groundOrigin.y);
-    if (groundOrigin.map === mapName && moved < 28 && groundOrigin.water === water && now - groundOrigin.at < 800) return true;
+    const waterChanged = groundOrigin.water !== water && now - groundOrigin.at >= 400;
+    if (groundOrigin.map === mapName && moved < 96 && !waterChanged) return true;
 
     if (!groundRT) groundRT = PIXI.RenderTexture.create(GROUND_SIZE, GROUND_SIZE, PIXI.SCALE_MODES.NEAREST, 1);
     const hidden = [];
@@ -249,10 +286,10 @@ function installHubView3D() {
     if (window.character) hide(window.character);
     for (const c of Object.values(window.chests || {})) hide(c);
     for (const p of Object.values(window.projectiles || {})) hide(p);
-    if (window.text_layer) {
-      for (const child of window.map.children || []) {
-        if (child && (child.parentGroup === window.text_layer || child.displayGroup === window.text_layer)) hide(child);
-      }
+    for (const child of window.map.children || []) {
+      if (!child || child._destroyed) continue;
+      if (window.text_layer && (child.parentGroup === window.text_layer || child.displayGroup === window.text_layer)) hide(child);
+      else if (typeof PIXI.Graphics === "function" && child instanceof PIXI.Graphics) hide(child);
     }
 
     const oldX = window.map.x, oldY = window.map.y, oldSX = window.map.scale.x, oldSY = window.map.scale.y;
@@ -316,60 +353,66 @@ function installHubView3D() {
     wallVerts = new Float32Array(tris);
   }
 
-  function captureSprite(id, node, now) {
-    let entry = spriteCache.get(id);
-    if (entry && now - entry.at < 75) return entry;
-    if (!entry) {
-      if (spriteCache.size >= ENTITY_CAP) {
-        let oldestKey = null, oldestAt = Infinity;
-        for (const [k, v] of spriteCache) if (v.at < oldestAt) { oldestAt = v.at; oldestKey = k; }
-        if (oldestKey !== null) {
-          const old = spriteCache.get(oldestKey);
-          try { gl.deleteTexture(old.tex); } catch (_) {}
-          try { old.rt.destroy(true); } catch (_) {}
-          spriteCache.delete(oldestKey);
-        }
+  function pushEntitySprites(node, worldX, worldY, liftZ, rx, ry, ox, oy, sx, sy, depth, drawList) {
+    if (!node || node._destroyed || node.visible === false || node.renderable === false || node.alpha <= 0.02 || depth > 5) return;
+    const lx = depth === 0 ? 0 : ox + (node.x || 0) * sx;
+    const ly = depth === 0 ? 0 : oy + (node.y || 0) * sy;
+    const lsx = (depth === 0 ? 1 : sx) * (node.scale?.x ?? 1);
+    const lsy = (depth === 0 ? 1 : sy) * (node.scale?.y ?? 1);
+    const t = node.texture;
+    if (t && t.baseTexture?.source && t.frame && t.frame.width > 0 && t.frame.height > 0) {
+      const info = textureForSource(t.baseTexture);
+      if (info) {
+        const f = t.frame;
+        const ax = node.anchor?.x || 0;
+        const ay = node.anchor?.y || 0;
+        const w = f.width * lsx;
+        const h = f.height * lsy;
+        const left = lx - ax * w;
+        const right = left + w;
+        const topY = ly - ay * h;
+        const botY = topY + h;
+        const zTop = liftZ - topY;
+        const zBot = liftZ - botY;
+        const u0 = f.x / info.w, v0 = f.y / info.h;
+        const u1 = (f.x + f.width) / info.w, v1 = (f.y + f.height) / info.h;
+        const x1 = worldX + rx * left, y1 = worldY + ry * left;
+        const x2 = worldX + rx * right, y2 = worldY + ry * right;
+        let last = drawList[drawList.length - 1];
+        if (!last || last.tex !== info.tex) drawList.push(last = { tex: info.tex, verts: [] });
+        last.verts.push(
+          x1, y1, zBot, u0, v1,
+          x2, y2, zBot, u1, v1,
+          x2, y2, zTop, u1, v0,
+          x1, y1, zBot, u0, v1,
+          x2, y2, zTop, u1, v0,
+          x1, y1, zTop, u0, v0,
+        );
       }
-      entry = {
-        rt: PIXI.RenderTexture.create(ENTITY_TEX, ENTITY_TEX, PIXI.SCALE_MODES.NEAREST, 1),
-        tex: createTexture(true),
-        at: 0,
-      };
-      spriteCache.set(id, entry);
     }
-    try {
-      const ox = ENTITY_TEX / 2, oy = ENTITY_TEX - 14;
-      const sx = node.scale?.x || 1, sy = node.scale?.y || 1;
-      const matrix = new PIXI.Matrix(sx, 0, 0, sy, ox - (node.x || 0) * sx, oy - (node.y || 0) * sy);
-      window.renderer.render(node, entry.rt, true, matrix, false);
-      const extracted = window.renderer.extract.canvas(entry.rt);
-      gl.bindTexture(gl.TEXTURE_2D, entry.tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, extracted);
-      entry.at = now;
-      return entry;
-    } catch (_) {
-      return entry.at ? entry : null;
+    if (Array.isArray(node.children) && node.children.length) {
+      for (let i = 0; i < node.children.length; i++) {
+        pushEntitySprites(node.children[i], worldX, worldY, liftZ, rx, ry, lx, ly, lsx, lsy, depth + 1, drawList);
+      }
     }
   }
 
   function drawBuffer(verts, tex, shade, fog, mvp) {
     if (!verts.length) return;
     gl.useProgram(program);
-    gl.uniformMatrix4fv(gl.getUniformLocation(program, "uMvp"), false, mvp);
-    gl.uniform1f(gl.getUniformLocation(program, "uShade"), shade);
-    gl.uniform1f(gl.getUniformLocation(program, "uFog"), fog ? 1 : 0);
-    gl.uniform3f(gl.getUniformLocation(program, "uFogColor"), 0.043, 0.051, 0.071);
+    gl.uniformMatrix4fv(locs.uMvp, false, mvp);
+    gl.uniform1f(locs.uShade, shade);
+    gl.uniform1f(locs.uFog, fog ? 1 : 0);
+    gl.uniform3f(locs.uFogColor, 0.043, 0.051, 0.071);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.uniform1i(gl.getUniformLocation(program, "uTex"), 0);
+    gl.uniform1i(locs.uTex, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
-    const aPos = gl.getAttribLocation(program, "aPos");
-    const aUv = gl.getAttribLocation(program, "aUv");
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 20, 0);
-    gl.enableVertexAttribArray(aUv);
-    gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 20, 12);
+    gl.enableVertexAttribArray(locs.aPos);
+    gl.vertexAttribPointer(locs.aPos, 3, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(locs.aUv);
+    gl.vertexAttribPointer(locs.aUv, 2, gl.FLOAT, false, 20, 12);
     gl.drawArrays(gl.TRIANGLES, 0, verts.length / 5);
   }
 
@@ -425,56 +468,48 @@ function installHubView3D() {
       if (wallVerts.length) drawBuffer(wallVerts, groundTex, 0.68, options.fog, mvp);
     }
 
-    const now = performance.now();
     const items = [];
     const seen = new Set();
-    const pushEntity = (id, node, isChest) => {
+    const pushItem = (node, kind) => {
       if (!node || node._destroyed || node.visible === false || seen.has(node)) return;
       seen.add(node);
       const p = entityPos(node);
       if (!p || Math.hypot(p.x - camX, p.y - camY) > RANGE) return;
       const dx = p.x - eyeX, dy = -p.y - eyeY;
-      items.push({ id, node, x: p.x, y: -p.y, distSq: dx * dx + dy * dy, isChest });
+      items.push({ node, x: p.x, y: -p.y, distSq: dx * dx + dy * dy, kind });
     };
-    if (window.character) pushEntity("self:" + (window.character.name || "me"), window.character, false);
-    for (const [id, ent] of Object.entries(window.entities || {})) pushEntity("e:" + id, ent, false);
-    for (const [id, chest] of Object.entries(window.chests || {})) pushEntity("c:" + id, chest, true);
+    if (window.character) pushItem(window.character, "entity");
+    for (const ent of Object.values(window.entities || {})) pushItem(ent, "entity");
+    for (const chest of Object.values(window.chests || {})) pushItem(chest, "chest");
+    for (const projItem of Object.values(window.projectiles || {})) pushItem(projItem, "proj");
     items.sort((a, b) => b.distSq - a.distSq);
 
     const rx = Math.cos(yawRad), ry = Math.sin(yawRad);
     gl.depthMask(false);
     if (options.shadows && shadowTex) {
+      const shadowVerts = [];
       for (const item of items) {
-        const sr = item.isChest ? 10 : 14;
-        const sv = new Float32Array([
+        if (item.kind === "proj") continue;
+        const sr = item.kind === "chest" ? 10 : 14;
+        shadowVerts.push(
           item.x - sr, item.y - sr * 0.7, 0.4, 0, 0,
           item.x + sr, item.y - sr * 0.7, 0.4, 1, 0,
           item.x + sr, item.y + sr * 0.7, 0.4, 1, 1,
           item.x - sr, item.y - sr * 0.7, 0.4, 0, 0,
           item.x + sr, item.y + sr * 0.7, 0.4, 1, 1,
           item.x - sr, item.y + sr * 0.7, 0.4, 0, 1,
-        ]);
-        drawBuffer(sv, shadowTex, 1.0, false, mvp);
+        );
       }
+      if (shadowVerts.length) drawBuffer(new Float32Array(shadowVerts), shadowTex, 1.0, false, mvp);
     }
 
-    const halfW = ENTITY_TEX / 2;
-    const footLift = -14;
-    const topZ = ENTITY_TEX - 14;
+    const drawList = [];
     for (const item of items) {
-      const sprite = captureSprite(item.id, item.node, now);
-      if (!sprite) continue;
-      const x1 = item.x - rx * halfW, y1 = item.y - ry * halfW;
-      const x2 = item.x + rx * halfW, y2 = item.y + ry * halfW;
-      const bv = new Float32Array([
-        x1, y1, footLift, 0, 1,
-        x2, y2, footLift, 1, 1,
-        x2, y2, topZ, 1, 0,
-        x1, y1, footLift, 0, 1,
-        x2, y2, topZ, 1, 0,
-        x1, y1, topZ, 0, 0,
-      ]);
-      drawBuffer(bv, sprite.tex, 1.0, options.fog, mvp);
+      const liftZ = item.kind === "proj" ? 14 : 0;
+      pushEntitySprites(item.node, item.x, item.y, liftZ, rx, ry, 0, 0, 1, 1, 0, drawList);
+    }
+    for (const batch of drawList) {
+      drawBuffer(new Float32Array(batch.verts), batch.tex, 1.0, options.fog, mvp);
     }
     gl.depthMask(true);
   }
