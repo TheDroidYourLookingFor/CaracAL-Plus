@@ -396,8 +396,8 @@ function merchantBankableStacks(forCourierSpace) {
 }
 
 /** Puts away what belongs in the bank when he is on his way in to fetch something anyway. */
-async function merchantBankFirst() {
-    if (!bankItemStorageBlocked() && hasBankableItems(false) || character.gold > merchantCarryGold()) await doBank(false);
+async function merchantBankFirst(scrollList) {
+    if (!bankItemStorageBlocked() && hasBankableItems(false) || character.gold > merchantCarryGold()) await doBank(false, scrollList);
 }
 
 function hasBankableItems(forCourierSpace) { return merchantBankableStacks(forCourierSpace) > 0; }
@@ -426,7 +426,7 @@ function needsBank() {
     return merchantBankTripWorth(stacks);
 }
 
-async function doBank(forCourierSpace) {
+async function doBank(forCourierSpace, scrollList) {
     var operationOwner = merchantOperationOwner();
     merchantOperationCheckpoint(operationOwner);
     queueReturnDeliveries();
@@ -472,6 +472,7 @@ async function doBank(forCourierSpace) {
 
         var item = character.items[i];
         if (!item || !storable[i]) continue;
+        if (scrollList && (scrollList[item.name] > 0 || merchantListKind(item))) continue;
         var definition = item && G.items && G.items[item.name];
         var type = String(definition && definition.type || "").toLowerCase();
         if (type === "uscroll" || type === "cscroll") {
@@ -507,7 +508,7 @@ async function doBank(forCourierSpace) {
     if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
     mrt.lastBankCheck = now();
     mrt.bankWaitingSince = 0;
-    mrt.bankTidyAfter = !forced && canStore && !stored ? now() + 10 * 60 * 1000 : 0;
+    mrt.bankTidyAfter = !scrollList && !forced && canStore && !stored ? now() + 10 * 60 * 1000 : 0;
     if (bankFull) game_log("Bank item storage paused.", "orange");
     else if (failedStores) game_log("Banking completed with " + failedStores + " item storage error(s).", "orange");
     else game_log("Banking complete.", "green");

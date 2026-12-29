@@ -236,13 +236,13 @@ function scrollShoppingList(upgradeJobs, compoundJobs) {
  * He is about to go into the bank for scrolls: pieces that the results in the bag will need come out, and what belongs there goes in.
  * The elixirs for a courier trip stay in the bag.
  */
-async function merchantUnloadOnTheWay() {
+async function merchantUnloadOnTheWay(scrollList) {
     var owner = merchantOperationOwner();
     await merchantOperationAwait(merchantRefreshBank("production", owner), owner);
     await merchantTakeBankCrafts(owner, "compound");
     var held = mrt.courierSuppliesHeld;
     mrt.courierSuppliesHeld = true;
-    try { await merchantBankFirst(); mrt.unloadedAt = now(); } finally { mrt.courierSuppliesHeld = held; }
+    try { await merchantBankFirst(scrollList); mrt.unloadedAt = now(); } finally { mrt.courierSuppliesHeld = held; }
 }
 
 async function buyScrollBatch(scrollList) {
@@ -256,7 +256,7 @@ async function buyScrollBatch(scrollList) {
     }
     if (Object.keys(bankNeeds).length && MERCHANT_CONFIG.bank.enabled) {
         try {
-            await merchantUnloadOnTheWay();
+            await merchantUnloadOnTheWay(scrollList);
             await merchantFetchBankItems(bankNeeds, "production");
             merchantCheckpoint();
             if (!character.bank) return false;
