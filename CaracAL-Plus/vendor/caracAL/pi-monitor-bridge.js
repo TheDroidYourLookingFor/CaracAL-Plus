@@ -12305,7 +12305,7 @@
       return { ...source, gold, goods, each: (gold + goods) / turns, vendor: ledgerWorth(source.from) * source.spent / turns };
     });
     if (!sources.length) return void body.append(operationsMake("div", "clive-lg-card clive-pcard-ping", ledger ? "No exchanges recorded in this range. Every turn-in is noted here with what it gave, from the moment this window got the tab." : "Reading the ledger..."));
-    const sum = (field) => sources.reduce((total, source) => total + source[field], 0), best = sources.slice().sort((a, b) => b.each - a.each)[0], cards = operationsMake("div", "clive-lg-kpis"), grid = operationsMake("div", "clive-lg-pair clive-lg-wide");
+    const sum = (field) => sources.reduce((total, source) => total + source[field], 0), best = sources.slice().sort((a, b) => b.each - a.each)[0], cards = operationsMake("div", "clive-lg-kpis"), entries = [];
     cards.append(ledgerCard("Turn-ins", operationsFormatInteger(sum("turns")), "", ledger.exchangesFrom ? `Recorded since ${new Date(ledger.exchangesFrom).toLocaleDateString([], { month: "short", day: "numeric" })}` : ""), ledgerCard("Gold", `+${operationsFormatCompact(sum("gold"))}`, "in", ""),
       ledgerCard("Items", `+${operationsFormatCompact(sum("goods"))}`, "in", "At vendor prices"), ledgerCard("Best turn-in", ledgerItem(best.from), "gold", `${operationsFormatCompact(best.each)} each`));
     for (const source of sources) {
@@ -12316,7 +12316,8 @@
       worth.append(operationsMake("b", "in", operationsFormatCompact(source.each)), ` · ${operationsFormatCompact(source.gold / Math.max(1, source.turns))} gold, ${operationsFormatCompact(source.goods / Math.max(1, source.turns))} in items`);
       if (source.vendor) worth.append(" · a vendor pays ", operationsMake("b", source.vendor > source.each ? "out" : "", operationsFormatCompact(source.vendor)));
       card.append(head, worth);
-      source.prizes.slice(0, open ? undefined : 8).forEach((prize) => {
+      const shown = source.prizes.slice(0, open ? undefined : 8);
+      shown.forEach((prize) => {
         const row = operationsMake("div", "clive-lg-prize"), art = operationsMake("span", "clive-lg-icon"), track = operationsMake("span", "clive-lg-track"), fill = operationsMake("i", "in"), name = operationsMake("span", "clive-lg-name", ledgerItem(prize.got));
         if (window.G?.items?.[prize.got]) operationsRenderCatalogIcon(art, prize.got);
         else art.textContent = prize.got === "gold" ? "🪙" : "";
@@ -12332,9 +12333,9 @@
         more.addEventListener("click", () => { if (!ledgerUi.items.delete(key)) ledgerUi.items.add(key); operationsRequestLiveRender(); });
         card.append(more);
       }
-      grid.append(card);
+      entries.push({ node: card, weight: 88 + shown.length * 26 + (source.prizes.length > 8 ? 28 : 0) });
     }
-    body.append(cards, grid);
+    body.append(cards, ledgerMasonry(entries));
   }
 
   /** Who earned what of the bosses, and what the deaths cost. */
