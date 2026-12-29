@@ -14,6 +14,7 @@ const LISTING_HISTORY_LIMIT = 50;
 const LISTING_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const LISTING_LIMIT = 4000;
 const MAX_TREND_DELTAS = 32;
+const OBSERVED = Symbol("feed observation");
 
 const number = (value) => (value === null || value === undefined || value === "" ? NaN : Number(value));
 
@@ -80,8 +81,9 @@ function record_trends(trends, stands, now, delta = null) {
       const nextListing = { ...base, seller: stand.name, ownerId: stand.name, slot: listing.slot, rid: listing.rid || "",
         firstSeenAt: (old && old.firstSeenAt) || seen, lastSeenAt: seen, lastPrice: listing.price, seenCount: ((old && old.seenCount) || 0) + 1,
         priceHistory: priceChanged ? [...history, { at: seen, price: listing.price }].slice(-LISTING_HISTORY_LIMIT) : history };
+      if (delta) nextListing[OBSERVED] = now;
       trends.listings[listing_key] = nextListing;
-      if (delta && priceChanged) {
+      if (delta && (priceChanged || old.source !== source || old.map !== base.map)) {
         delta.listings[listing_key] = nextListing;
         delta.changed = true;
       }
@@ -102,8 +104,9 @@ function record_trends(trends, stands, now, delta = null) {
       highestPrice: nextHigh,
       firstSeenAt: old.firstSeenAt || seen, lastSeenAt: seen, lastSampleAt: history[history.length - 1].at,
       samples: (old.samples || 0) + 1, history };
+    if (delta) nextItem[OBSERVED] = now;
     trends.items[key] = nextItem;
-    if (delta && itemChanged) {
+    if (delta && (itemChanged || old.source !== base.source || old.map !== base.map)) {
       delta.items[key] = nextItem;
       delta.changed = true;
     }
@@ -299,6 +302,23 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
     }
     return { base: rev, revision: trendsRevision, items, listings, removedListings: Array.from(removed) };
   }
+  /** Only changed sightings since the last read, including reports whose game timestamp predates that read. */
+  function freshness(since, patch) {
+    if (!(since > 0 && since < state.updatedAt)) return undefined;
+    const result = {};
+    for (const table of ["items", "listings"]) {
+      for (const key in trends[table]) {
+        const row = trends[table][key];
+        if (!(row[OBSERVED] > since)) continue;
+        if (patch?.[table]?.[key]) {
+          patch[table][key] = row;
+          continue;
+        }
+        (result[table] ||= []).push([key, row.lastSeenAt, table === "items" ? row.samples : row.seenCount]);
+      }
+    }
+    return result;
+  }
   return {
     refresh, save,
     async check_cart(jobs, waiting) {
@@ -311,9 +331,9 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
       if (!state) return null;
       const meta = { live: true, source: "realm", updatedAt: state.updatedAt, observedAt: state.observedAt, standsRevision, trendsRevision, visibleStandCount: state.visibleStandCount };
       if (with_trends) {
-        if ((rev && rev === trendsRevision) || (!rev && Number(since) === state.updatedAt)) return { ...meta, unchanged: true };
+        if ((rev && rev === trendsRevision) || (!rev && Number(since) === state.updatedAt)) return { ...meta, unchanged: true, freshness: freshness(Number(since)) };
         const patch = rev ? trendsDeltaSince(rev) : null;
-        if (patch) return { ...meta, playerStands: [], trendsDelta: patch };
+        if (patch) return { ...meta, playerStands: [], trendsDelta: patch, freshness: freshness(Number(since), patch) };
         return { ...state, playerStands: [], trends };
       }
       if ((rev && rev === standsRevision) || (!rev && Number(since) === state.updatedAt)) return { ...meta, unchanged: true };

@@ -78,12 +78,13 @@ async function fundedCraft(kind, indexes, scrollIndex, offeringIndex, intent) {
         }))
         return { deferred: true };
     if (kind === "upgrade" && typeof luckySlotPlace === "function") {
+        var originalSlots = intent.slots;
         var moved = await luckySlotPlace(indexes[0]);
         indexes = indexes.map(moved);
         scrollIndex = moved(scrollIndex);
         offeringIndex = offeringIndex == null ? offeringIndex : moved(offeringIndex);
         intent = captureCraftIntent(kind, indexes, scrollIndex, offeringIndex);
-        if (!intent) return { deferred: true };
+        if (!intent || intent.slots.some(function (slot, i) { return slot.identity !== originalSlots[i].identity; })) return { deferred: true };
     }
     var scroll = character.items[scrollIndex];
     var offering = offeringIndex === undefined || offeringIndex === null ? null : character.items[offeringIndex];
@@ -438,7 +439,8 @@ function craftMaterialStock(name) {
 
 /** True for a piece with a title such as Shiny or Lucky. Items found in the cave and old ones carry a mark as well, but are nothing special. */
 function craftTitled(item, kind) {
-    return !!item && !!item.p && item.p !== "legacy" && (item.p !== "cavefound" || kind === "upgrade");
+    return !!item && (!!item.p && item.p !== "legacy" && (item.p !== "cavefound" || kind === "upgrade") ||
+        Array.isArray(item.ps) && item.ps.some(function (p) { return p && p !== "legacy" && (p !== "cavefound" || kind === "upgrade"); }));
 }
 
 /** The lowest chance for a titled piece: that of its rule, but at least the one set for titled items. */
@@ -524,9 +526,12 @@ async function craftStackPrimlings(index, scrollIndex, offeringIndex, minChance,
     }
     merchantActivity("production", "Putting " + count + " primling" + (count === 1 ? "" : "s") + " on " + item.name + " +" + level + " first: " +
         (preview.chance * 100).toFixed(1) + "% is under " + Math.round(minChance * 100) + "%.", "info");
+    var fingerprint = craftPropertyKey(item);
     for (var done = 0; done < count; done++) {
         merchantCheckpoint();
-        if (safeCraftState.pending || craftLedger.pending || itemLevel(character.items[index]) !== level) return preview;
+        var live = character.items[index];
+        if (safeCraftState.pending || craftLedger.pending || !live || live.l || live.b || craftPropertyKey(live) !== fingerprint ||
+            reservedForReturn(live) || (done === 0 && preview.intent && !craftIntentValid(preview.intent))) return null;
         var slot = findItem(CRAFT_PRIMLING, undefined, true);
         if (slot === -1) return preview;
         await merchantAwait("Primling", upgrade(index, null, slot));
@@ -541,8 +546,8 @@ async function craftStackPrimlings(index, scrollIndex, offeringIndex, minChance,
 /** Safety settings of the Upgrade & Compound window, and rules waiting for an offering that is neither in the bag nor known to be in the bank. */
 function craftRuleBlocked(kind, items, rule) {
     var first = items[0];
-    if (kind === "upgrade" && first.p && (!craftTitled(first, kind) ||
-        (first.p === "cavefound" && !(rule.minChance >= craftTitledChance(rule))))) return true;
+    if (items.some(function (item) { return item.p === "legacy" || Array.isArray(item.ps) && item.ps.indexOf("legacy") !== -1; })) return true;
+    if (craftTitled(first, kind) && !(rule.minChance >= craftTitledChance(rule))) return true;
     if (item_grade(first) > 2) return true;
     var scroll = productionScrollFor(kind, items, rule);
     if (craftIsRareScroll(scroll) && !craftRareAllowed(kind)) return true;
@@ -717,12 +722,29 @@ function activeCraftDeferral() {
     return null;
 }
 
-function eligibleCraftIndices(kind, name, level, offering, minChance, rule) {
+function eligibleCraftIndices(kind, name, level, offering, minChance, rule, job) {
     var indices = findItems(name, level);
+    if (job) {
+        if (!job.fingerprint) return [];
+        var preferred = kind === "upgrade" ? [job.index] : job.indexes;
+        indices = indices.filter(function (index) {
+            var item = character.items[index];
+            return item && !item.l && !item.b && !reservedForReturn(item) &&
+                craftPropertyKey(item) === job.fingerprint && merchantProductionPolicyActive(item, kind);
+        }).sort(function (a, b) { return Number(preferred.includes(b)) - Number(preferred.includes(a)); });
+    }
     var groups = kind === "compound" ? matchingCraftGroups(indices) : indices.map(function (index) { return [index]; });
     while (groups.length) {
         var group = groups.shift();
         var items = group.map(function (i) { return character.items[i]; });
+        if (job) {
+            var source = merchantProductionRule(name, kind);
+            if (!source || source !== (rule.source || rule)) continue;
+            var current = craftRuleFor(kind, items, source);
+            if (current.offering !== offering || (current.minChance === undefined ? 1 : current.minChance) > minChance ||
+                productionScrollFor(kind, items, current) !== productionScrollFor(kind, items, rule) ||
+                !merchantProductionJobAllowed(kind, items, current, false)) continue;
+        }
         var scrollName = rule ? productionScrollFor(kind, items, rule) : null;
         if (!craftRejection(kind, items, offering, minChance, scrollName)) return group;
     }

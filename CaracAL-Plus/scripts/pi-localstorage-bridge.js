@@ -29,6 +29,70 @@
   let pendingRemove = new Set();
   let syncInFlight = false;
   let inFlightPayload = null;
+  const JOURNAL = "CaracAL.pendingWrite.v1";
+  const MAX_JOURNAL = 32768;
+  let session = null, writer = "", sequence = 0, hidden = false, epoch = 0;
+  let saved = null;
+  try {
+    session = window.sessionStorage;
+    const raw = session?.getItem(JOURNAL);
+    if (raw && raw.length <= MAX_JOURNAL) {
+      const data = JSON.parse(raw);
+      if (typeof data?.write?.id === "string" && data.write.id.length <= 64 && Number.isSafeInteger(data.write.seq) &&
+          data.write.seq > 0 && data.set && typeof data.set === "object" && Array.isArray(data.remove)) saved = data;
+    }
+  } catch {}
+  let opening = Boolean(session);
+
+  function permitted(key) {
+    return typeof key === "string" && key.length <= 512 && !PROTECTED_SYNC_KEY.test(key) &&
+      !/(?:auth|password|secret|token|session|api[_-]?key|credential|request|order|command|^__proto__$)/i.test(key);
+  }
+
+  function forgetSaved() {
+    saved = null;
+    try { session?.removeItem(JOURNAL); } catch {}
+  }
+
+  function saveFinal(payload) {
+    if (!session || !payload.write) return false;
+    const set = Object.fromEntries(Object.entries(payload.set).filter(([key]) => permitted(key)));
+    const remove = payload.remove.filter(permitted);
+    if (!Object.keys(set).length && !remove.length) {
+      forgetSaved();
+      return true;
+    }
+    const next = { write: payload.write, set, remove };
+    const raw = JSON.stringify(next);
+    try {
+      if (raw.length <= MAX_JOURNAL) {
+        session.setItem(JOURNAL, raw);
+        saved = next;
+        return true;
+      }
+    } catch {}
+    forgetSaved();
+    return false;
+  }
+
+  function restoreWriter(payload) {
+    if (!opening) return;
+    opening = false;
+    writer = payload.writer || "";
+    sequence = payload.ack || 0;
+    if (!saved) return;
+    if (saved.write.id !== writer || saved.write.seq <= sequence) {
+      forgetSaved();
+      return;
+    }
+    sequence = saved.write.seq - (pendingSet.size || pendingRemove.size ? 0 : 1);
+    for (const [key, value] of Object.entries(saved.set)) {
+      if (permitted(key) && !pendingSet.has(key) && !pendingRemove.has(key)) queueSet(key, value);
+    }
+    for (const key of saved.remove) {
+      if (permitted(key) && !pendingSet.has(key) && !pendingRemove.has(key)) queueRemove(key);
+    }
+  }
 
   function isLocalStorage(target) {
     try {
@@ -154,25 +218,41 @@
     if (payload.revision) revision = String(payload.revision);
   }
 
-  async function flushPending(keepalive = false) {
-    if (!piSharedStorageEnabled || syncInFlight || !initialized || (!pendingSet.size && !pendingRemove.size)) return;
+  async function flushPending() {
+    if (hidden || opening || !piSharedStorageEnabled || syncInFlight || !initialized || (!pendingSet.size && !pendingRemove.size)) return;
+    const started = epoch;
     const set = Object.fromEntries(pendingSet.entries());
     const remove = Array.from(pendingRemove);
     pendingSet = new Map();
     pendingRemove = new Set();
     inFlightPayload = { set, remove };
+    if (writer) inFlightPayload.write = { id: writer, seq: ++sequence };
     syncInFlight = true;
     try {
       const response = await fetch(SYNC_ENDPOINT, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ set, remove }),
+        body: JSON.stringify(inFlightPayload),
         cache: "no-store",
-        keepalive,
       });
+      if (started !== epoch) return;
+      const payload = await response.json();
+      if (started !== epoch) return;
+      if (response.status === 409 && payload.resetWriter) {
+        forgetSaved();
+        writer = "";
+        revision = "";
+        opening = true;
+        pendingSet.clear();
+        pendingRemove.clear();
+        return;
+      }
       if (!response.ok) throw new Error("HTTP " + response.status);
-      adoptPayload(await response.json(), true);
+      if (writer && !(payload.ack >= sequence)) throw new Error("Missing storage acknowledgement");
+      if (saved) forgetSaved();
+      adoptPayload(payload, true);
     } catch (error) {
+      if (started !== epoch) return;
       for (const [key, value] of Object.entries(set)) {
         if (!pendingSet.has(key) && !pendingRemove.has(key)) queueSet(key, value);
       }
@@ -181,14 +261,16 @@
       }
       console.debug("Server storage sync unavailable", error);
     } finally {
-      syncInFlight = false;
-      inFlightPayload = null;
-      if (pendingSet.size || pendingRemove.size) scheduleFlush();
+      if (started === epoch) {
+        syncInFlight = false;
+        inFlightPayload = null;
+        if (pendingSet.size || pendingRemove.size) scheduleFlush();
+      }
     }
   }
 
   function sendPendingBeacon() {
-    if (!piSharedStorageEnabled || !initialized || !navigator.sendBeacon) return false;
+    if (!piSharedStorageEnabled || !initialized || opening) return;
     const set = { ...(inFlightPayload && inFlightPayload.set), ...Object.fromEntries(pendingSet.entries()) };
     const remove = new Set([
       ...((inFlightPayload && inFlightPayload.remove) || []),
@@ -196,20 +278,24 @@
     ]);
     for (const key of pendingRemove) delete set[key];
     for (const key of Object.keys(set)) remove.delete(key);
-    if (!Object.keys(set).length && !remove.size) return true;
-    const body = JSON.stringify({
-      set,
-      remove: Array.from(remove),
-    });
-    const accepted = navigator.sendBeacon(
-      SYNC_ENDPOINT,
-      new Blob([body], { type: "application/json" }),
-    );
-    if (accepted) {
-      pendingSet = new Map();
-      pendingRemove = new Set();
+    if (!Object.keys(set).length && !remove.size) return clearBrowserMirror();
+    const final = { set, remove: Array.from(remove) };
+    if (writer) final.write = { id: writer, seq: ++sequence };
+    const recorded = saveFinal(final);
+    const body = JSON.stringify(final);
+    let sent = false;
+    try { sent = navigator.sendBeacon?.(SYNC_ENDPOINT, new Blob([body], { type: "application/json" })); } catch {}
+    if (!sent) {
+      void fetch(SYNC_ENDPOINT, { method: "PUT", body, keepalive: true, headers: { "content-type": "application/json" } }).catch(() => {});
     }
-    return accepted;
+    if (recorded) {
+      clearBrowserMirror();
+      pendingSet.clear();
+      pendingRemove.clear();
+    } else {
+      pendingSet = new Map(Object.entries(set));
+      pendingRemove = remove;
+    }
   }
 
   function clearBrowserMirror() {
@@ -271,11 +357,20 @@
   }
 
   async function initializeFromServer() {
-    if (!initialized) {
+    if (!initialized || opening) {
+      const started = epoch;
       try {
-        const response = await fetch(STATE_ENDPOINT, { cache: "no-store" });
+        const suffix = opening ? "?writer=" + encodeURIComponent(saved?.write.id || "1") +
+          (revision && !saved ? "&revision=" + encodeURIComponent(revision) : "") : "";
+        const response = await fetch(STATE_ENDPOINT + suffix, { cache: "no-store" });
         if (!response.ok) throw new Error("HTTP " + response.status);
         const payload = await response.json();
+        if (started !== epoch) return;
+        restoreWriter(payload);
+        if (initialized) {
+          adoptPayload(payload, true);
+          return flushPending();
+        }
         const local = localSnapshot();
         const entries = payload.entries && typeof payload.entries === "object" ? payload.entries : {};
         const missing = {};
@@ -283,7 +378,7 @@
         for (const [key, value] of local) {
           if (!Object.prototype.hasOwnProperty.call(entries, key)) missing[key] = value;
         }
-        adoptPayload(payload);
+        adoptPayload(payload, true);
         initialized = true;
         for (const [key, value] of Object.entries(missing)) queueSet(key, value);
       } catch (error) {
@@ -294,12 +389,17 @@
   }
 
   async function pollServer() {
+    const started = epoch;
     try {
+      if (hidden) return;
+      if (opening) return await initializeFromServer();
       const known = encodeURIComponent(revision);
       const suffix = revision ? "?revision=" + known + (Date.now() - fullReadAt < FULL_READ_MS ? "&since=" + known : "") : "";
       const response = await fetch(STATE_ENDPOINT + suffix, { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
-      adoptPayload(await response.json());
+      const payload = await response.json();
+      if (started !== epoch || opening) return;
+      adoptPayload(payload);
       initialized = true;
     } catch (error) {
       console.debug("Server storage poll unavailable", error);
@@ -356,9 +456,18 @@
     else observedEntries.set(event.key, event.newValue);
   });
   window.addEventListener("pagehide", () => {
+    if (hidden) return;
     reconcileDirectChanges();
-    const committed = sendPendingBeacon();
-    if (committed) clearBrowserMirror();
-    void flushPending(true);
+    hidden = true;
+    epoch++;
+    sendPendingBeacon();
+    syncInFlight = false;
+    inFlightPayload = null;
+  });
+  window.addEventListener("pageshow", () => {
+    if (!hidden) return;
+    hidden = false;
+    opening = Boolean(session);
+    void initializeFromServer();
   });
 })();

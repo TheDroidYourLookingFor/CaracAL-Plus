@@ -35,13 +35,8 @@ function craftItemIdentity(item) {
     return JSON.stringify(ordered);
 }
 
-var _craftPropertyKeyCache = typeof WeakMap !== "undefined" ? new WeakMap() : null;
 function craftPropertyKey(item) {
     if (!item) return "null";
-    if (_craftPropertyKeyCache) {
-        var cached = _craftPropertyKeyCache.get(item);
-        if (cached !== undefined) return cached;
-    }
     var properties = {};
     Object.keys(item).sort().forEach(function (key) {
 
@@ -51,7 +46,6 @@ function craftPropertyKey(item) {
     var result = JSON.stringify(Object.keys(properties).sort().reduce(function (out, key) {
         out[key] = properties[key]; return out;
     }, {}));
-    if (_craftPropertyKeyCache) _craftPropertyKeyCache.set(item, result);
     return result;
 }
 

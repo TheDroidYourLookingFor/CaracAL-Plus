@@ -11,8 +11,10 @@ module.exports = function createSpectatorFeed() {
   const compact = new WeakMap();
   const { Z_SYNC_FLUSH } = require("node:zlib").constants;
   let sequence = 0;
+  let lastFullAt = 0;
   function publish(character, frame) {
     const live = { ...frame, character, sequence: ++sequence };
+    if (!live.stopped && Array.isArray(frame?.entities)) lastFullAt = Number(frame.at) || Date.now();
     if (!live.stopped && !live.entities) live.entities = frames.get(character)?.entities || [];
     if (live.stopped) gears.delete(character);
     if (live.stopped) frames.delete(character);
@@ -178,7 +180,12 @@ module.exports = function createSpectatorFeed() {
     for (const [name, frame] of frames) send(name, () => encode(frame));
   }
   function stats() {
-    return { viewers: clients.size, pendingViewers: pendingViewers.size };
+    return {
+      viewers: clients.size,
+      pendingViewers: pendingViewers.size,
+      lastFullAt: lastFullAt || null,
+      lastFullAgeMs: lastFullAt ? Math.max(0, Date.now() - lastFullAt) : null,
+    };
   }
   return { frames, publish, wear, subscribe, subscribeSlim, stats };
 };

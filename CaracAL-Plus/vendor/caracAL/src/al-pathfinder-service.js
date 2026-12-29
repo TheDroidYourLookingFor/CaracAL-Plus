@@ -240,7 +240,7 @@ function refreshWalls(pf, G) {
  * point from which the step can be taken. The distance is measured like on the server, for a door from its size placed at its spawn.
  * On generated maps the server asks for the door itself in reach and in sight, so nothing is cut off there.
  */
-function stopAtDoorReach(plot, from, G) {
+function stopAtDoorReach(plot, from, G, allowedPlaces) {
   const result = [];
   let start = from;
   let walk = [];
@@ -249,7 +249,7 @@ function stopAtDoorReach(plot, from, G) {
     const npc = step.npc && transporterOf(G, start.map, step.map, step.s || 0);
     const places = !step.transport || step.leave || start.map.startsWith("zone_") || G.maps[start.map]?.generated
       ? []
-      : step.npc ? (npc ? [npc] : []) : exitPlaces(G, start.map, step.map, step.s || 0);
+      : step.npc ? (npc ? [npc] : []) : allowedPlaces || exitPlaces(G, start.map, step.map, step.s || 0);
     const reached = (x, y) => places.some(place => gapTo(place, x, y) <= 0);
     let at = start;
     if (places.length && reached(at.x, at.y)) walk = [];
@@ -675,20 +675,33 @@ function planDoorEdges(from, to, edges, options, G) {
       cur = { map: edge.toMap, x: spawn[0], y: spawn[1] };
       continue;
     }
+    if (LOCKED_MAPS.includes(edge.toMap) && G.maps[edge.toMap]?.mount && !options?.unlocked?.[edge.toMap]) return null;
     const places = exitPlaces(G, cur.map, edge.toMap, edge.spawn || 0).filter(p => !p.lock || p.lock === "ulocked" || (p.lock === "protected" && !(options?.protectedBlocked && cur.map === from.map)));
     const destSpawn = G.maps[edge.toMap]?.spawns?.[edge.spawn || 0];
     if (!places.length || !destSpawn) return null;
-    let bestWalk = null;
+    const step = { map: edge.toMap, x: destSpawn[0], y: destSpawn[1], transport: true, s: edge.spawn || 0 };
+    let bestWalk = null, bestSeconds = Infinity;
+    if (places.some(place => gapTo(place, cur.x, cur.y) <= 0)) {
+      route.push(step);
+      cur = step;
+      continue;
+    }
     const onlyCur = Object.keys(G.maps).filter(m => m !== cur.map);
     for (const place of places) {
-      const walk = computeRoute(cur, { map: cur.map, x: place.x, y: place.y }, { ...legBase, routeMaps: undefined, avoidMaps: onlyCur, useTown: false, getWithin: 20, canStep: i === 0 ? options.canStep : undefined }, G);
-      if (walk && (!bestWalk || walk.length < bestWalk.length)) bestWalk = walk;
+      const walk = computeRoute(cur, { map: cur.map, x: place.x, y: place.y }, { ...legBase, routeMaps: [cur.map], avoidMaps: onlyCur, useTown: false, getWithin: 20, canStep: i === 0 ? options?.canStep : undefined }, G);
+      if (!walk?.length) continue;
+      const leg = stopAtDoorReach(walk.concat(step), cur, G, places);
+      const end = leg.at(-2) || cur;
+      if (!places.some(p => gapTo(p, end.x, end.y) <= 0)) continue;
+      const seconds = routeSeconds(leg, cur, options?.speed > 0 ? options.speed : 50, options, G);
+      if (seconds < bestSeconds || (seconds === bestSeconds && leg.length < bestWalk.length)) {
+        bestWalk = leg;
+        bestSeconds = seconds;
+      }
     }
-    if (!bestWalk && !places.some(place => gapTo(place, cur.x, cur.y) <= 0)) return null;
-    if (bestWalk) route.push(...bestWalk);
-    const step = { map: edge.toMap, x: destSpawn[0], y: destSpawn[1], transport: true, s: edge.spawn || 0 };
-    route.push(step);
-    cur = { map: edge.toMap, x: destSpawn[0], y: destSpawn[1] };
+    if (!bestWalk) return null;
+    route.push(...bestWalk);
+    cur = step;
   }
   if (cur.map !== to.map) return null;
   if (Math.hypot(cur.x - Number(to.x), cur.y - Number(to.y)) > (Number(options?.getWithin) || 0)) {
@@ -696,7 +709,7 @@ function planDoorEdges(from, to, edges, options, G) {
     if (!tail) return null;
     route.push(...tail);
   }
-  return route.length ? stopAtDoorReach(route, { map: String(from.map), x: Number(from.x), y: Number(from.y) }, G) : null;
+  return route.length ? route : null;
 }
 
 /** WASM 0.8.0 may stop after a clear walk when Town is disabled. Probe only door pairs whose lower bound can improve it. */
@@ -757,14 +770,33 @@ function teamPlot(from, to, options, G, speed, direct, report) {
     members.push({ from: peer, speed: peer.speed, options: settings, plot, index });
   }
   const choices = new Map();
-  function candidate(plot, maps) {
-    const exits = plot.filter(step => step.transport);
-    const i = plot.findIndex(step => step.transport);
-    const step = plot[i], previous = plot[i - 1];
-    const door = [step?.s || 0, previous?.x, previous?.y];
-    const spawns = exits.map(e => e.s || 0).join(",");
-    const key = maps.join(">") + ":" + spawns;
-    if (!choices.has(key) || !Number.isFinite(choices.get(key).door[1])) choices.set(key, { maps, door, spawns });
+  function physicalExits(plot, origin, settings) {
+    const legs = [];
+    let prev = origin;
+    for (const step of plot) {
+      if (step.transport) {
+        const spawn = step.s || 0;
+        let identity = step.leave ? "leave" : step.npc ? "npc" : "door";
+        if (!step.leave && !step.npc && G.maps?.[prev.map]?.doors?.length && !G.maps[prev.map].generated) {
+          const places = exitPlaces(G, prev.map, step.map, spawn);
+          if (places.length) {
+            const at = places.findIndex(p => gapTo(p, prev.x, prev.y) <= 0 &&
+              !(p.lock === "protected" && settings.protectedBlocked && prev.map === origin.map));
+            if (at < 0) return null;
+            identity += at;
+          }
+        }
+        legs.push({ id: step.map + ":" + spawn + ":" + identity, door: [spawn, prev.x, prev.y] });
+      }
+      prev = step;
+    }
+    return legs;
+  }
+  function candidate(plot, maps, origin, settings) {
+    const legs = physicalExits(plot, origin, settings);
+    if (!legs) return null;
+    const key = legs.map(leg => leg.id).join(">");
+    if (!choices.has(key)) choices.set(key, { maps, legs });
     return key;
   }
   for (const member of members) {
@@ -773,7 +805,7 @@ function teamPlot(from, to, options, G, speed, direct, report) {
       if (report) { report.group = false; report.regroup = true; report.reason = "no common exit"; }
       return direct;
     }
-    member.key = candidate(member.plot, maps);
+    member.key = candidate(member.plot, maps, member.from, member.options);
   }
   if (choices.size > 1) {
     const center = { ...from, x: 0, y: 0 };
@@ -784,19 +816,32 @@ function teamPlot(from, to, options, G, speed, direct, report) {
     const probe = computeRoute(center, to, { ...options, canStep: undefined, useTown: members.every(m => m.options.useTown) }, G);
     if (probe) {
       const maps = [from.map, ...probe.filter(s => s.transport).map(s => s.map)];
-      if (validCorridor(maps, from, to, G)) candidate(probe, maps);
+      if (validCorridor(maps, from, to, G)) candidate(probe, maps, center, options);
     }
   }
-  if (choices.size < 2 && !report) return direct;
+  if (choices.size === 1 && !report && members.every(member => member.key)) return direct;
   let best = direct, last = Infinity, total = Infinity;
-  for (const [key, { maps, door }] of choices) {
+  for (const [key, { maps, legs }] of choices) {
     let lead, slowest = 0, sum = 0, slowIndex = -1;
     for (const member of members) {
       const settings = member.key === key ? null : corridorSettings(member.options, maps, G);
       let plot = !settings ? member.plot : fastestIndependentPlot(member.from, to, settings, G, member.speed) ||
         viaShortcut(member.from, to, settings, G, member.speed);
-      if (plot && settings && (plot.find(step => step.transport)?.s || 0) !== door[0]) {
-        plot = matchExit(plot, door, member.from, to, settings, G);
+      if (plot && settings) {
+        let actual = physicalExits(plot, member.from, settings);
+        for (let i = 0; i < legs.length; i++) {
+          if (!actual || actual.length !== legs.length) { plot = null; break; }
+          if (actual[i].id === legs[i].id) continue;
+          let cut = 0, crossed = 0;
+          while (crossed < i && cut < plot.length) if (plot[cut++].transport) crossed++;
+          const origin = cut ? plot[cut - 1] : member.from;
+          const suffix = cut ? { ...settings, routeMaps: maps.slice(i), canStep: undefined } : settings;
+          const rest = matchExit(plot.slice(cut), legs[i].door, origin, to, suffix, G, true);
+          if (!rest) { plot = null; break; }
+          plot = plot.slice(0, cut).concat(rest);
+          actual = physicalExits(plot, member.from, settings);
+          if (actual?.[i]?.id !== legs[i].id || actual.length !== legs.length) { plot = null; break; }
+        }
       }
       if (!plot) { slowest = Infinity; break; }
       const seconds = routeSeconds(plot, member.from, member.speed, member.options, G);
@@ -829,9 +874,9 @@ function teamPlot(from, to, options, G, speed, direct, report) {
 }
 
 /** Reach the shared exit through a collision-checked approach without inventing transport actions. */
-function matchExit(plot, door, from, to, settings, G) {
+function matchExit(plot, door, from, to, settings, G, force = false) {
   const exit = plot?.find(step => step.transport);
-  if (!exit || (exit.s || 0) === door[0]) return plot;
+  if (!exit || (!force && (exit.s || 0) === door[0])) return plot;
   let [, x, y] = door;
   if (!Number.isFinite(x) || !Number.isFinite(y)) {
     const map = G.maps[from.map];
@@ -841,8 +886,8 @@ function matchExit(plot, door, from, to, settings, G) {
     [x, y] = pos;
   }
   const approach = { map: from.map, x, y };
-  const walk = computeRoute(from, approach, { ...settings, routeMaps: [from.map], getWithin: 0 }, G);
-  if (!walk?.length) return null;
+  const walk = from.x === x && from.y === y ? [] : computeRoute(from, approach, { ...settings, routeMaps: [from.map], getWithin: 0 }, G);
+  if (!walk || (walk.length && Math.hypot(walk.at(-1).x - x, walk.at(-1).y - y) > 1)) return null;
   const rest = computeRoute(approach, to, { ...settings, canStep: undefined, useTown: false }, G);
   const shared = rest?.find(step => step.transport);
   return shared && (shared.s || 0) === door[0] ? walk.concat(rest) : null;
@@ -895,9 +940,11 @@ function couldBeat(from, to, options, G, speed, seconds) {
 function betterCorridor(from, to, options, G, speed, best) {
   if (from.map === to.map || options?.routeMaps || from.map.startsWith("zone_") || to.map.startsWith("zone_") || LEAVE_MAPS.includes(from.map) ||
       (from.in && from.in !== from.map) || (to.in && to.in !== to.map) || !best.some(step => step.transport)) return best;
-  const grid = value => Math.round(value / 48), avoided = options?.avoidMaps || [], unlocked = options?.unlocked || {};
-  const key = [from.map, grid(from.x), grid(from.y), to.map, grid(to.x), grid(to.y), Math.round(speed / 8), !!options?.useTown, options?.targets > 5, dampenedSeconds(options) > 0, !!options?.canLeave,
-    !!unlocked.bank_b, !!unlocked.bank_u, Math.round(Number(options?.getWithin || 0) / 20), avoided.length < 9 ? avoided.join() : avoided.length].join("|");
+  const avoided = options?.avoidMaps, unlocked = options?.unlocked;
+  const key = JSON.stringify([from.map, from.x, from.y, to.map, to.x, to.y, speed, options?.useTown,
+    options?.targets > 5, String(dampenedSeconds(options)), !!options?.canLeave, !!options?.protectedBlocked,
+    !!options?.noTransporter, townSeconds(options), doorSeconds(options), npcSeconds(options),
+    !!unlocked?.bank_b, !!unlocked?.bank_u, Number(options?.getWithin || 0), avoided?.length ? [...new Set(avoided)].sort() : null]);
   const old = world.choices.get(key);
   let seconds = routeSeconds(best, from, speed, options, G);
   const attempt = maps => {

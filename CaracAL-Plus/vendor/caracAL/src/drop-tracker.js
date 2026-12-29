@@ -15,31 +15,43 @@ const positive = (value, fallback) => (typeof value === "number" && Number.isFin
 
 /** Creates an empty drop-tracker state object. */
 function emptyState() {
-  return { version: 1, startedAt: null, updatedAt: null, totalChests: 0, totalItems: 0, mobs: {} };
+  return { version: 2, startedAt: null, updatedAt: null, totalChests: 0, totalItems: 0, uncertain: 0, resetAt: null, resets: {}, mobs: {} };
 }
 
 /** Validates and normalizes a loaded drop-tracker JSON record from disk. */
 function normalizeState(raw) {
-  if (!isObject(raw) || raw.version !== 1 || !isObject(raw.mobs)) return null;
+  if (!isObject(raw) || ![1, 2].includes(raw.version) || !isObject(raw.mobs)) return null;
   const state = emptyState();
+  state.uncertain = count(raw.uncertain);
+  if (Number.isFinite(raw.resetAt)) state.resetAt = raw.resetAt;
+  for (const [id, at] of Object.entries(isObject(raw.resets) ? raw.resets : {})) {
+    if (NAME.test(id) && Number.isFinite(at)) state.resets[id] = at;
+  }
+  let mobCount = 0;
   state.startedAt = Number.isFinite(raw.startedAt) ? raw.startedAt : null;
   state.updatedAt = Number.isFinite(raw.updatedAt) ? raw.updatedAt : null;
   for (const [mtype, entry] of Object.entries(raw.mobs)) {
-    if (!NAME.test(mtype) || !isObject(entry) || Object.keys(state.mobs).length >= MAX_MOBS) continue;
+    if (mobCount >= MAX_MOBS) break;
+    if (!NAME.test(mtype) || !isObject(entry)) continue;
     const chests = count(entry.chests);
     if (!chests) continue;
     const luckSum = positive(entry.luckSum, chests);
     const items = {};
-    let mobItems = 0;
+    const legacy = raw.version === 1 ? chests : Math.min(chests, count(entry.legacy));
+    let mobItems = 0, itemCount = 0;
     for (const [itemName, stats] of Object.entries(isObject(entry.items) ? entry.items : {})) {
-      if (!NAME.test(itemName) || !isObject(stats) || Object.keys(items).length >= MAX_ITEMS_PER_MOB) continue;
+      if (itemCount >= MAX_ITEMS_PER_MOB) break;
+      if (!NAME.test(itemName) || !isObject(stats)) continue;
       const drops = count(stats.drops);
       const qty = Math.max(drops, count(stats.qty));
       if (!drops) continue;
-      items[itemName] = { drops, qty };
+      items[itemName] = { drops, qty, hits: Math.min(drops, chests - legacy, count(stats.hits)), legacyDrops: raw.version === 1 ? drops : Math.min(drops, count(stats.legacyDrops)) };
+      itemCount++;
       mobItems += qty;
     }
+    mobCount++;
     state.mobs[mtype] = {
+      legacy,
       chests,
       totalItems: mobItems,
       luckSum,
@@ -58,8 +70,13 @@ function normalizeState(raw) {
  * Persists compact per-monster chest and item counters to a single JSON file on disk.
  */
 module.exports = function dropTracker({ file = null, clock = Date.now, warn = console.warn } = {}) {
-  const loaded = file ? readSaved(file, (value) => normalizeState(value) !== null, clock) : null;
-  let state = (loaded && normalizeState(loaded)) || emptyState();
+  let state;
+  if (file) readSaved(file, value => Boolean(state = normalizeState(value)), clock);
+  state ||= emptyState();
+  const generation = require("node:crypto").randomUUID();
+  let revision = 0;
+  let mobCount = Object.keys(state.mobs).length;
+  const sizes = new WeakMap();
   const seen = new Map();
   let dirty = false;
 
@@ -72,7 +89,7 @@ module.exports = function dropTracker({ file = null, clock = Date.now, warn = co
   }
 
   /** Recomputes global totals from the per-mob records after a partial reset. */
-  function recount() {
+  function recount(state) {
     let chests = 0, items = 0, earliest = null;
     for (const mob of Object.values(state.mobs)) {
       chests += mob.chests;
@@ -92,24 +109,55 @@ module.exports = function dropTracker({ file = null, clock = Date.now, warn = co
     pruneSeen(now);
     let added = 0;
     for (const event of list) {
-      if (!isObject(event) || typeof event.id !== "string" || !event.id || !NAME.test(event.mtype)) continue;
+      if (!isObject(event) || typeof event.id !== "string" || !event.id) continue;
+      const type = event.uncertain === true ? null : event.mtype;
+      if (type !== null && (typeof type !== "string" || !NAME.test(type))) continue;
+      const at = Number.isFinite(event.at) ? event.at : now;
+      if (at <= (state.resetAt ?? -Infinity) || at <= (state.resets[type] ?? -Infinity)) continue;
       const luckm = Math.min(100, Math.max(0.01, positive(event.luckm, 1)));
       const passive = Boolean(event.passive);
       const prior = seen.get(event.id);
-      if (prior) {
-        if (prior.passive && !passive && Object.hasOwn(state.mobs, prior.mtype)) {
-          const mob = state.mobs[prior.mtype];
-          mob.luckSum = Math.max(0.01, mob.luckSum - prior.luckm + luckm);
-          prior.luckm = luckm;
-          prior.passive = false;
-          dirty = true;
+      if (prior && (!type || (prior.mtype && (!prior.passive || passive)))) continue;
+      if (type && !Object.hasOwn(state.mobs, type) && mobCount >= MAX_MOBS) continue;
+      if (prior?.mtype) {
+        const old = state.mobs[prior.mtype];
+        if (!old) continue;
+        old.chests--;
+        old.luckSum -= prior.luckm;
+        state.totalChests--;
+        for (const [name, line] of prior.lines) {
+          const entry = old.items[name];
+          entry.hits--;
+          entry.qty -= line.qty;
+          old.totalItems -= line.qty;
+          state.totalItems -= line.qty;
+          entry.drops -= line.drops;
+          if (!entry.drops) {
+            sizes.set(old, sizes.get(old) - 1);
+            delete old.items[name];
+          }
         }
+        if (!old.chests) {
+          delete state.mobs[prior.mtype];
+          mobCount--;
+          recount(state);
+        }
+      } else if (prior) state.uncertain--;
+      const lines = passive ? new Map() : null;
+      seen.set(event.id, { at: prior?.at ?? now, mtype: type, luckm, passive, lines });
+      dirty = true;
+      revision++;
+      if (!prior) added++;
+      if (!type) {
+        state.uncertain++;
+        state.updatedAt = Math.max(at, state.updatedAt || 0);
         continue;
       }
-      seen.set(event.id, { at: now, mtype: event.mtype, luckm, passive });
-      if (!Object.hasOwn(state.mobs, event.mtype) && Object.keys(state.mobs).length >= MAX_MOBS) continue;
-      const at = Number.isFinite(event.at) ? event.at : now;
-      const mob = state.mobs[event.mtype] ??= { chests: 0, totalItems: 0, luckSum: 0, firstAt: at, lastAt: at, items: {} };
+      if (!Object.hasOwn(state.mobs, type)) {
+        mobCount++;
+        state.mobs[type] = { chests: 0, legacy: 0, totalItems: 0, luckSum: 0, firstAt: at, lastAt: at, items: {} };
+      }
+      const mob = state.mobs[type];
       mob.chests += 1;
       mob.luckSum += luckm;
       mob.firstAt = mob.firstAt === null ? at : Math.min(mob.firstAt, at);
@@ -117,47 +165,70 @@ module.exports = function dropTracker({ file = null, clock = Date.now, warn = co
       state.totalChests += 1;
       state.startedAt = state.startedAt === null ? at : Math.min(state.startedAt, at);
       state.updatedAt = state.updatedAt === null ? at : Math.max(state.updatedAt, at);
+      let size = sizes.get(mob) ?? Object.keys(mob.items).length;
+      const distinct = new Set();
       for (const item of Array.isArray(event.items) ? event.items : []) {
-        if (!isObject(item) || !NAME.test(item.name)) continue;
+        if (!isObject(item) || typeof item.name !== "string" || !NAME.test(item.name)) continue;
         const qty = count(item.q) || 1;
-        if (!Object.hasOwn(mob.items, item.name) && Object.keys(mob.items).length >= MAX_ITEMS_PER_MOB) continue;
-        const entry = mob.items[item.name] ??= { drops: 0, qty: 0 };
+        if (!Object.hasOwn(mob.items, item.name)) {
+          if (size >= MAX_ITEMS_PER_MOB) continue;
+          mob.items[item.name] = { drops: 0, qty: 0, hits: 0, legacyDrops: 0 };
+          size++;
+        }
+        const entry = mob.items[item.name];
+        if (!distinct.has(item.name)) entry.hits++;
+        distinct.add(item.name);
+        if (lines) {
+          const line = lines.get(item.name) || { qty: 0, drops: 0 };
+          line.qty += qty;
+          line.drops++;
+          lines.set(item.name, line);
+        }
         entry.drops += 1;
         entry.qty += qty;
         mob.totalItems += qty;
         state.totalItems += qty;
       }
-      added += 1;
-      dirty = true;
+      sizes.set(mob, size);
     }
     if (seen.size > SEEN_LIMIT) pruneSeen(now);
     return added;
   }
 
-  /** Clears observed drop stats for one monster type, or for all monsters when no type is given. */
-  function reset(mtype) {
-    if (typeof mtype === "string" && mtype.trim()) {
-      const key = mtype.trim();
-      if (!Object.hasOwn(state.mobs, key)) return false;
-      delete state.mobs[key];
-      for (const [id, entry] of seen) if (entry.mtype === key) seen.delete(id);
-      recount();
-      state.updatedAt = clock();
-      dirty = true;
-      return true;
+  /** The synchronous file replacement commits before the new counters become visible. */
+  function reset(scope) {
+    if (!isObject(scope) || Object.keys(scope).length !== 1) return false;
+    const type = scope.mtype;
+    const now = clock();
+    let next;
+    if (scope.all === true) {
+      next = emptyState();
+      next.resetAt = now;
+    } else {
+      if (typeof type !== "string" || !Object.hasOwn(state.mobs, type)) return false;
+      next = { ...state, mobs: { ...state.mobs }, resets: { ...state.resets, [type]: now } };
+      delete next.mobs[type];
+      recount(next);
     }
-    state = emptyState();
-    state.updatedAt = clock();
-    seen.clear();
-    dirty = true;
+    next.updatedAt = now;
+    if (file && !write(next)) return null;
+    state = next;
+    mobCount = Object.keys(state.mobs).length;
+    revision++;
+    dirty = false;
+    if (scope.all) seen.clear();
+    else for (const [id, entry] of seen) if (entry.mtype === type) seen.delete(id);
     return true;
   }
 
   /** Returns a JSON-ready snapshot of all tracked monsters and their observed drop rates. */
-  function summary() {
+  function summary(since) {
+    const token = generation + ":" + revision;
+    if (since === token) return { unchanged: true, revision: token };
     const mobs = {};
     for (const [mtype, mob] of Object.entries(state.mobs)) {
       mobs[mtype] = {
+        legacy: mob.legacy,
         chests: mob.chests,
         totalItems: mob.totalItems,
         avgLuck: mob.chests ? Math.round((mob.luckSum / mob.chests) * 1000) / 1000 : 1,
@@ -168,6 +239,8 @@ module.exports = function dropTracker({ file = null, clock = Date.now, warn = co
     }
     return {
       version: state.version,
+      revision: token,
+      uncertain: state.uncertain,
       startedAt: state.startedAt,
       updatedAt: state.updatedAt,
       totalChests: state.totalChests,
@@ -179,10 +252,13 @@ module.exports = function dropTracker({ file = null, clock = Date.now, warn = co
   /** Atomically writes pending drop-tracker updates to disk. */
   function save() {
     if (!dirty || !file) return false;
+    return write(state);
+  }
+  function write(value) {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const tmp = file + ".tmp";
-      fs.writeFileSync(tmp, JSON.stringify(state));
+      fs.writeFileSync(tmp, JSON.stringify(value));
       fs.renameSync(tmp, file);
       dirty = false;
       return true;
@@ -192,5 +268,10 @@ module.exports = function dropTracker({ file = null, clock = Date.now, warn = co
     }
   }
 
-  return { learn, reset, summary, save };
+  /** Returns O(1) chest and attribution counts without serializing mob tables. */
+  function counts() {
+    return { totalChests: state.totalChests, uncertain: state.uncertain, mobs: mobCount };
+  }
+
+  return { learn, reset, summary, counts, save };
 };

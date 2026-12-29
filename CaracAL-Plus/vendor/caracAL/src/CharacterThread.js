@@ -1672,11 +1672,22 @@ async function make_game(proc_args, reusedVisit = false) {
           telemetryAt = Date.now();
           bossShare = ledgerWatch.standing();
         }
+        let craftHold;
+        if (totalsDue && typeof game_context.activeCraftDeferral === "function") {
+          try {
+            const held = game_context.activeCraftDeferral();
+            craftHold = held && typeof held === "object"
+              ? { kind: String(held.kind || "").slice(0, 24), name: String(held.name || "").slice(0, 64),
+                level: Number.isFinite(held.level) ? held.level : null, reason: String(held.reason || "").slice(0, 120) }
+              : null;
+          } catch (_) { craftHold = null; }
+        }
         process.send({
           type: "pi_spectator_frame",
           latency: sample,
           gear: gearChange(ch, game_context.G),
           totals: totalsDue ? telemetry.report() : undefined,
+          craftHold,
           bank: bankChange(ch, game_context.G),
           records: records.report(),
           frame: { at: Date.now(), self, entities: ents, events, chests: chestsSeen.list(self.map), xp: chestsSeen.xp() },

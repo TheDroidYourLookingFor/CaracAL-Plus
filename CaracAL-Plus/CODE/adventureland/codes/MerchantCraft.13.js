@@ -317,7 +317,7 @@ function findCourierCompoundGroups(ignoreFunding) {
             if (craftRuleBlocked("compound", ingredients, plan)) continue;
             if (!ignoreFunding && !craftFundingPlan([scrollName, plan.offering])) continue;
             if (craftRejection("compound", ingredients, plan.offering, minChance, scrollName)) continue;
-            result.push({ name: group.name, level: group.level, indexes: indices, rule: plan });
+            result.push({ name: group.name, level: group.level, indexes: indices, rule: plan, fingerprint: k });
         }
     }
     result.sort(function (a, b) {
@@ -342,7 +342,7 @@ function findCourierUpgradeItems() {
         var minChance = rule.minChance === undefined ? 1 : rule.minChance;
         if (!craftFundingPlan([scrollName, rule.offering])) continue;
         if (craftRejection("upgrade", [it], rule.offering, minChance, scrollName)) continue;
-        items.push({ index: i, name: it.name, level: itemLevel(it), rule: rule });
+        items.push({ index: i, name: it.name, level: itemLevel(it), rule: rule, fingerprint: craftPropertyKey(it) });
     }
     return items;
 }
@@ -373,7 +373,7 @@ async function processCourierCompounds() {
             setMerchantStep("Compounding collected " + group.name + " +" + group.level);
 
             var minChance = group.rule.minChance === undefined ? 1 : group.rule.minChance;
-            var selection = merchantCraftSelection("compound", group.name, group.level, group.rule.offering, minChance, group.rule);
+            var selection = merchantCraftSelection("compound", group.name, group.level, group.rule.offering, minChance, group.rule, group);
             if (!selection) continue;
             var idxs = selection.indexes;
 
@@ -450,7 +450,7 @@ async function processCourierUpgrades() {
             var picked = eligible[e];
 
             var minChance = picked.rule.minChance === undefined ? 1 : picked.rule.minChance;
-            var selection = merchantCraftSelection("upgrade", picked.name, picked.level, picked.rule.offering, minChance, picked.rule);
+            var selection = merchantCraftSelection("upgrade", picked.name, picked.level, picked.rule.offering, minChance, picked.rule, picked);
             if (!selection) continue;
             var indices = selection.indexes;
             var itemIdx = indices[0];
@@ -468,7 +468,7 @@ async function processCourierUpgrades() {
             var stacked = await craftStackPrimlings(itemIdx, scrollIdx, offerIdx, minChance, preview);
             if (stacked !== preview) {
                 preview = stacked;
-                selection = merchantCraftSelection("upgrade", picked.name, picked.level, picked.rule.offering, minChance, picked.rule);
+                selection = merchantCraftSelection("upgrade", picked.name, picked.level, picked.rule.offering, minChance, picked.rule, picked);
                 if (!selection || selection.indexes[0] !== itemIdx) continue;
             }
             if (!preview || !Number.isFinite(preview.chance) || preview.chance < minChance) {
@@ -622,8 +622,8 @@ function merchantCraftSelectionHold(kind, name, level, reason, details) {
 
 function merchantCraftSelectionClear() { mrt.craftSelectionHold = null; }
 
-function merchantCraftSelection(kind, name, level, offering, minChance, rule) {
-    var indexes = eligibleCraftIndices(kind, name, level, offering, minChance, rule);
+function merchantCraftSelection(kind, name, level, offering, minChance, rule, job) {
+    var indexes = eligibleCraftIndices(kind, name, level, offering, minChance, rule, job);
     var expected = kind === "compound" ? 3 : 1;
     if (indexes.length < expected) {
         merchantCraftSelectionHold(kind, name, level, "required_materials_unavailable", {

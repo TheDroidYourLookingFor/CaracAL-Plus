@@ -60,10 +60,11 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     const at = now(), id = String(data.id);
     for (const [key, entry] of dropped) if (at - entry.at > WINDOW_MS || dropped.size >= CHEST_LIMIT) dropped.delete(key); else break;
     recentKills = recentKills.filter((entry) => at - entry.at <= PAIR_MS);
-    const hint = monsterHint(data);
+    if (dropped.has(id)) return;
+    const hint = validName(data.mtype) ? data.mtype : monsterHint(data);
     let mtype = null;
     let match = hint ? recentKills.findIndex((entry) => entry.mtype === hint) : -1;
-    if (match < 0 && recentKills.length && at - recentKills[0].at <= 500) match = 0;
+    if (!hint && recentKills.length === 1 && at - recentKills[0].at <= 500) match = 0;
     if (match >= 0) mtype = recentKills.splice(match, 1)[0].mtype;
     const passive = game.character?.ctype === "merchant" && at - lastHitAt > 15000;
     dropped.set(id, { at, mtype, hint, luckm: effectiveLuck(game.character), passive });
@@ -99,7 +100,7 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     if (!validName(mtype)) return;
     pendingDrops = pendingDrops.filter((key) => dropped.has(key) && at - dropped.get(key).at <= PAIR_MS);
     let match = pendingDrops.findIndex((key) => dropped.get(key)?.hint === mtype);
-    if (match < 0 && pendingDrops.length) match = 0;
+    if (match < 0 && pendingDrops.length === 1 && !dropped.get(pendingDrops[0]).hint) match = 0;
     if (match >= 0) {
       const id = pendingDrops.splice(match, 1)[0];
       dropped.get(id).mtype = mtype;
@@ -119,8 +120,12 @@ module.exports = function telemetryCapture(game, now = Date.now) {
       const info = dropped.get(id);
       if (info && (amount(data.gold) > 0 || data.items?.length > 0 || data.opener !== undefined || typeof data.gold === "number")) {
         dropped.delete(id);
-        const mtype = info.mtype || info.hint;
-        if (validName(mtype)) {
+        const mtype = info.mtype;
+        if (!validName(mtype)) {
+          const key = [game.server_region || "", game.server_identifier || "", id].join(":").slice(0, 200);
+          chestDrops.push({ id: key, at, uncertain: true });
+          if (chestDrops.length > 400) chestDrops.splice(0, chestDrops.length - 400);
+        } else {
           const items = [];
           for (const item of Array.isArray(data.items) ? data.items : []) {
             const count = item?.q === undefined ? 1 : item.q;

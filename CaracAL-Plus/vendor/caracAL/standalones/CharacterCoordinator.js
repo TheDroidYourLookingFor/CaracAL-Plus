@@ -127,6 +127,11 @@ let pi_monitor_stats_store = null;
 let pi_monitor_stats_write = Promise.resolve();
 let pi_monitor_stats_collector = null;
 let drop_tracker = null;
+let craft_records = null;
+const craft_holds = new Map();
+const GPS_BUILD = (() => {
+  try { return require("alpathfinder/package.json").version || null; } catch (_) { return null; }
+})();
 const { timerSnapshot } = require("../src/boss-timers");
 const { createBossRadar } = require("../src/boss-radar");
 const { createWolfSchedule, wolfRules, changeRules, EVENTS: WOLF_EVENTS } = require("../src/wolf-schedule");
@@ -2142,12 +2147,21 @@ function install_monitor_wrapper(
   });
   wrapper.use(express.json({ limit: "4mb" }));
   const read_storage = create_storage_reader(entries => pi_auth.filter_public_storage_entries(entries));
+  const browser_writes = new Map();
   wrapper.get("/pi-storage/state", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const local_storage = get_local_storage && get_local_storage();
     if (!local_storage) return res.status(503).json({ ok: false, error: "Storage is not ready" });
     const storage_mode = get_storage_mode ? get_storage_mode() : SHARED_STORAGE_MODE;
-    return res.json(read_storage(local_storage, storage_mode, get_account_info?.(), pi_auth.authenticated(req), req.query));
+    const authenticated = pi_auth.authenticated(req);
+    const state = read_storage(local_storage, storage_mode, get_account_info?.(), authenticated, req.query);
+    if (!authenticated || !req.query.writer || !is_pi_shared_storage(storage_mode)) return res.json(state);
+    const writer = browser_writes.has(req.query.writer) ? req.query.writer : crypto.randomUUID();
+    const ack = browser_writes.get(writer) || 0;
+    browser_writes.delete(writer);
+    if (browser_writes.size >= 128) browser_writes.delete(browser_writes.keys().next().value);
+    browser_writes.set(writer, ack);
+    return res.json({ ...state, writer, ack });
   });
   wrapper.post("/pi-storage/clear-all", async (req, res) => {
     const controls = get_monitor_controls && get_monitor_controls();
@@ -2166,6 +2180,7 @@ function install_monitor_wrapper(
     try {
       const stopped = await controls.stop_all();
       const cleared_count = clear_local_storage_entries(local_storage);
+      browser_writes.clear();
       if (typeof broadcast_local_storage === "function") {
         broadcast_local_storage({
           type: "stor",
@@ -2213,14 +2228,14 @@ function install_monitor_wrapper(
   wrapper.get("/pi-monitor/drops", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     if (!drop_tracker) return res.json({ ok: true, version: 1, startedAt: null, updatedAt: null, totalChests: 0, totalItems: 0, mobs: {} });
-    res.json({ ok: true, ...drop_tracker.summary() });
+    res.json({ ok: true, ...drop_tracker.summary(req.query.since) });
   });
   wrapper.post("/pi-monitor/drops/reset", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     if (!drop_tracker) return res.status(503).json({ ok: false, error: "Drop tracker not ready." });
-    const mtype = typeof req.body?.mtype === "string" ? req.body.mtype.trim() : "";
-    drop_tracker.reset(mtype || undefined);
-    drop_tracker.save();
+    const result = drop_tracker.reset(req.body);
+    if (result === false) return res.status(400).json({ ok: false, error: "Choose a tracked monster or explicitly reset all." });
+    if (!result) return res.status(500).json({ ok: false, error: "Could not save reset. Counts are unchanged." });
     res.json({ ok: true, ...drop_tracker.summary() });
   });
   wrapper.get("/pi-monitor/stats", async (req, res) => {
@@ -2342,6 +2357,15 @@ function install_monitor_wrapper(
       });
     }
     const body = req.body && typeof req.body === "object" ? req.body : {};
+    const write = body.write;
+    if (write) {
+      if (!pi_auth.authenticated(req) || !browser_writes.has(write.id) ||
+          !Number.isSafeInteger(write.seq) || write.seq <= 0 || body.clear) {
+        return res.status(409).json({ ok: false, resetWriter: true });
+      }
+      const ack = browser_writes.get(write.id);
+      if (ack >= write.seq) return res.json({ ok: true, changed: false, ack });
+    }
     const expected = body.expected || {};
     const cartKeys = Object.keys(body.set || {}).filter(key => key.endsWith(".MerchantStand.cart"));
     if (cartKeys.some(key => !Object.hasOwn(expected, key)) ||
@@ -2371,6 +2395,7 @@ function install_monitor_wrapper(
       }
     }
     if (body.clear === true && typeof local_storage.entries === "function") {
+      browser_writes.clear();
       const removed_keys = Array.from(local_storage.entries(), ([key]) => key)
         .filter((key) => !PROTECTED_SYNC_KEY.test(key));
       removed_keys.forEach((key) => local_storage.delete(key));
@@ -2425,8 +2450,13 @@ function install_monitor_wrapper(
         data: accepted_remove,
       });
     }
+    if (write) {
+      browser_writes.delete(write.id);
+      browser_writes.set(write.id, write.seq);
+    }
     return res.json({
       ok: true,
+      ...(write && { ack: write.seq }),
       ...local_storage_snapshot(local_storage, storage_mode),
       changed: true,
     });
@@ -2742,7 +2772,23 @@ function read_trio_map_details(map_id) {
   }));
   wrapper.get("/pi-monitor/resources", (req, res) => {
     const storage = get_local_storage && get_local_storage();
-    return res.json({ ...resource_snapshot(), storage: { file: storage?.stats || null, views: read_storage.counts() } });
+    const hold = craft_holds.values().next().value || null;
+    const craft = {
+      pendingReason: hold ? [hold.kind, hold.name, hold.level != null ? "+" + hold.level : "", hold.reason].filter(Boolean).join(" ") : null,
+      lastSuccess: craft_records ? craft_records.summary([...craft_holds.keys(), ...spectatorFeed.frames.keys()]) : { upgrade: null, compound: null },
+    };
+    const spectator = spectatorFeed.stats();
+    const drops = drop_tracker ? drop_tracker.counts() : { totalChests: 0, uncertain: 0, mobs: 0 };
+    return res.json({
+      ...resource_snapshot(),
+      health: {
+        gpsBuild: GPS_BUILD,
+        spectator: { viewers: spectator.viewers, waiting: spectator.pendingViewers, lastFullAt: spectator.lastFullAt, lastFullAgeMs: spectator.lastFullAgeMs },
+        craft,
+        drops,
+      },
+      storage: { file: storage?.stats || null, views: read_storage.counts() },
+    });
   });
   wrapper.post("/pi-control/team-roles", async (req, res) => {
     const controls = get_monitor_controls && get_monitor_controls();
@@ -2928,7 +2974,7 @@ function read_trio_map_details(map_id) {
     try { localStorage.flush(); } catch (error) { console.error("Could not save the live state", error); }
   };
   const farm_records = require("../src/farm-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value), share: (key, value) => { localStorage.set(key, value); broadcast_local_storage({ type: "stor", op: "set", ident: "ls", storage_mode, data: { [key]: value } }); }, append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
-  const craft_records = require("../src/craft-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value) });
+  craft_records = require("../src/craft-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value) });
   drop_tracker = require("../src/drop-tracker")({ file: PI_MONITOR_DROPS_PATH });
   setInterval(() => { craft_records.save(); drop_tracker.save(); }, 30000).unref();
   process.on("exit", () => {
@@ -3254,6 +3300,7 @@ function read_trio_map_details(map_id) {
       }
       if (is_current_process) {
         bossReports.delete(char_name);
+        craft_holds.delete(char_name);
         if (!char_block.enabled || char_block.paused) latencyReports.delete(char_name);
         else disconnectLatency(latencyReports, char_name);
         spectatorFeed.publish(char_name, { stopped: true });
@@ -3342,6 +3389,10 @@ function read_trio_map_details(map_id) {
               if (m.totals) {
                 farm_records.learn(char_name, m.totals);
                 if (m.totals.chestDrops?.length) drop_tracker.learn(m.totals.chestDrops);
+              }
+              if (m.craftHold !== undefined) {
+                if (m.craftHold && typeof m.craftHold === "object" && m.craftHold.reason) craft_holds.set(char_name, m.craftHold);
+                else craft_holds.delete(char_name);
               }
               if (m.bank) farm_records.bank(char_name, m.bank);
               if (m.records) farm_records.character(char_name, m.records);

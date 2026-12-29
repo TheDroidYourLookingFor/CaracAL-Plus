@@ -157,6 +157,9 @@ function merchantBankMaterials(bank) {
  * turn into counts for the next level, so that everything for a whole row of levels comes along in one visit.
  */
 function merchantBankCraftSets(bank) {
+    var time = now();
+    for (var held in merchantHeldMaterials) if (merchantHeldMaterials[held] <= time) delete merchantHeldMaterials[held];
+    for (var key in merchantBankCraftTried) if (merchantBankCraftTried[key].until <= time) delete merchantBankCraftTried[key];
     if (!MERCHANT_CONFIG.bank.enabled || !productionGoalsMet() || safeCraftState.pending || craftLedger.pending) return [];
     var groups = {};
     merchantBankMaterials(bank).forEach(function (entry) { (groups[entry.key] = groups[entry.key] || { bank: [], bag: [] }).bank.push(entry.item); });
@@ -168,7 +171,7 @@ function merchantBankCraftSets(bank) {
     var coming = {}, first = function (group) { return group.bank[0] || group.bag[0]; }, level = function (key) { return itemLevel(first(groups[key])); };
     return Object.keys(groups).sort(function (a, b) { return level(a) - level(b); }).map(function (key) {
         var group = groups[key], kind = merchantListKind(first(group)), made = coming[key] || [], all = group.bag.concat(made, group.bank), tried = merchantBankCraftTried[key];
-        if (tried && tried.total === all.length && now() - tried.at < 30 * 60 * 1000) return null;
+        if (tried && tried.total === all.length && tried.until > time && tried.rule === merchantProductionRule(first(group).name, kind)) return null;
         if (kind === "compound" ? all.length < 3 : !group.bank.length) return null;
         var items = kind === "compound" ? all.slice(0, 3) : [group.bank[0]], rule = craftRuleFor(kind, items, merchantProductionRule(items[0].name, kind));
         if (!merchantProductionJobAllowed(kind, items, rule, false)) return null;
@@ -223,7 +226,7 @@ async function merchantTakeBankCrafts(owner, kind) {
         var take = set.kind === "upgrade" ? Math.min(set.take, 12, free() - 6) : set.take;
         while (set.kind === "compound" && take > 0 && free() - take < 4) take -= 3;
         if (take <= 0) continue;
-        merchantBankCraftTried[set.key] = { at: now(), total: set.total };
+        var attempt = { until: now() + 15000, total: set.total, rule: null };
         for (; take > 0; take--) {
             var entry = merchantBankMaterials(character.bank).filter(function (candidate) {
                 return candidate.key === set.key && bank_packs[candidate.pack] && merchantBankFloorAllowed(bank_packs[candidate.pack][0]);
@@ -235,12 +238,15 @@ async function merchantTakeBankCrafts(owner, kind) {
                 continue;
             }
             var before = free();
+            attempt.rule = merchantProductionRule(entry.item.name, set.kind);
+            merchantBankCraftTried[set.key] = attempt;
             await merchantAwait("Bank retrieve", bank_retrieve(entry.pack, entry.index), owner);
             for (var until = now() + 2500; free() >= before && now() < until;) await merchantOperationAwait(sleep(100), owner);
             merchantOperationCheckpoint(owner);
             if (free() >= before) throw new Error("The bank did not hand over " + entry.item.name);
             invalidateInventoryCaches();
             taken[set.kind]++;
+            if (take === 1) attempt.until = now() + 30 * 60 * 1000;
         }
     }
     merchantBankCountsRefresh();
@@ -468,11 +474,15 @@ async function doBank(forCourierSpace, scrollList) {
             (typeof merchantSurplusPotion === "function" && merchantSurplusPotion(item));
     });
     var storable = character.items.map(function (entry, slot) { return waiting[slot] || !!entry && merchantLootPolicyAllowsBank(entry); });
+    var shortage = scrollList && scrollList.reserved ? Object.keys(scrollList).filter(function (name) {
+        return scrollList[name] > 0 && !merchantTotalItemQuantity(name);
+    }).length - freeSlots() : 0;
     for (var i = character.items.length - 1; canStore && i >= 0; i--) {
 
         var item = character.items[i];
         if (!item || !storable[i]) continue;
-        if (scrollList && (scrollList[item.name] > 0 || merchantListKind(item))) continue;
+        if (scrollList && (scrollList[item.name] > 0 || scrollList.reserved?.[i] ||
+            (merchantListKind(item) && (stored >= shortage || !merchantWaitingMaterial(item))))) continue;
         var definition = item && G.items && G.items[item.name];
         var type = String(definition && definition.type || "").toLowerCase();
         if (type === "uscroll" || type === "cscroll") {

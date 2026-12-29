@@ -84,10 +84,18 @@ function addOutcome(name, stats, store, one) {
  */
 module.exports = function craftRecords({ read, write, warn = console.warn }) {
   const waiting = new Map(), unwritten = new Map(), failing = new Set();
+  const lastSuccess = { upgrade: null, compound: null };
+
+  function noteSuccess(one) {
+    if (!one?.ok || !Object.hasOwn(lastSuccess, one.kind)) return;
+    const prev = lastSuccess[one.kind];
+    if (!prev || one.at >= prev.at) lastSuccess[one.kind] = { at: one.at, item: one.item, level: one.level };
+  }
 
   function learn(name, raw) {
     const one = craftOutcome(raw);
     if (!one || !NAME.test(name)) return false;
+    noteSuccess(one);
     if (!waiting.has(name)) waiting.set(name, []);
     waiting.get(name).push(one);
     return true;
@@ -136,5 +144,26 @@ module.exports = function craftRecords({ read, write, warn = console.warn }) {
     return !failing.size;
   }
 
-  return { learn, save };
+  /** Returns the latest successful upgrade and compound, hydrating once from stored history if needed. */
+  function summary(names = []) {
+    if ((!lastSuccess.upgrade || !lastSuccess.compound) && Array.isArray(names)) {
+      for (const name of names) {
+        if (!NAME.test(name)) continue;
+        const stats = stored("event_upgrader_stats_v1_" + name);
+        const list = Array.isArray(stats?.history) ? stats.history : [];
+        for (let i = list.length - 1; i >= 0; i--) {
+          const line = list[i];
+          if (line?.ok && Number.isFinite(line.t) && NAME.test(line.n) && Object.hasOwn(lastSuccess, line.k)) {
+            noteSuccess({ ok: true, kind: line.k, at: line.t, item: line.n, level: Math.floor(Number(line.l) || 0) });
+          }
+        }
+      }
+    }
+    return {
+      upgrade: lastSuccess.upgrade ? { ...lastSuccess.upgrade } : null,
+      compound: lastSuccess.compound ? { ...lastSuccess.compound } : null,
+    };
+  }
+
+  return { learn, save, summary };
 };

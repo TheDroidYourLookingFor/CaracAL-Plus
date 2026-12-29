@@ -2,6 +2,7 @@
 
 const REPLAY_LIMIT = 2 * 1024 * 1024;
 const REPLAY_FRAME_LIMIT = 120;
+const SNAPSHOT_WAIT_MS = 5000;
 const VIEWER_LIMIT = 4 * 1024 * 1024;
 const FLOOR_LIMIT = 16 * 1024 * 1024;
 const FLOOR_WIRE_LIMIT = 24 * 1024 * 1024;
@@ -20,7 +21,8 @@ function mapName(packet) {
 /** Both the public lobby and server-resolved character views are read-only. */
 module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
   const feeds = new Map();
-  return function join(url, client) {
+  const rooms = new Set();
+  function join(url, client) {
     const target = new URL(url);
     target.searchParams.delete("t");
     target.searchParams.sort();
@@ -48,8 +50,13 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
     let snapshot = [];
     let snapshotBytes = 0;
     let snapshotOverflow = false;
-    let refreshing = false;
+    let refreshTimer = null;
+    let refreshDue = 0;
+    let retried = false;
+    let lastFullAt = 0;
     let floor = null;
+    const room = { viewers, waiting, lastFullAt: () => lastFullAt };
+    rooms.add(room);
     let arriving = null;
     let floorTimeout;
     let welcomeFloor = false;
@@ -58,11 +65,11 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
     let timeout;
     let ended = false;
 
-    function goHome() {
+    function goHome(snapshotOnly = false) {
       if (ended || upstream.readyState !== WebSocket.OPEN) return;
       homeAt = now();
       homeWanted = false;
-      unansweredAt = unansweredAt || homeAt;
+      if (!snapshotOnly) unansweredAt = unansweredAt || homeAt;
       upstream.send('42["o:home"]');
     }
 
@@ -184,21 +191,57 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
       return true;
     }
 
+    function cancelRefresh() {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+
+    /** A short sleep can reuse an outstanding request. Heartbeats and partial frames never extend its deadline. */
     function requestSnapshot(viewer) {
       waiting.add(viewer);
-      if (refreshing) return;
-      refreshing = true;
-      if (follows) goHome();
-      else upstream.send('42["send_updates",{}]');
+      if (refreshTimer !== null) return;
+      const nowMs = now();
+      if (refreshDue <= nowMs) {
+        retried = false;
+        sendSnapshotRequest();
+      } else {
+        refreshTimer = setTimeout(refreshExpired, refreshDue - nowMs);
+        refreshTimer.unref?.();
+      }
+    }
+
+    function sendSnapshotRequest() {
+      refreshDue = now() + SNAPSHOT_WAIT_MS;
+      refreshTimer = setTimeout(refreshExpired, SNAPSHOT_WAIT_MS);
+      refreshTimer.unref?.();
+      if (follows) goHome(true);
+      else if (upstream.readyState === WebSocket.OPEN) upstream.send('42["send_updates",{}]');
+    }
+
+    function refreshExpired() {
+      refreshTimer = null;
+      if (ended || !waiting.size) return;
+      if (!retried) {
+        retried = true;
+        sendSnapshotRequest();
+        return;
+      }
+      refreshDue = 0;
+      for (const viewer of waiting) {
+        waiting.delete(viewer);
+        viewer.terminate();
+      }
     }
 
     function stop() {
       if (ended) return;
       ended = true;
       feeds.delete(key);
+      rooms.delete(room);
       clearInterval(homeTimer);
       clearInterval(heartbeat);
       clearTimeout(timeout);
+      cancelRefresh();
       discardIncoming();
       floor = null;
       upstream.terminate();
@@ -212,6 +255,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         viewers.delete(viewer);
         ready.delete(viewer);
         waiting.delete(viewer);
+        if (!waiting.size) cancelRefresh();
         asleep.delete(viewer);
         if (!viewers.size) stop();
       }
@@ -223,6 +267,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         if (packet === "2") return write(viewer, "3");
         if (packet === '42["pi:sleep"]') {
           if (ready.delete(viewer) || waiting.delete(viewer)) asleep.set(viewer, mapName(snapshot[0]));
+          if (!waiting.size) cancelRefresh();
           return;
         }
         if (packet === '42["pi:wake"]') {
@@ -312,7 +357,9 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         }
         const full = packet.startsWith('42["entities"') && decoded?.type === "all";
         if (map || full) {
-          refreshing = false;
+          lastFullAt = now();
+          cancelRefresh();
+          refreshDue = 0;
           const base = !map && snapshot[0]?.startsWith('42["new_map"') ? snapshot[0] : null;
           for (const viewer of waiting) {
             if (base && viewer.readyState === WebSocket.OPEN) {
@@ -347,5 +394,21 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
         }
       }
     });
+  }
+  join.metrics = () => {
+    let viewers = 0, waiting = 0, lastFullAt = 0;
+    for (const room of rooms) {
+      viewers += room.viewers.size;
+      waiting += room.waiting.size;
+      lastFullAt = Math.max(lastFullAt, room.lastFullAt());
+    }
+    return {
+      rooms: rooms.size,
+      viewers,
+      waiting,
+      lastFullAt: lastFullAt || null,
+      lastFullAgeMs: lastFullAt ? Math.max(0, now() - lastFullAt) : null,
+    };
   };
+  return join;
 };

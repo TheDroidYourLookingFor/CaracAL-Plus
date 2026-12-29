@@ -112,7 +112,7 @@ function allPendingUpgrades(ignoreFunding) {
             if (!merchantProductionJobAllowed("upgrade", [it], plan, ignoreFunding)) continue;
             var scrollName = productionScrollFor("upgrade", [it], plan);
             if (craftRejection("upgrade", [it], plan.offering, plan.minChance === undefined ? 1 : plan.minChance, scrollName)) continue;
-            jobs.push({ rule: plan, index: i, name: it.name, level: itemLevel(it) });
+            jobs.push({ rule: plan, index: i, name: it.name, level: itemLevel(it), fingerprint: craftPropertyKey(it) });
         }
     }
 
@@ -149,7 +149,7 @@ function allPendingCompounds(ignoreFunding) {
                     if (!merchantProductionJobAllowed("compound", ingredients, plan, ignoreFunding)) continue;
                     scrollName = productionScrollFor("compound", ingredients, plan);
                     if (craftRejection("compound", ingredients, plan.offering, plan.minChance === undefined ? 1 : plan.minChance, scrollName)) continue;
-                    jobs.push({ rule: plan, level: lvl, indexes: indexes });
+                    jobs.push({ rule: plan, level: lvl, indexes: indexes, fingerprint: craftPropertyKey(ingredients[0]) });
                 }
             }
         }
@@ -229,6 +229,10 @@ function scrollShoppingList(upgradeJobs, compoundJobs) {
         if (!must) stockOnly[scroll] = true;
     });
     Object.defineProperty(needed, "stockOnly", { value: stockOnly });
+    var reserved = {};
+    upgradeJobs.forEach(function (job) { reserved[job.index] = true; });
+    compoundJobs.forEach(function (job) { job.indexes.forEach(function (index) { reserved[index] = true; }); });
+    Object.defineProperty(needed, "reserved", { value: reserved });
     return needed;
 }
 
@@ -324,7 +328,7 @@ async function runUpgradeBatch(jobs) {
         setMerchantStep("Upgrading " + job.name + " +" + job.level + " — item " + (j + 1) + "/" + jobs.length);
 
         var minChance = job.rule.minChance === undefined ? 1 : job.rule.minChance;
-        var eligible = eligibleCraftIndices("upgrade", job.name, job.level, job.rule.offering, minChance, job.rule);
+        var eligible = eligibleCraftIndices("upgrade", job.name, job.level, job.rule.offering, minChance, job.rule, job);
         if (!eligible.length) continue;
         var itemIdx = eligible[0];
         var it = character.items[itemIdx];
@@ -367,7 +371,7 @@ async function runCompoundBatch(jobs) {
         setMerchantStep("Compounding " + job.rule.name + " +" + job.level + " — group " + (j + 1) + "/" + jobs.length);
 
         var minChance = job.rule.minChance === undefined ? 1 : job.rule.minChance;
-        var idxs = eligibleCraftIndices("compound", job.rule.name, job.level, job.rule.offering, minChance, job.rule);
+        var idxs = eligibleCraftIndices("compound", job.rule.name, job.level, job.rule.offering, minChance, job.rule, job);
         if (idxs.length < 3) continue;
         var first = character.items[idxs[0]];
         if (!first || !merchantProductionJobAllowed("compound", idxs.map(function (i) {

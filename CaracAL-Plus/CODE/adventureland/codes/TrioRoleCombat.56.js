@@ -851,8 +851,13 @@ function trioWalkLeft(whole) {
 function trioTravelWarcry() {
     if (!CONFIG.enableWarcry || character.rip || scriptPaused || !setupComplete || alIsStopped() || character.cave || !smart.moving || !smart.found ||
         trioTownCasting() || is_transporting(character) || character.s && character.s.warcry || TEAM.length < 2) return;
-    var mates = visibleTeammates();
-    if (mates.length < TEAM.length || !partyWithinRange(500) || !mates.every(function (mate) { return mate.moving && !(mate.c && mate.c.town); })) return;
+    var resting = trioRestingMembers();
+    var expected = TEAM.length - resting.length;
+    if (expected < 2) return;
+    var mates = visibleTeammates().filter(function (mate) { return resting.indexOf(mate.name) < 0; });
+    if (mates.length !== expected || !partyWithinRange(500, mates) || !mates.every(function (mate) {
+        return mate.moving && !(mate.c && mate.c.town);
+    })) return;
     if (trioWalkLeft() < 400) return;
     castRoleCombatSkill("warcry", null, warriorManaFloor());
 }
@@ -1782,15 +1787,24 @@ function mageKite(target) {
         best = mageOrbitStep(target, room, reach);
     } else {
         if (mageStepAngle !== null && now() - mageStepAt < 300) return true;
+        var support = TEAM.length > 1 && visibleTeammates().find(function (mate) {
+            return mate !== character && (role === "priest" ? mate.name === CONFIG.leader : mate.ctype === "priest");
+        });
+        var supportRange = support && ((G.skills.heal && G.skills.heal.range) || (role === "priest" ? character : support).range);
+        var supported = null;
         for (var i = 0; i < 16; i++) {
             var angle = i * Math.PI / 8;
             for (var step of [90, 45]) {
                 var x = character.x + Math.cos(angle) * step, y = character.y + Math.sin(angle) * step;
                 if (Math.hypot(x - target.x, y - target.y) > reach || !can_move_to(x, y)) continue;
                 var score = room(x, y) + (mageStepAngle === null ? 0 : Math.cos(angle - mageStepAngle) * 15);
+                if (supportRange && score >= 15 && (!supported || score > supported.score) &&
+                    Math.hypot(x - support.x, y - support.y) <= supportRange * 0.95)
+                    supported = { x: x, y: y, score: score, angle: angle };
                 if (!best || score > best.score) best = { x: x, y: y, score: score, angle: angle };
             }
         }
+        if (supported) best = supported;
         if (best) mageStepAngle = best.angle;
     }
     if (!best) { mageOrbitLast = null; return false; }
@@ -1941,8 +1955,8 @@ function countInjuredTeammates(threshold, teammates) {
     return count;
 }
 
-function partyWithinRange(maxRange) {
-    var teammates = visibleTeammates();
+function partyWithinRange(maxRange, visible) {
+    var teammates = visible || visibleTeammates();
     if (teammates.length < trioQuorum("minimumCombatMembers")) return false;
     for (var i = 0; i < teammates.length; i++) {
         if (distance(character, teammates[i]) > maxRange) return false;

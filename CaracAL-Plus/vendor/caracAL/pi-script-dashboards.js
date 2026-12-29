@@ -1018,6 +1018,19 @@
     }
     delete merchantMarketTrends._index;
   }
+  function applyMarketFreshness(freshness, stamp) {
+    if (!isObject(merchantMarketTrends) || !freshness) return;
+    for (const table of ["items", "listings"]) {
+      for (const [key, seen, count] of freshness[table] || []) {
+        const row = merchantMarketTrends[table]?.[key];
+        if (!row || row.lastSeenAt > seen) continue;
+        row.lastSeenAt = seen;
+        row[table === "items" ? "samples" : "seenCount"] = count;
+      }
+    }
+    merchantMarketTrends.updatedAt = stamp;
+    delete merchantMarketTrends._index;
+  }
   /** The server's account-wide feed covers every realm. Keeps live stands and trend history updated independently and coalesces concurrent requests across windows. */
   async function readRealmMarket(force = false, forDashboard = activeDashboard) {
     const needTrends = forDashboard === "merchant-market-trends" || !merchantMarketTrends?.listings;
@@ -1036,6 +1049,7 @@
         if (!response.ok || payload.source !== "realm") return false;
         const stamp = Number(payload.observedAt || payload.updatedAt) || 0;
         if (wantTrends) {
+          if (stamp < merchantMarketTrendsAt || (rev && merchantMarketTrendsRev !== rev)) return false;
           if (payload.trendsDelta && payload.trendsDelta.base === merchantMarketTrendsRev) {
             applyMarketTrendsDelta(payload.trendsDelta);
             merchantMarketTrendsRev = String(payload.trendsDelta.revision || payload.trendsRevision || merchantMarketTrendsRev);
@@ -1049,6 +1063,7 @@
             if (stamp) merchantMarketTrendsAt = stamp;
             if (isObject(merchantMarketTrends)) delete merchantMarketTrends._index;
           }
+          applyMarketFreshness(payload.freshness, stamp);
           const prevStands = Array.isArray(merchantMarketState?.playerStands) ? merchantMarketState.playerStands : [];
           merchantMarketState = {
             ...(isObject(merchantMarketState) ? merchantMarketState : {}),
@@ -1443,6 +1458,21 @@
       button.disabled = false;
     }
   }
+  let scriptCatalogGeneration = 0;
+  window.PiScriptCatalogChanged = payload => {
+    scriptCatalogGeneration++;
+    trioGameDataPromise = null;
+    trioGameData = payload || { version: null, monsters: [], bestiary: [], items: [], dropInfo: [], skills: [], classes: [], bossTiers: [] };
+    gameCatalogIndex = { items: null, byKey: new Map() };
+    merchantSkillsState = null;
+    if (merchantMarketTrends) delete merchantMarketTrends._index;
+    if (!payload) return;
+    document.querySelectorAll("[data-pi-dashboard-id]").forEach(panel => {
+      const id = panel.dataset.piDashboardId;
+      panel._lastExternalKey = null;
+      if ((STATIC_DASHBOARDS.has(id) || id === "skills") && !dashboardEditorActive(panel)) renderActive(panel);
+    });
+  };
   async function readTrioGameData() {
     if (trioGameDataPromise) return trioGameDataPromise;
     const load = window.PiGameCatalog || (() => fetch(GAME_DATA_ENDPOINT, { cache: "no-cache" }).then(async (response) => {
@@ -1450,10 +1480,11 @@
       if (!response.ok || !payload.ok) throw new Error(payload.error || "Cached game data is unavailable");
       return payload;
     }));
+    const generation = scriptCatalogGeneration;
     trioGameDataPromise = load().then((payload) => {
-      trioGameData = payload;
-      return payload;
-    }).finally(() => { trioGameDataPromise = null; });
+      if (generation === scriptCatalogGeneration) trioGameData = payload;
+      return trioGameData;
+    }).finally(() => { if (generation === scriptCatalogGeneration) trioGameDataPromise = null; });
     return trioGameDataPromise;
   }
   async function readMail(force = false) {
@@ -3357,8 +3388,9 @@
     if (trends._index) return trends._index;
     const observedAt = marketTrendTimestamp(merchantMarketState?.observedAt || merchantMarketState?.updatedAt) || 0;
     const activeListings = new Set();
-    if (observedAt && Array.isArray(merchantMarketState?.playerStands)) {
+    if (!trends.updatedAt && observedAt && Array.isArray(merchantMarketState?.playerStands)) {
       merchantMarketState.playerStands.forEach((stand) => {
+        if (stand.seenAt || stand.source === "reported") return;
         const region = stand.server?.region || "", id = stand.server?.id || "";
         (Array.isArray(stand.listings) ? stand.listings : []).forEach((item) => {
           activeListings.add(JSON.stringify([region, id, stand.name, item.rid || "", item.slot, item.name, item.level || 0, item.side, "gold"]));

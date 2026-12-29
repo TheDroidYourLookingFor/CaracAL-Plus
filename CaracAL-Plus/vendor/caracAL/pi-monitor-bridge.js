@@ -6517,29 +6517,54 @@
   }
 
   let operationsGameCatalog, operationsGameCatalogVersion = null;
-  window.PiGameCatalog = (versionHint) => {
-    if (versionHint && operationsGameCatalogVersion && versionHint !== operationsGameCatalogVersion) {
-      operationsGameCatalog = null;
-      operationsGameCatalogVersion = null;
+  let catalogGeneration = 0, catalogHint = "", catalogTag = "";
+  window.PiGameCatalog = (versionHint, revalidate = false) => {
+    if (versionHint && String(versionHint) !== String(operationsGameCatalogVersion ?? catalogHint)) {
+      window.PiGameCatalog.invalidate();
+      catalogHint = String(versionHint);
     }
-    return operationsGameCatalog ||= fetch(OPERATIONS_GAME_DATA_ENDPOINT, { cache: "no-cache", credentials: "same-origin" })
+    if (operationsGameCatalog && (!revalidate || !operationsGameCatalogVersion)) return operationsGameCatalog;
+    const generation = catalogGeneration, previous = operationsGameCatalog;
+    const headers = catalogTag ? { "If-None-Match": catalogTag } : {};
+    if (revalidate) operationsGameCatalogVersion = null;
+    return operationsGameCatalog = fetch(OPERATIONS_GAME_DATA_ENDPOINT, { cache: "no-cache", credentials: "same-origin", headers })
       .then(async response => {
+        if (generation !== catalogGeneration) return window.PiGameCatalog();
+        if (response.status === 304 && previous) {
+          operationsGameCatalogVersion = catalogHint;
+          return previous;
+        }
         const data = await response.json();
+        if (generation !== catalogGeneration) return window.PiGameCatalog();
         if (!response.ok || !data.ok || !Array.isArray(data.items) || !Array.isArray(data.monsters)) throw new Error("Game catalog unavailable");
+        if (catalogHint && !previous && String(data.version) !== catalogHint) throw new Error("Game catalog build unavailable");
+        catalogTag = response.headers?.get?.("ETag") || "";
+        const changed = catalogHint && String(data.version) !== catalogHint;
         operationsGameCatalogVersion = data.version ?? null;
+        catalogHint = String(data.version ?? "");
+        if (changed || (!previous && generation)) window.PiGameCatalog.publish?.(data);
         return data;
-      }).catch(error => { operationsGameCatalog = null; operationsGameCatalogVersion = null; throw error; });
+      }).catch(error => {
+        if (generation !== catalogGeneration) return window.PiGameCatalog();
+        operationsGameCatalog = previous;
+        operationsGameCatalogVersion = previous ? catalogHint : null;
+        throw error;
+      });
   };
   window.PiGameCatalog.invalidate = () => {
     operationsGameCatalog = null;
     operationsGameCatalogVersion = null;
-    operationsCatalogLoad = null;
+    catalogGeneration++;
+    catalogHint = catalogTag = "";
+    window.PiGameCatalog.publish?.(null);
   };
   function operationsLoadCatalog() {
     if (operationsCatalogItems.length || operationsCatalogMonsters.length) return Promise.resolve(operationsCatalogItems);
     if (operationsCatalogLoad) return operationsCatalogLoad;
+    const generation = catalogGeneration;
     operationsCatalogLoad = window.PiGameCatalog()
       .then((payload) => {
+        if (generation !== catalogGeneration) return operationsCatalogItems;
         operationsCatalogItems = payload.items;
         operationsCatalogMonsters = Array.isArray(payload.bestiary) ? payload.bestiary : [];
         operationsCatalogDrops = payload.drops || null;
@@ -6549,9 +6574,21 @@
         console.debug("CaracAL item catalog unavailable", error);
         return operationsCatalogItems;
       })
-      .finally(() => { operationsCatalogLoad = null; });
+      .finally(() => { if (generation === catalogGeneration) operationsCatalogLoad = null; });
     return operationsCatalogLoad;
   }
+
+  window.PiGameCatalog.publish = payload => {
+    operationsCatalogLoad = null;
+    operationsCatalogItems = payload?.items || [];
+    operationsCatalogMonsters = payload?.bestiary || [];
+    operationsCatalogDrops = payload?.drops || null;
+    window.PiScriptCatalogChanged?.(payload);
+    if (payload) operationsRequestLiveRender();
+  };
+  window.setInterval(() => {
+    if (!document.hidden && catalogHint) void window.PiGameCatalog(null, true).catch(() => {});
+  }, 300000);
 
   function operationsNormalizeItemContainerMarkup(markup, size) {
     const cell = Number(size) || 36;
@@ -11910,23 +11947,30 @@
   /** What a vendor pays for a piece. Items of the cash shop count as nothing. */
   const ledgerWorth = (item) => { const definition = window.G?.items?.[item]; return definition && !definition.cash ? Math.floor((Number(definition.g) || 0) * 0.6) : 0; };
 
-  const ledgerDrops = { data: null, at: 0, loading: false, error: "", view: "mob", search: "", sort: "chests", showZero: false };
+  const ledgerDrops = { data: null, sequence: 0, next: 0, failures: 0, catalogNext: 0, loading: false, error: "", view: "mob", search: "", sort: "chests", showZero: false };
 
   /** Loads observed mob drop rates from the coordinator for the Ledger Drops tab. */
   async function operationsLoadDrops(force = false) {
     if (ledgerDrops.loading) return;
-    if (!force && ledgerDrops.data && Date.now() - ledgerDrops.at < 15000) return;
+    if (!force && Date.now() < ledgerDrops.next) return;
+    const sequence = ++ledgerDrops.sequence;
     ledgerDrops.loading = true;
     ledgerDrops.error = "";
     try {
-      const response = await fetch("/pi-monitor/drops", { cache: "no-store", credentials: "same-origin" });
+      const since = ledgerDrops.data?.revision;
+      const response = await fetch("/pi-monitor/drops" + (since ? "?since=" + encodeURIComponent(since) : ""), { cache: "no-store", credentials: "same-origin" });
       const payload = await response.json();
+      if (sequence !== ledgerDrops.sequence) return;
       if (!response.ok || !payload?.ok) throw new Error(payload?.error || "Could not load observed drops.");
-      ledgerDrops.data = payload;
-      ledgerDrops.at = Date.now();
+      if (!payload.unchanged) ledgerDrops.data = payload;
+      ledgerDrops.failures = 0;
+      ledgerDrops.next = Date.now() + 15000;
     } catch (error) {
+      if (sequence !== ledgerDrops.sequence) return;
+      ledgerDrops.next = Date.now() + 2500 * 2 ** Math.min(ledgerDrops.failures++, 4);
       ledgerDrops.error = error?.message || "Could not load observed drops.";
     } finally {
+      if (sequence !== ledgerDrops.sequence) return;
       ledgerDrops.loading = false;
       if (operationsLiveLedgerModalOpen && operationsLiveLedgerTab === "drops") operationsRequestLiveRender();
     }
@@ -11934,18 +11978,24 @@
 
   /** Resets observed mob drop rates for one monster or all monsters. */
   async function operationsResetDrops(mtype) {
+    if (operationsViewOnly || ledgerDrops.resetting || (mtype !== "" && !Object.hasOwn(ledgerDrops.data?.mobs || {}, mtype))) return;
     const label = mtype ? ledgerMonster(mtype) : "ALL monsters";
     if (!window.confirm(`Reset observed drop rates for ${label}? This cannot be undone.`)) return;
+    ledgerDrops.sequence++;
+    ledgerDrops.loading = ledgerDrops.resetting = true;
     try {
-      const response = await fetch("/pi-monitor/drops/reset", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(mtype ? { mtype } : {}) });
+      const response = await fetch("/pi-monitor/drops/reset", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(mtype ? { mtype } : { all: true }) });
       const payload = await response.json();
       if (!response.ok || !payload?.ok) throw new Error(payload?.error || "Could not reset drop tracker.");
       ledgerDrops.data = payload;
-      ledgerDrops.at = Date.now();
-      operationsRequestLiveRender();
+      ledgerDrops.error = "";
+      ledgerDrops.failures = 0;
     } catch (error) {
       ledgerDrops.error = error?.message || "Could not reset drop tracker.";
-      operationsRequestLiveRender();
+    } finally {
+      ledgerDrops.loading = ledgerDrops.resetting = false;
+      ledgerDrops.next = Date.now() + 15000;
+      if (operationsLiveLedgerModalOpen && operationsLiveLedgerTab === "drops") operationsRequestLiveRender();
     }
   }
 
@@ -11958,14 +12008,18 @@
   }
 
   /** Computes theoretical expected drop chance per kill at the mob's observed average luck. */
-  function ledgerDropExpected(monster, itemId, luck) {
+  function ledgerDropExpected(monster, itemId, luck, rolls = false) {
     if (!monster || !operationsCatalogDrops) return 0;
     const drops = operationsCatalogDrops, maps = drops.spawns?.[monster.id] || [];
     const miss = (table, factor) => (Array.isArray(table) ? table : []).reduce((left, row) => {
       const share = row[1] === itemId ? 1 : row[1] === "open" ? ledgerDropTableShare(row[2], itemId) : 0;
-      return share ? left * (1 - Math.min(1, Number(row[0]) * luck * factor) * share) : left;
-    }, 1);
+      if (!share) return left;
+      const chance = Math.min(1, Number(row[0]) * luck * factor) * share;
+      return rolls ? left + chance : left * (1 - chance);
+    }, rolls ? 0 : 1);
     const own = miss(monster.drops, 1), hp = Number(monster.hp) / 1000, globalMult = monster.definition?.["1hp"] ? 1000 : 1;
+    if (rolls) return maps.length ? own + miss(drops.maps?.global, hp * globalMult) + miss(drops.maps?.global_static, globalMult) +
+      Math.max(...maps.map(map => miss(drops.maps?.[map], hp))) : own;
     const everywhere = maps.length ? miss(drops.maps?.global, hp * globalMult) * miss(drops.maps?.global_static, globalMult) : 1;
     const best = maps.map((map) => miss(drops.maps?.[map], hp)).sort((a, b) => a - b)[0];
     return 1 - own * everywhere * (best ?? 1);
@@ -12010,10 +12064,31 @@
     return wrap;
   }
 
+  /** Wilson interval for the proportion of new chests with at least one matching item. */
+  function ledgerSample(mob, entry = {}) {
+    const n = mob.legacy == null ? 0 : mob.chests - mob.legacy;
+    const hits = entry.hits || 0;
+    const legacy = entry.legacyDrops ?? entry.drops ?? 0;
+    const history = legacy ? " · " + legacy + " legacy lines" : "";
+    if (!n) return { text: "Legacy", title: "No distinct-chest samples yet" + history };
+    const p = hits / n, z = 1.96, d = 1 + z * z / n;
+    const center = (p + z * z / (2 * n)) / d;
+    const half = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d;
+    const lower = Math.max(0, center - half), upper = Math.min(1, center + half);
+    return { lower, upper, text: ledgerDropPct(p) + " (" + hits + "/" + n + ")",
+      title: "95% interval " + ledgerDropPct(lower) + " – " + ledgerDropPct(upper) + history };
+  }
+
   /** Observed mob drop rates recorded from the farmers, styled to match the Ledger. */
   function ledgerDropsPage(body) {
     void operationsLoadDrops();
-    if (!operationsCatalogDrops && !operationsCatalogLoad) void operationsLoadCatalog().then(() => { if (operationsLiveLedgerModalOpen && operationsLiveLedgerTab === "drops") operationsRequestLiveRender(); });
+    if (!operationsCatalogDrops && !operationsCatalogLoad && Date.now() >= ledgerDrops.catalogNext) {
+      ledgerDrops.catalogNext = Date.now() + 15000;
+      void operationsLoadCatalog().catch(() => {}).finally(() => {
+        ledgerDrops.catalogNext = Date.now() + 15000;
+        if (operationsLiveLedgerModalOpen && operationsLiveLedgerTab === "drops") operationsRequestLiveRender();
+      });
+    }
     const data = ledgerDrops.data, mobs = data?.mobs && typeof data.mobs === "object" ? data.mobs : {}, mobIds = Object.keys(mobs);
     const bestiaryMap = new Map(operationsCatalogMonsters.map((entry) => [entry.id, entry]));
     const sinceText = data?.startedAt ? `Recorded since ${new Date(data.startedAt).toLocaleDateString([], { month: "short", day: "numeric" })}` : "";
@@ -12026,8 +12101,21 @@
       ledgerCard("Most farmed", topMob ? ledgerMonster(topMob) : "—", "gold", topMob ? `${operationsFormatInteger(mobs[topMob].chests)} chests` : ""),
     );
     body.append(cards);
-    if (ledgerDrops.error) body.append(operationsMake("div", "clive-lg-card out", ledgerDrops.error));
-    if (!mobIds.length) {
+    if (data) {
+      const total = data.totalChests + (data.uncertain || 0);
+      const coverage = operationsMake("button", "clive-range-btn", data.totalChests + "/" + total + " chests attributed · " + (ledgerDrops.details ? "Hide details" : "Show details"));
+      coverage.type = "button";
+      coverage.addEventListener("click", () => { ledgerDrops.details = !ledgerDrops.details; operationsRequestLiveRender(); });
+      body.append(coverage);
+      if (ledgerDrops.details) body.append(operationsMake("div", "clive-lg-card", (data.uncertain || 0) + " uncertain chests excluded. Observed counts distinct chests, excluding legacy lines. Hover for 95% intervals. Expected shows the best-map chance of at least one drop."));
+    }
+    if (ledgerDrops.error) {
+      const retry = operationsMake("button", "clive-range-btn", "Retry");
+      retry.type = "button";
+      retry.addEventListener("click", () => void operationsLoadDrops(true));
+      body.append(operationsMake("div", "clive-lg-card out", ledgerDrops.error), retry);
+    }
+    if (!mobIds.length && !data?.uncertain) {
       return void body.append(operationsMake("div", "clive-lg-card clive-pcard-ping", ledgerDrops.loading ? "Reading observed drops..." : "No monster drops recorded yet. Every opened monster chest is noted here with its actual drop rates."));
     }
     const tools = operationsMake("div", "clive-lg-card clive-lg-tools");
@@ -12046,7 +12134,7 @@
     search.style.cssText = "flex:1;min-width:150px;";
     const sort = operationsMake("select");
     (ledgerDrops.view === "mob"
-      ? [["chests", "Most kills"], ["items", "Most items"], ["recent", "Recently farmed"], ["name", "Name"]]
+      ? [["chests", "Most chests"], ["items", "Most items"], ["recent", "Recently farmed"], ["name", "Name"]]
       : [["drops", "Most drops"], ["mobs", "Most mobs"], ["name", "Name"]]).forEach(([value, label]) => {
       const opt = operationsMake("option", "", label);
       opt.value = value;
@@ -12075,7 +12163,8 @@
     resultsHost.style.cssText = "display:flex;flex-direction:column;gap:10px;";
     const dropHead = (label) => {
       const row = operationsMake("div", "clive-lg-drop clive-lg-drop-head");
-      row.append(operationsMake("span"), operationsMake("span", "", label), operationsMake("span"), operationsMake("span", "", "Drops"), operationsMake("span", "", "Observed"), operationsMake("span", "", "Expected"));
+      row.title = "Lines include legacy observations. Observed counts distinct chests. Expected is a best-map probability.";
+      row.append(operationsMake("span"), operationsMake("span", "", label), operationsMake("span"), operationsMake("span", "", "Lines"), operationsMake("span", "", "Observed"), operationsMake("span", "", "Expected"));
       return row;
     };
     const paintDrops = () => {
@@ -12090,7 +12179,7 @@
             group.drops += entry.drops;
             group.qty += entry.qty;
             const expected = ledgerDropExpected(monster, itemId, mob.avgLuck || 1);
-            group.sources.push({ mtype, name: ledgerMonster(mtype), chests: mob.chests, drops: entry.drops, qty: entry.qty, rate: mob.chests ? entry.drops / mob.chests : 0, expected, avgLuck: mob.avgLuck || 1 });
+            group.sources.push({ mtype, name: ledgerMonster(mtype), chests: mob.chests, drops: entry.drops, sample: ledgerSample(mob, entry), expected });
             byItem.set(itemId, group);
           }
         }
@@ -12110,7 +12199,8 @@
             operationsRenderTrackerIcon(art, src.mtype);
             fill.style.width = `${src.drops / topDrops * 100}%`;
             track.append(fill);
-            const pct = `${ledgerDropPct(src.rate)} (1/${operationsFormatInteger(Math.max(1, Math.round(src.chests / src.drops)))})`;
+            const pct = src.sample.text;
+            row.title = src.sample.title;
             const exp = src.expected > 0 ? ledgerDropPct(src.expected) : "—";
             row.append(art, operationsMake("span", "clive-lg-name", `${src.name} (${operationsFormatInteger(src.chests)})`), track, operationsMake("b", "", `×${operationsFormatInteger(src.drops)}`), operationsMake("small", "", pct), operationsMake("small", "", exp));
             card.append(row);
@@ -12152,7 +12242,7 @@
         if (ledgerDrops.showZero && monster) ledgerDropExpectedItems(monster).forEach((id) => itemKeys.add(id));
         const rows = [...itemKeys].map((itemId) => {
           const entry = observedMap[itemId] || { drops: 0, qty: 0 };
-          const actual = mob.chests ? entry.drops / mob.chests : 0;
+          const actual = mob.chests > mob.legacy ? (entry.hits || 0) / (mob.chests - mob.legacy) : 0;
           const expected = ledgerDropExpected(monster, itemId, avgLuck);
           return { id: itemId, name: ledgerItem(itemId), drops: entry.drops, qty: entry.qty, actual, expected };
         }).sort((a, b) => b.drops - a.drops || b.expected - a.expected || a.name.localeCompare(b.name));
@@ -12168,12 +12258,12 @@
             if (item.qty > item.drops) name.append(operationsMake("small", "", ` ×${operationsFormatCompact(item.qty)}`));
             fill.style.width = `${item.drops ? (item.drops / topDrops * 100) : 0}%`;
             track.append(fill);
-            const actualText = item.drops ? `${ledgerDropPct(item.actual)} (1/${operationsFormatInteger(Math.max(1, Math.round(mob.chests / item.drops)))})` : "0%";
+            const sample = ledgerSample(mob, observedMap[item.id]);
+            const actualText = sample.text;
+            row.title = sample.title;
             let expectedCell;
             if (item.expected > 0) {
-              const expDrops = mob.chests * item.expected;
-              const oneIn = operationsFormatInteger(Math.max(1, Math.round(1 / item.expected)));
-              const expCountText = expDrops >= 10 ? operationsFormatInteger(Math.round(expDrops)) : expDrops >= 0.1 ? expDrops.toFixed(1) : expDrops.toFixed(2);
+              const expDrops = (mob.chests - (mob.legacy ?? mob.chests)) * item.expected;
               const tone = !item.drops
                 ? (expDrops >= 1 ? "out" : "")
                 : expDrops >= 5 && item.actual >= item.expected * 1.15 ? "in"
@@ -12182,7 +12272,8 @@
               expectedCell = operationsMake(tone ? "em" : "small", tone, ledgerDropPct(item.expected));
               const diff = Math.round(((item.actual - item.expected) / item.expected) * 100);
               const relNote = expDrops >= 5 && item.drops ? ` · ${diff >= 0 ? "+" : ""}${diff}% vs expected` : "";
-              expectedCell.title = `Expected ${ledgerDropPct(item.expected)} (1 in ${oneIn}) at ${Math.round(avgLuck * 100)}% luck · ~${expCountText} expected in ${operationsFormatInteger(mob.chests)} chests, got ${operationsFormatInteger(item.drops)}${relNote}`;
+              const rolls = ledgerDropExpected(monster, item.id, avgLuck, true);
+              expectedCell.title = `Best-map reference at ${Math.round(avgLuck * 100)}% luck · ${(rolls * 100).toPrecision(3)} expected rolls per 100 chests${relNote}`;
             } else {
               expectedCell = operationsMake("small", "", "—");
             }
@@ -19161,6 +19252,23 @@
       box.append(make("h4", "", "HTTP telemetry (CaracAL+ dashboard)"), pills, charts);
       parts.push(box);
     }
+    if (payload.health) {
+      const h = payload.health, box = make("section", "rs-card"), pills = make("div", "rs-pills");
+      const age = (ms) => ms == null ? "none" : ms < 1000 ? ms + " ms" : formatResourceDuration(Math.round(ms / 1000)) + " ago";
+      const craftEntry = (entry) => entry ? `${entry.item} +${entry.level} (${age(Math.max(0, Date.now() - entry.at))})` : "none";
+      const spec = h.spectator || {}, craft = h.craft || {}, drops = h.drops || {};
+      for (const [label, value, color] of [
+        ["GPS build", h.gpsBuild || "unavailable", h.gpsBuild ? "#4ade80" : "#fbb03b"],
+        ["Spectator snapshot", age(spec.lastFullAgeMs), spec.lastFullAgeMs != null && spec.lastFullAgeMs > 15000 ? "#fbb03b" : "#5fb0f5"],
+        ["Waiting viewers", String(spec.waiting || 0) + " / " + String(spec.viewers || 0), (spec.waiting || 0) > 0 ? "#fbb03b" : "#4ade80"],
+        ["Pending craft", craft.pendingReason || "none", craft.pendingReason ? "#fbb03b" : "#4ade80"],
+        ["Last upgrade", craftEntry(craft.lastSuccess?.upgrade), "#5fb0f5"],
+        ["Last compound", craftEntry(craft.lastSuccess?.compound), "#5fb0f5"],
+        ["Unassigned chests", String(drops.uncertain || 0) + " / " + String((drops.totalChests || 0) + (drops.uncertain || 0)), (drops.uncertain || 0) > 0 ? "#fbb03b" : "#4ade80"],
+      ]) pills.append(tone(make("span", "rs-pill sq", label + ": " + value), color));
+      box.append(make("h4", "", "Runtime health"), pills);
+      parts.push(box);
+    }
     const foot = make("div", "rs-host");
     foot.append("Host: ", make("b", "", (host.hostname || "Unknown") + " (" + (host.arch || "unknown") + ")"), " · CPU: ", make("b", "", (host.cpuCount || "?") + " cores " + (host.cpuModel || "")), " · Uptime: ", make("b", "", formatResourceDuration(host.uptimeSeconds)));
     body.replaceChildren(...parts, foot);
@@ -19507,6 +19615,9 @@
         const remoteVersion = payload.remote && payload.remote.latestVersion;
         const full = payload.fullClient || {};
         const runtime = payload.caracALRuntime || {};
+        if (runtime.latestCachedVersion && operationsGameCatalog) {
+          void window.PiGameCatalog(runtime.latestCachedVersion).catch(() => {});
+        }
         const updateStatus = payload.updateStatus || {};
         const updateNeeded = payload.needsUpdate === true;
         status.textContent = updateStatus.inProgress
