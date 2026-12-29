@@ -3136,11 +3136,12 @@
         transform: translateX(100%);
       }
       body.caracal-live-layout .clive-collapse-btn {
-        position: absolute; left: -24px; top: 50%; transform: translateY(-50%);
-        width: 24px; height: 48px; border: 1px solid var(--clive-border);
-        border-right: 0; border-radius: 5px 0 0 5px;
+        position: absolute; right: 100%; left: auto; top: 50%; transform: translateY(-50%);
+        box-sizing: border-box; width: 24px; height: 48px; padding: 0; margin: 0;
+        display: flex; align-items: center; justify-content: center;
+        border: 1px solid var(--clive-border); border-right: 0; border-radius: 5px 0 0 5px;
         background: var(--clive-panel); color: var(--clive-accent);
-        font-weight: 800; cursor: pointer; z-index: 9;
+        font-weight: 800; line-height: 1; cursor: pointer; z-index: 9;
       }
       body.caracal-live-layout .clive-panel {
         background: transparent; border: 0; border-bottom: 2px solid var(--clive-accent);
@@ -3740,7 +3741,7 @@
           & .clive-slot-lvl, & .clive-slot-qty { font-size: 11px; font-weight: 400; text-shadow: var(--zzz-outline); background: none; }
           & .clive-search, & .clive-stat { border-radius: 999px; background: #000; padding-inline: 12px; }
           & .clive-stat { border-radius: 12px; }
-          & .clive-right > .clive-collapse-btn { width: 26px; left: -26px; border: 2px solid #000; border-right: 0; border-radius: 14px 0 0 14px; background: #0b0d10; }
+          & .clive-right > .clive-collapse-btn { width: 26px; border: 2px solid #000; border-right: 0; border-radius: 14px 0 0 14px; background: #0b0d10; }
 
           & .clive-bottom-bar { gap: 8px; padding: 5px 16px 5px 6px; border-radius: 999px; background: var(--zzz-dots), #0b0d10; box-shadow: 0 0 0 2px #000; font-weight: 400; }
           & .clive-view-btn, & .clive-view-btn + .clive-view-btn { margin: 0; padding: 0 12px; border-radius: 999px; background: #24272c; color: #fff; }
