@@ -661,7 +661,8 @@ async function runHolidayExchange() {
     mrt.lastHolidayExchangeAt = now();
     var job = nextHolidayExchange();
     if (!job || !holidayJobAllowed(job)) return false;
-    if (holidayExchangeSlot(job) < 0 && MERCHANT_CONFIG.bank.enabled) {
+    var enough = Math.min(holidayExchangeStock(job.name), holidayReserve(job.name) + holidayMinimum() * job.cost);
+    if ((holidayExchangeSlot(job) < 0 || merchantTotalItemQuantity(job.name) < enough) && MERCHANT_CONFIG.bank.enabled) {
         var wanted = {};
         wanted[job.name] = holidayReserve(job.name) + Math.max(holidayMinimum(), Math.ceil(config.maxRunMs / 2000)) * job.cost;
         holidayAlsoWanted(job, wanted);

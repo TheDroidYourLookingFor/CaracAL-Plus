@@ -124,11 +124,6 @@ function merchantBankScrollPlan(forCourierSpace, everything) {
     return slots;
 }
 
-function merchantSurplusScrollsNeedStorage() {
-    var plan = merchantBankScrollPlan();
-    return !!(plan && Object.keys(plan).length);
-}
-
 var merchantHeldMaterials = {};
 var merchantBankCraftTried = {};
 
@@ -334,11 +329,19 @@ async function runFireDismantle() {
     merchantActivity("inventory", "Dismantled " + done + " plain Fire weapon(s) into Essence of Fire for " + spent.toLocaleString() + " gold.", "success");
 }
 
+/** Something for an exchange that is set to Keep: never sold, but it waits in the bank until there is enough for a trip to the counter. */
+function merchantExchangeWaits(item) {
+    var definition = item && merchantItemDefinition(item);
+    return !!definition && definition.e > 0 && !item.l && !item.b && merchantLootRuleAction(item) === "keep" &&
+        !merchantCraftReconciliationPending() && !isPendingCraftItem(item) && !reservedForReturn(item) && !(typeof standJobHolds === "function" && standJobHolds(item)) &&
+        !MERCHANT_CONFIG.market.listings.some(function (listing) { return listing.name === item.name; });
+}
+
 /** How many stacks could be put into the bank. */
 function merchantBankableStacks(forCourierSpace) {
     var scrollPlan = merchantBankScrollPlan(forCourierSpace);
     return character.items.filter(function (item, index) {
-        if (merchantWaitingMaterial(item)) return true;
+        if (merchantWaitingMaterial(item) || merchantExchangeWaits(item)) return true;
         if (!item || !merchantLootPolicyAllowsBank(item)) return false;
         var definition = G.items && G.items[item.name];
         var type = String(definition && definition.type || "").toLowerCase();
@@ -356,36 +359,26 @@ function hasBankableItems(forCourierSpace) { return merchantBankableStacks(forCo
 
 var MERCHANT_BANK_TRIP_STACKS = 4;
 var MERCHANT_BANK_TRIP_WAIT_MS = 10 * 60 * 1000;
+var MERCHANT_BANK_ITEM_WAIT_MS = 60 * 1000;
 
-/** A walk to the bank is for four stacks or for half of what he carries in gold. Less waits for the next visit, ten minutes at most, scrolls that no work in his bag needs one minute. */
-function merchantBankTripWorth(stacks, scrolls) {
+/** A walk to the bank is for four stacks or for half of what he carries in gold. Fewer stacks wait a minute for more, less gold ten minutes. */
+function merchantBankTripWorth(stacks) {
     var carried = merchantCarryGold(), excess = character.gold - carried;
     if (!stacks && excess <= 0) { mrt.bankWaitingSince = 0; return false; }
     if (!mrt.bankWaitingSince) mrt.bankWaitingSince = now();
-    return stacks >= MERCHANT_BANK_TRIP_STACKS || excess >= carried / 2 || now() - mrt.bankWaitingSince >= (scrolls ? 60000 : MERCHANT_BANK_TRIP_WAIT_MS);
+    return stacks >= MERCHANT_BANK_TRIP_STACKS || excess >= carried / 2 || now() - mrt.bankWaitingSince >= (stacks ? MERCHANT_BANK_ITEM_WAIT_MS : MERCHANT_BANK_TRIP_WAIT_MS);
 }
 
-function hasProtectedPolicyItemsToBank() {
-    return character.items.some(function (item) {
-        return item && MERCHANT_BANKABLE_PROTECTED_ITEMS[item.name] &&
-            merchantLootPolicyAllowsBank(item) && !shouldKeep(item, false);
-    });
-}
-
-function merchantExplicitBankPolicyItemsNeedStorage() {
-    return !bankItemStorageBlocked() && hasProtectedPolicyItemsToBank();
-}
-
+/** After every job and before he goes idle he looks through his bag: whatever belongs in the bank goes there at once. */
 function needsBank() {
     if (!MERCHANT_CONFIG.bank.enabled) return false;
     if (mrt.forceBank) return true;
-    if (now() - mrt.lastBankCheck < MERCHANT_CONFIG.bank.checkEveryMs) return false;
+    if (!mrt.homeDue && now() - mrt.lastBankCheck < MERCHANT_CONFIG.bank.checkEveryMs) return false;
     mrt.lastBankCheck = now();
 
-    var stacks = bankItemStorageBlocked() ? 0 : merchantBankableStacks(false);
-    if (stacks && freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots) return true;
-    var scrolls = stacks > 0 && merchantSurplusScrollsNeedStorage(), asked = stacks && (scrolls || character.items.some(merchantWaitingMaterial) || merchantExplicitBankPolicyItemsNeedStorage());
-    return merchantBankTripWorth(asked ? stacks : 0, scrolls);
+    var stacks = bankItemStorageBlocked() || now() < (mrt.bankTidyAfter || 0) ? 0 : merchantBankableStacks(false);
+    if (stacks && (mrt.homeDue || freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots)) return true;
+    return merchantBankTripWorth(stacks);
 }
 
 async function doBank(forCourierSpace) {
@@ -425,7 +418,7 @@ async function doBank(forCourierSpace) {
     var bankFull = false;
     var failedStores = 0;
     var scrollPlan = merchantBankScrollPlan(forCourierSpace, forced);
-    var waiting = character.items.map(merchantWaitingMaterial);
+    var waiting = character.items.map(function (item) { return merchantWaitingMaterial(item) || merchantExchangeWaits(item); });
     var storable = character.items.map(function (entry, slot) { return waiting[slot] || !!entry && merchantLootPolicyAllowsBank(entry); });
     for (var i = character.items.length - 1; canStore && i >= 0; i--) {
 
@@ -466,6 +459,7 @@ async function doBank(forCourierSpace) {
     if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
     mrt.lastBankCheck = now();
     mrt.bankWaitingSince = 0;
+    mrt.bankTidyAfter = !forced && canStore && !stored ? now() + 10 * 60 * 1000 : 0;
     if (bankFull) game_log("Bank item storage paused.", "orange");
     else if (failedStores) game_log("Banking completed with " + failedStores + " item storage error(s).", "orange");
     else game_log("Banking complete.", "green");
