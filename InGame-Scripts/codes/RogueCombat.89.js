@@ -110,21 +110,45 @@ function rogueAtCamp() {
     return character.map === ROGUE_CONFIG.target.map && rogueInsideBoundary(character.x, character.y, 400);
 }
 
-/** Other players standing in the crab boundary (plus a margin): our own characters, dead players and merchant stalls do not count. */
-function rogueCampOthers() {
+/** Single-pass scan for camp occupancy and best unclaimed crab, ranking reachable targets ahead of out-of-reach stickiness. */
+function rogueScanCamp() {
     var ignore = rogueIgnoredNames();
     var margin = ROGUE_CONFIG.camp.occupancyMargin;
-    var names = [];
+    var monsterType = ROGUE_CONFIG.target.monster;
+    var campMap = ROGUE_CONFIG.target.map;
+    var reach = rogueAttackReach();
+    var currentId = rogueTargetId;
+    var others = [];
+    var best = null, bestReachable = false, bestScore = Infinity;
     var entities = (typeof parent !== "undefined" && parent.entities) || {};
     for (var id in entities) {
         var e = entities[id];
-        if (!e || e.type !== "character" || e.npc || e.rip || e.stand) continue;
-        if (e.name === character.name || ignore.indexOf(e.name) !== -1) continue;
-        if (e.map && e.map !== ROGUE_CONFIG.target.map) continue;
-        if (!rogueInsideBoundary(e.x, e.y, margin)) continue;
-        names.push(e.name || String(id));
+        if (!e) continue;
+        if (e.type === "character") {
+            if (e.npc || e.rip || e.stand) continue;
+            if (e.name === character.name || ignore.indexOf(e.name) !== -1) continue;
+            if (e.map && e.map !== campMap) continue;
+            if (!rogueInsideBoundary(e.x, e.y, margin)) continue;
+            others.push(e.name || String(id));
+            continue;
+        }
+        if (e.type !== "monster" || e.mtype !== monsterType || e.dead || e.rip || !e.visible) continue;
+        if (e.target && e.target !== character.name && ignore.indexOf(e.target) === -1) continue;
+        var d = distance(character, e);
+        var reachable = d <= reach && is_in_range(e);
+        var score = d - (currentId && e.id === currentId ? 40 : 0);
+        if (!best || (reachable && !bestReachable) || (reachable === bestReachable && score < bestScore)) {
+            best = e;
+            bestReachable = reachable;
+            bestScore = score;
+        }
     }
-    return names;
+    return { others: others, target: best };
+}
+
+/** Other players standing in the crab boundary (plus a margin): our own characters, dead players and merchant stalls do not count. */
+function rogueCampOthers() {
+    return rogueScanCamp().others;
 }
 
 /** crabs */
@@ -140,15 +164,7 @@ function rogueCrabs() {
 }
 
 function rogueChooseTarget() {
-    var crabs = rogueCrabs();
-    var current = rogueTargetId && typeof parent !== "undefined" ? parent.entities[rogueTargetId] : null;
-    var best = null, bestDistance = Infinity;
-    crabs.forEach(function (crab) {
-        var d = distance(character, crab);
-        if (crab === current) d -= 40;
-        if (d < bestDistance) { best = crab; bestDistance = d; }
-    });
-    return best;
+    return rogueScanCamp().target;
 }
 
 function rogueMoveWithSmartMove(destination) {
@@ -362,10 +378,11 @@ function rogueFarmStep(dtMs) {
         return;
     }
     rogueSetPhase("farming");
-    rogueOthersNow = rogueCampOthers();
+    var scan = rogueScanCamp();
+    rogueOthersNow = scan.others;
     rogueOccupiedNow = rogueOthersNow.length >= ROGUE_CONFIG.camp.minOtherPlayers;
     rogueRecordActive(dtMs, rogueOccupiedNow);
-    var crab = rogueChooseTarget();
+    var crab = scan.target;
     if (!crab) {
         rogueTargetId = null;
         rogueIdleInCamp();
@@ -375,7 +392,8 @@ function rogueFarmStep(dtMs) {
     rogueNoteTarget(crab);
     var focused = typeof get_targeted_monster === "function" ? get_targeted_monster() : null;
     if (!focused || focused.id !== crab.id) change_target(crab);
-    var inReach = distance(character, crab) <= rogueAttackReach() && is_in_range(crab);
+    var inReach = !crab.dead && !crab.rip && (!crab.target || crab.target === character.name) &&
+        distance(character, crab) <= rogueAttackReach() && is_in_range(crab);
     if (inReach) rogueAttack(crab);
     if (rogueTooFarResync()) rogueApproach(crab, true);
     else if (!inReach) rogueApproach(crab, false);

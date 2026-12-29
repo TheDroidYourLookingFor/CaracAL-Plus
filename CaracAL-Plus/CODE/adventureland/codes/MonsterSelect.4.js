@@ -457,6 +457,7 @@ function applyMonsterMode(nextMode, options) {
         return true;
     }
 
+    pendingMonsterModeChange = null;
     var previousSelectedMonster = selectedMonster;
     var preservedAutoTarget = nextMode === "auto" && options.preserveSelectedMonster &&
         !isTrioListedBossType(options.preserveSelectedMonster) &&
@@ -681,12 +682,13 @@ function trioRaidRestTick(leader) {
         trioActivity("combat", "Staying at " + (G.monsters[type].name || type) + ": no need to leave any more.", "info");
     }
     if (!rest && !stray) return false;
+    trioHoldActive = true;
     if (boss && trioRaidIsTrap(boss.mtype)) {
         set_message("Waiting for the boss to die");
         holdTrioPosition();
         if (role === "priest") {
-            trioCombatPlan = { id: null, at: now() };
-            priestCombat(null);
+            trioCombatPlan = { id: null, at: now(), supportOnly: true };
+            priestCombat(null, true);
         }
         return true;
     }
@@ -712,8 +714,8 @@ function trioRaidRestTick(leader) {
         return false;
     }
     if (role === "priest") {
-        trioCombatPlan = { id: null, at: now() };
-        priestCombat(null);
+        trioCombatPlan = { id: null, at: now(), supportOnly: true };
+        priestCombat(null, true);
     }
     return true;
 }

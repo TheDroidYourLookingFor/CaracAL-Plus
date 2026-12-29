@@ -17,6 +17,8 @@
 })();
 
 var COMBAT_REPLY_TIMEOUT_MS = 3000;
+var pendingCombatTokens = {};
+var combatActionSeq = 0;
 
 var MULTI_TARGET_COMBAT_SKILLS = {
     fanofknives: true,
@@ -24,6 +26,11 @@ var MULTI_TARGET_COMBAT_SKILLS = {
     cleave: true,
     "3shot": true,
     "5shot": true
+};
+
+var AREA_UNTARGETED_COMBAT_SKILLS = {
+    cleave: true,
+    stomp: true
 };
 
 var FOLLOWER_HOSTILE_COMBAT_SKILLS = {
@@ -171,22 +178,36 @@ function performCombatAction(name, action, mpCost, target) {
 
     if (now() < combatActionBusyUntil || now() < (combatRetryAt[key] || 0) ||
         Object.prototype.hasOwnProperty.call(pendingCombatActions, key)) return false;
+    var token = ++combatActionSeq;
     pendingCombatActions[key] = mpCost || 0;
+    pendingCombatTokens[key] = token;
     pendingCombatActionCount++;
     var measuredPotion = potionMeasurement(name);
     var result;
     try { result = action(); } catch (error) { result = Promise.reject(error); }
 
     var answered = false;
+    var guardId = null;
     function release() {
         if (answered) return;
         answered = true;
-        delete pendingCombatActions[key];
-        pendingCombatActionCount = Math.max(0, pendingCombatActionCount - 1);
+        if (guardId !== null) {
+            var id = guardId;
+            guardId = null;
+            if (typeof trioClearTimeout === "function") trioClearTimeout(id);
+            else if (typeof alClearTimeout === "function") alClearTimeout(id);
+            else if (typeof clearTimeout === "function") clearTimeout(id);
+        }
+        if (pendingCombatTokens[key] === token) {
+            delete pendingCombatTokens[key];
+            delete pendingCombatActions[key];
+            pendingCombatActionCount = Math.max(0, pendingCombatActionCount - 1);
+        }
     }
-    trioTimeout(release, COMBAT_REPLY_TIMEOUT_MS);
+    guardId = trioTimeout(release, COMBAT_REPLY_TIMEOUT_MS);
 
     Promise.all(Array.isArray(result) ? result : [result]).then(function (results) {
+        if (answered || pendingCombatTokens[key] !== token) return;
         var rejected = results.filter(function (entry) { return entry && (entry.failed || entry.success === false); });
         if (rejected.length && rejected.length === results.length) {
             combatRetryAt[key] = now() + combatRetryDelay(rejected[0]);
@@ -209,6 +230,7 @@ function performCombatAction(name, action, mpCost, target) {
             reduce_cooldown(key, combatCooldownLead());
         }
     }).catch(function (error) {
+        if (answered || pendingCombatTokens[key] !== token) return;
         combatRetryAt[key] = now() + combatRetryDelay(error);
         if (name === "attack") recoverCombatAttackError(target, error);
         if (!lastCombatErrorAt[name] || now() - lastCombatErrorAt[name] >= 5000) {
@@ -227,22 +249,27 @@ function performCombatAction(name, action, mpCost, target) {
  * fastest recent ping sends the next action on time; leading by the average is often too early.
  */
 function combatCooldownLead() {
-    var pings = parent && Array.isArray(parent.pings) ? parent.pings.filter(function (ping) { return ping > 0; }) : [];
-    var lead = pings.length ? Math.min.apply(null, pings) * 0.9 : character.ping * 0.75;
+    var pings = parent && Array.isArray(parent.pings) ? parent.pings : null;
+    var best = Infinity;
+    if (pings) {
+        for (var i = 0; i < pings.length; i++) {
+            if (pings[i] > 0 && pings[i] < best) best = pings[i];
+        }
+    }
+    var lead = best < Infinity ? best * 0.9 : character.ping * 0.75;
     return Math.max(0, Math.min(lead, 200));
 }
 
 function castCombatSkill(name, target) {
-
+    var untargeted = !!AREA_UNTARGETED_COMBAT_SKILLS[name];
+    var send = untargeted ? function () { return use_skill(name); } : function () { return use_skill(name, target); };
     if (MULTI_TARGET_COMBAT_SKILLS[name] && multiTargetSkillsAllowed()) {
         if (!skillReady(name)) return false;
-        return performCombatAction(name, function () { return use_skill(name, target); },
-            skillMpCost(name), target);
+        return performCombatAction(name, send, skillMpCost(name), target);
     }
     if (MULTI_TARGET_COMBAT_SKILLS[name]) return false;
     if (!skillReady(name)) return false;
-    return performCombatAction(name, function () { return use_skill(name, target); },
-        skillMpCost(name), target);
+    return performCombatAction(name, send, skillMpCost(name), target);
 }
 
 var trioSkillSwitch = {

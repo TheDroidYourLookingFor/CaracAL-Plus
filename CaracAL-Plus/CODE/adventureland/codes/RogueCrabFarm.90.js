@@ -53,6 +53,27 @@ function rogueTick() {
     }
 }
 
+var rogueSwiftAt = 0;
+
+/** Keeps Rogue's Speed active on the standalone crab farmer following the Trio refresh policy and safety guards. */
+function rogueSelfSwiftness() {
+    if (character.ctype !== "rogue" || character.rip || rogueTaskBusy || rogueRetreating) return false;
+    if (now() < rogueSwiftAt) return false;
+    if ((typeof smart !== "undefined" && smart && smart.moving) ||
+        (typeof is_transporting === "function" && is_transporting(character)) ||
+        (character.c && character.c.town)) return false;
+    var skill = G.skills && G.skills.rspeed;
+    if (!skill || character.level < (skill.level || 40) || is_on_cooldown("rspeed")) return false;
+    var left = character.s && character.s.rspeed ? Number(character.s.rspeed.ms) : 0;
+    if (left >= 60000) return false;
+    var cost = Math.max(0, (skill.mp || 320) * (1 - (character.mp_reduction || 0) / 100));
+    if (character.mp < cost + (character.max_mp || 0) * 0.3) return false;
+    rogueSwiftAt = now() + 2000;
+    var request = use_skill("rspeed", character);
+    if (request && request.catch) request.catch(rogueNoop);
+    return true;
+}
+
 function rogueStatusLine() {
     var w = rogueWindow(ROGUE_CONFIG.server.sampleWindowMs);
     return "Crabs " + Math.round(w.kph).toLocaleString() + "/h | " + rogueSessionKills.toLocaleString() + " kills | " +
@@ -64,6 +85,7 @@ function rogueHousekeeping() {
     var t = now();
     try {
         roguePublishState(false);
+        rogueSelfSwiftness();
         if (typeof rogueUseElixirIfNeeded === "function") rogueUseElixirIfNeeded();
         rogueStatsFlush(false);
         if (t - rogueLastBaselineAt >= 60000) {

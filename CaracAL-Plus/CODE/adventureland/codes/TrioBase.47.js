@@ -63,6 +63,18 @@ function trioTimeout(fn, ms) {
     return id;
 }
 
+/** Retires a tracked Trio timeout from both reload and lifecycle registries immediately. */
+function trioClearTimeout(id) {
+    if (id === null || id === undefined) return;
+    var cleanup = trioReloadCleanup();
+    if (cleanup && Array.isArray(cleanup.timeouts)) {
+        var index = cleanup.timeouts.indexOf(id);
+        if (index !== -1) cleanup.timeouts.splice(index, 1);
+    }
+    if (typeof alClearTimeout === "function") alClearTimeout(id);
+    else if (typeof clearTimeout === "function") clearTimeout(id);
+}
+
 function trioOn(event, handler) {
     var listenerId = character.on(event, handler);
     trioEnsureReloadCleanup().listeners.push({ event: event, handler: handler, id: listenerId });

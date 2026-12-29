@@ -383,8 +383,10 @@ function caveFocus(engaged) {
 }
 
 function caveAttack(target) {
+    var cost = character.mp_cost || 0;
     return !!target && is_in_range(target) && can_attack(target) &&
-        performCombatAction("attack", function () { return attack(target); }, 0, target);
+        (typeof availableCombatMp !== "function" || availableCombatMp() >= cost) &&
+        performCombatAction("attack", function () { return attack(target); }, cost, target);
 }
 
 function caveCast(name, target, reserveMp) {
@@ -405,18 +407,36 @@ function caveWarriorFight(engaged, focus) {
     if (stray && caveCast("taunt", stray)) return;
     if (near.length >= 3 && ratio(character.hp, character.max_hp) < 0.7 && caveCast("stomp")) return;
     if (near.length >= 2 && ratio(character.mp, character.max_mp) > 0.35 && caveCast("cleave")) return;
-    if (focus && distance(character, focus) > character.range + 60 && caveCast("charge", focus)) return;
+    if (focus && !(character.s && character.s.charge) && distance(character, focus) > character.range + 60 && caveCast("charge")) return;
     caveAttack(focus) || caveAttack(engaged.filter(function (entity) { return is_in_range(entity); })[0]);
 }
 
 function caveRangerFight(engaged, focus) {
     if (!focus) return;
     var mp = ratio(character.mp, character.max_mp);
-    var inRange = [focus].concat(engaged.filter(function (entity) { return entity !== focus; })).filter(function (entity) {
-        return is_in_range(entity, "3shot");
-    });
-    if (mp > 0.45 && inRange.length >= 4 && caveCast("5shot", inRange.slice(0, 5))) return;
-    if (mp > 0.35 && inRange.length >= 2 && caveCast("3shot", inRange.slice(0, 3))) return;
+    var seen = {};
+    var inRange = [];
+    var candidates = [focus].concat(engaged);
+    for (var i = 0; i < candidates.length; i++) {
+        var entity = candidates[i];
+        if (!entity || seen[entity.id] || !is_in_range(entity, "3shot")) continue;
+        seen[entity.id] = true;
+        inRange.push(entity);
+    }
+    if (typeof trioBestRangerVolley === "function") {
+        var volley = trioBestRangerVolley(focus, {
+            candidates: inRange,
+            mp3: 0.35,
+            mp5: 0.45,
+            min3: 2,
+            min5: 4,
+            checkSkill: function (name) { return skillReady(name); }
+        });
+        if (volley && caveCast(volley.skill, volley.pack)) return;
+    } else {
+        if (mp > 0.45 && inRange.length >= 5 && caveCast("5shot", inRange.slice(0, 5))) return;
+        if (mp > 0.35 && inRange.length >= 2 && caveCast("3shot", inRange.slice(0, 3))) return;
+    }
     if (focus.hp > character.attack * 6 && mp > 0.5 && !(focus.s && focus.s.marked) && caveCast("huntersmark", focus)) return;
     if (focus.hp > character.attack * 1.5 && mp > 0.5 && caveCast("supershot", focus)) return;
     caveAttack(focus);
@@ -427,7 +447,11 @@ function cavePriestFight(engaged, focus) {
         .sort(function (a, b) { return ratio(a.hp, a.max_hp) - ratio(b.hp, b.max_hp); });
     if (hurt.length >= 2 && ratio(hurt[1].hp, hurt[1].max_hp) < 0.7 && caveCast("partyheal")) return;
     var patient = hurt.filter(function (mate) { return mate === character || is_in_range(mate, "heal"); })[0];
-    if (patient && can_heal(patient)) { performCombatAction("heal", function () { return heal(patient); }); return; }
+    var cost = character.mp_cost || 0;
+    if (patient && can_heal(patient) && (typeof availableCombatMp !== "function" || availableCombatMp() >= cost)) {
+        performCombatAction("heal", function () { return heal(patient); }, cost);
+        return;
+    }
     if (!focus) return;
     if (focus.hp > 8000 && !(focus.s && focus.s.cursed) && caveCast("curse", focus, 600)) return;
     if (engaged.length >= 3 && caveCast("darkblessing", null, 1200)) return;
@@ -1045,7 +1069,9 @@ function arenaHeal(allies) {
         .sort(function (a, b) { return ratio(a.hp, a.max_hp) - ratio(b.hp, b.max_hp); });
     if (hurt.filter(function (ally) { return isTeammate(ally.name) && ratio(ally.hp, ally.max_hp) < 0.65; }).length >= 2 && caveCast("partyheal")) return true;
     var patient = hurt.filter(function (ally) { return ally === character || is_in_range(ally, "heal"); })[0];
-    return !!patient && can_heal(patient) && performCombatAction("heal", function () { return heal(patient); });
+    var cost = character.mp_cost || 0;
+    return !!patient && can_heal(patient) && (typeof availableCombatMp !== "function" || availableCombatMp() >= cost) &&
+        performCombatAction("heal", function () { return heal(patient); }, cost);
 }
 
 function arenaFightTick() {

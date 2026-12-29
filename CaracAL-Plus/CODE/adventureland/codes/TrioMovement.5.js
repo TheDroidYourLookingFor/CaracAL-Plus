@@ -351,9 +351,12 @@ function holdTrioDeathTravel() {
     return true;
 }
 
+var trioRevivalDeferSince = 0;
+
 function handleTrioDeath() {
     if (!character.rip) {
         trioDeathRecordedForCurrentRip = false;
+        trioRevivalDeferSince = 0;
         return false;
     }
 
@@ -368,6 +371,17 @@ function handleTrioDeath() {
         if (trioLeads && typeof recordTrioDeathForProtection === "function") {
             recordTrioDeathForProtection();
         }
+    }
+    var revival = character.c && character.c.revival;
+    var reviving = !!(revival && (revival.ms == null || Number(revival.ms) > 0));
+    if (reviving) {
+        if (!trioRevivalDeferSince) trioRevivalDeferSince = now();
+        if (now() - trioRevivalDeferSince < 10000) {
+            set_message("RIP - Being revived");
+            return true;
+        }
+    } else {
+        trioRevivalDeferSince = 0;
     }
     set_message("RIP - Respawning");
     if (now() - lastRespawnAt > 4000) {
@@ -448,6 +462,7 @@ function trioHolidayStep() {
 }
 
 var trioCombatPlan = null;
+var trioHoldActive = false;
 var trioCombatRestUntil = 0;
 var trioCombatWakeTimer = null;
 var TRIO_COMBAT_PLAN_MAX_AGE_MS = 700;
@@ -487,14 +502,18 @@ function trioRaidStack(target) {
     return { x: x, y: y };
 }
 
-function runRoleCombat(target) {
+function runRoleCombat(target, supportOnly) {
+    if (supportOnly || (typeof trioHoldActive !== "undefined" && trioHoldActive)) {
+        if (role === "priest") priestCombat(null, true);
+        return;
+    }
     if (trioRaidStandDown(target)) return;
     if (trioLeads && role === "warrior") warriorCombat(target);
     else if (trioLeads && target) leaderCombat(target);
     else if (trioLeads && role === "rogue") rogueRoam(null);
     else if (role === "ranger") rangerCombat(target);
     else if (role === "rogue") rogueTrioCombat(target);
-    else if (role === "priest") priestCombat(target);
+    else if (role === "priest") priestCombat(target, false);
     else followerCombat(target, plainStrike);
 }
 
@@ -504,32 +523,58 @@ function msToNextAttack() {
     return Math.max(0, ms || 0, (combatRetryAt.attack || 0) - now());
 }
 
-var trioOwnCooldowns = { warrior: ["cleave", "stomp"], ranger: ["supershot"], priest: ["curse"], rogue: ["mentalburst", "quickstab", "quickpunch"] };
+var trioOwnCooldowns = { warrior: ["cleave", "stomp"], ranger: ["supershot", "huntersmark"], priest: ["curse"], rogue: ["mentalburst", "quickstab", "quickpunch"] };
 var trioSkillRestUntil = 0;
 
-/** A damage skill with a cooldown of its own does not wait for the next swing. When it finds nothing to do it looks again a tenth of a second later; the swing never waits for that. */
-function trioSkillWaiting() {
-    return now() >= trioSkillRestUntil && (trioOwnCooldowns[role] || []).some(function (name) { return skillReady(name, character.mp_cost || 0); });
+/** A damage skill with a cooldown of its own does not wait for the next swing. Cheap eligibility checks avoid redundant role scans. */
+function trioSkillWaiting(target) {
+    if (now() < trioSkillRestUntil) return false;
+    var list = trioOwnCooldowns[role];
+    if (!list || !list.length) return false;
+    var reserve = character.mp_cost || 0;
+    for (var i = 0; i < list.length; i++) {
+        var name = list[i];
+        if ((name === "cleave" || name === "stomp") &&
+            ((typeof multiTargetSkillsAllowed === "function" && !multiTargetSkillsAllowed()) ||
+                (typeof warriorGearBusy !== "undefined" && warriorGearBusy) ||
+                (typeof warriorGearState !== "undefined" && warriorGearState && warriorGearState.restore))) continue;
+        if (name === "curse" && target && ((target.s && target.s.cursed) ||
+            (typeof monsterIsImmune === "function" && monsterIsImmune(target)))) continue;
+        if (name === "huntersmark" && target && ((target.s && target.s.marked) ||
+            (typeof monsterIsImmune === "function" && monsterIsImmune(target)))) continue;
+        if (skillReady(name, reserve)) return true;
+    }
+    return false;
 }
 
 function trioCombatTick() {
     var plan = trioCombatPlan;
-    if (!plan && !character.rip && !scriptPaused && now() - trioFillAt < 500 && msToNextAttack() <= 0) clearBystanders(null);
+    var hold = (typeof trioHoldActive !== "undefined" && trioHoldActive) || !!(plan && plan.supportOnly);
+    if (!plan && !hold && !character.rip && !scriptPaused && now() - trioFillAt < 500 && msToNextAttack() <= 0) clearBystanders(null);
     if (!plan || character.rip || scriptPaused || now() - plan.at > TRIO_COMBAT_PLAN_MAX_AGE_MS) return;
     var target = null;
-    if (plan.id) {
+    var closingLongRange = false;
+    if (!hold && plan.id) {
         target = get_entity(plan.id);
         if (!target || target.dead) {
             trioCombatPlan = null;
             if (trioLeads || multiTargetSkillsAllowed()) mainLoop();
             return;
         }
-        if (role !== "priest" && !is_in_range(target) && !(role === "rogue" && trioLeads && multiTargetSkillsAllowed())) return;
+        if (role !== "priest" && !is_in_range(target) && !(role === "rogue" && trioLeads && multiTargetSkillsAllowed())) {
+            if (role === "ranger" && typeof rangerClosingCast === "function" &&
+                (is_in_range(target, "huntersmark") || is_in_range(target, "supershot"))) {
+                closingLongRange = true;
+            } else return;
+        }
     }
-    var swing = msToNextAttack() <= 0 && now() >= trioCombatRestUntil && !Object.prototype.hasOwnProperty.call(pendingCombatActions, "attack");
-    if (!swing && !(target && trioSkillWaiting())) return;
+    var swing = !closingLongRange && msToNextAttack() <= 0 && now() >= trioCombatRestUntil && !Object.prototype.hasOwnProperty.call(pendingCombatActions, "attack");
+    var supportReady = hold && role === "priest" && (swing || (now() >= trioSkillRestUntil &&
+        typeof CONFIG !== "undefined" && skillReady("partyheal", CONFIG.priestHealingReserveMp)));
+    if (!swing && !supportReady && !(target && !hold && trioSkillWaiting(target))) return;
     var before = pendingCombatActionCount;
-    runRoleCombat(target);
+    if (closingLongRange) rangerClosingCast(target);
+    else runRoleCombat(hold ? null : target, hold);
     trioSkillRestUntil = now() + 100;
     if (swing && pendingCombatActionCount === before) trioCombatRestUntil = now() + 100;
 }
@@ -545,7 +590,14 @@ function trioCombatLoop() {
         if (typeof errlog_count === "function") errlog_count("trio combat tick failed");
         console.log("trio combat tick failed", error);
     }
-    scheduleTrioCombat(trioCombatPlan ? Math.max(15, Math.min(msToNextAttack(), 60)) : 100);
+    var delay = 100;
+    if (trioCombatPlan) {
+        var timestamp = now();
+        var restLeft = trioCombatRestUntil > timestamp ? Math.min(trioCombatRestUntil - timestamp, 30) : 0;
+        var waitUntil = Math.max(msToNextAttack(), restLeft);
+        delay = Math.max(15, Math.min(waitUntil, 60));
+    }
+    scheduleTrioCombat(delay);
 }
 
 function scheduleTrioCombat(ms) {
@@ -619,6 +671,7 @@ function trioAwaitDeparture() {
 
 function mainLoop() {
     trioCombatPlan = null;
+    trioHoldActive = false;
     if (typeof trioCaveTick === "function" && trioCaveTick()) return;
     if (handleTrioDeath()) return;
     applyMerchantDashboardControl();
@@ -761,9 +814,10 @@ function mainLoop() {
     if (trioSiegeTick()) return;
 
     if (trioPackHold(leader)) {
+        trioHoldActive = true;
         if (role === "priest") {
-            trioCombatPlan = { id: null, at: now() };
-            priestCombat(null);
+            trioCombatPlan = { id: null, at: now(), supportOnly: true };
+            priestCombat(null, true);
         }
         set_message("Waiting outside the pack");
         return;
@@ -804,6 +858,7 @@ function mainLoop() {
             arrivalHoldLogged = true;
         }
         if (now() - arrivalHoldSince < CONFIG.synchronizedArrivalTimeoutMs) {
+            trioHoldActive = true;
             set_message("Waiting for Trio at hunt area");
             trioLogWait("Waiting for Trio at hunt area");
 
@@ -825,7 +880,11 @@ function mainLoop() {
         arrivalHoldLogged = false;
     }
 
-    if (!target || !is_in_range(target)) clearBystanders(target);
+    if (target && !is_in_range(target)) {
+        if (role !== "priest" || !priestTriage(target, false)) {
+            if (!Object.prototype.hasOwnProperty.call(pendingCombatActions, "attack")) clearBystanders(target);
+        }
+    }
     if (!target) {
         clearFollowerCombatTarget();
         maybeDowngradeMissingTarget();
@@ -836,10 +895,13 @@ function mainLoop() {
         }
         if (role === "priest") {
             trioCombatPlan = { id: null, at: now() };
-            priestCombat(null);
+            priestCombat(null, false);
         } else if (!trioLeads && (role === "ranger" || role === "mage") && multiTargetSkillsAllowed()) {
             trioCombatPlan = { id: null, at: now() };
-            runRoleCombat(null);
+            runRoleCombat(null, false);
+        }
+        if (!trioHoldActive && !Object.prototype.hasOwnProperty.call(pendingCombatActions, "attack")) {
+            clearBystanders(null);
         }
         var waitReason;
         if (monsterMode === "auto" && formationCount < trioQuorum("requiredReadyMembers")) {
@@ -878,8 +940,10 @@ function mainLoop() {
     var stack = trioRaidStack(target);
     var heldByOthers = !!target.target && !isCurrentPartyMember(target.target);
     if (TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1 && !stack && !(target.mtype === "crabxx" && heldByOthers)) {
+        trioHoldActive = true;
         if (trioRaidWalk && trioRaidWalk === travelPromise) cancelSmartTravel();
         trioRaidWalk = null;
+        if (role === "priest") trioCombatPlan = { id: null, at: now(), supportOnly: true };
         trioRaidStandDown(target);
         return;
     }

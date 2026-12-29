@@ -87,27 +87,46 @@ function hurtsItself(state, monster) {
     return returnsDamage(monster) && !dealsMagic(state) && !(state.range >= 75);
 }
 
-/** Only plain attacks do anything to these. */
+/** Only plain attacks and pierces_immunity skills damage these. */
 function monsterIsImmune(monster) {
     return !!(monster.immune || (G.monsters[monster.mtype] || {}).immune);
 }
 
+/** True when the live skill metadata declares pierces_immunity, preserving piercing Ranger volleys. */
+function skillPiercesImmunity(name) {
+    var skill = G.skills && G.skills[name];
+    if (skill && skill.pierces_immunity === true) return true;
+    return (name === "3shot" || name === "5shot") && (!skill || skill.pierces_immunity !== false);
+}
+
+/** True when monster immunity blocks a damage skill (conservative fallback when metadata is missing). */
+function skillBlockedByImmunity(target, name) {
+    return !!target && monsterIsImmune(target) && !skillPiercesImmunity(name);
+}
+
+/** Expected damage of one hit matching server doubled piercing, 2 + bonus/100 crit, 1hp and invincibility rules. */
+function trioExpectedHit(attacker, monster, options) {
+    if (!attacker || !monster) return 0;
+    var opts = options || {};
+    if (monsterStat(monster, "invincible")) return 0;
+    if (!opts.ignoreReflect && hurtsItself(attacker, monster)) return 0;
+    var accuracy = opts.ignoreAccuracy ? 1 : hitChance(attacker, monster);
+    var critChance = opts.noCrit ? 0 : Math.min(1, Math.max(0, (attacker.crit || 0) / 100));
+    if (monsterStat(monster, "1hp")) return (1 + critChance) * accuracy;
+    var magical = opts.magical !== undefined ? opts.magical : dealsMagic(attacker);
+    var defense = monsterStat(monster, magical ? "resistance" : "armor") || 0;
+    var piercing = (magical ? attacker.rpiercing : attacker.apiercing) || 0;
+    var skillPierce = opts.skillPierce || 0;
+    var mult = opts.multiplier != null ? opts.multiplier : 1;
+    var mitigation = defenseMultiplier(defense - piercing * 2 - skillPierce);
+    var critBonus = Math.max(0, Number(attacker.critdamage) || 0);
+    var critMultiplier = opts.noCrit ? 1 : 1 + critChance * (1 + critBonus / 100);
+    return (attacker.attack || 0) * mult * mitigation * accuracy * critMultiplier;
+}
+
 function effectiveDps(state, monster) {
-    if (hurtsItself(state, monster)) return 0;
-    var magical = state.damageType === "magical";
-    var defense = magical ? (monster.resistance || 0) : (monster.armor || 0);
-    var piercing = magical ? (state.rpiercing || 0) : (state.apiercing || 0);
-    var accuracy = hitChance(state, monster);
-
-    var critChance = Math.min(1, Math.max(0, (state.crit || 0) / 100));
-    var critDamage = 1 + (state.critdamage || 50) / 100;
-    var critMultiplier = 1 + critChance * (critDamage - 1);
-
-    return Math.max(
-        1,
-        state.attack * state.frequency * defenseMultiplier(defense - piercing) *
-        accuracy * critMultiplier * 0.75
-    );
+    if (hurtsItself(state, monster) || monsterStat(monster, "invincible")) return 0;
+    return Math.max(1, trioExpectedHit(state, monster) * (state.frequency || 1) * 0.75);
 }
 
 function readyTrainingStates() {
@@ -136,36 +155,39 @@ function readyTrainingStates() {
     });
 }
 
-function combatFormationStates() {
-    var timestamp = now();
-    var formationSignature = [character.map, character.in, character.party || ""].concat(TEAM.map(function (name) {
-        var state = teamState[name];
-        var entity = trioVisiblePlayer(name);
-        return name + ":" + (state && state.updatedAt || 0) + ":" +
-            (entity && entity.party || "") + ":" + (entity && entity.map || "") + ":" + (entity && entity.in || "");
-    })).join("|");
-    if (formationCache && formationCacheKey === formationSignature && timestamp - formationCacheAt < 1000) return formationCache;
-    formationCacheKey = formationSignature;
-
-    var states = freshTeamStates();
-    var warriorEntity = trioVisiblePlayer(CONFIG.leader);
-    var warriorState = teamState[CONFIG.leader];
-    var anchor = warriorEntity || warriorState;
-    if (!anchor) {
-        formationCache = [];
-        formationCacheAt = timestamp;
-        return formationCache;
+/** Live visible player entity for a team member without reading a stale entity snapshot. */
+function liveTrioMemberEntity(name) {
+    if (!name) return null;
+    if (name === character.name) return character;
+    var entities = typeof parent !== "undefined" && parent.entities ? parent.entities : null;
+    if (entities) {
+        var direct = entities[name];
+        if (direct && direct.type === "character") return direct;
     }
+    return null;
+}
 
-    formationCache = states.filter(function (state) {
-        var entity = trioVisiblePlayer(state.name);
-        if (!entity || entity.rip || !state.readyForParty || state.scriptPaused ||
-            !isCurrentPartyMember(entity)) return false;
-        if (entity.map !== anchor.map || entity.in !== anchor.in) return false;
-        return distance(anchor, entity) <= CONFIG.followDistance * 3;
-    });
-    formationCacheAt = timestamp;
-    return formationCache;
+/** Validates the small team directly against live player objects, party, instance, life, readiness and distance. */
+function combatFormationStates() {
+    var states = freshTeamStates();
+    var leaderLive = liveTrioMemberEntity(CONFIG.leader);
+    var leaderState = teamState[CONFIG.leader];
+    var anchor = leaderLive || leaderState;
+    if (!anchor) return [];
+    var anchorMap = anchor.map;
+    var anchorInstance = anchor.in !== undefined ? anchor.in : anchor.instance;
+    var maxGap = CONFIG.followDistance * 3;
+    var ready = [];
+    for (var i = 0; i < states.length; i++) {
+        var state = states[i];
+        var entity = liveTrioMemberEntity(state.name);
+        if (!entity || entity.rip || entity.dead || !(entity.hp > 0) || entity.visible === false ||
+            !state.readyForParty || state.scriptPaused || !isCurrentPartyMember(entity)) continue;
+        var entityInstance = entity.in !== undefined ? entity.in : entity.instance;
+        if (entity.map !== anchorMap || entityInstance !== anchorInstance) continue;
+        if (distance(anchor, entity) <= maxGap) ready.push(state);
+    }
+    return ready;
 }
 
 function combatProjection(monster, states) {
@@ -277,6 +299,30 @@ function nearestConfiguredThreatTargeting(name) {
     return nearest;
 }
 
+/** True when a teammate is currently channelling a revival. */
+function trioRevivalChannelActive(entity) {
+    var revival = entity && entity.c && entity.c.revival;
+    return !!(revival && (revival.ms == null || Number(revival.ms) > 0));
+}
+
+/** True when a gravestone is live, visible, in range, same instance, party member and not already reviving. */
+function trioReviveMemberEligible(candidate, requireFullHp) {
+    if (!CONFIG.enablePriestRevive || !candidate || candidate.type !== "character" ||
+        !candidate.name || candidate.name === character.name) return false;
+    if (typeof quantity === "function" && !(quantity("essenceoflife") > 0)) return false;
+    var liveTarget = liveTrioMemberEntity(candidate.name);
+    if (!liveTarget && candidate.id != null && typeof get_entity === "function") {
+        try { liveTarget = get_entity(candidate.id); } catch (_) { liveTarget = null; }
+    }
+    if (!liveTarget || liveTarget.type !== "character" || !liveTarget.rip || liveTarget.dead ||
+        liveTarget.visible === false || !isCurrentPartyMember(liveTarget)) return false;
+    if (liveTarget.map && liveTarget.map !== character.map) return false;
+    if (liveTarget.in != null && character.in != null && liveTarget.in !== character.in) return false;
+    if (trioRevivalChannelActive(liveTarget)) return false;
+    if (requireFullHp && !((liveTarget.hp || 0) >= (liveTarget.max_hp || 1))) return false;
+    return is_in_range(liveTarget, "revive");
+}
+
 /**
  * skillReady() owns cooldown, pending-action, class/weapon, level, and MP checks.
  * The game API still rejects targeted skills whose entity went stale or out of
@@ -285,8 +331,13 @@ function nearestConfiguredThreatTargeting(name) {
  */
 function roleCombatTargetReady(target, name) {
     var targets = Array.isArray(target) ? target : [target];
+    if (!targets.length) return false;
     for (var i = 0; i < targets.length; i++) {
         var candidate = targets[i];
+        if (name === "revive") {
+            if (!trioReviveMemberEligible(candidate, true)) return false;
+            continue;
+        }
         if (!candidate || candidate.dead || candidate.rip || candidate.visible === false) return false;
         if (candidate.id != null && typeof get_entity === "function") {
             var liveTarget = null;
@@ -338,46 +389,57 @@ function trioRaidStandDown(target) {
     if (canScare && (target.target === character.name || onMe >= 3) && castCombatSkill("scare")) return true;
     if (target.target && !isCurrentPartyMember(target.target)) return false;
     if (target.target === character.name) retreatFrom(target);
-    else if (role === "priest") priestCombat(null);
+    else if (role === "priest") priestCombat(null, true);
     return true;
 }
 
-/** A piercing shot replaces a normal shot. Compare both against the same effective defense. */
+/** A piercing shot replaces a normal shot. Compare both against the same doubled-pierce effective defense. */
 function trioPiercingWins(target, name) {
-    if (!skillReady(name) || target.immune) return false;
+    if (!skillReady(name) || skillBlockedByImmunity(target, name) ||
+        monsterStat(target, "invincible") || monsterStat(target, "1hp")) return false;
     var skill = G.skills[name], magic = name === "arcane_needle";
-    var defense = monsterStat(target, magic ? "resistance" : "armor") || 0;
-    defense -= (magic ? character.rpiercing : character.apiercing) || 0;
-    var pierce = magic ? skill.rpiercing : skill.apiercing;
+    var defense = (monsterStat(target, magic ? "resistance" : "armor") || 0) -
+        ((magic ? character.rpiercing : character.apiercing) || 0) * 2;
+    var pierce = (magic ? skill.rpiercing : skill.apiercing) || 0;
     return !!(magic && monsterStat(target, "reflection") && skill.no_reflection) ||
         defense > 0 && skill.damage_multiplier * defenseMultiplier(defense - pierce) > defenseMultiplier(defense);
 }
 
-/** Spend only surplus MP on the approved target. Leave mana for the next attack. */
+/** Spend only surplus MP on the approved target when the allocation is large enough to justify base cost, or lethal. */
 function mageDamage(target) {
     if (!followerCanAttackWarriorTarget(target)) return false;
     mageEnergize();
     mageReflect(target);
     var floor = Math.max(character.mp_cost || 0, Math.ceil(character.max_mp * CONFIG.burstFloor));
-    if (CONFIG.burstMana > 0 && !target.immune && target.hp > character.attack &&
+    if (CONFIG.burstMana > 0 && !skillBlockedByImmunity(target, "cburst") &&
+        !monsterStat(target, "invincible") && !monsterStat(target, "1hp") &&
+        target.hp > character.attack &&
         skillReady("cburst", floor) && roleCombatTargetReady(target, "cburst")) {
-        var base = G.skills.cburst.mp || 80;
+        var base = skillMpCost("cburst");
         var amount = Math.floor(Math.min(CONFIG.burstMana, availableCombatMp() - floor - base));
-        if (amount > 0) performCombatAction("cburst", function () {
-            return use_skill("cburst", [[target.id, amount]]);
-        }, base + amount, target);
+        var burstRatio = (G.skills.cburst && G.skills.cburst.ratio) || 0.5;
+        var res = (monsterStat(target, "resistance") || 0) - (character.rpiercing || 0) * 2;
+        var estDmg = amount * burstRatio * defenseMultiplier(res);
+        var minAlloc = Math.min(CONFIG.burstMana, Math.max(base, 80));
+        if (amount >= minAlloc || (amount > 0 && estDmg * 0.9 >= target.hp)) {
+            performCombatAction("cburst", function () {
+                return use_skill("cburst", [[target.id, amount]]);
+            }, base + amount, target);
+        }
     }
     return trioPiercingWins(target, "arcane_needle") && castRoleCombatSkill("arcane_needle", target);
 }
 
-/** Fan of Knives replaces the swing as soon as it hits two. It reaches farther than the dagger, and a Rogue who leads also wakes what is too weak to hurt. With less than half of his mana he keeps it for three or more, and against something tough it must leave the mana for ten swings. */
+/** Fan of Knives replaces the swing as soon as it hits two non-immune monsters. With less than half mana it waits for three. */
 function rogueFan(target) {
     if (!multiTargetSkillsAllowed() || !skillReady("fanofknives") || !followerCanAttackWarriorTarget(target)) return false;
+    if (skillBlockedByImmunity(target, "fanofknives")) return false;
     if (target.hp > character.attack * 40 && character.mp < skillMpCost("fanofknives") + 10 * (character.mp_cost || 0)) return false;
     var pack = nearbyMonsterTargets(5, "fanofknives", target);
     if (!pack.includes(target)) return false;
     if (trioLeads) trioVisibleEntities().forEach(function (entity) {
         if (pack.length < 5 && entity && entity.type === "monster" && !entity.dead && entity.visible && !entity.target && !pack.includes(entity) &&
+            !skillBlockedByImmunity(entity, "fanofknives") &&
             currentCombatType(entity.mtype) && !trioSeasonalHold(entity) && harmlessBystander(entity) && is_in_range(entity, "fanofknives")) pack.push(entity);
     });
     return pack.length >= (ratio(character.mp, character.max_mp) < 0.5 ? 3 : 2) && castRoleCombatSkill("fanofknives", pack);
@@ -398,18 +460,32 @@ function rogueFanField() {
 
 /**
  * On a small field of weak monsters he does not run after single ones. He keeps walking to the spot from which the knives reach most of them,
- * a short way being worth more than a long one, and hits what is in reach meanwhile. It also bridges the moments without a target, which the route planner would spend standing.
+ * a short way being worth more than a long one, and hits what is in reach meanwhile. When a safe focus cannot be fanned or struck after a brief grace,
+ * he hands focus back to the normal approach without cancelling active travel prematurely.
  */
 function rogueRoam(target) {
     var edge = (!target || target.mtype === selectedMonster) && rogueFanField(), skill = G.skills.fanofknives;
-    if (!edge) return false;
+    if (!edge) {
+        rogueRoam._idleSince = 0;
+        return false;
+    }
     var free = trioVisibleEntities().filter(function (entity) {
         return entity && entity.type === "monster" && entity.mtype === selectedMonster && (!entity.target || isCurrentPartyMember(entity.target)) && monsterIsSafeToClaim(entity, entity.mtype);
     });
-    if (smart.moving || travelPromise) cancelSmartTravel();
-    if (now() - rogueRoamAt >= 250) {
-        rogueRoamAt = now();
-        var spot = null, middleX = (edge[0] + edge[2]) / 2, middleY = (edge[1] + edge[3]) / 2, swingRange = Math.max(0, (character.range || 0) - 10), fanRange = Math.max(0, skill.range - 10);
+    var closest = null, closestAway = Infinity, inReach = 0;
+    free.forEach(function (entity) {
+        if (!is_in_range(entity, "fanofknives")) return;
+        var gap = distance(character, entity);
+        inReach++;
+        if (!closest || gap < closestAway) { closest = entity; closestAway = gap; }
+    });
+    var canSwing = !!(closest && is_in_range(closest));
+    var fanNeed = typeof ratio === "function" && character.max_mp > 0 && ratio(character.mp, character.max_mp) < 0.5 ? 3 : 2;
+    var canFan = inReach >= fanNeed;
+    var spot = null, wantMove = false;
+    var dueMove = now() - rogueRoamAt >= 250;
+    if (dueMove) {
+        var middleX = (edge[0] + edge[2]) / 2, middleY = (edge[1] + edge[3]) / 2, swingRange = Math.max(0, (character.range || 0) - 10), fanRange = Math.max(0, skill.range - 10);
         swingRange *= swingRange;
         fanRange *= fanRange;
         for (var x = edge[0] + 15; x < edge[2]; x += 30) for (var y = edge[1] + 15; y < edge[3]; y += 30) {
@@ -422,19 +498,26 @@ function rogueRoam(target) {
             var score = Math.min(5, reached) + (swings ? 0.5 : 0) - Math.hypot(character.x - x, character.y - y) / 80 - Math.hypot(middleX - x, middleY - y) / 100;
             if ((!spot || score > spot.score) && can_move_to(x, y)) spot = { x: x, y: y, score: score };
         }
-        if (spot && Math.hypot(character.x - spot.x, character.y - spot.y) > 15 && !(is_moving(character) && Math.hypot(character.going_x - spot.x, character.going_y - spot.y) < 15)) {
+        wantMove = !!(spot && Math.hypot(character.x - spot.x, character.y - spot.y) > 15 && !(is_moving(character) && Math.hypot(character.going_x - spot.x, character.going_y - spot.y) < 15));
+    }
+    if (target && !canSwing && !canFan && (!wantMove || free.length < fanNeed)) {
+        if (!rogueRoam._idleSince) rogueRoam._idleSince = now();
+        if (now() - rogueRoam._idleSince >= 350) {
+            rogueRoam._idleSince = 0;
+            return false;
+        }
+    } else {
+        rogueRoam._idleSince = 0;
+    }
+    if (smart.moving || travelPromise) cancelSmartTravel();
+    if (dueMove) {
+        rogueRoamAt = now();
+        if (wantMove) {
             var moved = move(spot.x, spot.y);
             if (moved && moved.catch) moved.catch(function () {});
         }
     }
-    var closest = null, closestAway = Infinity, inReach = 0;
-    free.forEach(function (entity) {
-        if (!is_in_range(entity, "fanofknives")) return;
-        var gap = distance(character, entity);
-        inReach++;
-        if (!closest || gap < closestAway) { closest = entity; closestAway = gap; }
-    });
-    if (closest && is_in_range(closest)) plainStrike(closest);
+    if (canSwing) plainStrike(closest);
     else if (inReach > 1) rogueFan(closest);
     return true;
 }
@@ -456,12 +539,14 @@ function trioSwiftness() {
 function rogueDamage(target) {
     if (!followerCanAttackWarriorTarget(target)) return false;
     var reserve = character.mp_cost || 0;
-    if (!target.immune && (target.hp <= character.attack * 0.6 || ratio(character.mp, character.max_mp) > 0.60)) {
+    if (!skillBlockedByImmunity(target, "mentalburst") && !monsterStat(target, "invincible") &&
+        (target.hp <= character.attack * 0.6 || ratio(character.mp, character.max_mp) > 0.60)) {
         castRoleCombatSkill("mentalburst", target, reserve);
     }
     if (rogueFan(target)) return true;
-    if (!target.immune && target.hp > character.attack && ratio(availableCombatMp(), character.max_mp) >= CONFIG.quickMp) {
-        if (!castRoleCombatSkill("quickstab", target, reserve)) castRoleCombatSkill("quickpunch", target, reserve);
+    if (!monsterStat(target, "invincible") && target.hp > character.attack && ratio(availableCombatMp(), character.max_mp) >= CONFIG.quickMp) {
+        var didQuick = !skillBlockedByImmunity(target, "quickstab") && castRoleCombatSkill("quickstab", target, reserve);
+        if (!didQuick && !skillBlockedByImmunity(target, "quickpunch")) castRoleCombatSkill("quickpunch", target, reserve);
     }
     return false;
 }
@@ -527,23 +612,61 @@ function warriorWeapons() {
     }).sort(function (a, b) { return itemLevel(b) - itemLevel(a); });
 }
 
-/** Attack of a weapon with its upgrades: a better kind at a lower level can hit harder than a plain one at a higher. */
+/** Attack of a weapon with shiny bonus and nonlinear +7..+12 upgrade weights, using the game calculator when available. */
 function warriorWeaponAttack(item) {
+    if (!item || !item.name) return 0;
+    if (typeof computedItemStats === "function") {
+        var stats = computedItemStats(item);
+        if (stats && Number.isFinite(Number(stats.attack))) return Number(stats.attack);
+    }
     var def = G.items[item.name] || {};
-    return (def.attack || 0) + (def.upgrade && def.upgrade.attack || 0) * itemLevel(item);
+    var attack = Number(def.attack) || 0;
+    var step = Number(def.upgrade && def.upgrade.attack) || 0;
+    var level = itemLevel(item);
+    if (step && level > 0) {
+        var weights = [1, 1, 1, 1, 1, 1, 1.25, 1.5, 2, 3, 1.25, 1.25];
+        var totalWeight = 0;
+        for (var lv = 1; lv <= level; lv++) {
+            totalWeight += lv <= weights.length ? weights[lv - 1] : 1.25;
+        }
+        attack += step * totalWeight;
+    }
+    if (item.p === "shiny") {
+        attack += 4;
+        if (warriorTwoHanded(item)) attack += 3;
+    }
+    return attack;
 }
 
-/** The strongest weapon of these kinds he has, worn or in the bag. */
+/** The strongest eligible weapon of these kinds worn or in the bag, selected in a single pass with deterministic ties. */
 function warriorBestWeapon(types) {
-    return warriorWeapons().filter(function (item) { return types.includes(warriorWeaponType(item)); })
-        .sort(function (a, b) { return warriorWeaponAttack(b) - warriorWeaponAttack(a); })[0];
+    var best = null, bestAtk = -Infinity, bestLvl = -1;
+    var slots = character.slots || {};
+    var bag = character.items || [];
+    var total = 2 + bag.length;
+    for (var i = 0; i < total; i++) {
+        var item = i === 0 ? slots.mainhand : (i === 1 ? slots.offhand : bag[i - 2]);
+        var def = item && G.items[item.name];
+        if (!def || item.buying || item.b || item.q) continue;
+        if (def.level && character.level < def.level) continue;
+        if (def.class && !def.class.includes("warrior")) continue;
+        if (types.indexOf(def.wtype || def.type) === -1) continue;
+        var atk = warriorWeaponAttack(item);
+        var lvl = itemLevel(item);
+        if (!best || atk > bestAtk || (atk === bestAtk && (lvl > bestLvl || (lvl === bestLvl && item.name < best.name)))) {
+            best = item;
+            bestAtk = atk;
+            bestLvl = lvl;
+        }
+    }
+    return best;
 }
 
 /** Validate both hands before moving either. Reserve the original hand first when the other is flexible. */
 function warriorLoadout(boss, original) {
     var names = boss ? [CONFIG.bossMain, CONFIG.bossOff] : [CONFIG.farmMain, CONFIG.farmOff];
-    var pool = warriorWeapons(), pair = [null, null];
     if (names[0] === "original" && names[1] === "original") return original;
+    var pool = warriorWeapons(), pair = [null, null];
     var two = warriorTwoHanded(names[0] === "original" ? original[0] : { name: names[0] });
     if (two) names[1] = "empty";
     for (var i of (names[1] === "original" ? [1, 0] : [0, 1])) {
@@ -616,7 +739,16 @@ function warriorTemporary(pair) {
     }
     if (!CONFIG.swapSugar || now() < warriorSugarNext || spare < 250 || character.s?.sugarrush ||
         !pair[1] || warriorWeaponType(pair[1]) === "shield" || pair.some(function (item) { return item && G.items[item.name]?.ability === "sugarrush"; })) return null;
-    var candy = warriorWeapons().find(function (item) { return ["candycanesword", "ololipop"].includes(item.name); });
+    var candy = null, candyLvl = -1;
+    var slots = character.slots || {}, bag = character.items || [];
+    for (var s = 0; s < 2 + bag.length; s++) {
+        var entry = s === 0 ? slots.mainhand : (s === 1 ? slots.offhand : bag[s - 2]);
+        var def = entry && G.items[entry.name];
+        if (!def || entry.buying || entry.b || entry.q || (def.level && character.level < def.level)) continue;
+        if (entry.name !== "candycanesword" && entry.name !== "ololipop") continue;
+        var elvl = itemLevel(entry);
+        if (!candy || elvl > candyLvl) { candy = entry; candyLvl = elvl; }
+    }
     if (candy) return { pair: [pair[0], warriorItem(candy)], skill: "sugar" };
 }
 
@@ -626,9 +758,10 @@ async function warriorGearTick() {
     if (warriorGearBusy || now() < warriorGearNext || !warriorGearSafe() || character.cc >= 100) return;
     if (warriorHands.some(function (slot) { return character.slots[slot]?.b; })) return;
     var plan = trioCombatPlan;
-    var target = plan && plan.id && now() - plan.at <= TRIO_COMBAT_PLAN_MAX_AGE_MS && get_entity(plan.id);
+    var hold = (typeof trioHoldActive !== "undefined" && trioHoldActive) || !!(plan && plan.supportOnly);
+    var target = !hold && plan && plan.id && now() - plan.at <= TRIO_COMBAT_PLAN_MAX_AGE_MS && get_entity(plan.id);
     var state = warriorGearState;
-    if (!state?.restore && CONFIG.warriorSwap && (!target || target.dead || character.cave || character.s?.penalty_cd || !trioMayFight(target))) return;
+    if (!state?.restore && CONFIG.warriorSwap && (hold || !target || target.dead || character.cave || character.s?.penalty_cd || !trioMayFight(target))) return;
     if (!state && !character.slots.mainhand) return;
     warriorGearBusy = true;
     try {
@@ -656,13 +789,20 @@ async function warriorGearTick() {
         warriorGearSave(state);
         await warriorWear(temp ? temp.pair : pair);
         if (temp) {
-            if (temp.skill === "sugar") {
-                warriorSugarNext = now() + 3500;
-                await warriorGearWait(Math.min(1200, msToNextAttack() + (character.ping || 0) + 150));
-            } else if (CONFIG.warriorSwap && warriorGearSafe() && warriorCanSwapSkill(temp.skill)) {
-                castRoleCombatSkill(temp.skill, null, character.mp_cost || 0);
+            try {
+                if (temp.skill === "sugar") {
+                    warriorSugarNext = now() + 3500;
+                    await warriorGearWait(Math.min(1200, msToNextAttack() + (character.ping || 0) + 150));
+                } else if (CONFIG.warriorSwap && warriorGearSafe() && !(typeof trioHoldActive !== "undefined" && trioHoldActive) && warriorCanSwapSkill(temp.skill)) {
+                    var victims = safeAreaSkillTargets(temp.skill);
+                    var minVictims = temp.skill === "stomp" ? 1 : 2;
+                    if (victims.length >= minVictims) {
+                        castRoleCombatSkill(temp.skill, victims, temp.skill === "cleave" ? warriorManaFloor() : (character.mp_cost || 0));
+                    }
+                }
+            } finally {
+                await warriorWear(state.restore);
             }
-            await warriorWear(state.restore);
         }
         state.restore = null;
         warriorGearSave(state);
@@ -727,11 +867,16 @@ function warriorDamage(target) {
     if (CONFIG.enableWarcry && !(character.s && character.s.warcry) && skillReady("warcry", floor) && partyWithinRange(600)) {
         castRoleCombatSkill("warcry", null, floor);
     }
-    if (!multiTargetSkillsAllowed() || warriorGearBusy || warriorGearState?.restore) return;
-    if (ratio(character.mp, character.max_mp) > CONFIG.cleaveMp && skillReady("cleave", floor) &&
-        safeAreaSkillTargets("cleave").length >= 2) castRoleCombatSkill("cleave", null, floor);
-    if (skillReady("stomp", reserve) && (CONFIG.warriorSwap ? warriorEmergency() && safeAreaSkillTargets("stomp").length > 0 : safeAreaSkillTargets("stomp").length >= 2)) {
-        castRoleCombatSkill("stomp", null, reserve);
+    if (!multiTargetSkillsAllowed() || warriorGearBusy || warriorGearState?.restore ||
+        (typeof trioHoldActive !== "undefined" && trioHoldActive)) return;
+    if (ratio(character.mp, character.max_mp) > CONFIG.cleaveMp && skillReady("cleave", floor)) {
+        var cleaveVictims = safeAreaSkillTargets("cleave");
+        if (cleaveVictims.length >= 2) castRoleCombatSkill("cleave", cleaveVictims, floor);
+    }
+    var stompNeed = CONFIG.warriorSwap ? (warriorEmergency() ? 1 : Infinity) : 2;
+    if (stompNeed < Infinity && skillReady("stomp", reserve)) {
+        var stompVictims = safeAreaSkillTargets("stomp");
+        if (stompVictims.length >= stompNeed) castRoleCombatSkill("stomp", stompVictims, reserve);
     }
 }
 
@@ -832,12 +977,15 @@ function approvedExtraTarget(entity) {
         !trioSeasonalHold(entity) && currentCombatType(entity.mtype) && entity.target && isCurrentPartyMember(entity.target);
 }
 
-/** Dies to one hit of this strength, so shooting it pulls nothing. */
+/** Dies to one hit of this strength without relying on crits, using doubled piercing. */
 function dyingToOneShot(entity, multiplier) {
-    var defense = role === "priest" || role === "mage" ? (monsterStat(entity, "resistance") || 0) - (character.rpiercing || 0) :
-        (monsterStat(entity, "armor") || 0) - (character.apiercing || 0);
-    return !monsterStat(entity, "avoidance") && !monsterStat(entity, "evasion") && !monsterStat(entity, "reflection") &&
-        character.attack * multiplier * 0.9 * defenseMultiplier(defense) >= (entity.hp || Infinity);
+    if (monsterStat(entity, "invincible")) return false;
+    if (monsterStat(entity, "avoidance") || monsterStat(entity, "evasion") || monsterStat(entity, "reflection")) return false;
+    if (monsterStat(entity, "1hp")) return (entity.hp || Infinity) <= 1;
+    var magic = role === "priest" || role === "mage";
+    var defense = (monsterStat(entity, magic ? "resistance" : "armor") || 0) -
+        ((magic ? character.rpiercing : character.apiercing) || 0) * 2;
+    return character.attack * multiplier * 0.9 * defenseMultiplier(defense) >= (entity.hp || Infinity);
 }
 
 /** A loose monster of the hunted kind that a volley may hit: it dies at once, or in a few hits without hurting anyone. */
@@ -858,20 +1006,30 @@ var clearingBystander = null;
 
 /** Single hits on what stands in reach while the hunted monster is not: first what bites one of ours, and while there is no target at all also what does not. */
 function clearBystanders(target) {
-    if (character.c && character.c.town || is_transporting(character)) return false;
+    if ((typeof trioHoldActive !== "undefined" && trioHoldActive) || character.c && character.c.town || is_transporting(character)) return false;
+    var cost = character.mp_cost || 0;
+    if (availableCombatMp() < cost) return false;
+    var idlePullOk = !(typeof monsterHuntOneAtATime === "function" && monsterHuntOneAtATime());
+    if (idlePullOk && !trioLeads) {
+        var leader = freshWarriorState();
+        if (!leader || leader.rip || !leader.readyForParty || !(leader.hp > 0) ||
+            combatFormationStates().length < trioQuorum("minimumCombatMembers")) idlePullOk = false;
+    } else if (idlePullOk && trioLeads && combatFormationStates().length < trioQuorum("minimumCombatMembers")) {
+        idlePullOk = false;
+    }
     var best = null, bestScore = Infinity, entities = trioVisibleEntities();
     for (var i = 0; i < entities.length; i++) {
         var entity = entities[i];
         if (!entity || entity.type !== "monster" || entity.dead || !entity.visible || trioSeasonalHold(entity) ||
             (CONFIG.neverAttackMonsterTypes || []).indexOf(entity.mtype) !== -1 || !harmlessBystander(entity, now() - trioFillAt < 1000 ? TRIO_FILL_HITS : 4)) continue;
         var bites = !!entity.target && isCurrentPartyMember(entity.target);
-        if (!bites && (target || entity.target || now() - trioFillAt < 1000 && !trioSameField(entity, findTrainingDestination(selectedMonster))) || !trioMayFight(entity) || !can_attack(entity)) continue;
+        if (!bites && (!idlePullOk || target || entity.target || now() - trioFillAt < 1000 && !trioSameField(entity, findTrainingDestination(selectedMonster))) || !trioMayFight(entity) || !can_attack(entity)) continue;
         var score = distance(character, entity) + (bites ? 0 : 10000);
         if (score < bestScore) { best = entity; bestScore = score; }
     }
     if (!best) return false;
     clearingBystander = best;
-    try { return performCombatAction("attack", function () { return attack(best); }, 0, best); } finally { clearingBystander = null; }
+    try { return performCombatAction("attack", function () { return attack(best); }, cost, best); } finally { clearingBystander = null; }
 }
 
 var trioFillAt = 0;
@@ -921,7 +1079,7 @@ function trioFillWait() {
  * what the party already holds and clear the ones around them that die at once.
  */
 function sweepWeakMonsters() {
-    if (!multiTargetSkillsAllowed() || parent.is_pvp ||
+    if ((typeof trioHoldActive !== "undefined" && trioHoldActive) || !multiTargetSkillsAllowed() || parent.is_pvp ||
         (G.maps[character.map] && G.maps[character.map].pvp)) return false;
     var leader = freshWarriorState();
     if (!leader || leader.rip || !leader.readyForParty ||
@@ -930,13 +1088,20 @@ function sweepWeakMonsters() {
         combatFormationStates().length < trioQuorum("minimumCombatMembers")) return false;
     var mpRatio = ratio(character.mp, character.max_mp);
     if (role === "ranger" && mpRatio > 0.30) {
-        var volleys = [["5shot", 5, 4], ["3shot", 3, 2]];
-        for (var i = 0; i < volleys.length; i++) {
-            if (!skillReady(volleys[i][0])) continue;
-            var pack = nearbyMonsterTargets(volleys[i][1], volleys[i][0], null);
-            if (pack.length >= volleys[i][2] && castRoleCombatSkill(volleys[i][0], pack)) return true;
+        if (typeof trioBestRangerVolley === "function") {
+            var volley = trioBestRangerVolley(null, { mp3: 0.30, mp5: 0.30, min3: 2, min5: 4 });
+            if (volley && castRoleCombatSkill(volley.skill, volley.pack)) return true;
+        } else {
+            var volleys = [["5shot", 5, 4], ["3shot", 3, 2]];
+            for (var i = 0; i < volleys.length; i++) {
+                if (!skillReady(volleys[i][0])) continue;
+                var pack = nearbyMonsterTargets(volleys[i][1], volleys[i][0], null);
+                if (pack.length >= volleys[i][2] && castRoleCombatSkill(volleys[i][0], pack)) return true;
+            }
         }
     }
+    var cost = character.mp_cost || 0;
+    if (typeof availableCombatMp === "function" && availableCombatMp() < cost) return false;
     var weak = null, nearest = Infinity;
     var entities = trioVisibleEntities();
     for (var j = 0; j < entities.length; j++) {
@@ -949,7 +1114,7 @@ function sweepWeakMonsters() {
             nearest = range;
         }
     }
-    return !!weak && performCombatAction("attack", function () { return attack(weak); }, 0, weak);
+    return !!weak && performCombatAction("attack", function () { return attack(weak); }, cost, weak);
 }
 
 /** Burning or petrifying monsters are never pulled on purpose. */
@@ -1123,34 +1288,116 @@ function gatherWarriorPack(target) {
 }
 
 function safeAreaSkillTargets(skillName) {
-
-    if (parent.is_pvp || (G.maps[character.map] && G.maps[character.map].pvp)) return [];
+    if ((typeof trioHoldActive !== "undefined" && trioHoldActive) || parent.is_pvp ||
+        (G.maps[character.map] && G.maps[character.map].pvp)) return [];
+    if (!trioLeads) {
+        var leader = freshWarriorState();
+        if (!leader || leader.rip || !leader.readyForParty || !(leader.hp > 0)) return [];
+        if (leader.map && leader.map !== character.map) return [];
+        if (leader.instance != null && character.in != null && leader.instance !== character.in) return [];
+    }
     var targets = [];
+    var nonImmune = 0;
     var entities = trioVisibleEntities();
     for (var i = 0; i < entities.length; i++) {
         var entity = entities[i];
         if (!entity || entity.type !== "monster" || entity.dead || !entity.visible ||
             !is_in_range(entity, skillName)) continue;
-        if (!approvedExtraTarget(entity) && !looseAndDying(entity, 0.1)) return [];
+        if (hurtsItself(character, entity) || trioSeasonalHold(entity) || !trioMayFight(entity)) return [];
+        var allowed = approvedExtraTarget(entity) || looseAndDying(entity, 0.1) ||
+            (!trioLeads && followerCanAttackWarriorTarget(entity));
+        if (!allowed) return [];
+        if (!monsterIsImmune(entity)) nonImmune++;
         targets.push(entity);
     }
+    if (skillName === "stomp" && nonImmune < 1) return [];
     return targets;
 }
 
 function nearbyMonsterTargets(maxCount, skillName, focus) {
     var multiplier = (G.skills[skillName] || {}).damage_multiplier || 1;
     var targets = [];
-
-    if (focus && monsterIsSafeToClaim(focus, focus.mtype) && is_in_range(focus, skillName)) targets.push(focus);
+    var seen = {};
+    if (focus && !skillBlockedByImmunity(focus, skillName) && monsterIsSafeToClaim(focus, focus.mtype) && is_in_range(focus, skillName)) {
+        targets.push(focus);
+        seen[focus.id] = true;
+    }
     var entities = trioVisibleEntities();
     for (var i = 0; i < entities.length; i++) {
         var entity = entities[i];
         if (targets.length >= maxCount) break;
-        if (!entity || (focus && entity.id === focus.id)) continue;
+        if (!entity || seen[entity.id]) continue;
+        if (skillBlockedByImmunity(entity, skillName)) continue;
         if (!approvedExtraTarget(entity) && !looseAndDying(entity, multiplier)) continue;
-        if (is_in_range(entity, skillName)) targets.push(entity);
+        if (is_in_range(entity, skillName)) {
+            targets.push(entity);
+            seen[entity.id] = true;
+        }
     }
     return targets;
+}
+
+/** Scores a volley pack by HP-capped useful damage and conservative guaranteed kills. */
+function trioScoreVolleyPack(pack, skillName) {
+    var skill = G.skills && G.skills[skillName];
+    var mult = (skill && skill.damage_multiplier) || (skillName === "5shot" ? 0.5 : 0.7);
+    var useful = 0, kills = 0;
+    for (var i = 0; i < pack.length; i++) {
+        var mob = pack[i];
+        var hit = trioExpectedHit(character, mob, { multiplier: mult, noCrit: true });
+        var hp = Number(mob.hp) || 0;
+        useful += Math.min(hp, hit);
+        if (hp > 0 && hit * 0.9 >= hp) kills++;
+    }
+    return { skill: skillName, pack: pack, useful: useful, kills: kills };
+}
+
+/** Compares eligible 3-Shot and 5-Shot choices by HP-capped useful damage and guaranteed kills. */
+function trioBestRangerVolley(focus, opts) {
+    var options = opts || {};
+    var mpRatio = ratio(character.mp, character.max_mp);
+    var checkSkill = options.checkSkill || function (name) { return skillReady(name); };
+    var min3 = options.min3 != null ? options.min3 : 2;
+    var min5 = options.min5 != null ? options.min5 : 4;
+    var mp3 = options.mp3 != null ? options.mp3 : 0.40;
+    var mp5 = options.mp5 != null ? options.mp5 : 0.50;
+    var c3 = null, c5 = null;
+
+    if (mpRatio > mp3 && checkSkill("3shot")) {
+        var pack3 = options.candidates ? options.candidates.slice(0, 3) : nearbyMonsterTargets(3, "3shot", focus);
+        if (pack3.length >= min3) c3 = trioScoreVolleyPack(pack3, "3shot");
+    }
+    if (mpRatio > mp5 && checkSkill("5shot")) {
+        var pack5 = options.candidates ? options.candidates.slice(0, 5) : nearbyMonsterTargets(5, "5shot", focus);
+        if (pack5.length >= min5) c5 = trioScoreVolleyPack(pack5, "5shot");
+    }
+    if (!c3) return c5;
+    if (!c5) return c3;
+    if (c5.kills > c3.kills && c5.useful >= c3.useful) return c5;
+    if (c5.useful > c3.useful * 1.02) return c5;
+    return c3;
+}
+
+/** Fires long-range Ranger skills (3x range + 20) while closing on an already-engaged approved focus. */
+function rangerClosingCast(target) {
+    if (role !== "ranger" || !target || target.dead || target.visible === false) return false;
+    if ((typeof trioHoldActive !== "undefined" && trioHoldActive) || trioTownCasting() || is_transporting(character)) return false;
+    if (TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1 && typeof trioRaidStack === "function" && !trioRaidStack(target)) return false;
+    if (!target.target || (!isCurrentPartyMember(target.target) && !trioCooperativeBoss(target))) return false;
+    if (!followerCanAttackWarriorTarget(target)) return false;
+    var reserve = character.mp_cost || 0;
+    if (!monsterIsImmune(target) && target.hp > character.attack * 3 && !(target.s && target.s.marked) &&
+        ratio(character.mp, character.max_mp) > 0.50 && skillReady("huntersmark", reserve) &&
+        is_in_range(target, "huntersmark")) {
+        if (castRoleCombatSkill("huntersmark", target, reserve)) return true;
+    }
+    if (!skillBlockedByImmunity(target, "supershot") && !monsterStat(target, "1hp") && !monsterStat(target, "invincible") &&
+        character.max_mp >= 700 && ratio(character.mp, character.max_mp) > 0.75 &&
+        target.hp > character.attack * 1.5 && skillReady("supershot", reserve) &&
+        is_in_range(target, "supershot")) {
+        if (castRoleCombatSkill("supershot", target, reserve)) return true;
+    }
+    return false;
 }
 
 /** How everyone but the Priest and the Rogue follows the leader into a fight; the strike is what the class does once in range. */
@@ -1181,7 +1428,7 @@ function followerCombat(target, strike) {
     if (!trioWarriorHolds(target)) return;
 
     if (!is_in_range(target)) {
-
+        if (role === "ranger") rangerClosingCast(target);
         var sameAreaAsWarrior = warrior && warrior.map === character.map &&
             (!warrior.in || !character.in || warrior.in === character.in);
         var anchorDistance = typeof trioFollowerAnchorDistance === "function" ?
@@ -1639,17 +1886,11 @@ function leaderCombat(target) {
         setPrivateCombatTarget(null);
         return;
     }
-    if (role === "priest") {
-        var mates = visibleTeammates();
-        var patient = mostInjuredTeammate(true, mates) || mostInjuredTeammate(false, mates);
-        if (patient && ratio(patient.hp, patient.max_hp) < CONFIG.healBelow && can_heal(patient)) {
-            healWithoutInspecting(patient, target);
-            return;
-        }
-    }
+    if (role === "priest" && priestTriage(target, false)) return;
     if (rogueRoam(target)) return;
     if (!is_in_range(target)) {
         if (role === "rogue") rogueFan(target);
+        else if (role === "ranger") rangerClosingCast(target);
         moveToward(target, Math.max(10, character.range * (character.range > 60 ? 0.85 : 0.65)), true);
     } else {
         mageKite(target);
@@ -1660,34 +1901,22 @@ function leaderCombat(target) {
 }
 
 function rangerStrike(target) {
-    var plainOnly = monsterIsImmune(target);
-    if (!plainOnly && target.hp > character.attack * 3 && !(target.s && target.s.marked) &&
+    if (!monsterIsImmune(target) && target.hp > character.attack * 3 && !(target.s && target.s.marked) &&
         skillReady("huntersmark") && is_in_range(target, "huntersmark") &&
         ratio(character.mp, character.max_mp) > 0.50) {
         if (followerCanAttackWarriorTarget(target)) castRoleCombatSkill("huntersmark", target, character.mp_cost || 0);
     }
 
-    if (!plainOnly && character.max_mp >= 700 && ratio(character.mp, character.max_mp) > 0.75 &&
+    if (!skillBlockedByImmunity(target, "supershot") && !monsterStat(target, "1hp") && !monsterStat(target, "invincible") &&
+        character.max_mp >= 700 && ratio(character.mp, character.max_mp) > 0.75 &&
         target.hp > character.attack * 1.5 && skillReady("supershot") &&
         is_in_range(target, "supershot")) {
         if (followerCanAttackWarriorTarget(target)) castRoleCombatSkill("supershot", target, character.mp_cost || 0);
     }
 
-    if (multiTargetSkillsAllowed() && ratio(character.mp, character.max_mp) > 0.50 &&
-        skillReady("5shot")) {
-        var nearbyFive = nearbyMonsterTargets(5, "5shot", target);
-        if (nearbyFive.length === 5) {
-            if (multiTargetSkillsAllowed() && followerMayHit(target, "5shot") && castRoleCombatSkill("5shot", nearbyFive)) return;
-        }
-    }
-
-    if (multiTargetSkillsAllowed() && character.level >= 60 &&
-        ratio(character.mp, character.max_mp) > 0.40 &&
-        skillReady("3shot")) {
-        var nearby = nearbyMonsterTargets(3, "3shot", target);
-        if (nearby.length >= 2) {
-            if (multiTargetSkillsAllowed() && followerMayHit(target, "3shot") && castRoleCombatSkill("3shot", nearby)) return;
-        }
+    if (multiTargetSkillsAllowed()) {
+        var volley = trioBestRangerVolley(target, { mp3: 0.40, mp5: 0.50, min3: 2, min5: 4 });
+        if (volley && followerMayHit(volley.pack, volley.skill) && castRoleCombatSkill(volley.skill, volley.pack)) return;
     }
 
     if (trioPiercingWins(target, "piercingshot") && is_in_range(target, "piercingshot") &&
@@ -1717,14 +1946,17 @@ function partyWithinRange(maxRange) {
     return true;
 }
 
+/** Returns a fallen party member only when revival is feasible (opt-in, Essence, MP, live visible grave in range, no active revival). */
 function reviveTarget() {
-    if (!CONFIG.enablePriestRevive) return null;
+    if (!CONFIG.enablePriestRevive || !G.skills.revive) return null;
+    if (typeof quantity === "function" && !(quantity("essenceoflife") > 0)) return null;
+    if (Object.prototype.hasOwnProperty.call(pendingCombatActions, combatCooldownKey("revive"))) return null;
+    if (availableCombatMp() < skillMpCost("revive")) return null;
     for (var i = 0; i < TEAM.length; i++) {
         var name = TEAM[i];
         if (name === character.name) continue;
-        var teammate = trioVisiblePlayer(name);
-        if (!teammate || !teammate.rip || !isCurrentPartyMember(teammate) ||
-            !is_in_range(teammate, "revive")) continue;
+        var teammate = liveTrioMemberEntity(name);
+        if (!trioReviveMemberEligible(teammate, false)) continue;
         return teammate;
     }
     return null;
@@ -1736,27 +1968,13 @@ function trioPatientTravels(patient) {
         !tickThreatEntities().some(function (entity) { return entity.target === patient.name; });
 }
 
-function priestCombat(target) {
+/** Shared Priest triage for both leaders and followers: living emergencies first, then feasible Revive work. */
+function priestTriage(target, supportOnly) {
     if (travelBroomHeld() && !travelBroomWantsBroom()) travelBroomTick();
-    var fallen = reviveTarget();
-    if (fallen) {
-
-        if (quantity("essenceoflife") > 0) {
-            if (castRoleCombatSkill("revive", fallen)) return;
-        }
-        if (is_in_range(fallen, "heal")) {
-            healWithoutInspecting(fallen, target);
-        } else {
-            moveToward(fallen, Math.max(40, character.range * 0.75));
-        }
-        return;
-    }
-
     var cachedTeammates = visibleTeammates();
-
     var patient = mostInjuredTeammate(true, cachedTeammates) || mostInjuredTeammate(false, cachedTeammates);
-    var warrior = trioVisiblePlayer(CONFIG.leader);
-    var personalThreat = nearestConfiguredThreatTargeting(character.name);
+    var warrior = liveTrioMemberEntity(CONFIG.leader);
+    var needsLivingHeal = !!(patient && ratio(patient.hp, patient.max_hp) < CONFIG.healBelow);
 
     var partyDeficit = 0;
     cachedTeammates.forEach(function (teammate) {
@@ -1768,43 +1986,62 @@ function priestCombat(target) {
         skillReady("partyheal", CONFIG.priestHealingReserveMp)) {
         if (castRoleCombatSkill("partyheal", null, CONFIG.priestHealingReserveMp)) {
             lastPriestPartyHealAt = now();
-            return;
+            return true;
         }
     }
 
-    if (patient && ratio(patient.hp, patient.max_hp) < CONFIG.healBelow) {
+    if (needsLivingHeal) {
         if (can_heal(patient)) {
-            healWithoutInspecting(patient, target);
-            return;
+            if (healWithoutInspecting(patient, target)) return true;
         }
-
-        if (!is_in_range(patient, "heal") && !trioPatientTravels(patient)) {
+        if (!supportOnly && !is_in_range(patient, "heal") && !trioPatientTravels(patient)) {
             moveToward(patient, Math.max(40, character.range * 0.75), true);
-            return;
+            return true;
         }
     }
 
     if (CONFIG.allowPriestAbsorb && warrior && !warrior.rip &&
         ratio(character.hp, character.max_hp) > 0.80 &&
         skillReady("absorb", CONFIG.priestHealingReserveMp)) {
-
         for (var i = 0; i < cachedTeammates.length; i++) {
             var mate = cachedTeammates[i];
             if (mate.name !== character.name && mate.name !== CONFIG.leader &&
                 is_in_range(mate, "absorb")) {
-
                 var entities = trioVisibleEntities();
                 for (var entityIndex = 0; entityIndex < entities.length; entityIndex++) {
                     var entity = entities[entityIndex];
                     if (entity && entity.type === "monster" && !entity.dead &&
                         entity.target === mate.name) {
-                        if (castRoleCombatSkill("absorb", mate, CONFIG.priestHealingReserveMp)) return;
+                        if (castRoleCombatSkill("absorb", mate, CONFIG.priestHealingReserveMp)) return true;
                     }
                 }
             }
         }
     }
 
+    if (needsLivingHeal) return false;
+
+    var fallen = reviveTarget();
+    if (fallen) {
+        if ((fallen.hp || 0) >= (fallen.max_hp || 1)) {
+            if (castRoleCombatSkill("revive", fallen)) return true;
+        } else if (is_in_range(fallen, "heal")) {
+            if (can_heal(fallen) && healWithoutInspecting(fallen, target)) return true;
+        } else if (!supportOnly) {
+            moveToward(fallen, Math.max(40, character.range * 0.75), true);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function priestCombat(target, supportOnly) {
+    if (priestTriage(target, supportOnly)) return;
+    if (supportOnly || (typeof trioHoldActive !== "undefined" && trioHoldActive)) return;
+
+    var warrior = liveTrioMemberEntity(CONFIG.leader);
+    var personalThreat = nearestConfiguredThreatTargeting(character.name);
     if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks()) {
         moveToward(warrior, typeof trioFollowerAnchorDistance === "function" ?
             trioFollowerAnchorDistance() : Math.max(20, warrior.range), true);
@@ -1840,8 +2077,10 @@ function priestCombat(target) {
 
 function healWithoutInspecting(patient, combatTarget) {
     if (trioTownCasting() && ratio(patient.hp, patient.max_hp) >= 0.5) return false;
+    var cost = character.mp_cost || 0;
+    if (availableCombatMp() < cost) return false;
 
-    var result = performCombatAction("heal", function () { return heal(patient); });
+    var result = performCombatAction("heal", function () { return heal(patient); }, cost);
     var targetToRestore = combatTarget && !combatTarget.dead ? combatTarget : null;
     setPrivateCombatTarget(targetToRestore);
     return result;
@@ -1869,12 +2108,13 @@ function rogueTrioCombat(target) {
     var inReach = d <= rogueAttackReach() && is_in_range(target);
     if (inReach && rogueDamage(target)) return;
     if (!inReach) rogueFan(target);
-    if (inReach && followerCanAttackWarriorTarget(target) && can_attack(target) && availableCombatMp() >= (character.mp_cost || 0)) {
+    var cost = character.mp_cost || 0;
+    if (inReach && followerCanAttackWarriorTarget(target) && can_attack(target) && availableCombatMp() >= cost) {
         performCombatAction("attack", function () {
             var request = attack(target);
             rogueWatchAttack(request, d);
             return request;
-        }, 0, target);
+        }, cost, target);
     }
 
     if (rogueTooFarResync()) moveToward(target, 0);

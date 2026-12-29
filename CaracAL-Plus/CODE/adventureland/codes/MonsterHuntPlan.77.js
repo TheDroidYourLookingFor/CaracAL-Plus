@@ -154,13 +154,18 @@ function monsterHuntMitigation(state, monster) {
  */
 function monsterHuntMemberKillRate(state, monster, slots, healShare) {
     if (!state || state.rip || !(state.hp > 0) || hurtsItself(state, monster)) return { kps: 0, targets: 1 };
+    if (monster.invincible || (monster.mtype && typeof monsterStat === "function" && monsterStat(monster, "invincible"))) {
+        return { kps: 0, targets: 1 };
+    }
     var hp = Math.max(1, Number(monster.hp) || 1);
     var freq = Math.max(0.1, Number(state.frequency) || 1);
     var accuracy = hitChance(state, monster);
     var critChance = Math.min(1, Math.max(0, (state.crit || 0) / 100));
-    var critDamage = 1 + (state.critdamage || 50) / 100;
-    var critMult = 1 + critChance * (critDamage - 1);
-    var hit = Math.max(1, (Number(state.attack) || 1) * monsterHuntMitigation(state, monster) * accuracy * critMult);
+    var critBonus = Math.max(0, Number(state.critdamage) || 0);
+    var critMult = 1 + critChance * (1 + critBonus / 100);
+    var oneHp = !!(monster["1hp"] || (monster.mtype && typeof monsterStat === "function" && monsterStat(monster, "1hp")));
+    var hit = oneHp ? Math.max(0.01, (1 + critChance) * accuracy) :
+        Math.max(1, (Number(state.attack) || 1) * monsterHuntMitigation(state, monster) * accuracy * critMult);
     var uptime = state.ctype === "priest" ? Math.max(0.25, 1 - healShare) : 1;
     var aoeAllowed = CONFIG.allowMultiTargetSkills !== false && slots.count >= 2 && !monsterIsImmune(monster);
     var targets = 1;
@@ -172,12 +177,13 @@ function monsterHuntMemberKillRate(state, monster, slots, healShare) {
         var s3 = G.skills && G.skills["3shot"];
         if (s5 && lvl >= (s5.level || 75) && slots.count >= 4) {
             var t5 = Math.min(5, slots.count);
-            var h5 = hit * (s5.damage_multiplier || 0.5);
+            var h5 = oneHp ? hit : hit * (s5.damage_multiplier || 0.5);
             var k5 = Math.min(t5 * freq, (h5 * t5 * freq) / hp);
             if (k5 > swingKps) { swingKps = k5; targets = t5; }
-        } else if (s3 && lvl >= (s3.level || 60) && slots.count >= 2) {
+        }
+        if (s3 && lvl >= (s3.level || 60) && slots.count >= 2) {
             var t3 = Math.min(3, slots.count);
-            var h3 = hit * (s3.damage_multiplier || 0.7);
+            var h3 = oneHp ? hit : hit * (s3.damage_multiplier || 0.7);
             var k3 = Math.min(t3 * freq, (h3 * t3 * freq) / hp);
             if (k3 > swingKps) { swingKps = k3; targets = t3; }
         }
@@ -735,7 +741,7 @@ function monsterHuntActivate(entry, optionCount) {
         previousMode = returning.mode;
         previousSelected = returning.selected || previousSelected;
     }
-    if (!applyMonsterMode(group.type, { skipRegroup: true })) {
+    if (!applyMonsterMode(group.type, { skipRegroup: true, finishActiveTarget: false })) {
         monsterHuntLog("The " + monsterHuntMonsterName(group.type) + " hunt target could not be selected; leaving it.",
             "warning", "orange");
         monsterHuntRuntime.judged[group.holders[0]] = { type: group.type, reason: "could not be selected" };
