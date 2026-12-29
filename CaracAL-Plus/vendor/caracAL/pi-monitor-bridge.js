@@ -387,7 +387,6 @@
     { id: "alts", label: "Characters", shortLabel: "Characters", icon: "🧳", group: "Other" },
     { id: "logistics", label: "Logistics", shortLabel: "Logistics", icon: "🚚", group: "Other" },
     { id: "drop-calculator", label: "Drop Calculator", shortLabel: "Drops", icon: "🎲", group: "Other" },
-    { id: "drop-tracker", label: "Drop Rate Tracker", shortLabel: "Drop Tracker", icon: "🎯", group: "Other" },
     { id: "script-storage", label: "Script Storage", shortLabel: "Storage", icon: "🗄️", group: "Other" },
   ];
   const boundNames = new WeakSet();
@@ -1103,6 +1102,7 @@
   let operationsCatalogLoad = null;
   let operationsCatalogItems = [];
   let operationsCatalogMonsters = [];
+  let operationsCatalogDrops = null;
   let operationsTrackerCatalogAttempted = false;
   let operationsTrackerMonsterWindow = null;
   const OPERATIONS_CATALOG_ALIASES = {
@@ -3937,6 +3937,8 @@
         & .clive-lg-wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
         & .clive-lg-worth { padding: 4px 0 6px; color: var(--clive-muted); font-size: 12.5px; line-height: 1.5; & .is-own { color: var(--clive-text); } & > span { display: inline-block; margin-right: 13px; } }
         & .clive-lg-prize { display: grid; grid-template-columns: 24px minmax(0, 1.5fr) minmax(0, 1fr) 54px 34px; gap: 8px; align-items: center; padding: 1px 0; font-size: 13px; & > b, & > small { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; } & small { color: var(--clive-muted); font-size: 12px; } }
+        & .clive-lg-drop { display: grid; grid-template-columns: 24px minmax(0, 1.35fr) minmax(0, .7fr) 48px minmax(88px, auto) minmax(72px, auto); gap: 8px; align-items: center; padding: 2px 0; font-size: 12.5px; & > b, & > small, & > em { text-align: right; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; } & small { color: var(--clive-muted); font-size: 11.5px; } }
+        & .clive-lg-drop-reset { padding: 2px 7px; border: 1px solid rgba(248, 113, 113, .45); border-radius: 5px; background: rgba(248, 113, 113, .12); color: #f87171; font: inherit; font-size: 11px; cursor: pointer; &:hover { background: rgba(248, 113, 113, .25); } }
         & .clive-lg-boss { padding: 8px 0 3px; border-top: 1px solid rgba(148, 163, 196, .14); & .clive-lg-share { margin: 6px 0 2px; } }
         & .clive-lg-flow svg { & .in { fill: #34d399; } & .out { fill: #f87171; } & .grid { stroke: rgba(148, 163, 196, .16); stroke-dasharray: 4 4; } }
         & .clive-lg-share { gap: 2px; height: 9px; margin: 3px 0 10px; border-radius: 99px; }
@@ -6535,6 +6537,7 @@
       .then((payload) => {
         operationsCatalogItems = payload.items;
         operationsCatalogMonsters = Array.isArray(payload.bestiary) ? payload.bestiary : [];
+        operationsCatalogDrops = payload.drops || null;
         return operationsCatalogItems;
       })
       .catch((error) => {
@@ -10880,7 +10883,7 @@
       ["Timers", "Bosses, dungeons and the event calendar", openBossTimers],
       ["Bestiary", "Monster stats & drops", () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
       ["Drop calculator", "Kills and hours until an item drops", () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
-      ["Drop rate tracker", "Actual mob drop rates observed from your farmers", () => operationsOpenScriptDashboard("drop-tracker", "Drop Rate Tracker")],
+      ["Drop rate tracker", "Actual mob drop rates observed from your farmers", () => { operationsLiveLedgerTab = "drops"; operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
       ["Characters", "Gear and bags of all characters, storage", () => operationsOpenScriptDashboard("alts", "Characters")],
       ["Logistics", "Move items between storage characters and the bank", () => operationsOpenScriptDashboard("logistics", "Logistics")],
       ["Skills", "Adventure Land skills", () => operationsOpenScriptDashboard("skills", "Skills")],
@@ -11901,6 +11904,271 @@
 
   /** What a vendor pays for a piece. Items of the cash shop count as nothing. */
   const ledgerWorth = (item) => { const definition = window.G?.items?.[item]; return definition && !definition.cash ? Math.floor((Number(definition.g) || 0) * 0.6) : 0; };
+
+  const ledgerDrops = { data: null, at: 0, loading: false, error: "", view: "mob", search: "", sort: "chests", showZero: false };
+
+  /** Loads observed mob drop rates from the coordinator for the Ledger Drops tab. */
+  async function operationsLoadDrops(force = false) {
+    if (ledgerDrops.loading) return;
+    if (!force && ledgerDrops.data && Date.now() - ledgerDrops.at < 15000) return;
+    ledgerDrops.loading = true;
+    ledgerDrops.error = "";
+    try {
+      const response = await fetch("/pi-monitor/drops", { cache: "no-store", credentials: "same-origin" });
+      const payload = await response.json();
+      if (!response.ok || !payload?.ok) throw new Error(payload?.error || "Could not load observed drops.");
+      ledgerDrops.data = payload;
+      ledgerDrops.at = Date.now();
+    } catch (error) {
+      ledgerDrops.error = error?.message || "Could not load observed drops.";
+    } finally {
+      ledgerDrops.loading = false;
+      if (operationsLiveLedgerModalOpen && operationsLiveLedgerTab === "drops") operationsRequestLiveRender();
+    }
+  }
+
+  /** Resets observed mob drop rates for one monster or all monsters. */
+  async function operationsResetDrops(mtype) {
+    const label = mtype ? ledgerMonster(mtype) : "ALL monsters";
+    if (!window.confirm(`Reset observed drop rates for ${label}? This cannot be undone.`)) return;
+    try {
+      const response = await fetch("/pi-monitor/drops/reset", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(mtype ? { mtype } : {}) });
+      const payload = await response.json();
+      if (!response.ok || !payload?.ok) throw new Error(payload?.error || "Could not reset drop tracker.");
+      ledgerDrops.data = payload;
+      ledgerDrops.at = Date.now();
+      operationsRequestLiveRender();
+    } catch (error) {
+      ledgerDrops.error = error?.message || "Could not reset drop tracker.";
+      operationsRequestLiveRender();
+    }
+  }
+
+  /** Computes the share of an item inside a nested drop table. */
+  function ledgerDropTableShare(name, itemId, depth = 0) {
+    const table = operationsCatalogDrops?.tables?.[name];
+    if (!Array.isArray(table) || depth > 4) return 0;
+    const sum = table.reduce((total, row) => total + Number(row[0] || 0), 0);
+    return sum ? table.reduce((total, row) => total + Number(row[0] || 0) * (row[1] === itemId ? 1 : row[1] === "open" ? ledgerDropTableShare(row[2], itemId, depth + 1) : 0), 0) / sum : 0;
+  }
+
+  /** Computes theoretical expected drop chance per kill at the mob's observed average luck. */
+  function ledgerDropExpected(monster, itemId, luck) {
+    if (!monster || !operationsCatalogDrops) return 0;
+    const drops = operationsCatalogDrops, maps = drops.spawns?.[monster.id] || [];
+    const miss = (table, factor) => (Array.isArray(table) ? table : []).reduce((left, row) => {
+      const share = row[1] === itemId ? 1 : row[1] === "open" ? ledgerDropTableShare(row[2], itemId) : 0;
+      return share ? left * (1 - Math.min(1, Number(row[0]) * luck * factor) * share) : left;
+    }, 1);
+    const own = miss(monster.drops, 1), hp = Number(monster.hp) / 1000;
+    const everywhere = maps.length ? miss(drops.maps?.global, hp) * miss(drops.maps?.global_static, 1) : 1;
+    const best = maps.map((map) => miss(drops.maps?.[map], hp)).sort((a, b) => a - b)[0];
+    return 1 - own * everywhere * (best ?? 1);
+  }
+
+  /** Lists theoretical direct/table item IDs a monster can drop for the 0-drop toggle. */
+  function ledgerDropExpectedItems(monster) {
+    const ids = new Set();
+    const visit = (table, depth = 0) => {
+      if (!Array.isArray(table) || depth > 4) return;
+      for (const row of table) {
+        if (row[1] === "open") visit(operationsCatalogDrops?.tables?.[row[2]], depth + 1);
+        else if (typeof row[1] === "string" && window.G?.items?.[row[1]]) ids.add(row[1]);
+      }
+    };
+    visit(monster?.drops);
+    return [...ids];
+  }
+
+  /** Formats a drop probability cleanly for the Ledger Drops tab. */
+  function ledgerDropPct(rate) {
+    if (!(rate > 0)) return "0%";
+    const pct = rate * 100;
+    return pct >= 10 ? `${pct.toFixed(1)}%` : pct >= 1 ? `${pct.toFixed(2)}%` : pct >= 0.1 ? `${pct.toFixed(3)}%` : `${pct.toFixed(4)}%`;
+  }
+
+  /** Observed mob drop rates recorded from the farmers, styled to match the Ledger. */
+  function ledgerDropsPage(body) {
+    void operationsLoadDrops();
+    if (!operationsCatalogDrops && !operationsCatalogLoad) void operationsLoadCatalog().then(() => { if (operationsLiveLedgerModalOpen && operationsLiveLedgerTab === "drops") operationsRequestLiveRender(); });
+    const data = ledgerDrops.data, mobs = data?.mobs && typeof data.mobs === "object" ? data.mobs : {}, mobIds = Object.keys(mobs);
+    const bestiaryMap = new Map(operationsCatalogMonsters.map((entry) => [entry.id, entry]));
+    const sinceText = data?.startedAt ? `Recorded since ${new Date(data.startedAt).toLocaleDateString([], { month: "short", day: "numeric" })}` : "";
+    const topMob = mobIds.slice().sort((a, b) => (mobs[b].chests || 0) - (mobs[a].chests || 0))[0];
+    const cards = operationsMake("div", "clive-lg-kpis");
+    cards.append(
+      ledgerCard("Chests tracked", operationsFormatInteger(data?.totalChests || 0), "", sinceText),
+      ledgerCard("Items dropped", operationsFormatInteger(data?.totalItems || 0), "in", data?.totalChests ? `${(data.totalItems / data.totalChests).toFixed(2)} per chest` : ""),
+      ledgerCard("Mobs tracked", operationsFormatInteger(mobIds.length), "", ""),
+      ledgerCard("Most farmed", topMob ? ledgerMonster(topMob) : "—", "gold", topMob ? `${operationsFormatInteger(mobs[topMob].chests)} chests` : ""),
+    );
+    body.append(cards);
+    if (ledgerDrops.error) body.append(operationsMake("div", "clive-lg-card out", ledgerDrops.error));
+    if (!mobIds.length) {
+      return void body.append(operationsMake("div", "clive-lg-card clive-pcard-ping", ledgerDrops.loading ? "Reading observed drops..." : "No monster drops recorded yet. Every opened monster chest is noted here with its actual drop rates."));
+    }
+    const tools = operationsMake("div", "clive-lg-card clive-lg-tools");
+    tools.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px;";
+    const seg = operationsMake("div", "clive-lg-seg");
+    [["mob", "By Monster"], ["item", "By Item"]].forEach(([id, label]) => {
+      const btn = operationsMake("button", `clive-range-btn${ledgerDrops.view === id ? " is-active" : ""}`, label);
+      btn.type = "button";
+      btn.addEventListener("click", () => { ledgerDrops.view = id; ledgerDrops.sort = id === "mob" ? "chests" : "drops"; operationsRequestLiveRender(); });
+      seg.append(btn);
+    });
+    const search = operationsMake("input");
+    search.type = "search";
+    search.placeholder = "Filter monster or item...";
+    search.value = ledgerDrops.search;
+    search.style.cssText = "flex:1;min-width:150px;";
+    const sort = operationsMake("select");
+    (ledgerDrops.view === "mob"
+      ? [["chests", "Most kills"], ["items", "Most items"], ["recent", "Recently farmed"], ["name", "Name"]]
+      : [["drops", "Most drops"], ["mobs", "Most mobs"], ["name", "Name"]]).forEach(([value, label]) => {
+      const opt = operationsMake("option", "", label);
+      opt.value = value;
+      if (value === ledgerDrops.sort) opt.selected = true;
+      sort.append(opt);
+    });
+    tools.append(seg, search, sort);
+    if (ledgerDrops.view === "mob") {
+      const sw = operationsMake("button", `clive-lg-switch${ledgerDrops.showZero ? " is-active" : ""}`);
+      sw.type = "button";
+      sw.append(operationsMake("i"), document.createTextNode("Show 0-drop expected"));
+      sw.addEventListener("click", () => { ledgerDrops.showZero = !ledgerDrops.showZero; operationsRequestLiveRender(); });
+      tools.append(sw);
+    }
+    const refreshBtn = operationsMake("button", "clive-range-btn", ledgerDrops.loading ? "Loading..." : "Refresh");
+    refreshBtn.type = "button";
+    refreshBtn.addEventListener("click", () => void operationsLoadDrops(true));
+    tools.append(refreshBtn);
+    if (!operationsViewOnly) {
+      const resetAll = operationsMake("button", "clive-lg-drop-reset", "Reset all");
+      resetAll.type = "button";
+      resetAll.addEventListener("click", () => void operationsResetDrops(""));
+      tools.append(resetAll);
+    }
+    const resultsHost = operationsMake("div");
+    resultsHost.style.cssText = "display:flex;flex-direction:column;gap:10px;";
+    const paintDrops = () => {
+      resultsHost.replaceChildren();
+      const query = ledgerDrops.search.trim().toLowerCase();
+      const grid = operationsMake("div", "clive-lg-pair clive-lg-wide");
+      if (ledgerDrops.view === "item") {
+        const byItem = new Map();
+        for (const [mtype, mob] of Object.entries(mobs)) {
+          const monster = bestiaryMap.get(mtype);
+          for (const [itemId, entry] of Object.entries(mob.items || {})) {
+            const group = byItem.get(itemId) || { id: itemId, name: ledgerItem(itemId), drops: 0, qty: 0, sources: [] };
+            group.drops += entry.drops;
+            group.qty += entry.qty;
+            const expected = ledgerDropExpected(monster, itemId, mob.avgLuck || 1);
+            group.sources.push({ mtype, name: ledgerMonster(mtype), chests: mob.chests, drops: entry.drops, qty: entry.qty, rate: mob.chests ? entry.drops / mob.chests : 0, expected, avgLuck: mob.avgLuck || 1 });
+            byItem.set(itemId, group);
+          }
+        }
+        const list = [...byItem.values()].filter((item) => !query || `${item.name} ${item.id}`.toLowerCase().includes(query) || item.sources.some((src) => `${src.name} ${src.mtype}`.toLowerCase().includes(query)));
+        list.sort((a, b) => ledgerDrops.sort === "name" ? a.name.localeCompare(b.name) : ledgerDrops.sort === "mobs" ? b.sources.length - a.sources.length || b.drops - a.drops : b.drops - a.drops || a.name.localeCompare(b.name));
+        if (!list.length) return void resultsHost.append(operationsMake("div", "clive-lg-card clive-pcard-ping", "No observed items match this filter."));
+        for (const item of list.slice(0, 60)) {
+          const card = operationsMake("div", "clive-lg-card"), head = operationsMake("div", "clive-lg-source"), icon = operationsMake("span", "clive-lg-icon");
+          if (window.G?.items?.[item.id]) operationsRenderCatalogIcon(icon, item.id);
+          head.append(icon, operationsMake("b", "", item.name), operationsMake("span", "", `×${operationsFormatInteger(item.drops)}${item.qty !== item.drops ? ` (${operationsFormatInteger(item.qty)} qty)` : ""}`));
+          card.append(head);
+          item.sources.sort((a, b) => b.drops - a.drops);
+          const topDrops = Math.max(1, item.sources[0].drops), key = `drop-item|${item.id}`, open = ledgerUi.items.has(key);
+          item.sources.slice(0, open ? undefined : 8).forEach((src) => {
+            const row = operationsMake("div", "clive-lg-drop"), art = operationsMake("span", "clive-lg-icon"), track = operationsMake("span", "clive-lg-track"), fill = operationsMake("i", "in");
+            operationsRenderTrackerIcon(art, src.mtype);
+            fill.style.width = `${src.drops / topDrops * 100}%`;
+            track.append(fill);
+            const pct = `${ledgerDropPct(src.rate)} (1/${operationsFormatInteger(Math.max(1, Math.round(src.chests / src.drops)))})`;
+            const exp = src.expected > 0 ? `exp ${ledgerDropPct(src.expected)}` : "—";
+            row.append(art, operationsMake("span", "clive-lg-name", `${src.name} (${operationsFormatInteger(src.chests)})`), track, operationsMake("b", "", `×${operationsFormatInteger(src.drops)}`), operationsMake("small", "", pct), operationsMake("small", "", exp));
+            card.append(row);
+          });
+          if (item.sources.length > 8) {
+            const more = operationsMake("button", "clive-lg-more", open ? "Show less ▴" : `+ ${item.sources.length - 8} more monsters ▾`);
+            more.type = "button";
+            more.addEventListener("click", () => { if (!ledgerUi.items.delete(key)) ledgerUi.items.add(key); paintDrops(); });
+            card.append(more);
+          }
+          grid.append(card);
+        }
+        resultsHost.append(grid);
+        return;
+      }
+      const filtered = mobIds.map((id) => ({ id, name: ledgerMonster(id), ...mobs[id] })).filter((mob) => !query || `${mob.name} ${mob.id}`.toLowerCase().includes(query) || Object.keys(mob.items || {}).some((itemId) => `${ledgerItem(itemId)} ${itemId}`.toLowerCase().includes(query)));
+      filtered.sort((a, b) => ledgerDrops.sort === "name" ? a.name.localeCompare(b.name)
+        : ledgerDrops.sort === "items" ? b.totalItems - a.totalItems || b.chests - a.chests
+        : ledgerDrops.sort === "recent" ? (b.lastAt || 0) - (a.lastAt || 0)
+        : b.chests - a.chests || a.name.localeCompare(b.name));
+      if (!filtered.length) return void resultsHost.append(operationsMake("div", "clive-lg-card clive-pcard-ping", "No tracked monsters match this filter."));
+      for (const mob of filtered) {
+        const card = operationsMake("div", "clive-lg-card"), head = operationsMake("div", "clive-lg-source"), icon = operationsMake("span", "clive-lg-icon");
+        const monster = bestiaryMap.get(mob.id), avgLuck = mob.avgLuck || 1;
+        operationsRenderTrackerIcon(icon, mob.id);
+        head.append(icon, operationsMake("b", "", mob.name), operationsMake("span", "", `${operationsFormatInteger(mob.chests)} chest${mob.chests === 1 ? "" : "s"}`));
+        if (!operationsViewOnly) {
+          const resetBtn = operationsMake("button", "clive-lg-drop-reset", "Reset");
+          resetBtn.type = "button";
+          resetBtn.style.marginLeft = "6px";
+          resetBtn.addEventListener("click", () => void operationsResetDrops(mob.id));
+          head.append(resetBtn);
+        }
+        const worth = operationsMake("div", "clive-lg-worth", `${operationsFormatInteger(mob.totalItems)} item${mob.totalItems === 1 ? "" : "s"} (${(mob.totalItems / Math.max(1, mob.chests)).toFixed(2)}/chest) · avg luck ${Math.round(avgLuck * 100)}%`);
+        card.append(head, worth);
+        const observedMap = mob.items || {}, itemKeys = new Set(Object.keys(observedMap));
+        if (ledgerDrops.showZero && monster) ledgerDropExpectedItems(monster).forEach((id) => itemKeys.add(id));
+        const rows = [...itemKeys].map((itemId) => {
+          const entry = observedMap[itemId] || { drops: 0, qty: 0 };
+          const actual = mob.chests ? entry.drops / mob.chests : 0;
+          const expected = ledgerDropExpected(monster, itemId, avgLuck);
+          return { id: itemId, name: ledgerItem(itemId), drops: entry.drops, qty: entry.qty, actual, expected };
+        }).sort((a, b) => b.drops - a.drops || b.expected - a.expected || a.name.localeCompare(b.name));
+        if (!rows.length) {
+          card.append(operationsMake("div", "clive-pcard-ping", "No items dropped yet."));
+        } else {
+          const topDrops = Math.max(1, rows[0].drops), key = `drop-mob|${mob.id}`, open = ledgerUi.items.has(key);
+          rows.slice(0, open ? undefined : 10).forEach((item) => {
+            const row = operationsMake("div", "clive-lg-drop"), art = operationsMake("span", "clive-lg-icon"), track = operationsMake("span", "clive-lg-track"), fill = operationsMake("i", item.drops ? "in" : "out"), name = operationsMake("span", "clive-lg-name", item.name);
+            if (window.G?.items?.[item.id]) operationsRenderCatalogIcon(art, item.id);
+            if (item.qty > item.drops) name.append(operationsMake("small", "", ` ×${operationsFormatCompact(item.qty)}`));
+            fill.style.width = `${item.drops ? (item.drops / topDrops * 100) : 0}%`;
+            track.append(fill);
+            const actualText = item.drops ? `${ledgerDropPct(item.actual)} (1/${operationsFormatInteger(Math.max(1, Math.round(mob.chests / item.drops)))})` : "0%";
+            let delta;
+            if (item.expected > 0) {
+              if (!item.drops) {
+                const expDrops = mob.chests * item.expected;
+                delta = operationsMake("em", expDrops >= 1 ? "out" : "", expDrops >= 0.1 ? `0 / ${expDrops.toFixed(1)} exp` : `exp ${ledgerDropPct(item.expected)}`);
+              } else {
+                const diff = Math.round(((item.actual - item.expected) / item.expected) * 100);
+                delta = operationsMake("em", diff >= 10 ? "in" : diff <= -10 ? "out" : "", `${diff >= 0 ? "+" : ""}${diff}%`);
+                delta.title = `Expected ${ledgerDropPct(item.expected)} (1 in ${operationsFormatInteger(Math.max(1, Math.round(1 / item.expected)))}) at ${Math.round(avgLuck * 100)}% luck`;
+              }
+            } else {
+              delta = operationsMake("small", "", "—");
+            }
+            row.append(art, name, track, operationsMake("b", "", `×${operationsFormatInteger(item.drops)}`), operationsMake("small", "", actualText), delta);
+            card.append(row);
+          });
+          if (rows.length > 10) {
+            const more = operationsMake("button", "clive-lg-more", open ? "Show less ▴" : `+ ${rows.length - 10} more drops ▾`);
+            more.type = "button";
+            more.addEventListener("click", () => { if (!ledgerUi.items.delete(key)) ledgerUi.items.add(key); paintDrops(); });
+            card.append(more);
+          }
+        }
+        grid.append(card);
+      }
+      resultsHost.append(grid);
+    };
+    search.addEventListener("input", () => { ledgerDrops.search = search.value; paintDrops(); });
+    sort.addEventListener("change", () => { ledgerDrops.sort = sort.value; paintDrops(); });
+    body.append(tools, resultsHost);
+    paintDrops();
+  }
 
   /** What came out of every kind of box, token and gem, and what a turn-in was worth. */
   function ledgerExchangePage(body, ledger) {
@@ -15157,11 +15425,11 @@
         dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf Schedule", "🐺", () => window.caracalLoneWolf()], ["team-roles", "Team Roles", "👥", () => window.caracalTeamRoles()], dash("trio-log", "Trio Activity")]],
       ["Merchant Hub", "🏪", [dash("merchant-orders", "Orders"), dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
         dash("merchant-deliver", "Deliver"), dash("merchant-config", "Merchant Settings"), ["merchant-stand", "Merchant Stand", "🛒", null], dash("merchant-server", "Switch Server"), dash("merchant-log", "Merchant Activity")]],
-      ["Economy", "🪙", [["ledger", "Ledger", "📒", modal(() => { operationsLiveLedgerModalOpen = true; })], ["merchant-market", "Player Market", "🛍️", null], ["merchant-market-trends", "Market Trends", "📈", null],
+      ["Economy", "🪙", [["ledger", "Ledger", "📒", modal(() => { operationsLiveLedgerModalOpen = true; })], ["drop-tracker", "Observed Drops", "🎯", modal(() => { operationsLiveLedgerTab = "drops"; operationsLiveLedgerModalOpen = true; })], ["merchant-market", "Player Market", "🛍️", null], ["merchant-market-trends", "Market Trends", "📈", null],
         dash("logistics", "Bank & Logistics"), ["mail", "Mail", "✉", null]]],
       ["World & Events", "🌍", [dash("trio-map", "World Map"), dash("trio-bosses", "Boss Radar"), ["timers", "Timers & Calendar", "◷", openBossTimers], ["tracktrix", "Tracktrix", "🐾", modal(() => { operationsLiveTrackerModalOpen = true; })],
         dash("merchant-anniversary", "Events"), ["cave-guide", "Cave Guide", "🕳️", () => window.caracalCaveGuide()], ["hunt-guide", "Hunt Guide", "📋", () => window.caracalHuntGuide()], ["witch-guide", "Witch Guide", "🧙", () => witchGuideOpen(true)]]],
-      ["Compendium", "📚", [["bestiary", "Bestiary", "🐉", null], ["catalog", "Item Catalog", "🗃️", null], dash("gear-tiers", "Gear Tiers"), dash("drop-calculator", "Drops"), dash("drop-tracker", "Drop Tracker"), ["skills", "Skills", "✨", null]]],
+      ["Compendium", "📚", [["bestiary", "Bestiary", "🐉", null], ["catalog", "Item Catalog", "🗃️", null], dash("gear-tiers", "Gear Tiers"), dash("drop-calculator", "Drops"), ["skills", "Skills", "✨", null]]],
       ["System & UI", "⚙️", [["ui", "Appearance & HUD", "🎨", () => liveUiSettingsOpen()], ["alerts", "Alerts", "🔔", () => alertsOpen()], ["log", "caracAL Log", "📜", () => logWindowOpen()], dash("alts", "Characters"), ["ping", "Server & Ping", "📶", () => openServerLatencyPanel()],
         ["resources", "Resources", "🖥️", () => openResourcePanel()], ["update", "Updates", "⬆️", () => openClientUpdateCheck()], dash("script-storage", "Script Storage"), ["settings", "CaracAL Settings", "🔧", () => openSettingsPanel()]]],
     ];
@@ -17255,7 +17523,7 @@
 
       const tabRow = operationsMake("div");
       tabRow.style.cssText = "display:flex;gap:6px;";
-      [["overview", "Overview"], ["transactions", `Transactions (${operationsFormatInteger(ledger?.count || 0)})`], ["exchanges", "Exchanges"], ["bosses", "Bosses & Deaths"], ["jobs", "Jobs & ROI"]].forEach(([id, label]) => {
+      [["overview", "Overview"], ["transactions", `Transactions (${operationsFormatInteger(ledger?.count || 0)})`], ["drops", "Drops"], ["exchanges", "Exchanges"], ["bosses", "Bosses & Deaths"], ["jobs", "Jobs & ROI"]].forEach(([id, label]) => {
         const b = operationsMake("button", `clive-tab${operationsLiveLedgerTab === id ? " is-active" : ""}`, label);
         b.type = "button";
         b.addEventListener("click", () => {
@@ -17265,13 +17533,14 @@
         tabRow.appendChild(b);
       });
       tabRow.className = rangeRow.className = "clive-lg-seg";
-      topBar.append(tabRow, rangeRow);
+      topBar.append(tabRow, ...(operationsLiveLedgerTab === "drops" ? [] : [rangeRow]));
       mBody.appendChild(topBar);
 
       const doubt = ledger?.incomplete ? "The saved ledger cannot be read at the moment. Only what came in since the restart is shown." : ledger?.estimated ? "The first hour of this range holds older loot, which is estimated by time." : "";
-      if (doubt) mBody.append(operationsMake("div", "clive-pcard-ping", doubt));
+      if (doubt && operationsLiveLedgerTab !== "drops") mBody.append(operationsMake("div", "clive-pcard-ping", doubt));
       const deaths = ledgerDeaths([...new Set([...snapshots.map((snapshot) => snapshot.name), ...Object.keys(ledger?.characters || {})])], since);
-      if (operationsLiveLedgerTab === "jobs") ledgerJobsPage(mBody, ledger);
+      if (operationsLiveLedgerTab === "drops") ledgerDropsPage(mBody);
+      else if (operationsLiveLedgerTab === "jobs") ledgerJobsPage(mBody, ledger);
       else if (operationsLiveLedgerTab === "exchanges") ledgerExchangePage(mBody, ledger);
       else if (operationsLiveLedgerTab === "bosses") ledgerBossPage(mBody, ledger, deaths);
       else if (operationsLiveLedgerTab === "overview") ledgerOverview(mBody, ledger, snapshots, range, history, deaths);

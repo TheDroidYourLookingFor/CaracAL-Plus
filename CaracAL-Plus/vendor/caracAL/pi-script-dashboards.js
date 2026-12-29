@@ -4851,14 +4851,14 @@
     content.append(body);
   }
   /** Placeholder class options window for storage/bank characters. */
-  function dashboardTitle(id) { return TRIO_PANELS[id]?.[0] || ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-orders": "Merchant Orders", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", logistics: "Logistics", "drop-calculator": "Drop Calculator", "drop-tracker": "Drop Rate Tracker", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
+  function dashboardTitle(id) { return TRIO_PANELS[id]?.[0] || ({ "merchant-dashboard": "Droid Merchant Dashboard", "merchant-stand": "Merchant Stand", "merchant-orders": "Merchant Orders", "merchant-config": "Merchant V3 Configuration", "merchant-settings": "Merchant V3 Configuration", "merchant-route": "Patrol Route Editor", "merchant-loot": "Merchant V3 Loot Policies", "merchant-ponty": "Merchant V3 Ponty Items", "merchant-upgrade": "Merchant Upgrade & Compound Rules", "merchant-anniversary": "Events", "merchant-deliver": "Merchant Gear Delivery", "merchant-craft": "Leo Crafting", "merchant-log": "Merchant Activity Log", "merchant-server": "Switch Trio Server", "merchant-market": "Player Market", "merchant-market-trends": "Market Trends", "gear-tiers": "Gear Tiers", alts: "Characters", logistics: "Logistics", "drop-calculator": "Drop Calculator", "trio-options": "Session Options", "trio-warrior-options": "Warrior Options", "trio-priest-options": "Priest Options", "trio-ranger-options": "Ranger Options", "trio-rogue-options": "Rogue Options", "trio-mage-options": "Mage Options", "trio-hunt": "Trio Hunt", "trio-hunt-menu": "Hunt Menu", "trio-log": "Trio Activity Log", "trio-hunt-sub": trioHuntSubView === "bosses" ? "Boss List" : trioHuntSubView === "quick" ? "Quick Gear Targets" : (TRIO_GEAR_SLOT_LABELS[trioHuntSubView.slice(5)] || trioHuntSubView.slice(5)) + " Targets", "trio-inventory": "Trio Inventory", "trio-runtime": "Trio Runtime", "trio-stats": "TRIO STATS", "trio-graphs": "TRIO GRAPHS", "script-storage": "Script Storage", mail: "Mail", catalog: "Equipment Catalog", bestiary: "Bestiary", skills: "Class Skills", bank: "Bank", logs: "Activity Log" })[id] || ""; }
   /** Shows another tab of the same window. */
   function switchTab(panel, id) {
     const tab = panel.querySelector(`[data-window-tab="${id}"]`);
     if (tab) tab.click();
     else openDashboard(id);
   }
-  const DASHBOARD_TABS = { "trio-xp-planner": ["trio-combat", () => { gxTab["trio-combat"] = "planner"; }], "trio-loot-feed": ["trio-timeline", () => { timelineKind = "loot"; }], "drop-tracker": ["drop-calculator", () => { dropState.tab = "tracker"; }] };
+  const DASHBOARD_TABS = { "trio-xp-planner": ["trio-combat", () => { gxTab["trio-combat"] = "planner"; }], "trio-loot-feed": ["trio-timeline", () => { timelineKind = "loot"; }] };
   function openDashboard(id, targetName = "") {
      if (id === "merchant-dashboard") id = window.localStorage.getItem(MERCHANT_TAB_KEY) || "merchant-loot";
      if (DASHBOARD_TABS[id]) {
@@ -9715,231 +9715,7 @@
     }, 4000);
   }
 
-  const dropState = { tab: "calculator", item: "", search: "", luck: null, kills: null, measured: null };
-  const dropTrackerState = { data: null, loadedAt: 0, loading: false, error: "", view: "mob", mob: "", search: "", sort: "chests", showZero: false };
-  /** Loads observed drop-rate stats from the coordinator. */
-  async function dropTrackerLoad(panel, force = false) {
-    if (dropTrackerState.loading) return;
-    if (!force && dropTrackerState.data && Date.now() - dropTrackerState.loadedAt < 15000) return;
-    dropTrackerState.loading = true;
-    dropTrackerState.error = "";
-    try {
-      const response = await fetch("/pi-monitor/drops", { cache: "no-store" });
-      const payload = await response.json();
-      if (!response.ok || !payload?.ok) throw new Error(payload?.error || "Could not load observed drops.");
-      dropTrackerState.data = payload;
-      dropTrackerState.loadedAt = Date.now();
-    } catch (error) {
-      dropTrackerState.error = error?.message || "Could not load observed drops.";
-    } finally {
-      dropTrackerState.loading = false;
-      if (panel?.isConnected) renderActive(panel);
-    }
-  }
-  /** Resets observed drop-rate stats for one monster or all monsters. */
-  async function dropTrackerReset(panel, mtype) {
-    const label = mtype ? (trioGameData.bestiary?.find((entry) => entry.id === mtype)?.name || mtype) : "ALL monsters";
-    if (!window.confirm(`Reset observed drop rates for ${label}? This cannot be undone.`)) return;
-    try {
-      const response = await fetch("/pi-monitor/drops/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(mtype ? { mtype } : {}) });
-      const payload = await response.json();
-      if (!response.ok || !payload?.ok) throw new Error(payload?.error || "Could not reset drop tracker.");
-      dropTrackerState.data = payload;
-      dropTrackerState.loadedAt = Date.now();
-      if (mtype && dropTrackerState.mob === mtype) dropTrackerState.mob = "";
-      statusNode(panel, mtype ? `Reset observed drops for ${label}.` : "Reset all observed drops.", false, false);
-      if (panel?.isConnected) renderActive(panel);
-    } catch (error) {
-      statusNode(panel, error?.message || "Could not reset drop tracker.", true, false);
-    }
-  }
-  /** Formats a drop probability as a concise percentage string. */
-  function dropRatePct(rate) {
-    if (!(rate > 0)) return "0%";
-    const pct = rate * 100;
-    return pct >= 10 ? pct.toFixed(1) + "%" : pct >= 1 ? pct.toFixed(2) + "%" : pct >= 0.1 ? pct.toFixed(3) + "%" : pct.toFixed(4) + "%";
-  }
-  /** Collects item IDs that can theoretically drop from a monster according to game data. */
-  function dropExpectedItems(monster) {
-    const ids = new Set();
-    const visit = (table, depth = 0) => {
-      if (!Array.isArray(table) || depth > 4) return;
-      for (const row of table) {
-        if (row[1] === "open") visit(trioGameData.drops?.tables?.[row[2]], depth + 1);
-        else if (typeof row[1] === "string" && gameCatalogItem(row[1])) ids.add(row[1]);
-      }
-    };
-    visit(monster?.drops);
-    return Array.from(ids);
-  }
-  /** Renders the Observed Drops tab inside the Drops window. */
-  function renderDropTracker(body, panel) {
-    if (!dropTrackerState.data && !dropTrackerState.loading && !dropTrackerState.error) void dropTrackerLoad(panel, true);
-    const data = dropTrackerState.data;
-    const mobs = data?.mobs && typeof data.mobs === "object" ? data.mobs : {};
-    const mobIds = Object.keys(mobs);
-    const bestiaryMap = new Map((Array.isArray(trioGameData.bestiary) ? trioGameData.bestiary : []).map((entry) => [entry.id, entry]));
-    const mobLabel = (id) => bestiaryMap.get(id)?.name || id;
-    const summaryRow = make("div", { style: { display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" } });
-    const pill = (label, value) => make("div", { style: { padding: "6px 10px", borderRadius: "6px", border: "1px solid var(--gx-edge)", background: "var(--gx-card)", fontSize: "11px" } },
-      make("div", { class: "pi-muted", text: label }), make("div", { style: { fontSize: "14px", fontWeight: "700", color: "var(--gx-lime)" }, text: value }));
-    const sinceText = data?.startedAt ? new Date(data.startedAt).toLocaleDateString() : "—";
-    const statsGroup = make("div", { style: { display: "flex", flexWrap: "wrap", gap: "8px" } },
-      pill("Chests Tracked", formatNumber(data?.totalChests || 0)),
-      pill("Items Dropped", formatNumber(data?.totalItems || 0)),
-      pill("Mobs Tracked", formatNumber(mobIds.length)),
-      pill("Tracking Since", sinceText));
-    const actions = make("div", { style: { display: "flex", gap: "6px", alignItems: "center" } },
-      themedButton(dropTrackerState.loading ? "LOADING..." : "REFRESH", () => void dropTrackerLoad(panel, true), "secondary"));
-    if (!signedOut() && mobIds.length) actions.append(themedButton("RESET ALL", () => void dropTrackerReset(panel, ""), "danger"));
-    summaryRow.append(statsGroup, actions);
-    body.append(summaryRow);
-    if (dropTrackerState.error) {
-      body.append(make("div", { class: "pi-muted", style: { color: "#f87171", marginBottom: "8px" }, text: dropTrackerState.error }));
-    }
-    if (!mobIds.length) {
-      body.append(make("div", { class: "pi-muted", style: { padding: "18px 12px", borderRadius: "8px", border: "1px solid var(--gx-edge)", background: "var(--gx-card)" },
-        text: dropTrackerState.loading ? "Loading observed drop rates..." : "No monster drops recorded yet. As your farmers kill monsters and open chests, actual drop rates per monster will accumulate here automatically." }));
-      return;
-    }
-    const search = make("input", { type: "search", placeholder: "Filter monster or item...", value: dropTrackerState.search });
-    const modeBtn = (id, label) => {
-      const btn = make("button", { type: "button", class: "pi-btn" + (dropTrackerState.view === id ? " primary" : ""), text: label, style: { padding: "5px 10px", fontSize: "11px" } });
-      btn.addEventListener("click", () => { dropTrackerState.view = id; dropTrackerState.sort = id === "mob" ? "chests" : "drops"; renderActive(panel); });
-      return btn;
-    };
-    const sortSelect = make("select", { style: { width: "auto", minWidth: "130px", flex: "none" } },
-      ...(dropTrackerState.view === "mob"
-        ? [["chests", "Most Kills"], ["items", "Most Items"], ["recent", "Recently Farmed"], ["name", "Name"]]
-        : [["drops", "Most Drops"], ["mobs", "Most Mobs"], ["name", "Name"]]).map(([value, text]) => make("option", { value, text })));
-    sortSelect.value = dropTrackerState.sort;
-    sortSelect.addEventListener("change", () => { dropTrackerState.sort = sortSelect.value; paint(); });
-    body.append(make("div", { class: "pi-catalog-toolbar" }, search, modeBtn("mob", "By Monster"), modeBtn("item", "By Item"), sortSelect));
-    const host = make("div", {});
-    const paint = () => {
-      host.replaceChildren();
-      const query = dropTrackerState.search.trim().toLowerCase();
-      if (dropTrackerState.view === "item") {
-        const byItem = new Map();
-        for (const [mtype, mob] of Object.entries(mobs)) {
-          for (const [itemId, entry] of Object.entries(mob.items || {})) {
-            const group = byItem.get(itemId) || { id: itemId, label: merchantLootItemLabel(itemId), drops: 0, qty: 0, sources: [] };
-            group.drops += entry.drops;
-            group.qty += entry.qty;
-            const monster = bestiaryMap.get(mtype);
-            const expected = monster ? dropChance(monster, itemId, mob.avgLuck || 1).chance : 0;
-            group.sources.push({ mtype, name: mobLabel(mtype), chests: mob.chests, drops: entry.drops, qty: entry.qty, rate: mob.chests ? entry.drops / mob.chests : 0, expected, avgLuck: mob.avgLuck || 1 });
-            byItem.set(itemId, group);
-          }
-        }
-        const rows = Array.from(byItem.values()).filter((item) => !query || (item.label + " " + item.id).toLowerCase().includes(query) || item.sources.some((src) => (src.name + " " + src.mtype).toLowerCase().includes(query)));
-        rows.sort((a, b) => dropTrackerState.sort === "name" ? a.label.localeCompare(b.label) : dropTrackerState.sort === "mobs" ? b.sources.length - a.sources.length || b.drops - a.drops : b.drops - a.drops || a.label.localeCompare(b.label));
-        if (!rows.length) { host.append(make("div", { class: "pi-muted", text: "No observed items match this filter." })); return; }
-        const table = make("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: "12px" } });
-        const rowEl = (tag, cells) => make("tr", {}, ...cells.map((cell, index) => make(tag, { style: { textAlign: index === 1 ? "right" : "left", padding: "6px 8px", borderBottom: "1px solid var(--gx-edge)", color: tag === "th" ? "var(--gx-lime)" : "var(--gx-text)", fontWeight: tag === "th" ? "700" : "400", verticalAlign: "top" } }, cell)));
-        table.append(rowEl("th", ["Item", "Total Drops", "Observed By Monster"]));
-        rows.slice(0, 120).forEach((item) => {
-          item.sources.sort((a, b) => b.drops - a.drops);
-          const breakdown = make("div", { style: { display: "flex", flexWrap: "wrap", gap: "6px" } }, ...item.sources.map((src) => {
-            const expText = src.expected > 0 ? ` · exp ${dropRatePct(src.expected)}` : "";
-            const chip = make("button", { type: "button", style: { border: "1px solid var(--gx-edge)", background: "var(--gx-card)", color: "var(--gx-text)", borderRadius: "5px", padding: "2px 6px", fontSize: "11px", cursor: "pointer" },
-              text: `${src.name}: ${formatNumber(src.drops)} / ${formatNumber(src.chests)} (${dropRatePct(src.rate)}${expText})` });
-            chip.addEventListener("click", () => { dropTrackerState.view = "mob"; dropTrackerState.mob = src.mtype; renderActive(panel); });
-            return chip;
-          }));
-          table.append(rowEl("td", [
-            make("span", { style: { display: "flex", alignItems: "center", gap: "8px" } }, gameIcon(gameCatalogItem(item.id)?.skin || item.id, "pi-catalog-icon"), make("span", {}, item.label)),
-            formatNumber(item.drops) + (item.qty !== item.drops ? ` (×${formatNumber(item.qty)})` : ""),
-            breakdown,
-          ]));
-        });
-        host.append(table);
-        return;
-      }
-      const filteredMobs = mobIds.map((id) => ({ id, name: mobLabel(id), ...mobs[id] })).filter((mob) => !query || (mob.name + " " + mob.id).toLowerCase().includes(query) || Object.keys(mob.items || {}).some((itemId) => (merchantLootItemLabel(itemId) + " " + itemId).toLowerCase().includes(query)));
-      filteredMobs.sort((a, b) => dropTrackerState.sort === "name" ? a.name.localeCompare(b.name)
-        : dropTrackerState.sort === "items" ? b.totalItems - a.totalItems || b.chests - a.chests
-        : dropTrackerState.sort === "recent" ? (b.lastAt || 0) - (a.lastAt || 0)
-        : b.chests - a.chests || a.name.localeCompare(b.name));
-      if (!filteredMobs.length) { host.append(make("div", { class: "pi-muted", text: "No tracked monsters match this filter." })); return; }
-      if (!filteredMobs.some((mob) => mob.id === dropTrackerState.mob)) dropTrackerState.mob = filteredMobs[0].id;
-      const selected = filteredMobs.find((mob) => mob.id === dropTrackerState.mob) || filteredMobs[0];
-      const layout = make("div", { style: { display: "grid", gridTemplateColumns: "minmax(220px, 270px) minmax(0, 1fr)", gap: "12px", alignItems: "start" } });
-      const sidebar = make("div", { style: { display: "flex", flexDirection: "column", gap: "4px", maxHeight: "520px", overflowY: "auto", paddingRight: "2px" } });
-      filteredMobs.forEach((mob) => {
-        const active = mob.id === selected.id;
-        const monster = bestiaryMap.get(mob.id);
-        const btn = make("button", { type: "button", style: { display: "flex", alignItems: "center", gap: "8px", textAlign: "left", padding: "7px 9px", borderRadius: "6px", cursor: "pointer",
-          border: "1px solid " + (active ? "var(--gx-lime)" : "var(--gx-edge)"), background: active ? "rgba(163, 230, 53, 0.12)" : "var(--gx-card)", color: "var(--gx-text)" } },
-          gameIcon(monster?.skin || mob.id, "pi-catalog-icon"),
-          make("div", { style: { flex: "1", minWidth: "0" } },
-            make("div", { style: { fontWeight: "700", fontSize: "12px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }, text: mob.name }),
-            make("div", { class: "pi-muted", style: { fontSize: "11px" }, text: `${formatNumber(mob.chests)} kills · ${formatNumber(mob.totalItems)} items · ${Math.round((mob.avgLuck || 1) * 100)}% luck` })));
-        btn.addEventListener("click", () => { dropTrackerState.mob = mob.id; paint(); });
-        sidebar.append(btn);
-      });
-      const detail = make("div", { style: { border: "1px solid var(--gx-edge)", borderRadius: "8px", padding: "10px 12px", background: "var(--gx-card)" } });
-      const monster = bestiaryMap.get(selected.id);
-      const avgLuck = selected.avgLuck || 1;
-      const head = make("div", { style: { display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", justifyContent: "space-between", marginBottom: "10px", paddingBottom: "8px", borderBottom: "1px solid var(--gx-edge)" } });
-      const title = make("div", { style: { display: "flex", alignItems: "center", gap: "10px" } },
-        gameIcon(monster?.skin || selected.id, "pi-catalog-icon"),
-        make("div", {},
-          make("div", { style: { fontWeight: "700", fontSize: "14px", color: "var(--gx-lime)" }, text: selected.name }),
-          make("div", { class: "pi-muted", style: { fontSize: "11px" }, text: `${formatNumber(selected.chests)} chests · ${formatNumber(selected.totalItems)} items (${(selected.totalItems / Math.max(1, selected.chests)).toFixed(2)}/kill) · avg luck ${Math.round(avgLuck * 100)}%` })));
-      const detailControls = make("div", { style: { display: "flex", gap: "8px", alignItems: "center" } });
-      const zeroCheck = make("input", { type: "checkbox", checked: dropTrackerState.showZero });
-      zeroCheck.addEventListener("change", () => { dropTrackerState.showZero = zeroCheck.checked; paint(); });
-      detailControls.append(make("label", { class: "pi-muted", style: { display: "flex", alignItems: "center", gap: "5px", fontSize: "11px", cursor: "pointer" } }, zeroCheck, "Show 0-drop expected"));
-      if (!signedOut()) detailControls.append(themedButton("RESET MOB", () => void dropTrackerReset(panel, selected.id), "danger"));
-      head.append(title, detailControls);
-      detail.append(head);
-      const observedMap = selected.items || {};
-      const itemKeys = new Set(Object.keys(observedMap));
-      if (dropTrackerState.showZero && monster) dropExpectedItems(monster).forEach((id) => itemKeys.add(id));
-      const itemRows = Array.from(itemKeys).map((itemId) => {
-        const entry = observedMap[itemId] || { drops: 0, qty: 0 };
-        const actual = selected.chests ? entry.drops / selected.chests : 0;
-        const expected = monster ? dropChance(monster, itemId, avgLuck).chance : 0;
-        return { id: itemId, label: merchantLootItemLabel(itemId), drops: entry.drops, qty: entry.qty, actual, expected };
-      }).sort((a, b) => b.drops - a.drops || b.expected - a.expected || a.label.localeCompare(b.label));
-      if (!itemRows.length) {
-        detail.append(make("div", { class: "pi-muted", text: "No items have dropped from this monster yet across " + formatNumber(selected.chests) + " chests." }));
-      } else {
-        const table = make("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: "12px" } });
-        const rowEl = (tag, cells) => make("tr", {}, ...cells.map((cell, index) => make(tag, { style: { textAlign: index ? "right" : "left", padding: "5px 7px", borderBottom: "1px solid var(--gx-edge)", color: tag === "th" ? "var(--gx-lime)" : "var(--gx-text)", fontWeight: tag === "th" ? "700" : "400" } }, cell)));
-        table.append(rowEl("th", ["Item", "Drops", "Actual Rate", "Expected (" + Math.round(avgLuck * 100) + "% luck)", "vs Expected"]));
-        itemRows.forEach((row) => {
-          const actualText = row.drops > 0 ? `${dropRatePct(row.actual)} (1 in ${formatNumber(Math.max(1, Math.round(selected.chests / row.drops)))})` : "0%";
-          const expectedText = row.expected > 0 ? `${dropRatePct(row.expected)} (1 in ${formatNumber(Math.max(1, Math.round(1 / row.expected)))})` : "—";
-          let deltaEl = make("span", { class: "pi-muted", text: "—" });
-          if (row.expected > 0) {
-            if (row.drops === 0) {
-              const expDrops = selected.chests * row.expected;
-              deltaEl = make("span", { style: { color: expDrops >= 1 ? "#f59e0b" : "var(--gx-muted)" }, text: expDrops >= 0.1 ? `0 vs ${expDrops.toFixed(1)} exp` : "0" });
-            } else {
-              const pctDiff = Math.round(((row.actual - row.expected) / row.expected) * 100);
-              const color = pctDiff >= 10 ? "#62d985" : pctDiff <= -10 ? "#f59e0b" : "var(--gx-text)";
-              deltaEl = make("span", { style: { color, fontWeight: "600" }, text: (pctDiff >= 0 ? "+" : "") + pctDiff + "%" });
-            }
-          }
-          table.append(rowEl("td", [
-            make("span", { style: { display: "flex", alignItems: "center", gap: "8px" } }, gameIcon(gameCatalogItem(row.id)?.skin || row.id, "pi-catalog-icon"), make("span", {}, row.label)),
-            formatNumber(row.drops) + (row.qty !== row.drops ? ` (×${formatNumber(row.qty)})` : ""),
-            actualText,
-            expectedText,
-            deltaEl,
-          ]));
-        });
-        detail.append(table);
-      }
-      layout.append(sidebar, detail);
-      host.append(layout);
-    };
-    search.addEventListener("input", () => { dropTrackerState.search = search.value; paint(); });
-    body.append(host);
-    paint();
-  }
+  const dropState = { item: "", search: "", luck: null, kills: null, measured: null };
   /** The chance that one roll on this table gives the item, for tables that a drop opens. */
   function dropTableShare(name, itemId, depth = 0) {
     const table = trioGameData.drops?.tables?.[name];
@@ -9973,20 +9749,6 @@
   }
   function renderDropCalculator(content, panel) {
     const state = dropState, body = make("div", { class: "pi-body" });
-    const tabs = make("div", { style: { display: "flex", gap: "6px", marginBottom: "10px", borderBottom: "1px solid var(--gx-edge)", paddingBottom: "8px" } });
-    const tabButton = (id, label) => {
-      const active = state.tab === id;
-      const btn = make("button", { type: "button", class: "pi-btn" + (active ? " primary" : ""), text: label, style: { padding: "6px 12px", fontSize: "12px" } });
-      btn.addEventListener("click", () => { state.tab = id; renderActive(panel); });
-      return btn;
-    };
-    tabs.append(tabButton("tracker", "Observed Drops"), tabButton("calculator", "Drop Calculator"));
-    body.append(tabs);
-    if (state.tab === "tracker") {
-      renderDropTracker(body, panel);
-      content.append(body);
-      return;
-    }
     if (!state.measured) { state.measured = {}; void dropMeasure(panel); }
     const lucks = activeTrioTeam().map((member) => Number(publisherEntry(member.name, "Dashboard.v2")?.value?.modifiers?.luckPercent)).filter(Number.isFinite);
     const teamLuck = lucks.length ? Math.round(100 + lucks.reduce((a, b) => a + b, 0) / lucks.length) : 100;
@@ -11757,7 +11519,7 @@
      const notice = panel.__piDashboardNotice || null;
      statusNode(panel, notice?.message || "", notice?.error || false, false);
    }
-   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = (TRIO_PANELS[dashboardId] || ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId)) && !trioGameData.monsters.length; const needsItemData = (TRIO_PANELS[dashboardId] || ["merchant-anniversary", "trio-warrior-options", "trio-stats", "catalog", "drop-calculator", "bank", "merchant-stand", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts", "logistics"].includes(dashboardId)) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (dashboardId === "logs" || (dashboardId === "merchant-log" && !hasMerchantStoredActivity())) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
+   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = (TRIO_PANELS[dashboardId] || ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId)) && !trioGameData.monsters.length; const needsItemData = (TRIO_PANELS[dashboardId] || ["merchant-anniversary", "trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-stand", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts", "logistics"].includes(dashboardId)) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (dashboardId === "logs" || (dashboardId === "merchant-log" && !hasMerchantStoredActivity())) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
   function open(dashboardId, extra) {
     if (!dashboardTitle(dashboardId)) return;
     const panel = openDashboard(dashboardId, extra);
