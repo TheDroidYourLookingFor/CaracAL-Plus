@@ -1539,7 +1539,7 @@ async function make_game(proc_args, reusedVisit = false) {
       spectatorSocketBound = true;
       game_context.socket.on("disconnect", latency.reset);
       game_context.socket.on("drop", (data) => chestsSeen.drop(data));
-      for (const [kind, count] of [["hit", telemetry.hit], ["kill_credit", telemetry.kill], ["chest_opened", telemetry.chest]]) {
+      for (const [kind, count] of [["hit", telemetry.hit], ["drop", telemetry.drop], ["kill_credit", telemetry.kill], ["chest_opened", telemetry.chest]]) {
         game_context.socket.on(kind, (data) => { try { count(data); } catch (_) {} });
       }
       game_context.socket.on("chest_opened", (data) => chestsSeen.opened(data));

@@ -221,6 +221,7 @@ function public_monitor_read_path(method, pathname) {
     "/pi-monitor-character.js",
     "/pi-monitor/activity",
     "/pi-monitor/stats",
+    "/pi-monitor/drops",
     "/pi-monitor/spectator/stream",
     "/pi-monitor/spectator/snapshot",
     "/pi-settings/state",

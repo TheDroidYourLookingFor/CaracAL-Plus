@@ -387,6 +387,7 @@
     { id: "alts", label: "Characters", shortLabel: "Characters", icon: "🧳", group: "Other" },
     { id: "logistics", label: "Logistics", shortLabel: "Logistics", icon: "🚚", group: "Other" },
     { id: "drop-calculator", label: "Drop Calculator", shortLabel: "Drops", icon: "🎲", group: "Other" },
+    { id: "drop-tracker", label: "Drop Rate Tracker", shortLabel: "Drop Tracker", icon: "🎯", group: "Other" },
     { id: "script-storage", label: "Script Storage", shortLabel: "Storage", icon: "🗄️", group: "Other" },
   ];
   const boundNames = new WeakSet();
@@ -10879,6 +10880,7 @@
       ["Timers", "Bosses, dungeons and the event calendar", openBossTimers],
       ["Bestiary", "Monster stats & drops", () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
       ["Drop calculator", "Kills and hours until an item drops", () => operationsOpenScriptDashboard("drop-calculator", "Drop Calculator")],
+      ["Drop rate tracker", "Actual mob drop rates observed from your farmers", () => operationsOpenScriptDashboard("drop-tracker", "Drop Rate Tracker")],
       ["Characters", "Gear and bags of all characters, storage", () => operationsOpenScriptDashboard("alts", "Characters")],
       ["Logistics", "Move items between storage characters and the bank", () => operationsOpenScriptDashboard("logistics", "Logistics")],
       ["Skills", "Adventure Land skills", () => operationsOpenScriptDashboard("skills", "Skills")],
@@ -15159,7 +15161,7 @@
         dash("logistics", "Bank & Logistics"), ["mail", "Mail", "✉", null]]],
       ["World & Events", "🌍", [dash("trio-map", "World Map"), dash("trio-bosses", "Boss Radar"), ["timers", "Timers & Calendar", "◷", openBossTimers], ["tracktrix", "Tracktrix", "🐾", modal(() => { operationsLiveTrackerModalOpen = true; })],
         dash("merchant-anniversary", "Events"), ["cave-guide", "Cave Guide", "🕳️", () => window.caracalCaveGuide()], ["hunt-guide", "Hunt Guide", "📋", () => window.caracalHuntGuide()], ["witch-guide", "Witch Guide", "🧙", () => witchGuideOpen(true)]]],
-      ["Compendium", "📚", [["bestiary", "Bestiary", "🐉", null], ["catalog", "Item Catalog", "🗃️", null], dash("gear-tiers", "Gear Tiers"), dash("drop-calculator", "Drops"), ["skills", "Skills", "✨", null]]],
+      ["Compendium", "📚", [["bestiary", "Bestiary", "🐉", null], ["catalog", "Item Catalog", "🗃️", null], dash("gear-tiers", "Gear Tiers"), dash("drop-calculator", "Drops"), dash("drop-tracker", "Drop Tracker"), ["skills", "Skills", "✨", null]]],
       ["System & UI", "⚙️", [["ui", "Appearance & HUD", "🎨", () => liveUiSettingsOpen()], ["alerts", "Alerts", "🔔", () => alertsOpen()], ["log", "caracAL Log", "📜", () => logWindowOpen()], dash("alts", "Characters"), ["ping", "Server & Ping", "📶", () => openServerLatencyPanel()],
         ["resources", "Resources", "🖥️", () => openResourcePanel()], ["update", "Updates", "⬆️", () => openClientUpdateCheck()], dash("script-storage", "Script Storage"), ["settings", "CaracAL Settings", "🔧", () => openSettingsPanel()]]],
     ];

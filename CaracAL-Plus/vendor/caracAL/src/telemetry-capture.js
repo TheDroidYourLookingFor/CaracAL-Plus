@@ -2,7 +2,9 @@
 
 const WINDOW_MS = 1200000;
 const CHEST_LIMIT = 1000;
+const PAIR_MS = 1000;
 const NAME = /^[A-Za-z0-9_-]{1,100}$/;
+const UNSAFE = new Set(["__proto__", "constructor", "prototype"]);
 const amount = (value) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
 
 /**
@@ -13,11 +15,46 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   const totals = { damage: 0, base: 0, burn: 0, blast: 0, cleave: 0, damageReturn: 0, reflect: 0, heal: 0, manaSteal: 0, xp: 0, gold: 0, kills: 0, deaths: 0, chests: 0, largestGold: 0, mobs: {}, items: {} };
   const visit = now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   const chests = new Map();
-  let last = null, dead = false, loot = [], struck = null, fallen = null, died = [];
+  const dropped = new Map();
+  let last = null, dead = false, loot = [], chestDrops = [], struck = null, fallen = null, died = [], pendingDrops = [], recentKills = [];
   const player = (id) => (id && id === game.character?.name ? game.character : id ? game.entities?.[id] : null);
   const fighter = (id) => { const who = player(id); return who === game.character || who?.type === "character" ? who : null; };
   const missing = (who, field) => (who ? Math.max(0, (who["max_" + field] || 0) - (who[field] || 0)) : 0);
-  const add = (map, name, count) => { if (NAME.test(name) && !["__proto__", "constructor", "prototype"].includes(name)) map[name] = (Object.hasOwn(map, name) ? map[name] : 0) + count; };
+  const validName = (name) => typeof name === "string" && NAME.test(name) && !UNSAFE.has(name);
+  const add = (map, name, count) => { if (validName(name)) map[name] = (Object.hasOwn(map, name) ? map[name] : 0) + count; };
+
+  /** Finds the closest monster near a dropped chest's coordinates as a fallback attribution hint. */
+  function monsterHint(data) {
+    if (typeof data?.x !== "number" || typeof data?.y !== "number") return null;
+    let best = null, bestScore = Infinity;
+    for (const entity of Object.values(game.entities || {})) {
+      if (entity?.type !== "monster" || !validName(entity.mtype)) continue;
+      if (data.map && entity.map && entity.map !== data.map) continue;
+      const dist = Math.hypot((entity.x ?? entity.real_x ?? Infinity) - data.x, (entity.y ?? entity.real_y ?? Infinity) - data.y);
+      if (dist > 50) continue;
+      const score = (entity.hp <= 0 ? 0 : 100) + dist;
+      if (score < bestScore) { bestScore = score; best = entity.mtype; }
+    }
+    return best;
+  }
+
+  /** Tracks a dropped monster chest so its items can be attributed to the monster when opened. */
+  function drop(data) {
+    if (!data?.id || data.chest === "chest8" || data.chest === "chest1") return;
+    const at = now(), id = String(data.id);
+    for (const [key, entry] of dropped) if (at - entry.at > WINDOW_MS || dropped.size >= CHEST_LIMIT) dropped.delete(key); else break;
+    recentKills = recentKills.filter((entry) => at - entry.at <= PAIR_MS);
+    const hint = monsterHint(data);
+    let mtype = null;
+    let match = hint ? recentKills.findIndex((entry) => entry.mtype === hint) : -1;
+    if (match < 0 && recentKills.length && at - recentKills[0].at <= 500) match = 0;
+    if (match >= 0) mtype = recentKills.splice(match, 1)[0].mtype;
+    dropped.set(id, { at, mtype, hint, luckm: amount(game.character?.luckm) || 1 });
+    if (!mtype) {
+      pendingDrops = pendingDrops.filter((key) => dropped.has(key) && at - dropped.get(key).at <= PAIR_MS);
+      pendingDrops.push(id);
+    }
+  }
 
   /** Only his own hits count, so a blow that three fighters see is not counted three times. Thrown back damage belongs to whoever was hit, when no player struck him. */
   function hit(data) {
@@ -38,15 +75,47 @@ module.exports = function telemetryCapture(game, now = Date.now) {
 
   function kill(data) {
     if (!data?.mtype) return;
+    const mtype = String(data.mtype), at = now();
     totals.kills++;
-    add(totals.mobs, String(data.mtype), 1);
+    add(totals.mobs, mtype, 1);
+    if (!validName(mtype)) return;
+    pendingDrops = pendingDrops.filter((key) => dropped.has(key) && at - dropped.get(key).at <= PAIR_MS);
+    let match = pendingDrops.findIndex((key) => dropped.get(key)?.hint === mtype);
+    if (match < 0 && pendingDrops.length) match = 0;
+    if (match >= 0) {
+      const id = pendingDrops.splice(match, 1)[0];
+      dropped.get(id).mtype = mtype;
+    } else {
+      recentKills = recentKills.filter((entry) => at - entry.at <= PAIR_MS).slice(-31);
+      recentKills.push({ at, mtype });
+    }
   }
 
   /** The server tells everybody his own share of a chest. The same chest told twice counts once; a message without gold and items does not use it up. */
   function chest(data) {
     const me = game.character?.name;
-    if (!data || data.gone || !me || !amount(data.gold) && !data.items?.length) return;
+    if (!data || data.gone || !me) return;
     const at = now();
+    if (data.id !== undefined) {
+      const id = String(data.id);
+      const info = dropped.get(id);
+      if (info && (amount(data.gold) > 0 || data.items?.length > 0 || data.opener !== undefined || typeof data.gold === "number")) {
+        dropped.delete(id);
+        const mtype = info.mtype || info.hint;
+        if (validName(mtype)) {
+          const items = [];
+          for (const item of Array.isArray(data.items) ? data.items : []) {
+            const count = item?.q === undefined ? 1 : item.q;
+            if (!item || item.pvp_loot || !Number.isSafeInteger(count) || count <= 0 || !validName(item.name)) continue;
+            items.push({ name: item.name, q: count });
+          }
+          const key = [game.server_region || "", game.server_identifier || "", id].join(":").slice(0, 200);
+          chestDrops.push({ id: key, at, mtype, luckm: info.luckm, items });
+          if (chestDrops.length > 400) chestDrops.splice(0, chestDrops.length - 400);
+        }
+      }
+    }
+    if (!amount(data.gold) && !data.items?.length) return;
     for (const [id, seen] of chests) if (at - seen > WINDOW_MS || chests.size > CHEST_LIMIT) chests.delete(id); else break;
     if (data.id !== undefined) {
       const id = String(data.id);
@@ -117,12 +186,13 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   /** Everything so far, how he stands, and what he received since the last report. */
   function report() {
     look();
-    const me = game.character || {}, fresh = loot, deaths = died;
+    const me = game.character || {}, fresh = loot, drops = chestDrops, deaths = died;
     loot = [];
+    chestDrops = [];
     died = [];
-    return { visit, at: now(), ...totals, coop: coop(), loot: fresh.length ? fresh.slice(-200) : undefined, died: deaths.length ? deaths : undefined,
+    return { visit, at: now(), ...totals, coop: coop(), loot: fresh.length ? fresh.slice(-200) : undefined, chestDrops: drops.length ? drops.slice(-400) : undefined, died: deaths.length ? deaths : undefined,
       me: { ctype: me.ctype, map: me.map, level: me.level, xp: me.xp, maxXp: me.max_xp, gold: me.gold } };
   }
 
-  return { hit, kill, chest, fate, look, report };
+  return { hit, drop, kill, chest, fate, look, report };
 };

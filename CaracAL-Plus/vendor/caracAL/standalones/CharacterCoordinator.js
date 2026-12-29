@@ -111,6 +111,7 @@ const PI_MONITOR_ACTIVITY_PATH = path.join(PI_PROJECT_ROOT, "runtime", "pi-monit
 const PI_MONITOR_ACTIVITY_LIMIT = 250;
 const PI_MONITOR_STATS_PATH = path.join(PI_PROJECT_ROOT, "runtime", "pi-monitor-stats.json");
 const PI_MONITOR_STATS_LIMIT = 10080;
+const PI_MONITOR_DROPS_PATH = path.join(PI_PROJECT_ROOT, "runtime", "pi-monitor-drops.json");
 const PI_MONITOR_SERVER_LATENCY_PATH = path.join(PI_PROJECT_ROOT, "runtime", "pi-monitor-server-latency.json");
 const PI_MONITOR_SERVER_LATENCY_LIMIT = 2880;
 const PI_MARKET_TRENDS_PATH = path.join(PI_PROJECT_ROOT, "runtime", "market-trends.json");
@@ -125,6 +126,7 @@ let pi_monitor_activity_timer = null;
 let pi_monitor_stats_store = null;
 let pi_monitor_stats_write = Promise.resolve();
 let pi_monitor_stats_collector = null;
+let drop_tracker = null;
 const { timerSnapshot } = require("../src/boss-timers");
 const { createBossRadar } = require("../src/boss-radar");
 const { createWolfSchedule, wolfRules, changeRules, EVENTS: WOLF_EVENTS } = require("../src/wolf-schedule");
@@ -2208,6 +2210,19 @@ function install_monitor_wrapper(
     }
   });
   wrapper.post("/pi-monitor/activity", (req, res) => res.json({ ok: true, native: true }));
+  wrapper.get("/pi-monitor/drops", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!drop_tracker) return res.json({ ok: true, version: 1, startedAt: null, updatedAt: null, totalChests: 0, totalItems: 0, mobs: {} });
+    res.json({ ok: true, ...drop_tracker.summary() });
+  });
+  wrapper.post("/pi-monitor/drops/reset", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!drop_tracker) return res.status(503).json({ ok: false, error: "Drop tracker not ready." });
+    const mtype = typeof req.body?.mtype === "string" ? req.body.mtype.trim() : "";
+    drop_tracker.reset(mtype || undefined);
+    drop_tracker.save();
+    res.json({ ok: true, ...drop_tracker.summary() });
+  });
   wrapper.get("/pi-monitor/stats", async (req, res) => {
     try {
       if (req.query.ledger !== undefined) {
@@ -2914,9 +2929,10 @@ function read_trio_map_details(map_id) {
   };
   const farm_records = require("../src/farm-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value), share: (key, value) => { localStorage.set(key, value); broadcast_local_storage({ type: "stor", op: "set", ident: "ls", storage_mode, data: { [key]: value } }); }, append: (name, event) => { append_monitor_activity(name, event).catch(() => {}); } });
   const craft_records = require("../src/craft-records")({ read: (key) => localStorage.get(key), write: (key, value) => localStorage.set(key, value) });
-  setInterval(() => craft_records.save(), 30000).unref();
+  drop_tracker = require("../src/drop-tracker")({ file: PI_MONITOR_DROPS_PATH });
+  setInterval(() => { craft_records.save(); drop_tracker.save(); }, 30000).unref();
   process.on("exit", () => {
-    for (const save of [craft_records.save, farm_records.saveLogs, farm_records.saveTotals, farm_records.saveLedger, save_live_state]) {
+    for (const save of [craft_records.save, drop_tracker.save, farm_records.saveLogs, farm_records.saveTotals, farm_records.saveLedger, save_live_state]) {
       try { save(); } catch (error) { console.error("Could not save at the end:", error?.message || error); }
     }
   });
@@ -3323,7 +3339,10 @@ function read_trio_map_details(map_id) {
               if (m.latency) recordLatency(latencyReports, char_name, m.latency);
               spectatorFeed.publish(char_name, m.frame);
               if (m.gear) spectatorFeed.wear(char_name, m.gear);
-              if (m.totals) farm_records.learn(char_name, m.totals);
+              if (m.totals) {
+                farm_records.learn(char_name, m.totals);
+                if (m.totals.chestDrops?.length) drop_tracker.learn(m.totals.chestDrops);
+              }
               if (m.bank) farm_records.bank(char_name, m.bank);
               if (m.records) farm_records.character(char_name, m.records);
             }
