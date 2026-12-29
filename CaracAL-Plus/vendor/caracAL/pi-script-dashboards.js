@@ -9100,9 +9100,10 @@
     const known = new Set(characters.flatMap((character) => character.items.map((item) => storagePickKey(character.name, item))));
     Array.from(logistics.fetch.keys()).filter((key) => !known.has(key)).forEach((key) => logistics.fetch.delete(key));
     const price = Number(gameCatalogItem("stand0")?.g) || 40000, without = characters.filter((character) => character.size && !character.stand && !character.items.some((item) => /^(stand\d|cstand)$/.test(item.name)));
+    const standButton = (text, act) => { const button = themedButton(text, act); loginOnly(button); return button; };
     const buyStands = (names) => storageSend(panel, ...names.map((name) => ({ op: "order", name, stand: true })));
-    if (without.length > 1) shelf.append(make("div", { class: "stor-bar" }, themedButton("GIVE ALL " + without.length + " A MERCHANT STAND \u00b7 " + formatNumber(price * without.length) + " GOLD", () => buyStands(without.slice(0, 7).map((character) => character.name))),
-      make("span", { class: "pi-muted", text: "15 more places each. The stand is only opened inside the bank, where nobody can buy, and everything in it costs 99,999,999,999 gold." })));
+    if (without.length > 1) shelf.append(make("div", { style: { maxWidth: "312px" } }, standButton("GIVE ALL " + without.length + " A MERCHANT STAND \u00b7 " + formatNumber(price * without.length) + " GOLD", () => buyStands(without.slice(0, 7).map((character) => character.name))),
+      make("div", { class: "pi-muted", style: { marginTop: "6px" }, text: "15 more places each. The stand is only opened inside the bank, where nobody can buy, and everything in it costs 99,999,999,999 gold." })));
     characters.forEach(({ name, size, stand = 0, items }) => {
       const grid = make("div", { class: "pi-bank-grid" }), free = items.filter((item) => !item.l), all = free.length > 0 && free.slice(0, 40).every((item) => logistics.fetch.has(storagePickKey(name, item)));
       const set = (item, on) => { const key = storagePickKey(name, item); if (!on) logistics.fetch.delete(key); else if (Array.from(logistics.fetch.values()).filter((pick) => pick.owner === name).length < 40) logistics.fetch.set(key, { owner: name, item }); };
@@ -9113,7 +9114,7 @@
         grid.append(itemSlot(item, index, { picked, onClick: item && !item.l ? () => { set(item, !picked); renderActive(panel); } : null }));
       }
       const head = make("div", { class: "stor-head" }, make("b", { text: name }), make("span", { class: "pi-muted", text: size ? items.length + "/" + size : "bag not read yet" }));
-      if (without.some((character) => character.name === name)) head.append(themedButton("ADD STAND \u00b7 " + formatNumber(price), () => buyStands([name])));
+      if (without.some((character) => character.name === name)) head.append(standButton("ADD STAND \u00b7 " + formatNumber(price), () => buyStands([name])));
       if (free.length) head.append(themedButton(all ? "NONE" : "ALL", () => { free.forEach((item) => set(item, !all)); renderActive(panel); }));
       shelf.append(make("section", { class: "stor-char" }, head, grid));
     });
