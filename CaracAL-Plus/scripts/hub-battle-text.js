@@ -135,7 +135,7 @@ function installBattleText() {
   }
   /** Draws the usual letters ahead, so that the first fight does not have to. */
   function warmLetters() {
-    for (const letter of "0123456789,.+-×ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !") glyph(letter, 48, "");
+    for (const letter of "0123456789,.+-×ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !?'\":;()") glyph(letter, 48, "");
     const crit = options.crit.color;
     for (const letter of "0123456789,") {
       glyph(letter, 48, ["#fffbe0", crit || PALETTE.crit, crit || PALETTE.damage]);
@@ -356,7 +356,17 @@ function installBattleText() {
       pendingCrit = { target, at: performance.now() };
       return null;
     }
-    if (!number) return { kind: "word", text: text.toUpperCase() === "OOPS" ? "MISS" : text, color: resolveColor(color), weight: args && args.size === "huge" ? 1.25 : 1 };
+    if (!number) {
+      const trimmed = text.trim();
+      const speech = Boolean(target?.npc || trimmed.length > 16 || /\s+\S+\s+/.test(trimmed) || /[a-z]{2}/.test(trimmed));
+      return {
+        kind: "word",
+        speech,
+        text: text.toUpperCase() === "OOPS" ? "MISS" : text,
+        color: speech ? (color ? resolveColor(color) : "#ffffff") : resolveColor(color),
+        weight: speech ? 0.8 : (args && args.size === "huge" ? 1.25 : 1),
+      };
+    }
     const amount = Number(number[2].replace(/,/g, ""));
     if (number[1] === "+") {
       const tone = resolveColor(color);
@@ -504,7 +514,7 @@ function installBattleText() {
       remove(victim || floats[0]);
     }
     const item = { ...event, key, target, mine, x, y, hits: 1, born: now, pop: now, touched: now,
-      life: (event.kind === "loot" ? 2200 : event.crit ? 1500 : event.kind === "word" ? 1300 : 1100) * options.time };
+      life: (event.kind === "loot" ? 2200 : event.speech ? 2400 : event.crit ? 1500 : event.kind === "word" ? 1300 : 1100) * options.time };
     draw(item);
     place(item);
     floats.push(item);
@@ -558,10 +568,6 @@ function installBattleText() {
       if (target && target._destroyed) return true;
       const call = (target ? y : args) || {};
       if (call.dont_animate || call.parent || typeof message === "object") return false;
-      const trimmed = String(message).trim();
-      if (call.piKind !== "loot" && call.piKind !== "xp" && !/^([+-])\s?([\d,]+)$/.test(trimmed) &&
-          !(call.color === "crit" && /^[\d.]+x$/i.test(trimmed)) &&
-          (target?.npc || trimmed.length > 16 || /\s+\S+\s+/.test(trimmed) || /[a-z]{2}/.test(trimmed))) return false;
       const event = read(message, target || {}, call);
       if (!event) return true;
       let left = target ? get_x(target) : Number(x);
