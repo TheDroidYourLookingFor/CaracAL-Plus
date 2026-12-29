@@ -132,7 +132,7 @@
   const LIVE_UI_DEFAULTS = {
     bar: 16, party: 1, logs: 10, buffSize: 16, sharedBuffs: false, bossBars: true, lowPower: false, oneView: false,
     rotate: true, rotateSeconds: 30, bars: "blade",
-    view3d: { enabled: false, tilt: 48, yaw: 0, zoom: 1.05, walls: true, shadows: true, fog: true },
+    view3d: { enabled: false, tilt: 36, yaw: 0, zoom: 1.0, walls: false, shadows: true, fog: true },
     text: {
       size: 1, time: 1, icons: true, iconSize: 1, debuffs: true,
       damage: { show: true, size: 1, color: "" }, crit: { show: true, size: 1, color: "" }, hurt: { show: true, size: 1, color: "" }, heal: { show: true, size: 1, color: "" },
@@ -16228,9 +16228,9 @@
       body.append(
         title("3D View (HD-2D)"),
         row("Enable 3D perspective", toggle(v3.enabled, (on) => { v3.enabled = on; }, "Render Adventure Land's 2D tiles and sprites in 3D perspective with upright billboards. Off has zero overhead.")),
-        row("Camera tilt", slider(v3, "tilt", 25, 65, 1, "°")),
+        row("Camera tilt", slider(v3, "tilt", 18, 65, 1, "°")),
         row("Camera angle", slider(v3, "yaw", -35, 35, 1, "°")),
-        row("3D zoom", slider(v3, "zoom", 0.7, 1.8, 0.05, "×")),
+        row("3D zoom", slider(v3, "zoom", 0.5, 2.0, 0.05, "×")),
         row("Wall depth", toggle(v3.walls, (on) => { v3.walls = on; }, "Extrude map wall lines using the map's own edge tiles")),
         row("Ground shadows", toggle(v3.shadows, (on) => { v3.shadows = on; }, "Soft contact shadows beneath standing characters, monsters and chests")),
         row("Horizon fog", toggle(v3.fog, (on) => { v3.fog = on; }, "Subtle distance fade along the far edge of the map")),

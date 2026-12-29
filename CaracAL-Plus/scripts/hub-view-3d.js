@@ -3,12 +3,12 @@
 /**
  * Runs inside the game page (Live Hub view or playable client), so it must be self-contained:
  * pi-client-server.js injects its source. Renders an optional HD-2D / 2.5D perspective view
- * using strictly Adventure Land's own live 2D map tiles, spritesheets, and geometry.
+ * using strictly Adventure Land's own live 2D map tiles, spritesheets, effects, and geometry.
  */
 function installHubView3D() {
-  const DEFAULTS = { tilt: 48, yaw: 0, zoom: 1.05, walls: true, shadows: true, fog: true };
-  const GROUND_SIZE = 1024;
-  const RANGE = 620;
+  const DEFAULTS = { tilt: 36, yaw: 0, zoom: 1.0, walls: false, shadows: true, fog: true };
+  const GROUND_SIZE = 1536;
+  const RANGE = 720;
 
   let enabled = false;
   let options = { ...DEFAULTS };
@@ -31,13 +31,16 @@ function installHubView3D() {
   const VS = `
     attribute vec3 aPos;
     attribute vec2 aUv;
+    attribute vec4 aColor;
     uniform mat4 uMvp;
     varying vec2 vUv;
+    varying vec4 vColor;
     varying float vDepth;
     void main() {
       vec4 clip = uMvp * vec4(aPos, 1.0);
       gl_Position = clip;
       vUv = aUv;
+      vColor = aColor;
       vDepth = clip.z / max(clip.w, 0.0001);
     }
   `;
@@ -48,14 +51,15 @@ function installHubView3D() {
     uniform float uFog;
     uniform vec3 uFogColor;
     varying vec2 vUv;
+    varying vec4 vColor;
     varying float vDepth;
     void main() {
-      vec4 c = texture2D(uTex, vUv);
+      vec4 c = texture2D(uTex, vUv) * vColor;
       if (c.a < 0.04) discard;
       vec3 rgb = c.rgb * uShade;
       if (uFog > 0.5) {
-        float f = clamp((vDepth - 0.84) / 0.15, 0.0, 1.0);
-        rgb = mix(rgb, uFogColor, f * 0.65);
+        float f = clamp((vDepth - 0.86) / 0.13, 0.0, 1.0);
+        rgb = mix(rgb, uFogColor, f * 0.6);
       }
       gl_FragColor = vec4(rgb, c.a);
     }
@@ -69,10 +73,10 @@ function installHubView3D() {
   function readOptions(raw) {
     const o = raw && typeof raw === "object" ? raw : {};
     return {
-      tilt: clamp(o.tilt, 25, 65, DEFAULTS.tilt),
+      tilt: clamp(o.tilt, 18, 65, DEFAULTS.tilt),
       yaw: clamp(o.yaw, -35, 35, DEFAULTS.yaw),
-      zoom: clamp(o.zoom, 0.7, 1.8, DEFAULTS.zoom),
-      walls: o.walls !== false,
+      zoom: clamp(o.zoom, 0.5, 2.0, DEFAULTS.zoom),
+      walls: o.walls === true,
       shadows: o.shadows !== false,
       fog: o.fog !== false,
     };
@@ -188,6 +192,7 @@ function installHubView3D() {
     locs = {
       aPos: gl.getAttribLocation(program, "aPos"),
       aUv: gl.getAttribLocation(program, "aUv"),
+      aColor: gl.getAttribLocation(program, "aColor"),
       uMvp: gl.getUniformLocation(program, "uMvp"),
       uShade: gl.getUniformLocation(program, "uShade"),
       uFog: gl.getUniformLocation(program, "uFog"),
@@ -237,6 +242,18 @@ function installHubView3D() {
     return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
   }
 
+  function isDynamicMapChild(child, tileSet) {
+    if (!child || child._destroyed) return false;
+    if (tileSet && tileSet.has(child)) return false;
+    if (child === window.dtile || child === window.wtile || child === window.ftile || child === window.ftile2 || child === window.ftile3 || child === window.tiles) return false;
+    if (child.tilePosition) return false;
+    if (window.text_layer && (child.parentGroup === window.text_layer || child.displayGroup === window.text_layer)) return true;
+    if (window.animation_layer && (child.parentGroup === window.animation_layer || child.displayGroup === window.animation_layer)) return true;
+    if (window.player_layer && (child.parentGroup === window.player_layer || child.displayGroup === window.player_layer)) return true;
+    if (window.monster_layer && (child.parentGroup === window.monster_layer || child.displayGroup === window.monster_layer)) return true;
+    return false;
+  }
+
   function textureForSource(base) {
     const src = base?.source;
     if (!src) return null;
@@ -265,14 +282,14 @@ function installHubView3D() {
     return entry;
   }
 
-  function captureGround(camX, camY) {
+  function captureGround(camX, camY, tileSet) {
     if (!window.map || !window.renderer || !window.PIXI) return false;
     const mapName = String(window.current_map || "");
     const water = Number(window.last_water_frame || 0);
     const now = performance.now();
     const moved = Math.hypot(camX - groundOrigin.x, camY - groundOrigin.y);
     const waterChanged = groundOrigin.water !== water && now - groundOrigin.at >= 400;
-    if (groundOrigin.map === mapName && moved < 96 && !waterChanged) return true;
+    if (groundOrigin.map === mapName && moved < 120 && !waterChanged) return true;
 
     if (!groundRT) groundRT = PIXI.RenderTexture.create(GROUND_SIZE, GROUND_SIZE, PIXI.SCALE_MODES.NEAREST, 1);
     const hidden = [];
@@ -288,7 +305,7 @@ function installHubView3D() {
     for (const p of Object.values(window.projectiles || {})) hide(p);
     for (const child of window.map.children || []) {
       if (!child || child._destroyed) continue;
-      if (window.text_layer && (child.parentGroup === window.text_layer || child.displayGroup === window.text_layer)) hide(child);
+      if (isDynamicMapChild(child, tileSet)) hide(child);
       else if (typeof PIXI.Graphics === "function" && child instanceof PIXI.Graphics) hide(child);
     }
 
@@ -319,22 +336,22 @@ function installHubView3D() {
     const geo = window.G?.geometry?.[mapName];
     if (!geo) { wallVerts = new Float32Array(0); return; }
     const half = GROUND_SIZE / 2;
-    const h = 22;
+    const h = 10;
     const tris = [];
     const pushQuad = (x1, y1, x2, y2) => {
       const u1 = Math.max(0.002, Math.min(0.998, (x1 - gx + half) / GROUND_SIZE));
       const v1 = Math.max(0.002, Math.min(0.998, (y1 - gy + half) / GROUND_SIZE));
       const u2 = Math.max(0.002, Math.min(0.998, (x2 - gx + half) / GROUND_SIZE));
       const v2 = Math.max(0.002, Math.min(0.998, (y2 - gy + half) / GROUND_SIZE));
-      const vt = Math.max(0.002, v1 - 0.015);
-      const vt2 = Math.max(0.002, v2 - 0.015);
+      const vt = Math.max(0.002, v1 - 0.008);
+      const vt2 = Math.max(0.002, v2 - 0.008);
       tris.push(
-        x1, -y1, 0, u1, v1,
-        x2, -y2, 0, u2, v2,
-        x2, -y2, h, u2, vt2,
-        x1, -y1, 0, u1, v1,
-        x2, -y2, h, u2, vt2,
-        x1, -y1, h, u1, vt,
+        x1, -y1, 0, u1, v1, 1, 1, 1, 1,
+        x2, -y2, 0, u2, v2, 1, 1, 1, 1,
+        x2, -y2, h, u2, vt2, 1, 1, 1, 1,
+        x1, -y1, 0, u1, v1, 1, 1, 1, 1,
+        x2, -y2, h, u2, vt2, 1, 1, 1, 1,
+        x1, -y1, h, u1, vt, 1, 1, 1, 1,
       );
     };
     const minX = gx - half + 16, maxX = gx + half - 16, minY = gy - half + 16, maxY = gy + half - 16;
@@ -342,19 +359,21 @@ function installHubView3D() {
       const [x, y1, y2] = line;
       if (x < minX || x > maxX || Math.max(y1, y2) < minY || Math.min(y1, y2) > maxY) continue;
       pushQuad(x, Math.max(minY, y1), x, Math.min(maxY, y2));
-      if (tris.length > 60000) break;
+      if (tris.length > 90000) break;
     }
     for (const line of geo.y_lines || []) {
       const [y, x1, x2] = line;
       if (y < minY || y > maxY || Math.max(x1, x2) < minX || Math.min(x1, x2) > maxX) continue;
       pushQuad(Math.max(minX, x1), y, Math.min(maxX, x2), y);
-      if (tris.length > 60000) break;
+      if (tris.length > 90000) break;
     }
     wallVerts = new Float32Array(tris);
   }
 
-  function pushEntitySprites(node, worldX, worldY, liftZ, rx, ry, ox, oy, sx, sy, depth, drawList) {
-    if (!node || node._destroyed || node.visible === false || node.renderable === false || node.alpha <= 0.02 || depth > 5) return;
+  function pushEntitySprites(node, worldX, worldY, liftZ, rx, ry, ox, oy, sx, sy, alpha, depth, drawList) {
+    if (!node || node._destroyed || node.visible === false || node.renderable === false || depth > 5) return;
+    const a = alpha * (node.alpha === undefined ? 1 : Number(node.alpha));
+    if (!(a > 0.02)) return;
     const lx = depth === 0 ? 0 : ox + (node.x || 0) * sx;
     const ly = depth === 0 ? 0 : oy + (node.y || 0) * sy;
     const lsx = (depth === 0 ? 1 : sx) * (node.scale?.x ?? 1);
@@ -378,21 +397,25 @@ function installHubView3D() {
         const u1 = (f.x + f.width) / info.w, v1 = (f.y + f.height) / info.h;
         const x1 = worldX + rx * left, y1 = worldY + ry * left;
         const x2 = worldX + rx * right, y2 = worldY + ry * right;
+        const tint = typeof node.tint === "number" ? node.tint : 0xffffff;
+        const r = ((tint >> 16) & 255) / 255;
+        const g = ((tint >> 8) & 255) / 255;
+        const b = (tint & 255) / 255;
         let last = drawList[drawList.length - 1];
         if (!last || last.tex !== info.tex) drawList.push(last = { tex: info.tex, verts: [] });
         last.verts.push(
-          x1, y1, zBot, u0, v1,
-          x2, y2, zBot, u1, v1,
-          x2, y2, zTop, u1, v0,
-          x1, y1, zBot, u0, v1,
-          x2, y2, zTop, u1, v0,
-          x1, y1, zTop, u0, v0,
+          x1, y1, zBot, u0, v1, r, g, b, a,
+          x2, y2, zBot, u1, v1, r, g, b, a,
+          x2, y2, zTop, u1, v0, r, g, b, a,
+          x1, y1, zBot, u0, v1, r, g, b, a,
+          x2, y2, zTop, u1, v0, r, g, b, a,
+          x1, y1, zTop, u0, v0, r, g, b, a,
         );
       }
     }
     if (Array.isArray(node.children) && node.children.length) {
       for (let i = 0; i < node.children.length; i++) {
-        pushEntitySprites(node.children[i], worldX, worldY, liftZ, rx, ry, lx, ly, lsx, lsy, depth + 1, drawList);
+        pushEntitySprites(node.children[i], worldX, worldY, liftZ, rx, ry, lx, ly, lsx, lsy, a, depth + 1, drawList);
       }
     }
   }
@@ -410,10 +433,12 @@ function installHubView3D() {
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(locs.aPos);
-    gl.vertexAttribPointer(locs.aPos, 3, gl.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(locs.aPos, 3, gl.FLOAT, false, 36, 0);
     gl.enableVertexAttribArray(locs.aUv);
-    gl.vertexAttribPointer(locs.aUv, 2, gl.FLOAT, false, 20, 12);
-    gl.drawArrays(gl.TRIANGLES, 0, verts.length / 5);
+    gl.vertexAttribPointer(locs.aUv, 2, gl.FLOAT, false, 36, 12);
+    gl.enableVertexAttribArray(locs.aColor);
+    gl.vertexAttribPointer(locs.aColor, 4, gl.FLOAT, false, 36, 20);
+    gl.drawArrays(gl.TRIANGLES, 0, verts.length / 9);
   }
 
   function renderFrame() {
@@ -433,18 +458,19 @@ function installHubView3D() {
     const pos = target ? entityPos(target) : null;
     const camX = pos ? pos.x : (window.map ? (window.width / 2 - window.map.x) / (window.scale || 1) : 0);
     const camY = pos ? pos.y : (window.map ? (window.height / 2 - window.map.y) / (window.scale || 1) : 0);
-    if (!captureGround(camX, camY)) return;
+    const tileSet = Array.isArray(window.map_tiles) ? new Set(window.map_tiles) : null;
+    if (!captureGround(camX, camY, tileSet)) return;
 
     const tiltRad = options.tilt * Math.PI / 180;
     const yawRad = options.yaw * Math.PI / 180;
-    const dist = 480 / options.zoom;
+    const dist = 280 / options.zoom;
     const horiz = Math.cos(tiltRad) * dist;
     const eyeX = camX + Math.sin(yawRad) * horiz;
     const eyeY = -camY - Math.cos(yawRad) * horiz;
     const eyeZ = Math.sin(tiltRad) * dist;
 
-    const proj = mat4Perspective(38 * Math.PI / 180, w / h, 10, 4000);
-    const look = mat4LookAt([eyeX, eyeY, eyeZ], [camX, -camY, 10], [0, 0, 1]);
+    const proj = mat4Perspective(45 * Math.PI / 180, w / h, 10, 4000);
+    const look = mat4LookAt([eyeX, eyeY, eyeZ], [camX, -camY, 18], [0, 0, 1]);
     const mvp = mat4Mul(proj, look);
 
     gl.viewport(0, 0, w, h);
@@ -453,19 +479,19 @@ function installHubView3D() {
 
     const gx = groundOrigin.x, gy = groundOrigin.y, half = GROUND_SIZE / 2;
     const floorVerts = new Float32Array([
-      gx - half, -(gy - half), 0, 0, 0,
-      gx + half, -(gy - half), 0, 1, 0,
-      gx + half, -(gy + half), 0, 1, 1,
-      gx - half, -(gy - half), 0, 0, 0,
-      gx + half, -(gy + half), 0, 1, 1,
-      gx - half, -(gy + half), 0, 0, 1,
+      gx - half, -(gy - half), 0, 0, 0, 1, 1, 1, 1,
+      gx + half, -(gy - half), 0, 1, 0, 1, 1, 1, 1,
+      gx + half, -(gy + half), 0, 1, 1, 1, 1, 1, 1,
+      gx - half, -(gy - half), 0, 0, 0, 1, 1, 1, 1,
+      gx + half, -(gy + half), 0, 1, 1, 1, 1, 1, 1,
+      gx - half, -(gy + half), 0, 0, 1, 1, 1, 1, 1,
     ]);
     gl.depthMask(true);
     drawBuffer(floorVerts, groundTex, 1.0, options.fog, mvp);
 
     if (options.walls) {
       rebuildWalls(groundOrigin.map, gx, gy);
-      if (wallVerts.length) drawBuffer(wallVerts, groundTex, 0.68, options.fog, mvp);
+      if (wallVerts.length) drawBuffer(wallVerts, groundTex, 0.72, options.fog, mvp);
     }
 
     const items = [];
@@ -482,22 +508,34 @@ function installHubView3D() {
     for (const ent of Object.values(window.entities || {})) pushItem(ent, "entity");
     for (const chest of Object.values(window.chests || {})) pushItem(chest, "chest");
     for (const projItem of Object.values(window.projectiles || {})) pushItem(projItem, "proj");
-    items.sort((a, b) => b.distSq - a.distSq);
+    for (const child of window.map.children || []) {
+      if (!child || seen.has(child) || child._destroyed || child.visible === false) continue;
+      if (window.text_layer && (child.parentGroup === window.text_layer || child.displayGroup === window.text_layer)) {
+        pushItem(child, "text");
+      } else if (isDynamicMapChild(child, tileSet)) {
+        pushItem(child, "fx");
+      }
+    }
+    items.sort((a, b) => {
+      const aTop = a.kind === "text" ? 1 : 0;
+      const bTop = b.kind === "text" ? 1 : 0;
+      return aTop !== bTop ? aTop - bTop : b.distSq - a.distSq;
+    });
 
     const rx = Math.cos(yawRad), ry = Math.sin(yawRad);
     gl.depthMask(false);
     if (options.shadows && shadowTex) {
       const shadowVerts = [];
       for (const item of items) {
-        if (item.kind === "proj") continue;
+        if (item.kind !== "entity" && item.kind !== "chest") continue;
         const sr = item.kind === "chest" ? 10 : 14;
         shadowVerts.push(
-          item.x - sr, item.y - sr * 0.7, 0.4, 0, 0,
-          item.x + sr, item.y - sr * 0.7, 0.4, 1, 0,
-          item.x + sr, item.y + sr * 0.7, 0.4, 1, 1,
-          item.x - sr, item.y - sr * 0.7, 0.4, 0, 0,
-          item.x + sr, item.y + sr * 0.7, 0.4, 1, 1,
-          item.x - sr, item.y + sr * 0.7, 0.4, 0, 1,
+          item.x - sr, item.y - sr * 0.7, 0.4, 0, 0, 1, 1, 1, 1,
+          item.x + sr, item.y - sr * 0.7, 0.4, 1, 0, 1, 1, 1, 1,
+          item.x + sr, item.y + sr * 0.7, 0.4, 1, 1, 1, 1, 1, 1,
+          item.x - sr, item.y - sr * 0.7, 0.4, 0, 0, 1, 1, 1, 1,
+          item.x + sr, item.y + sr * 0.7, 0.4, 1, 1, 1, 1, 1, 1,
+          item.x - sr, item.y + sr * 0.7, 0.4, 0, 1, 1, 1, 1, 1,
         );
       }
       if (shadowVerts.length) drawBuffer(new Float32Array(shadowVerts), shadowTex, 1.0, false, mvp);
@@ -505,8 +543,8 @@ function installHubView3D() {
 
     const drawList = [];
     for (const item of items) {
-      const liftZ = item.kind === "proj" ? 14 : 0;
-      pushEntitySprites(item.node, item.x, item.y, liftZ, rx, ry, 0, 0, 1, 1, 0, drawList);
+      const liftZ = item.kind === "text" ? 28 : item.kind === "proj" || item.kind === "fx" ? 14 : 0;
+      pushEntitySprites(item.node, item.x, item.y, liftZ, rx, ry, 0, 0, 1, 1, 1, 0, drawList);
     }
     for (const batch of drawList) {
       drawBuffer(new Float32Array(batch.verts), batch.tex, 1.0, options.fog, mvp);
