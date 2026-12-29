@@ -39,7 +39,7 @@ function installBattleText() {
   const textures = new Map();
 
   const STROKE = 0.28;
-  const SHEET = 1024;
+  const SHEET = 2048;
   let sheet = null;
   const letters = new Map();
   /** Starts a picture for more letters. The full ones stay in use. */
@@ -135,7 +135,7 @@ function installBattleText() {
   }
   /** Draws the usual letters ahead, so that the first fight does not have to. */
   function warmLetters() {
-    for (const letter of "0123456789,.+-×ABCDEFGHIJKLMNOPQRSTUVWXYZ !") glyph(letter, 48, "");
+    for (const letter of "0123456789,.+-×ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !") glyph(letter, 48, "");
     const crit = options.crit.color;
     for (const letter of "0123456789,") {
       glyph(letter, 48, ["#fffbe0", crit || PALETTE.crit, crit || PALETTE.damage]);
@@ -558,6 +558,10 @@ function installBattleText() {
       if (target && target._destroyed) return true;
       const call = (target ? y : args) || {};
       if (call.dont_animate || call.parent || typeof message === "object") return false;
+      const trimmed = String(message).trim();
+      if (call.piKind !== "loot" && call.piKind !== "xp" && !/^([+-])\s?([\d,]+)$/.test(trimmed) &&
+          !(call.color === "crit" && /^[\d.]+x$/i.test(trimmed)) &&
+          (target?.npc || trimmed.length > 16 || /\s+\S+\s+/.test(trimmed) || /[a-z]{2}/.test(trimmed))) return false;
       const event = read(message, target || {}, call);
       if (!event) return true;
       let left = target ? get_x(target) : Number(x);
