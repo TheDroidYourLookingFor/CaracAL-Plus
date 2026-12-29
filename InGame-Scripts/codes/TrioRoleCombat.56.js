@@ -927,7 +927,23 @@ function pullOneOut(target) {
     return target.target === character.name && (target.range || (G.monsters[target.mtype] || {}).range || 0) < 100;
 }
 
+/** Drops aggro with Jack-o' Scare when a dangerous non-target mob (such as Fireroamer during Grinch) jumps the Warrior. */
+function warriorScareUnwanted(target) {
+    var orb = character.slots && character.slots.orb;
+    if (!orb || orb.name !== "jacko" || !skillReady("scare")) return false;
+    var hurt = ratio(character.hp, character.max_hp) < 0.70;
+    var threat = trioVisibleEntities().some(function (entity) {
+        if (!entity || entity.type !== "monster" || entity.dead || entity.target !== character.name) return false;
+        if (target && entity.id === target.id) return false;
+        if (currentCombatType(entity.mtype)) return false;
+        var attack = Number(entity.attack || (G.monsters[entity.mtype] || {}).attack || 0);
+        return hurt || !trioMayFight(entity) || attack >= 400;
+    });
+    return threat && castCombatSkill("scare");
+}
+
 function warriorCombat(target) {
+    if (warriorScareUnwanted(target)) return;
     if (target && !trioMayFight(target)) {
         setPrivateCombatTarget(null);
         return;
@@ -966,7 +982,10 @@ function warriorCombat(target) {
         if (castRoleCombatSkill("taunt", target)) return;
     }
 
-    if (ratio(character.hp, character.max_hp) < 0.55 && target.target === character.name &&
+    var underAttack = target.target === character.name || trioVisibleEntities().some(function (entity) {
+        return entity && entity.type === "monster" && !entity.dead && entity.target === character.name;
+    });
+    if (ratio(character.hp, character.max_hp) < 0.55 && underAttack &&
         skillReady("hardshell") && character.level >= 60) {
         if (castRoleCombatSkill("hardshell")) return;
     }
