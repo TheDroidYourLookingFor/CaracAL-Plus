@@ -2292,7 +2292,7 @@
        #${WINDOW_ID} .stor-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:8px;font-size:12.5px}#${WINDOW_ID} .stor-bar label{display:flex;align-items:center;gap:7px}#${WINDOW_ID} .stor-warn{color:#fbbf24}
        #${WINDOW_ID} .stor-sides{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px 20px;margin-top:12px}#${WINDOW_ID} .stor-left{flex:0 0 auto;padding:11px 13px 13px;border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card)}#${WINDOW_ID} .stor-right{flex:1 1 320px;min-width:0}
        #${WINDOW_ID} .stor-title{margin-bottom:8px;font:700 14px/1.3 var(--gx-font);color:var(--gx-text)}#${WINDOW_ID} .stor-title select{font:13px var(--gx-font)}#${WINDOW_ID} .stor-banks{display:flex;flex-wrap:wrap;gap:4px 20px}#${WINDOW_ID} .stor-banks .pi-bank-tab{border-top:0}
-       #${WINDOW_ID} .stor-char{margin-top:10px}#${WINDOW_ID} .stor-head{display:flex;align-items:center;gap:9px;font-size:13px}#${WINDOW_ID} .stor-head b{color:var(--gx-lime)}#${WINDOW_ID} .stor-head button{margin-left:auto}
+       #${WINDOW_ID} .stor-char{margin-top:10px}#${WINDOW_ID} .stor-head{display:flex;align-items:center;gap:9px;font-size:13px}#${WINDOW_ID} .stor-head b{color:var(--gx-lime)}#${WINDOW_ID} .stor-head button{margin-left:auto}#${WINDOW_ID} .stor-head button~button{margin-left:0}
        #${WINDOW_ID} .plan-bar{display:flex;gap:8px;margin:0 0 12px}#${WINDOW_ID} .plan-bar>button{flex:1 1 0;min-width:0;display:grid;gap:1px;padding:8px 12px;border:1px solid var(--gx-line);border-radius:9px;background:var(--gx-card);color:var(--gx-text);font:13.5px/1.3 var(--gx-font);text-align:left;text-transform:none;letter-spacing:0;cursor:pointer}#${WINDOW_ID} .plan-bar>button[aria-pressed=true]{border-color:var(--gx-lime);background:var(--gx-tint)}#${WINDOW_ID} .plan-bar>button:disabled{opacity:.5;cursor:default}#${WINDOW_ID} .plan-bar small{overflow:hidden;color:var(--gx-dim);font-size:12px;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID} .plan-bar>.plan-edit{flex:none;align-content:center;font-weight:600}
        #${WINDOW_ID} .set-wrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:start}#${WINDOW_ID} .set-nav{position:sticky;top:0;display:grid;gap:9px;padding-right:14px;border-right:1px solid var(--gx-line);min-height:300px;align-content:start}
        #${WINDOW_ID} .set-find{box-sizing:border-box;width:100%;padding:8px 10px!important;border:1px solid var(--gx-edge);border-radius:7px;background:rgba(0,0,0,.25);color:var(--gx-text);font:13px/1.3 var(--gx-font)}#${WINDOW_ID} .set-list{display:grid;gap:2px}
@@ -9070,7 +9070,7 @@
   function storageTripLine(panel) {
     const record = storageRecord(), order = record?.order, last = record?.last;
     if (!order && !last) return null;
-    const count = (order?.fetch ? formatNumber(order.fetch) + " to the bank" : "") + (order?.fetch && order.store ? ", " : "") + (order?.store ? formatNumber(order.store) + " to " + order.name : "");
+    const count = (order?.fetch ? formatNumber(order.fetch) + " to the bank" : "") + (order?.fetch && order.store ? ", " : "") + (order?.store ? formatNumber(order.store) + " to " + order.name : "") + (order?.stand ? "merchant stand" : "");
     const text = order ? order.name + " \u00b7 " + count + ": " + (order.phase === "waiting" ? "waiting until the Merchant is free." : "moving items at the bank. The Merchant is offline until it is done.") + (order.auto ? " Asked for by the Merchant." : "") + (record.waiting?.length ? " " + record.waiting.length + " more trips after this." : "")
       : "Last trip (" + last.name + ", " + formatTime(last.finishedAt) + "): " + last.message + (last.missed?.length ? " \u2014 " + last.missed.map((item) => merchantLootItemLabel(item.name) + (item.level ? " +" + item.level : "")).join(", ") : "");
     const line = make("div", { class: "stor-line" + (order ? " on" : last.ok ? "" : " bad") }, make("span", { text }));
@@ -9099,15 +9099,21 @@
     const record = storageRecord(), characters = record?.characters || [], shelf = make("div", { class: "stor-shelf" });
     const known = new Set(characters.flatMap((character) => character.items.map((item) => storagePickKey(character.name, item))));
     Array.from(logistics.fetch.keys()).filter((key) => !known.has(key)).forEach((key) => logistics.fetch.delete(key));
-    characters.forEach(({ name, size, items }) => {
+    const price = Number(gameCatalogItem("stand0")?.g) || 40000, without = characters.filter((character) => character.size && !character.stand && !character.items.some((item) => /^(stand\d|cstand)$/.test(item.name)));
+    const buyStands = (names) => storageSend(panel, ...names.map((name) => ({ op: "order", name, stand: true })));
+    if (without.length > 1) shelf.append(make("div", { class: "stor-bar" }, themedButton("GIVE ALL " + without.length + " A MERCHANT STAND \u00b7 " + formatNumber(price * without.length) + " GOLD", () => buyStands(without.slice(0, 7).map((character) => character.name))),
+      make("span", { class: "pi-muted", text: "15 more places each. The stand is only opened inside the bank, where nobody can buy, and everything in it costs 99,999,999,999 gold." })));
+    characters.forEach(({ name, size, stand = 0, items }) => {
       const grid = make("div", { class: "pi-bank-grid" }), free = items.filter((item) => !item.l), all = free.length > 0 && free.slice(0, 40).every((item) => logistics.fetch.has(storagePickKey(name, item)));
       const set = (item, on) => { const key = storagePickKey(name, item); if (!on) logistics.fetch.delete(key); else if (Array.from(logistics.fetch.values()).filter((pick) => pick.owner === name).length < 40) logistics.fetch.set(key, { owner: name, item }); };
       const bySlot = new Map(items.map((item) => [item.slot, item]));
       for (let index = 0; index < size; index += 1) {
+        if (stand && index === size - stand) grid.append(make("div", { class: "pi-muted", style: { gridColumn: "1 / -1" }, text: "In the merchant stand \u00b7 " + items.filter((entry) => entry.slot >= index).length + "/" + stand }));
         const item = bySlot.get(index) || null, picked = Boolean(item && logistics.fetch.has(storagePickKey(name, item)));
         grid.append(itemSlot(item, index, { picked, onClick: item && !item.l ? () => { set(item, !picked); renderActive(panel); } : null }));
       }
       const head = make("div", { class: "stor-head" }, make("b", { text: name }), make("span", { class: "pi-muted", text: size ? items.length + "/" + size : "bag not read yet" }));
+      if (without.some((character) => character.name === name)) head.append(themedButton("ADD STAND \u00b7 " + formatNumber(price), () => buyStands([name])));
       if (free.length) head.append(themedButton(all ? "NONE" : "ALL", () => { free.forEach((item) => set(item, !all)); renderActive(panel); }));
       shelf.append(make("section", { class: "stor-char" }, head, grid));
     });
@@ -9188,6 +9194,12 @@
       body.append(make("div", { style: { display: "flex", flexWrap: "wrap", gap: "18px" } },
         make("div", {}, make("div", { class: "pi-section-title", text: "Gear" }), gear),
         make("div", {}, make("div", { class: "pi-section-title", text: "Bag \u00b7 " + profile.inventory.filter(Boolean).length + "/" + profile.inventory.length }), bag)));
+      const kept = storageRecord()?.characters?.find((character) => character.name === current?.name);
+      if (kept?.stand) {
+        const shelf = make("div", { class: "pi-bank-grid" }), first = kept.size - kept.stand;
+        for (let slot = first; slot < kept.size; slot += 1) shelf.append(itemSlot(kept.items.find((item) => item.slot === slot), slot - first));
+        body.append(make("div", { class: "pi-section-title", text: "Merchant stand \u00b7 " + kept.items.filter((item) => item.slot >= first).length + "/" + kept.stand }), shelf);
+      }
       if (current?.tagged) body.append(make("div", { style: { marginTop: "12px" } }, themedButton("MOVE ITEMS (LOGISTICS)", () => switchTab(panel, "logistics"), "primary")));
     }
     content.append(body);

@@ -4,7 +4,9 @@ const FIELDS = ["name", "level", "q", "stat_type", "p", "l", "price", "b"];
 
 const item = (raw) => {
   if (!raw || typeof raw !== "object" || typeof raw.name !== "string" || raw.name === "placeholder") return null;
-  return Object.fromEntries(FIELDS.filter((key) => raw[key] !== undefined && raw[key] !== null).map((key) => [key, raw[key]]));
+  const kept = Object.fromEntries(FIELDS.filter((key) => raw[key] !== undefined && raw[key] !== null).map((key) => [key, raw[key]]));
+  if (raw.name === "cxjar" && typeof raw.data === "string") kept.data = raw.data;
+  return kept;
 };
 
 /** What the page needs of the game's own saved profile of a character. */

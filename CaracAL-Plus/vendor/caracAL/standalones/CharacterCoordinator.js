@@ -2671,9 +2671,9 @@ function read_trio_map_details(map_id) {
     return { profile: await read_profile(req.params.name) };
   }));
   wrapper.post("/pi-account/storage", account_answer((req) => {
-    const { op, name, store, fetch, on } = req.body && typeof req.body === "object" ? req.body : {};
+    const { op, name, store, fetch, stand, on } = req.body && typeof req.body === "object" ? req.body : {};
     if (op === "tag" || op === "untag") storage_alts.tag(String(name || ""), op === "tag");
-    else if (op === "order") storage_alts.order({ name: String(name || ""), store, fetch, queue: true });
+    else if (op === "order") storage_alts.order({ name: String(name || ""), store, fetch, stand, queue: true });
     else if (op === "auto") storage_alts.setAuto(on === true);
     else if (op === "cancel") storage_alts.cancel();
     else throw Object.assign(new Error("Unknown request"), { statusCode: 400 });

@@ -6,6 +6,7 @@ const HOLD_LIMIT_MS = 45 * 60 * 1000;
 const WORK_LIMIT_MS = 8 * 60 * 1000;
 const START_LIMIT_MS = 3 * 60 * 1000;
 const MAX_ITEMS = 40, BAG_SIZE = 42;
+const STAND = /^(stand\d|cstand)$/;
 const MAX_QUEUE = 6;
 const BAG_AGE_MS = 30 * 60 * 1000;
 const NEED_AGE_MS = 10 * 60 * 1000;
@@ -34,14 +35,17 @@ const cleanItem = (item) => {
 function createStorageAlts(file, ports, clock = Date.now) {
   let state = { tagged: [], order: null, last: null, auto: true, queue: [] }, busy = false, looking = false, shown = false;
   const bags = new Map(), served = new Map(), blocked = new Map(), keyOf = (item) => `${item.name}+${Number(item.level) || 0}`;
+  let interrupted = null, stands = {};
   try {
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (saved.stands && typeof saved.stands === "object") stands = saved.stands;
+    interrupted = saved.order || null;
     if (Array.isArray(saved.tagged)) state = { tagged: saved.tagged.map(String), order: null, last: saved.last || null, auto: saved.auto !== false, queue: [] };
     if (saved.order) state.last = { ...saved.order, finishedAt: clock(), ok: false, message: "Interrupted by a restart. Look at the character's bag to see what was moved." };
   } catch { }
 
   function save() {
-    fs.writeFileSync(file + ".tmp", JSON.stringify(state));
+    fs.writeFileSync(file + ".tmp", JSON.stringify({ ...state, stands }));
     fs.renameSync(file + ".tmp", file);
     publish();
   }
@@ -51,16 +55,22 @@ function createStorageAlts(file, ports, clock = Date.now) {
     const { order, last } = state;
     return {
       at: clock(), auto: state.auto, last, waiting: state.queue.map((entry) => entry.name),
-      order: order && { name: order.name, phase: order.phase, auto: Boolean(order.auto), store: order.store.length, fetch: order.fetch.length },
+      order: order && { name: order.name, phase: order.phase, auto: Boolean(order.auto), store: order.store.length, fetch: order.fetch.length, stand: order.stand },
       blocked: [...blocked].filter(([, until]) => until > clock()).map(([key]) => key),
-      characters: state.tagged.filter((name) => bags.has(name)).map((name) => ({ name, size: bags.get(name).size, items: bags.get(name).items })),
+      characters: state.tagged.filter((name) => bags.has(name)).map((name) => ({ name, size: bags.get(name).size, ...(bags.get(name).stand ? { stand: bags.get(name).stand } : {}), items: bags.get(name).items })),
     };
   }
   function publish() { if (ports.publish) ports.publish(record()); }
 
-  /** A bag with little in it arrives as a short list, but every character has 42 slots. */
-  function keepBag(name, inventory) {
-    bags.set(name, { at: clock(), size: Math.max(BAG_SIZE, inventory.length), items: inventory.map((item, slot) => item && { ...item, slot }).filter(Boolean) });
+  /**
+   * A bag with little in it arrives as a short list, but every character has 42 slots. The places after them are his merchant stand.
+   * The game does not tell what lies in a closed stand, so what the last trip left there is remembered.
+   */
+  function keepBag(name, inventory, seen) {
+    if (seen && inventory.length > BAG_SIZE) stands[name] = inventory.slice(BAG_SIZE);
+    const bag = inventory.slice(0, BAG_SIZE), stand = bag.some((item) => item && STAND.test(item.name)) ? stands[name] || [] : [];
+    const items = bag.concat(Array(BAG_SIZE - bag.length).fill(null), stand).map((item, slot) => item && { ...item, slot, ...(STAND.test(item.name) ? { l: item.l || "s" } : {}) }).filter(Boolean);
+    bags.set(name, { at: clock(), size: BAG_SIZE + stand.length, stand: stand.length || undefined, items });
   }
 
   /** Reads the saved bags that are missing or old. */
@@ -133,13 +143,14 @@ function createStorageAlts(file, ports, clock = Date.now) {
     save();
   }
 
-  function order({ name, store = [], fetch = [], queue = false }) {
+  function order({ name, store = [], fetch = [], stand = false, queue = false }) {
     if (state.order && !queue) throw refuse("Another trip is still running");
     if (state.queue.length >= MAX_QUEUE) throw refuse("Too many trips are waiting");
     if (!usable(name)) throw refuse(problem(name) || "This character is not tagged for storage");
-    if (!Array.isArray(store) || !Array.isArray(fetch) || !store.length && !fetch.length) throw refuse("Nothing was picked");
+    if (!Array.isArray(store) || !Array.isArray(fetch) || !store.length && !fetch.length && stand !== true) throw refuse("Nothing was picked");
     if (store.length > MAX_ITEMS || fetch.length > MAX_ITEMS) throw refuse(`At most ${MAX_ITEMS} items each way`);
-    const planned = { name, store: store.map(cleanItem), fetch: fetch.map(cleanItem) };
+    if (stand === true && [state.order, ...state.queue].some((entry) => entry && entry.stand && entry.name === name)) throw refuse("A stand for this character is already on its way");
+    const planned = { name, store: store.map(cleanItem), fetch: fetch.map(cleanItem), ...(stand === true ? { stand: true } : {}) };
     if (!state.order) return begin(planned);
     state.queue.push(planned);
     save();
@@ -154,13 +165,13 @@ function createStorageAlts(file, ports, clock = Date.now) {
   }
 
   function finish(ok, message, more) {
-    const { fetch, auto, phase, name } = state.order, left = phase === "working" && more ? more.missed || [] : fetch;
+    const { fetch, auto, phase, name } = state.order, left = phase === "working" && more && more.missed ? more.missed : fetch;
     if (auto) {
       fetch.forEach((item) => served.set(item.name, clock()));
       left.forEach((item) => blocked.set(keyOf(item), clock() + BLOCK_MS));
     }
     if (phase === "working") {
-      if (more && more.bag) keepBag(name, more.bag); else if (bags.has(name)) bags.get(name).at = 0;
+      if (more && more.bag) keepBag(name, more.bag, true); else if (bags.has(name)) bags.get(name).at = 0;
     }
     if (more) delete more.bag;
     state.last = { ...state.order, ...more, finishedAt: clock(), ok, message };
@@ -180,7 +191,12 @@ function createStorageAlts(file, ports, clock = Date.now) {
   /** One step of the running trip. Called every two seconds. */
   async function tick() {
     if (busy) return;
-    if (!shown) { shown = true; publish(); }
+    if (!shown) {
+      shown = true;
+      const report = interrupted && ports.report && ports.report(interrupted.name);
+      if (report && report.id === interrupted.id && Array.isArray(report.bag)) { keepBag(interrupted.name, report.bag, true); save(); }
+      publish();
+    }
     if (!state.order) {
       void look();
       next();
@@ -200,7 +216,7 @@ function createStorageAlts(file, ports, clock = Date.now) {
         save();
         try {
           await ports.pauseMerchant();
-          await ports.startWorker(current.name, { id: current.id, store: current.store, fetch: current.fetch });
+          await ports.startWorker(current.name, { id: current.id, store: current.store, fetch: current.fetch, stand: current.stand });
         } catch (error) { await wrapUp(false, "Could not swap the characters: " + error.message); }
         return;
       }
@@ -208,10 +224,10 @@ function createStorageAlts(file, ports, clock = Date.now) {
       const mine = report && report.id === current.id ? report : null;
       if (mine && mine.done) {
         const missed = (mine.missed || []).length;
-        return await wrapUp(!mine.error && !missed, mine.error ? "Stopped: " + mine.error : `${mine.stored || 0} stored, ${mine.fetched || 0} brought to the bank` + (missed ? `, ${missed} not moved` : ""), { missed: mine.missed || [], bag: mine.bag });
+        return await wrapUp(!mine.error && !missed, mine.error ? "Stopped: " + mine.error : (current.stand ? "Merchant stand ready. " : "") + `${mine.stored || 0} stored, ${mine.fetched || 0} brought to the bank` + (missed ? `, ${missed} not moved` : ""), { missed: mine.missed || [], bag: mine.bag });
       }
       if (!mine && age > START_LIMIT_MS) return await wrapUp(false, "The storage character did not get into the game");
-      if (age > WORK_LIMIT_MS) return await wrapUp(false, "The storage character took too long");
+      if (age > WORK_LIMIT_MS) return await wrapUp(false, "The storage character took too long", mine && { bag: mine.bag });
     } finally { busy = false; }
   }
 
