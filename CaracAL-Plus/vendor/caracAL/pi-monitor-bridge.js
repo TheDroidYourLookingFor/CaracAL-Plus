@@ -3935,6 +3935,9 @@
         & .clive-lg-part { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 1px 0 1px 16px; color: var(--clive-muted); font-size: 12.5px; & .clive-lg-icon { width: 20px; height: 20px; } }
         & .clive-lg-source { display: flex; align-items: center; gap: 8px; font-size: 13.5px; & > span:not(.clive-lg-icon, .caracal-party-portrait) { color: var(--clive-muted); font-size: 12.5px; } & b { font-weight: 600; } & > :last-child { margin-left: auto; } & .caracal-party-portrait { width: 22px !important; height: 22px !important; margin: 0 !important; background: none !important; border: 0 !important; } }
         & .clive-lg-wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
+        & .clive-lg-masonry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+        & .clive-lg-masonry.is-single { grid-template-columns: minmax(0, 1fr); }
+        & .clive-lg-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
         & .clive-lg-worth { padding: 4px 0 6px; color: var(--clive-muted); font-size: 12.5px; line-height: 1.5; & .is-own { color: var(--clive-text); } & > span { display: inline-block; margin-right: 13px; } }
         & .clive-lg-prize { display: grid; grid-template-columns: 24px minmax(0, 1.5fr) minmax(0, 1fr) 54px 34px; gap: 8px; align-items: center; padding: 1px 0; font-size: 13px; & > b, & > small { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; } & small { color: var(--clive-muted); font-size: 12px; } }
         & .clive-lg-drop { display: grid; grid-template-columns: 24px minmax(0, 1.35fr) minmax(0, .7fr) 48px 116px 62px; gap: 8px; align-items: center; padding: 2px 0; font-size: 12.5px; & > b, & > small, & > em { text-align: right; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; } & small { color: var(--clive-muted); font-size: 11.5px; } }
@@ -4286,6 +4289,7 @@
         body.caracal-live-layout .clive-left-stack { width: calc(100vw - 20px); bottom: 52px; }
         body.caracal-live-layout.caracal-live-layout .clive-right { bottom: 64px; }
         body.caracal-live-layout.caracal-live-layout .clive-bottom-bar { max-width: calc(100vw - 24px); overflow-x: auto; }
+        body.caracal-live-layout .clive-lg-masonry { grid-template-columns: minmax(0, 1fr); }
       }
 
       body.caracal-monitor-page #${OPERATIONS_DASHBOARD_ID} {
@@ -11988,6 +11992,24 @@
     return pct >= 10 ? `${pct.toFixed(1)}%` : pct >= 1 ? `${pct.toFixed(2)}%` : pct >= 0.1 ? `${pct.toFixed(3)}%` : `${pct.toFixed(4)}%`;
   }
 
+  /** Packs variable-height Ledger cards into two balanced columns so short cards sit flush without vertical gaps. */
+  function ledgerMasonry(entries) {
+    const wrap = operationsMake("div", `clive-lg-masonry${entries.length <= 1 ? " is-single" : ""}`);
+    if (entries.length <= 1) {
+      if (entries[0]) wrap.append(entries[0].node);
+      return wrap;
+    }
+    const cols = [operationsMake("div", "clive-lg-col"), operationsMake("div", "clive-lg-col")];
+    const heights = [0, 0];
+    for (const entry of entries) {
+      const idx = heights[0] <= heights[1] ? 0 : 1;
+      cols[idx].append(entry.node);
+      heights[idx] += (entry.weight || 100) + 10;
+    }
+    wrap.append(cols[0], cols[1]);
+    return wrap;
+  }
+
   /** Observed mob drop rates recorded from the farmers, styled to match the Ledger. */
   function ledgerDropsPage(body) {
     void operationsLoadDrops();
@@ -12059,7 +12081,6 @@
     const paintDrops = () => {
       resultsHost.replaceChildren();
       const query = ledgerDrops.search.trim().toLowerCase();
-      const grid = operationsMake("div", "clive-lg-pair clive-lg-wide");
       if (ledgerDrops.view === "item") {
         const byItem = new Map();
         for (const [mtype, mob] of Object.entries(mobs)) {
@@ -12076,6 +12097,7 @@
         const list = [...byItem.values()].filter((item) => !query || `${item.name} ${item.id}`.toLowerCase().includes(query) || item.sources.some((src) => `${src.name} ${src.mtype}`.toLowerCase().includes(query)));
         list.sort((a, b) => ledgerDrops.sort === "name" ? a.name.localeCompare(b.name) : ledgerDrops.sort === "mobs" ? b.sources.length - a.sources.length || b.drops - a.drops : b.drops - a.drops || a.name.localeCompare(b.name));
         if (!list.length) return void resultsHost.append(operationsMake("div", "clive-lg-card clive-pcard-ping", "No observed items match this filter."));
+        const itemCards = [];
         for (const item of list.slice(0, 60)) {
           const card = operationsMake("div", "clive-lg-card"), head = operationsMake("div", "clive-lg-source"), icon = operationsMake("span", "clive-lg-icon");
           if (window.G?.items?.[item.id]) operationsRenderCatalogIcon(icon, item.id);
@@ -12099,9 +12121,10 @@
             more.addEventListener("click", () => { if (!ledgerUi.items.delete(key)) ledgerUi.items.add(key); paintDrops(); });
             card.append(more);
           }
-          grid.append(card);
+          const shown = Math.min(item.sources.length, 8);
+          itemCards.push({ node: card, weight: 86 + shown * 28 + (item.sources.length > 8 ? 28 : 0) });
         }
-        resultsHost.append(grid);
+        resultsHost.append(ledgerMasonry(itemCards));
         return;
       }
       const filtered = mobIds.map((id) => ({ id, name: ledgerMonster(id), ...mobs[id] })).filter((mob) => !query || `${mob.name} ${mob.id}`.toLowerCase().includes(query) || Object.keys(mob.items || {}).some((itemId) => `${ledgerItem(itemId)} ${itemId}`.toLowerCase().includes(query)));
@@ -12110,6 +12133,7 @@
         : ledgerDrops.sort === "recent" ? (b.lastAt || 0) - (a.lastAt || 0)
         : b.chests - a.chests || a.name.localeCompare(b.name));
       if (!filtered.length) return void resultsHost.append(operationsMake("div", "clive-lg-card clive-pcard-ping", "No tracked monsters match this filter."));
+      const mobCards = [];
       for (const mob of filtered) {
         const card = operationsMake("div", "clive-lg-card"), head = operationsMake("div", "clive-lg-source"), icon = operationsMake("span", "clive-lg-icon");
         const monster = bestiaryMap.get(mob.id), avgLuck = mob.avgLuck || 1;
@@ -12172,9 +12196,10 @@
             card.append(more);
           }
         }
-        grid.append(card);
+        const shown = Math.min(rows.length, 10);
+        mobCards.push({ node: card, weight: (shown ? 96 + shown * 28 : 74) + (rows.length > 10 ? 28 : 0) });
       }
-      resultsHost.append(grid);
+      resultsHost.append(ledgerMasonry(mobCards));
     };
     search.addEventListener("input", () => { ledgerDrops.search = search.value; paintDrops(); });
     sort.addEventListener("change", () => { ledgerDrops.sort = sort.value; paintDrops(); });
