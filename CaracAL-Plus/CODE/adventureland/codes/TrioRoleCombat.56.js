@@ -267,7 +267,7 @@ function nearestConfiguredThreatTargeting(name) {
     for (var i = 0; i < threats.length; i++) {
         var entity = threats[i];
         if (!entity.visible) continue;
-        if (!currentCombatType(entity.mtype) || entity.target !== name) continue;
+        if (!currentCombatType(entity.mtype) || entity.target !== name || multiTargetSkillsAllowed() && harmlessBystander(entity, 3)) continue;
         var range = distance(character, entity);
         if (range < nearestDistance) {
             nearestDistance = range;
@@ -643,7 +643,7 @@ async function warriorGearTick() {
             return;
         }
         var boss = isTrioListedBossType(target.mtype) || TRIO_RAID_BOSS_TYPES.includes(target.mtype) ||
-            (typeof bossInterruptState !== "undefined" && bossInterruptState?.type === target.mtype);
+            (typeof bossInterruptState !== "undefined" && bossInterruptState?.type === target.mtype && !bossInterruptState.gather);
         var pair = warriorLoadout(boss, state.original);
         if (!pair) {
             if (!warriorWearing(state.original)) await warriorWear(state.original);
@@ -840,9 +840,11 @@ function dyingToOneShot(entity, multiplier) {
         character.attack * multiplier * 0.9 * defenseMultiplier(defense) >= (entity.hp || Infinity);
 }
 
+/** A loose monster of the hunted kind that a volley may hit: it dies at once, or in a few hits without hurting anyone. */
 function looseAndDying(entity, multiplier) {
     return !!entity && entity.type === "monster" && !entity.dead && !!entity.visible && !hurtsItself(character, entity) &&
-        !trioSeasonalHold(entity) && currentCombatType(entity.mtype) && !entity.target && dyingToOneShot(entity, multiplier);
+        !trioSeasonalHold(entity) && currentCombatType(entity.mtype) && !entity.target &&
+        (dyingToOneShot(entity, multiplier) || harmlessBystander(entity, 3));
 }
 
 /** A weak monster of any kind that dies in a few hits and hardly hurts. */
@@ -1129,7 +1131,7 @@ function safeAreaSkillTargets(skillName) {
         var entity = entities[i];
         if (!entity || entity.type !== "monster" || entity.dead || !entity.visible ||
             !is_in_range(entity, skillName)) continue;
-        if (!approvedExtraTarget(entity)) return [];
+        if (!approvedExtraTarget(entity) && !looseAndDying(entity, 0.1)) return [];
         targets.push(entity);
     }
     return targets;
@@ -1675,7 +1677,7 @@ function rangerStrike(target) {
         skillReady("5shot")) {
         var nearbyFive = nearbyMonsterTargets(5, "5shot", target);
         if (nearbyFive.length === 5) {
-            if (multiTargetSkillsAllowed() && followerCanAttackWarriorTarget(target) && castRoleCombatSkill("5shot", nearbyFive)) return;
+            if (multiTargetSkillsAllowed() && followerMayHit(target, "5shot") && castRoleCombatSkill("5shot", nearbyFive)) return;
         }
     }
 
@@ -1684,7 +1686,7 @@ function rangerStrike(target) {
         skillReady("3shot")) {
         var nearby = nearbyMonsterTargets(3, "3shot", target);
         if (nearby.length >= 2) {
-            if (multiTargetSkillsAllowed() && followerCanAttackWarriorTarget(target) && castRoleCombatSkill("3shot", nearby)) return;
+            if (multiTargetSkillsAllowed() && followerMayHit(target, "3shot") && castRoleCombatSkill("3shot", nearby)) return;
         }
     }
 
