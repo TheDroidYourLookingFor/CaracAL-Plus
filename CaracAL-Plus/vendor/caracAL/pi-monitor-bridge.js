@@ -11960,8 +11960,8 @@
       const share = row[1] === itemId ? 1 : row[1] === "open" ? ledgerDropTableShare(row[2], itemId) : 0;
       return share ? left * (1 - Math.min(1, Number(row[0]) * luck * factor) * share) : left;
     }, 1);
-    const own = miss(monster.drops, 1), hp = Number(monster.hp) / 1000;
-    const everywhere = maps.length ? miss(drops.maps?.global, hp) * miss(drops.maps?.global_static, 1) : 1;
+    const own = miss(monster.drops, 1), hp = Number(monster.hp) / 1000, globalMult = monster.definition?.["1hp"] ? 1000 : 1;
+    const everywhere = maps.length ? miss(drops.maps?.global, hp * globalMult) * miss(drops.maps?.global_static, globalMult) : 1;
     const best = maps.map((map) => miss(drops.maps?.[map], hp)).sort((a, b) => a - b)[0];
     return 1 - own * everywhere * (best ?? 1);
   }
@@ -12130,27 +12130,34 @@
           card.append(operationsMake("div", "clive-pcard-ping", "No items dropped yet."));
         } else {
           const topDrops = Math.max(1, rows[0].drops), key = `drop-mob|${mob.id}`, open = ledgerUi.items.has(key);
+          const nameCounts = new Map();
+          rows.forEach((item) => nameCounts.set(item.name, (nameCounts.get(item.name) || 0) + 1));
           rows.slice(0, open ? undefined : 10).forEach((item) => {
             const row = operationsMake("div", "clive-lg-drop"), art = operationsMake("span", "clive-lg-icon"), track = operationsMake("span", "clive-lg-track"), fill = operationsMake("i", item.drops ? "in" : "out"), name = operationsMake("span", "clive-lg-name", item.name);
             if (window.G?.items?.[item.id]) operationsRenderCatalogIcon(art, item.id);
+            if (nameCounts.get(item.name) > 1) name.append(operationsMake("small", "", ` (${item.id})`));
             if (item.qty > item.drops) name.append(operationsMake("small", "", ` ×${operationsFormatCompact(item.qty)}`));
             fill.style.width = `${item.drops ? (item.drops / topDrops * 100) : 0}%`;
             track.append(fill);
             const actualText = item.drops ? `${ledgerDropPct(item.actual)} (1/${operationsFormatInteger(Math.max(1, Math.round(mob.chests / item.drops)))})` : "0%";
-            let delta;
+            let expectedCell;
             if (item.expected > 0) {
-              if (!item.drops) {
-                const expDrops = mob.chests * item.expected;
-                delta = operationsMake("em", expDrops >= 1 ? "out" : "", expDrops >= 0.1 ? `0 / ${expDrops.toFixed(1)} exp` : `exp ${ledgerDropPct(item.expected)}`);
-              } else {
-                const diff = Math.round(((item.actual - item.expected) / item.expected) * 100);
-                delta = operationsMake("em", diff >= 10 ? "in" : diff <= -10 ? "out" : "", `${diff >= 0 ? "+" : ""}${diff}%`);
-                delta.title = `Expected ${ledgerDropPct(item.expected)} (1 in ${operationsFormatInteger(Math.max(1, Math.round(1 / item.expected)))}) at ${Math.round(avgLuck * 100)}% luck`;
-              }
+              const expDrops = mob.chests * item.expected;
+              const oneIn = operationsFormatInteger(Math.max(1, Math.round(1 / item.expected)));
+              const expCountText = expDrops >= 10 ? operationsFormatInteger(Math.round(expDrops)) : expDrops >= 0.1 ? expDrops.toFixed(1) : expDrops.toFixed(2);
+              const tone = !item.drops
+                ? (expDrops >= 1 ? "out" : "")
+                : expDrops >= 5 && item.actual >= item.expected * 1.15 ? "in"
+                : expDrops >= 5 && item.actual <= item.expected * 0.85 ? "out"
+                : "";
+              expectedCell = operationsMake(tone ? "em" : "small", tone, `exp ${ledgerDropPct(item.expected)}`);
+              const diff = Math.round(((item.actual - item.expected) / item.expected) * 100);
+              const relNote = expDrops >= 5 && item.drops ? ` · ${diff >= 0 ? "+" : ""}${diff}% vs expected` : "";
+              expectedCell.title = `Expected ${ledgerDropPct(item.expected)} (1 in ${oneIn}) at ${Math.round(avgLuck * 100)}% luck · ~${expCountText} expected in ${operationsFormatInteger(mob.chests)} chests, got ${operationsFormatInteger(item.drops)}${relNote}`;
             } else {
-              delta = operationsMake("small", "", "—");
+              expectedCell = operationsMake("small", "", "—");
             }
-            row.append(art, name, track, operationsMake("b", "", `×${operationsFormatInteger(item.drops)}`), operationsMake("small", "", actualText), delta);
+            row.append(art, name, track, operationsMake("b", "", `×${operationsFormatInteger(item.drops)}`), operationsMake("small", "", actualText), expectedCell);
             card.append(row);
           });
           if (rows.length > 10) {

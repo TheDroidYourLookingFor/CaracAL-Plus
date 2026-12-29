@@ -65,8 +65,8 @@ module.exports = function dropTracker({ file = null, clock = Date.now, warn = co
 
   /** Drops expired or excess deduplication keys from the recent-chest cache. */
   function pruneSeen(now) {
-    for (const [id, at] of seen) {
-      if (now - at > SEEN_TTL_MS || seen.size > SEEN_LIMIT) seen.delete(id);
+    for (const [id, entry] of seen) {
+      if (now - entry.at > SEEN_TTL_MS || seen.size > SEEN_LIMIT) seen.delete(id);
       else break;
     }
   }
@@ -93,11 +93,22 @@ module.exports = function dropTracker({ file = null, clock = Date.now, warn = co
     let added = 0;
     for (const event of list) {
       if (!isObject(event) || typeof event.id !== "string" || !event.id || !NAME.test(event.mtype)) continue;
-      if (seen.has(event.id)) continue;
-      seen.set(event.id, now);
+      const luckm = Math.min(100, Math.max(0.01, positive(event.luckm, 1)));
+      const passive = Boolean(event.passive);
+      const prior = seen.get(event.id);
+      if (prior) {
+        if (prior.passive && !passive && Object.hasOwn(state.mobs, prior.mtype)) {
+          const mob = state.mobs[prior.mtype];
+          mob.luckSum = Math.max(0.01, mob.luckSum - prior.luckm + luckm);
+          prior.luckm = luckm;
+          prior.passive = false;
+          dirty = true;
+        }
+        continue;
+      }
+      seen.set(event.id, { at: now, mtype: event.mtype, luckm, passive });
       if (!Object.hasOwn(state.mobs, event.mtype) && Object.keys(state.mobs).length >= MAX_MOBS) continue;
       const at = Number.isFinite(event.at) ? event.at : now;
-      const luckm = Math.min(100, Math.max(0.01, positive(event.luckm, 1)));
       const mob = state.mobs[event.mtype] ??= { chests: 0, totalItems: 0, luckSum: 0, firstAt: at, lastAt: at, items: {} };
       mob.chests += 1;
       mob.luckSum += luckm;
@@ -129,6 +140,7 @@ module.exports = function dropTracker({ file = null, clock = Date.now, warn = co
       const key = mtype.trim();
       if (!Object.hasOwn(state.mobs, key)) return false;
       delete state.mobs[key];
+      for (const [id, entry] of seen) if (entry.mtype === key) seen.delete(id);
       recount();
       state.updatedAt = clock();
       dirty = true;

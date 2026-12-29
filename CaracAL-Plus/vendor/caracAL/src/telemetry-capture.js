@@ -16,7 +16,7 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   const visit = now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   const chests = new Map();
   const dropped = new Map();
-  let last = null, dead = false, loot = [], chestDrops = [], struck = null, fallen = null, died = [], pendingDrops = [], recentKills = [];
+  let last = null, dead = false, loot = [], chestDrops = [], struck = null, fallen = null, died = [], pendingDrops = [], recentKills = [], lastHitAt = 0;
   const player = (id) => (id && id === game.character?.name ? game.character : id ? game.entities?.[id] : null);
   const fighter = (id) => { const who = player(id); return who === game.character || who?.type === "character" ? who : null; };
   const missing = (who, field) => (who ? Math.max(0, (who["max_" + field] || 0) - (who[field] || 0)) : 0);
@@ -38,6 +38,22 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     return best;
   }
 
+  /** Returns effective chest drop luck including active encouragement multipliers such as Lone Wolf. */
+  function effectiveLuck(character) {
+    const base = amount(character?.luckm) || 1;
+    const total = amount(character?.encouragement?.totals?.luck);
+    if (total >= 1) return base * total;
+    let bonus = 1;
+    const buffs = character?.s;
+    if (buffs && typeof buffs === "object") {
+      for (const key of ["encouragement_new", "encouragement_lonewolf", "encouragement_returning"]) {
+        const mult = amount(buffs[key]?.luck_multiplier);
+        if (mult > 1) bonus *= mult;
+      }
+    }
+    return base * bonus;
+  }
+
   /** Tracks a dropped monster chest so its items can be attributed to the monster when opened. */
   function drop(data) {
     if (!data?.id || data.chest === "chest8" || data.chest === "chest1") return;
@@ -49,7 +65,8 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     let match = hint ? recentKills.findIndex((entry) => entry.mtype === hint) : -1;
     if (match < 0 && recentKills.length && at - recentKills[0].at <= 500) match = 0;
     if (match >= 0) mtype = recentKills.splice(match, 1)[0].mtype;
-    dropped.set(id, { at, mtype, hint, luckm: amount(game.character?.luckm) || 1 });
+    const passive = game.character?.ctype === "merchant" && at - lastHitAt > 15000;
+    dropped.set(id, { at, mtype, hint, luckm: effectiveLuck(game.character), passive });
     if (!mtype) {
       pendingDrops = pendingDrops.filter((key) => dropped.has(key) && at - dropped.get(key).at <= PAIR_MS);
       pendingDrops.push(id);
@@ -69,6 +86,7 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     totals.heal += Math.min(amount(data.heal), missing(player(data.id), "hp")) + Math.min(amount(data.lifesteal), missing(game.character, "hp"));
     totals.manaSteal += Math.min(amount(data.manasteal), missing(game.character, "mp"));
     const damage = amount(data.damage);
+    if (damage > 0) lastHitAt = now();
     totals.damage += damage;
     totals[data.source === "burn" ? "burn" : data.splash ? "blast" : data.source === "cleave" ? "cleave" : "base"] += damage;
   }
@@ -110,7 +128,9 @@ module.exports = function telemetryCapture(game, now = Date.now) {
             items.push({ name: item.name, q: count });
           }
           const key = [game.server_region || "", game.server_identifier || "", id].join(":").slice(0, 200);
-          chestDrops.push({ id: key, at, mtype, luckm: info.luckm, items });
+          const record = { id: key, at, mtype, luckm: info.luckm, items };
+          if (info.passive) record.passive = true;
+          chestDrops.push(record);
           if (chestDrops.length > 400) chestDrops.splice(0, chestDrops.length - 400);
         }
       }
