@@ -132,6 +132,7 @@
   const LIVE_UI_DEFAULTS = {
     bar: 16, party: 1, logs: 10, buffSize: 16, sharedBuffs: false, bossBars: true, lowPower: false, oneView: false,
     rotate: true, rotateSeconds: 30, bars: "blade",
+    view3d: { enabled: false, tilt: 48, yaw: 0, zoom: 1.05, walls: true, shadows: true, fog: true },
     text: {
       size: 1, time: 1, icons: true, iconSize: 1, debuffs: true,
       damage: { show: true, size: 1, color: "" }, crit: { show: true, size: 1, color: "" }, hurt: { show: true, size: 1, color: "" }, heal: { show: true, size: 1, color: "" },
@@ -14097,11 +14098,22 @@
     liveFrameTell(frame, { type: "caracal-cow-models", enabled });
   }
 
+  /** Syncs the optional HD-2D / 3D perspective mode to the visible Hub or playable client frame. */
+  function liveView3DSync(frame, active, focus) {
+    const cfg = liveUi.view3d || LIVE_UI_DEFAULTS.view3d;
+    const enabled = active && Boolean(cfg.enabled);
+    if (!enabled && frame.dataset.view3d !== "1") return;
+    frame.dataset.view3d = enabled ? "1" : "0";
+    liveFrameTell(frame, { type: "caracal-3d-view", enabled, focus, options: cfg });
+  }
+
   function liveUiChanged(samples = false) {
     opsWriteStorage(LIVE_UI_KEY, JSON.stringify(liveUi));
     liveUiApply();
     document.querySelectorAll(".clive-hub-frame.is-active, #caracal-live-clients iframe.is-active").forEach((frame) => {
-      liveBattleTextSync(frame, true, frame.dataset.hubChar || frame.dataset.characterName, samples);
+      const who = frame.dataset.hubChar || frame.dataset.characterName;
+      liveBattleTextSync(frame, true, who, samples);
+      liveView3DSync(frame, true, who);
     });
   }
 
@@ -16212,7 +16224,16 @@
         opsWriteStorage(LIVE_NAMEPLATES_KEY, liveNameplates);
         operationsRequestLiveRender();
       }, "Class-colored name bars for your party on the map. Off shows the game's own names.");
+      const v3 = liveUi.view3d;
       body.append(
+        title("3D View (HD-2D)"),
+        row("Enable 3D perspective", toggle(v3.enabled, (on) => { v3.enabled = on; }, "Render Adventure Land's 2D tiles and sprites in 3D perspective with upright billboards. Off has zero overhead.")),
+        row("Camera tilt", slider(v3, "tilt", 25, 65, 1, "°")),
+        row("Camera angle", slider(v3, "yaw", -35, 35, 1, "°")),
+        row("3D zoom", slider(v3, "zoom", 0.7, 1.8, 0.05, "×")),
+        row("Wall depth", toggle(v3.walls, (on) => { v3.walls = on; }, "Extrude map wall lines using the map's own edge tiles")),
+        row("Ground shadows", toggle(v3.shadows, (on) => { v3.shadows = on; }, "Soft contact shadows beneath standing characters, monsters and chests")),
+        row("Horizon fog", toggle(v3.fog, (on) => { v3.fog = on; }, "Subtle distance fade along the far edge of the map")),
         title("Map"),
         row("Font nameplates in every theme", plates),
         row("Switch characters when none is pinned", toggle(liveUi.rotate, (on) => { liveUi.rotate = on; operationsRequestLiveRender(); }, "Click a character to pin the view, click again to unpin")),
@@ -16301,6 +16322,7 @@
       const active = frame.dataset.characterName === selectedName;
       frame.classList.toggle("is-active", active);
       liveBattleTextSync(frame, active, selectedName);
+      liveView3DSync(frame, active, selectedName);
       liveCowModelsSync(frame, active);
     });
     document.body.classList.toggle("caracal-live-client", Boolean(liveClientFrame(selectedName)));
@@ -16715,6 +16737,7 @@
           liveFrameTell(frame, { type: "caracal-moo", party, colors: mooColors });
         }
         liveBattleTextSync(frame, active, selected.name);
+        liveView3DSync(frame, active, selected.name);
         liveCowModelsSync(frame, active);
         if (active) delete frame.dataset.idleSince;
         else if (liveUi.oneView && now - (frame.dataset.idleSince ||= now) > 15000 && operationsLiveHubLoadedChars.has(selected.name)) {

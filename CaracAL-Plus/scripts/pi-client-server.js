@@ -12,6 +12,7 @@ const site_config = require("./site-config");
 const { installBattleText } = require("./hub-battle-text");
 const { VIEWER_KEY, useViewerFiles, buildViewerFile } = require("./hub-viewer-files");
 const { installCowModels } = require("./hub-cow-models");
+const { installHubView3D } = require("./hub-view-3d");
 
 const ROOT = path.resolve(__dirname, "..");
 const { WebSocket, WebSocketServer } = require(path.join(
@@ -681,6 +682,7 @@ function installHubActiveGate() {
     window.piGround?.activity?.(active);
     window.__piPlateActivity?.(active);
     window.__piBattleActivity?.();
+    window.__piView3DActivity?.();
     patch();
     if (!active) {
       hiddenAt = performance.now();
@@ -1433,6 +1435,14 @@ function injectCowModels(html, remotePath) {
   return html.replace(/<\/head>/i, (tag) => `<script id="pi-cow-models">(${installCowModels.toString()})();</script>` + tag);
 }
 
+/** Hub views in Live and playable clients listen for the optional HD-2D / 3D perspective viewer toggle. */
+function injectView3D(html, remotePath) {
+  const url = new URL(remotePath, REMOTE_ORIGIN);
+  if (url.searchParams.get("pi_fullview") !== "1" && !url.pathname.startsWith("/character/")) return html;
+  if (html.includes('id="pi-view-3d"')) return html;
+  return html.replace(/<\/head>/i, (tag) => `<script id="pi-view-3d">(${installHubView3D.toString()})();</script>` + tag);
+}
+
 /** The game page never reconnects by itself: a Hub view that lost its connection loads itself again. */
 function recoverHubView() {
   let waits = 0;
@@ -1589,6 +1599,7 @@ async function proxyRemote(
     html = disableNightLighting(html);
     html = injectBattleText(html, remotePath);
     html = injectCowModels(html, remotePath);
+    html = injectView3D(html, remotePath);
     html = injectPiLayoutStyle(html);
     responseBody = Buffer.from(html, "utf8");
   }
@@ -1787,6 +1798,7 @@ async function serveCharacterClient(req, res, characterName) {
     );
     html = injectPiClientScripts(html, await getPiStorageSeed());
     html = injectCowModels(html, `/character/${encodeURIComponent(characterName)}`);
+    html = injectView3D(html, `/character/${encodeURIComponent(characterName)}`);
     html = injectPiLayoutStyle(html);
     const body = Buffer.from(html, "utf8");
     res.writeHead(200, {
