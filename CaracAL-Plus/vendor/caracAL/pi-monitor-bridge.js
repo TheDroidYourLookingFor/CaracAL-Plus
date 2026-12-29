@@ -3943,7 +3943,14 @@
         & .clive-lg-drop { display: grid; grid-template-columns: 24px minmax(0, 1.35fr) minmax(0, .7fr) 48px 116px 62px; gap: 8px; align-items: center; padding: 2px 0; font-size: 12.5px; & > b, & > small, & > em { text-align: right; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; } & small { color: var(--clive-muted); font-size: 11.5px; } }
         & .clive-lg-drop-head { padding: 0 0 3px; border-bottom: 1px solid rgba(148, 163, 196, .14); margin-bottom: 3px; color: var(--clive-muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; & > span:nth-child(n+4) { text-align: right; } }
         & .clive-lg-drop-reset { padding: 2px 7px; border: 1px solid rgba(248, 113, 113, .45); border-radius: 5px; background: rgba(248, 113, 113, .12); color: #f87171; font: inherit; font-size: 11px; cursor: pointer; &:hover { background: rgba(248, 113, 113, .25); } }
-        & .clive-lg-boss { padding: 8px 0 3px; border-top: 1px solid rgba(148, 163, 196, .14); & .clive-lg-share { margin: 6px 0 2px; } }
+        & .clive-lg-boss { position: relative; padding: 8px 6px 5px; border-top: 1px solid rgba(148, 163, 196, .14); border-radius: 6px; & .clive-lg-share { margin: 6px 0 4px; } }
+        & .clive-lg-boss-hit { cursor: pointer; transition: background .12s; &:hover { background: rgba(148, 163, 196, .07); } &:hover .clive-lg-boss-tip { display: grid; } &.is-open .clive-lg-boss-tip { display: none; } }
+        & .clive-lg-boss-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 10px; align-items: start; &.is-wide { grid-template-columns: minmax(0, 1fr); } }
+        & .clive-lg-boss-tip { position: absolute; right: 10px; top: 100%; z-index: 6; display: none; gap: 3px; min-width: 260px; max-width: 360px; max-height: 280px; overflow: auto; padding: 8px 11px; border: 1px solid rgba(148, 163, 196, .38); border-radius: 8px; background: #10131c; color: var(--clive-text); font-size: 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, .55); pointer-events: none; & > div { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 46px; gap: 8px; align-items: center; } & .is-own { color: var(--clive-accent); font-weight: 600; } & b, & small { text-align: right; font-variant-numeric: tabular-nums; } & small { color: var(--clive-muted); } }
+        & .clive-lg-boss-detail { display: grid; gap: 4px; margin-top: 8px; padding: 8px 10px; border: 1px solid rgba(148, 163, 196, .16); border-radius: 7px; background: rgba(8, 11, 18, .48); }
+        & .clive-lg-boss-row { display: grid; grid-template-columns: 26px minmax(0, 1.3fr) minmax(0, 1.2fr) 92px 54px; gap: 8px; align-items: center; font-size: 12.5px; & > span:first-child { color: var(--clive-muted); font-variant-numeric: tabular-nums; } & > b, & > small { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; } & small { color: var(--clive-muted); } &.is-own .clive-lg-name { color: var(--clive-text); font-weight: 600; } &.is-head { padding-bottom: 3px; border-bottom: 1px solid rgba(148, 163, 196, .14); color: var(--clive-muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; & > span:nth-child(n+4) { text-align: right; } } &.is-foot { margin-top: 3px; padding-top: 5px; border-top: 1px solid rgba(148, 163, 196, .14); color: var(--clive-muted); } }
+        & .clive-lg-boss-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: middle; }
+        @media(max-width:760px){ & .clive-lg-boss-layout { grid-template-columns: minmax(0, 1fr); } }
         & .clive-lg-flow svg { & .in { fill: #34d399; } & .out { fill: #f87171; } & .grid { stroke: rgba(148, 163, 196, .16); stroke-dasharray: 4 4; } }
         & .clive-lg-share { gap: 2px; height: 9px; margin: 3px 0 10px; border-radius: 99px; }
         & .clive-lg-bar { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(96px, auto); gap: 12px; align-items: center; padding: 4px 0; background: none; color: var(--clive-text); font-size: 13px; &:hover { outline: 0; & .clive-lg-name { color: var(--clive-accent); } } }
@@ -12340,29 +12347,73 @@
 
   /** Who earned what of the bosses, and what the deaths cost. */
   function ledgerBossPage(body, ledger, deaths) {
-    const bosses = ledger?.bosses || [], cards = operationsMake("div", "clive-lg-kpis"), pair = operationsMake("div", "clive-lg-pair"), when = (at) => new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
-    const ours = (boss) => boss.shares.filter((row) => boss.own.includes(row.name)).reduce((sum, row) => sum + row.share, 0), percent = (share) => share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`, lost = (field) => deaths.reduce((sum, death) => sum + (Number(death[field]) || 0), 0);
+    const bosses = ledger?.bosses || [], cards = operationsMake("div", "clive-lg-kpis"), layout = operationsMake("div", `clive-lg-boss-layout${deaths.length ? "" : " is-wide"}`), when = (at) => new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+    const ours = (boss) => boss.shares.filter((row) => boss.own.includes(row.name)).reduce((sum, row) => sum + row.share, 0), percent = (share) => share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`, exactPct = (share) => share < 0.001 ? "<0.1%" : `${(share * 100).toFixed(1)}%`, lost = (field) => deaths.reduce((sum, death) => sum + (Number(death[field]) || 0), 0);
     cards.append(ledgerCard("Bosses", operationsFormatInteger(bosses.length), "", ""), ledgerCard("Our share", bosses.length ? percent(bosses.reduce((sum, boss) => sum + ours(boss), 0) / bosses.length) : "—", "in", "Average of the reward"),
       ledgerCard("Deaths", operationsFormatInteger(deaths.length), deaths.length ? "out" : "", deaths.some((death) => death.tome) ? `${deaths.filter((death) => death.tome).length} with a Tome of Protection` : ""), ledgerCard("Lost by dying", lost("xp") ? `-${operationsFormatCompact(lost("xp"))} XP` : "—", lost("xp") ? "out" : "", lost("gold") ? `-${operationsFormatCompact(lost("gold"))} gold` : ""));
-    const fights = operationsMake("div", "clive-lg-card"), falls = operationsMake("div", "clive-lg-card"), title = operationsMake("div", "clive-section-label", "Boss shares");
-    title.title = "By the server's rule: points to the power of 0.65. Only players in sight at the kill are known.";
+    const fights = operationsMake("div", "clive-lg-card"), falls = operationsMake("div", "clive-lg-card"), title = operationsMake("div", "clive-section-label", "Boss shares — click any fight to expand full damage & share breakdown");
+    title.title = "By the server's rule: damage/points to the power of 0.65. Only players in sight at the kill are known.";
     fights.append(title);
     if (!bosses.length) fights.append(operationsMake("div", "clive-pcard-ping", ledger ? "No boss fell in this range since shares are recorded." : "Reading the ledger..."));
     for (const boss of bosses) {
-      const row = operationsMake("div", "clive-lg-boss"), head = operationsMake("div", "clive-lg-source"), bar = operationsMake("div", "clive-lg-share");
-      head.append(operationsMake("b", "", ledgerMonster(boss.mob)), operationsMake("span", "", `${boss.server} · ${when(boss.at)}`), operationsMake("strong", "in", percent(ours(boss))));
-      const people = operationsMake("div", "clive-lg-worth");
-      boss.shares.slice(0, 8).forEach(({ name, points, share }) => {
-        const own = boss.own.includes(name), part = operationsMake("i"), chip = operationsMake("span", own ? "is-own" : "", `${name} `);
+      const key = `boss|${boss.at}|${boss.mob}|${boss.server || ""}`, open = ledgerUi.items.has(key);
+      const totalDmg = boss.shares.reduce((sum, entry) => sum + (entry.points || 0), 0), topDmg = Math.max(1, boss.shares[0]?.points || 1);
+      const ownDmg = boss.shares.filter((entry) => boss.own.includes(entry.name)).reduce((sum, entry) => sum + (entry.points || 0), 0);
+      const row = operationsMake("div", `clive-lg-boss clive-lg-boss-hit${open ? " is-open" : ""}`), head = operationsMake("div", "clive-lg-source"), bar = operationsMake("div", "clive-lg-share");
+      row.setAttribute("role", "button");
+      row.tabIndex = 0;
+      const toggle = () => { if (!ledgerUi.items.delete(key)) ledgerUi.items.add(key); operationsRequestLiveRender(); };
+      row.addEventListener("click", toggle);
+      row.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggle(); } });
+      head.append(
+        operationsMake("b", "", ledgerMonster(boss.mob)),
+        operationsMake("span", "", `${boss.server} · ${when(boss.at)} · ${operationsFormatCompact(totalDmg)} dmg · ${boss.shares.length} player${boss.shares.length === 1 ? "" : "s"}`),
+        operationsMake("strong", "in", `${percent(ours(boss))} ${open ? "▴" : "▾"}`),
+      );
+      const people = operationsMake("div", "clive-lg-worth"), tip = operationsMake("div", "clive-lg-boss-tip");
+      const tipLines = [`${ledgerMonster(boss.mob)} · ${operationsFormatInteger(totalDmg)} total dmg`];
+      boss.shares.forEach(({ name, points, share }, index) => {
+        const own = boss.own.includes(name), color = own ? ledgerDot(name) : "rgba(148, 163, 196, .35)", part = operationsMake("i");
         part.style.width = `${share * 100}%`;
-        part.style.background = own ? ledgerDot(name) : "rgba(148, 163, 196, .35)";
-        part.title = chip.title = `${name}: ${operationsFormatInteger(points)} points, ${percent(share)}`;
-        chip.append(operationsMake("b", "", percent(share)));
+        part.style.background = color;
+        part.title = `${name}: ${operationsFormatInteger(points)} dmg · ${exactPct(share)} share`;
         bar.append(part);
-        people.append(chip);
+        tipLines.push(`#${index + 1} ${name}: ${operationsFormatInteger(points)} dmg (${exactPct(share)})`);
+        const tRow = operationsMake("div", own ? "is-own" : "");
+        tRow.append(operationsMake("small", "", `#${index + 1}`), operationsMake("span", "clive-lg-name", name), operationsMake("b", "", operationsFormatCompact(points)), operationsMake("small", "", exactPct(share)));
+        tip.append(tRow);
+        if (!open && index < 8) {
+          const chip = operationsMake("span", own ? "is-own" : "", `${name} `);
+          chip.title = part.title;
+          chip.append(operationsMake("b", "", percent(share)));
+          people.append(chip);
+        }
       });
-      if (boss.shares.length > 8) people.append(operationsMake("span", "", `and ${boss.shares.length - 8} more`));
-      row.append(head, bar, people);
+      row.title = tipLines.join("\n");
+      if (!open && boss.shares.length > 8) people.append(operationsMake("span", "", `+ ${boss.shares.length - 8} more (click to expand)`));
+      row.append(head, bar);
+      if (!open) row.append(people, tip);
+      else {
+        const detail = operationsMake("div", "clive-lg-boss-detail");
+        const dHead = operationsMake("div", "clive-lg-boss-row is-head");
+        dHead.append(operationsMake("span", "", "#"), operationsMake("span", "", "Player"), operationsMake("span", "", ""), operationsMake("span", "", "Damage"), operationsMake("span", "", "Share"));
+        detail.append(dHead);
+        boss.shares.forEach(({ name, points, share }, index) => {
+          const own = boss.own.includes(name), dRow = operationsMake("div", `clive-lg-boss-row${own ? " is-own" : ""}`), who = operationsMake("span", "clive-lg-name"), dot = operationsMake("i", "clive-lg-boss-dot"), track = operationsMake("span", "clive-lg-track"), fill = operationsMake("i");
+          dot.style.background = own ? ledgerDot(name) : "rgba(148, 163, 196, .45)";
+          who.append(dot, name);
+          fill.style.width = `${Math.max(1, points / topDmg * 100)}%`;
+          fill.style.background = own ? ledgerDot(name) : "rgba(148, 163, 196, .45)";
+          track.append(fill);
+          dRow.title = `${name}: ${operationsFormatInteger(points)} dmg · ${exactPct(share)} share`;
+          dRow.append(operationsMake("span", "", `#${index + 1}`), who, track, operationsMake("b", "", operationsFormatInteger(points)), operationsMake("small", "", exactPct(share)));
+          detail.append(dRow);
+        });
+        const foot = operationsMake("div", "clive-lg-boss-row is-foot");
+        foot.append(operationsMake("span", "", ""), operationsMake("span", "", `Our team (${boss.own.length}) / Total`), operationsMake("span", "", ""), operationsMake("b", "", `${operationsFormatCompact(ownDmg)} / ${operationsFormatCompact(totalDmg)}`), operationsMake("small", "in", exactPct(ours(boss))));
+        detail.append(foot);
+        row.append(detail);
+      }
       fights.append(row);
     }
     falls.append(operationsMake("div", "clive-section-label", "Deaths"));
@@ -12373,8 +12424,8 @@
       row.append(head, operationsMake("div", "clive-lg-worth", [death.by ? `Killed by ${ledgerMonster(death.by)}` : "Killer unknown", window.G?.maps?.[death.map]?.name || death.map, death.server, death.tome ? "used a Tome of Protection" : ""].filter(Boolean).join(" · ")));
       falls.append(row);
     });
-    pair.append(fights, falls);
-    body.append(cards, pair);
+    layout.append(fights, falls);
+    body.append(cards, layout);
   }
 
   /** The part of a line inside a range, by the same rule as the server: loot is one line an hour, with its gold in slices of five minutes. */
