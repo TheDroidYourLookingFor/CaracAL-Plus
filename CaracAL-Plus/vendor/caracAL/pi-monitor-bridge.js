@@ -3937,7 +3937,8 @@
         & .clive-lg-wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
         & .clive-lg-worth { padding: 4px 0 6px; color: var(--clive-muted); font-size: 12.5px; line-height: 1.5; & .is-own { color: var(--clive-text); } & > span { display: inline-block; margin-right: 13px; } }
         & .clive-lg-prize { display: grid; grid-template-columns: 24px minmax(0, 1.5fr) minmax(0, 1fr) 54px 34px; gap: 8px; align-items: center; padding: 1px 0; font-size: 13px; & > b, & > small { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; } & small { color: var(--clive-muted); font-size: 12px; } }
-        & .clive-lg-drop { display: grid; grid-template-columns: 24px minmax(0, 1.35fr) minmax(0, .7fr) 48px minmax(88px, auto) minmax(72px, auto); gap: 8px; align-items: center; padding: 2px 0; font-size: 12.5px; & > b, & > small, & > em { text-align: right; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; } & small { color: var(--clive-muted); font-size: 11.5px; } }
+        & .clive-lg-drop { display: grid; grid-template-columns: 24px minmax(0, 1.35fr) minmax(0, .7fr) 48px 116px 62px; gap: 8px; align-items: center; padding: 2px 0; font-size: 12.5px; & > b, & > small, & > em { text-align: right; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; } & small { color: var(--clive-muted); font-size: 11.5px; } }
+        & .clive-lg-drop-head { padding: 0 0 3px; border-bottom: 1px solid rgba(148, 163, 196, .14); margin-bottom: 3px; color: var(--clive-muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; & > span:nth-child(n+4) { text-align: right; } }
         & .clive-lg-drop-reset { padding: 2px 7px; border: 1px solid rgba(248, 113, 113, .45); border-radius: 5px; background: rgba(248, 113, 113, .12); color: #f87171; font: inherit; font-size: 11px; cursor: pointer; &:hover { background: rgba(248, 113, 113, .25); } }
         & .clive-lg-boss { padding: 8px 0 3px; border-top: 1px solid rgba(148, 163, 196, .14); & .clive-lg-share { margin: 6px 0 2px; } }
         & .clive-lg-flow svg { & .in { fill: #34d399; } & .out { fill: #f87171; } & .grid { stroke: rgba(148, 163, 196, .16); stroke-dasharray: 4 4; } }
@@ -12050,6 +12051,11 @@
     }
     const resultsHost = operationsMake("div");
     resultsHost.style.cssText = "display:flex;flex-direction:column;gap:10px;";
+    const dropHead = (label) => {
+      const row = operationsMake("div", "clive-lg-drop clive-lg-drop-head");
+      row.append(operationsMake("span"), operationsMake("span", "", label), operationsMake("span"), operationsMake("span", "", "Drops"), operationsMake("span", "", "Observed"), operationsMake("span", "", "Expected"));
+      return row;
+    };
     const paintDrops = () => {
       resultsHost.replaceChildren();
       const query = ledgerDrops.search.trim().toLowerCase();
@@ -12074,7 +12080,7 @@
           const card = operationsMake("div", "clive-lg-card"), head = operationsMake("div", "clive-lg-source"), icon = operationsMake("span", "clive-lg-icon");
           if (window.G?.items?.[item.id]) operationsRenderCatalogIcon(icon, item.id);
           head.append(icon, operationsMake("b", "", item.name), operationsMake("span", "", `×${operationsFormatInteger(item.drops)}${item.qty !== item.drops ? ` (${operationsFormatInteger(item.qty)} qty)` : ""}`));
-          card.append(head);
+          card.append(head, dropHead("Monster"));
           item.sources.sort((a, b) => b.drops - a.drops);
           const topDrops = Math.max(1, item.sources[0].drops), key = `drop-item|${item.id}`, open = ledgerUi.items.has(key);
           item.sources.slice(0, open ? undefined : 8).forEach((src) => {
@@ -12083,7 +12089,7 @@
             fill.style.width = `${src.drops / topDrops * 100}%`;
             track.append(fill);
             const pct = `${ledgerDropPct(src.rate)} (1/${operationsFormatInteger(Math.max(1, Math.round(src.chests / src.drops)))})`;
-            const exp = src.expected > 0 ? `exp ${ledgerDropPct(src.expected)}` : "—";
+            const exp = src.expected > 0 ? ledgerDropPct(src.expected) : "—";
             row.append(art, operationsMake("span", "clive-lg-name", `${src.name} (${operationsFormatInteger(src.chests)})`), track, operationsMake("b", "", `×${operationsFormatInteger(src.drops)}`), operationsMake("small", "", pct), operationsMake("small", "", exp));
             card.append(row);
           });
@@ -12130,12 +12136,11 @@
           card.append(operationsMake("div", "clive-pcard-ping", "No items dropped yet."));
         } else {
           const topDrops = Math.max(1, rows[0].drops), key = `drop-mob|${mob.id}`, open = ledgerUi.items.has(key);
-          const nameCounts = new Map();
-          rows.forEach((item) => nameCounts.set(item.name, (nameCounts.get(item.name) || 0) + 1));
+          card.append(dropHead("Item"));
           rows.slice(0, open ? undefined : 10).forEach((item) => {
             const row = operationsMake("div", "clive-lg-drop"), art = operationsMake("span", "clive-lg-icon"), track = operationsMake("span", "clive-lg-track"), fill = operationsMake("i", item.drops ? "in" : "out"), name = operationsMake("span", "clive-lg-name", item.name);
+            name.title = `${item.name} (${item.id})`;
             if (window.G?.items?.[item.id]) operationsRenderCatalogIcon(art, item.id);
-            if (nameCounts.get(item.name) > 1) name.append(operationsMake("small", "", ` (${item.id})`));
             if (item.qty > item.drops) name.append(operationsMake("small", "", ` ×${operationsFormatCompact(item.qty)}`));
             fill.style.width = `${item.drops ? (item.drops / topDrops * 100) : 0}%`;
             track.append(fill);
@@ -12150,7 +12155,7 @@
                 : expDrops >= 5 && item.actual >= item.expected * 1.15 ? "in"
                 : expDrops >= 5 && item.actual <= item.expected * 0.85 ? "out"
                 : "";
-              expectedCell = operationsMake(tone ? "em" : "small", tone, `exp ${ledgerDropPct(item.expected)}`);
+              expectedCell = operationsMake(tone ? "em" : "small", tone, ledgerDropPct(item.expected));
               const diff = Math.round(((item.actual - item.expected) / item.expected) * 100);
               const relNote = expDrops >= 5 && item.drops ? ` · ${diff >= 0 ? "+" : ""}${diff}% vs expected` : "";
               expectedCell.title = `Expected ${ledgerDropPct(item.expected)} (1 in ${oneIn}) at ${Math.round(avgLuck * 100)}% luck · ~${expCountText} expected in ${operationsFormatInteger(mob.chests)} chests, got ${operationsFormatInteger(item.drops)}${relNote}`;
