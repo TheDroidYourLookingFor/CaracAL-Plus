@@ -23,7 +23,7 @@
   let revision = window.__piStorageRevision || "";
   let fullReadAt = Date.now();
   let knownPiKeys = new Set();
-  let observedEntries = {};
+  let observedEntries = new Map();
   let flushTimer = null;
   let pendingSet = new Map();
   let pendingRemove = new Set();
@@ -48,10 +48,10 @@
   }
 
   function localSnapshot() {
-    const entries = {};
+    const entries = new Map();
     for (const key of localKeys()) {
       const value = nativeStorage.getItem.call(window.localStorage, key);
-      if (value !== null) entries[key] = value;
+      if (value !== null) entries.set(key, value);
     }
     return entries;
   }
@@ -84,13 +84,18 @@
     suppressSync += 1;
     try {
       for (const [key, value] of Object.entries(entries || {})) {
+        if (pendingSet.has(key) || pendingRemove.has(key)) continue;
         const stringValue = String(value);
-        if (nativeStorage.getItem.call(window.localStorage, key) !== stringValue) {
+        if (observedEntries.get(key) !== stringValue) {
           nativeStorage.setItem.call(window.localStorage, key, stringValue);
+          observedEntries.set(key, stringValue);
         }
       }
       for (const key of knownPiKeys) {
-        if (!nextKeys.has(key)) nativeStorage.removeItem.call(window.localStorage, key);
+        if (!nextKeys.has(key) && !pendingSet.has(key)) {
+          nativeStorage.removeItem.call(window.localStorage, key);
+          observedEntries.delete(key);
+        }
       }
     } finally {
       suppressSync -= 1;
@@ -102,11 +107,18 @@
     suppressSync += 1;
     try {
       for (const [key, value] of Object.entries(entries || {})) {
-        if (nativeStorage.getItem.call(window.localStorage, key) !== String(value)) nativeStorage.setItem.call(window.localStorage, key, String(value));
         knownPiKeys.add(key);
+        if (pendingSet.has(key) || pendingRemove.has(key)) continue;
+        if (observedEntries.get(key) !== String(value)) {
+          nativeStorage.setItem.call(window.localStorage, key, String(value));
+          observedEntries.set(key, String(value));
+        }
       }
       for (const key of removed || []) {
-        if (knownPiKeys.delete(key)) nativeStorage.removeItem.call(window.localStorage, key);
+        if (knownPiKeys.delete(key) && !pendingSet.has(key)) {
+          nativeStorage.removeItem.call(window.localStorage, key);
+          observedEntries.delete(key);
+        }
       }
     } finally {
       suppressSync -= 1;
@@ -130,6 +142,7 @@
       }
     }
     if (payload.changed === false) return;
+    reconcileDirectChanges();
     if (!force && (syncInFlight || pendingSet.size || pendingRemove.size)) return;
     if (payload.base) {
       if (payload.base !== revision) return;
@@ -139,7 +152,6 @@
       fullReadAt = Date.now();
     }
     if (payload.revision) revision = String(payload.revision);
-    observedEntries = localSnapshot();
   }
 
   async function flushPending(keepalive = false) {
@@ -182,6 +194,7 @@
       ...((inFlightPayload && inFlightPayload.remove) || []),
       ...pendingRemove,
     ]);
+    for (const key of pendingRemove) delete set[key];
     for (const key of Object.keys(set)) remove.delete(key);
     if (!Object.keys(set).length && !remove.size) return true;
     const body = JSON.stringify({
@@ -221,17 +234,24 @@
   }
 
   function reconcileDirectChanges() {
-    if (!initialized || suppressSync || syncInFlight) return;
-    const current = localSnapshot();
-    for (const [key, value] of Object.entries(current)) {
-      if (!Object.prototype.hasOwnProperty.call(observedEntries, key) || observedEntries[key] !== value) {
+    if (!initialized || suppressSync || !piSharedStorageEnabled) return;
+    const storage = window.localStorage;
+    const count = storage.length;
+    for (let index = 0; index < count; index++) {
+      const key = nativeStorage.key.call(storage, index);
+      if (key === null) continue;
+      const value = nativeStorage.getItem.call(storage, key);
+      if (value !== null && observedEntries.get(key) !== value) {
+        observedEntries.set(key, value);
         queueSet(key, value);
       }
     }
-    for (const key of Object.keys(observedEntries)) {
-      if (!Object.prototype.hasOwnProperty.call(current, key)) queueRemove(key);
+    if (observedEntries.size <= count) return;
+    for (const key of observedEntries.keys()) {
+      if (nativeStorage.getItem.call(storage, key) !== null) continue;
+      observedEntries.delete(key);
+      queueRemove(key);
     }
-    observedEntries = current;
   }
 
   function seedFromServer() {
@@ -240,12 +260,12 @@
     const local = localSnapshot();
     const missing = {};
     const entries = seed.entries && typeof seed.entries === "object" ? seed.entries : {};
-    for (const [key, value] of Object.entries(local)) {
+    observedEntries = local;
+    for (const [key, value] of local) {
       if (!Object.prototype.hasOwnProperty.call(entries, key)) missing[key] = value;
     }
     applyRemoteEntries(entries);
     initialized = true;
-    observedEntries = localSnapshot();
     for (const [key, value] of Object.entries(missing)) queueSet(key, value);
     return missing;
   }
@@ -259,12 +279,12 @@
         const local = localSnapshot();
         const entries = payload.entries && typeof payload.entries === "object" ? payload.entries : {};
         const missing = {};
-        for (const [key, value] of Object.entries(local)) {
+        observedEntries = local;
+        for (const [key, value] of local) {
           if (!Object.prototype.hasOwnProperty.call(entries, key)) missing[key] = value;
         }
         adoptPayload(payload);
         initialized = true;
-        observedEntries = localSnapshot();
         for (const [key, value] of Object.entries(missing)) queueSet(key, value);
       } catch (error) {
         console.debug("Server storage bridge unavailable", error);
@@ -292,19 +312,19 @@
     const stringKey = String(key);
     const stringValue = String(value);
     nativeStorage.setItem.call(this, stringKey, stringValue);
-    if (isLocalStorage(this)) observedEntries[stringKey] = stringValue;
+    if (isLocalStorage(this)) observedEntries.set(stringKey, stringValue);
     if (isLocalStorage(this) && !suppressSync) queueSet(stringKey, stringValue);
   };
 
   Storage.prototype.removeItem = function (key) {
     const stringKey = String(key);
     if (isLocalStorage(this) && PROTECTED_SYNC_KEY.test(stringKey) &&
-        Object.prototype.hasOwnProperty.call(observedEntries, stringKey)) {
-      nativeStorage.setItem.call(this, stringKey, observedEntries[stringKey]);
+        observedEntries.has(stringKey)) {
+      nativeStorage.setItem.call(this, stringKey, observedEntries.get(stringKey));
       return;
     }
     nativeStorage.removeItem.call(this, stringKey);
-    if (isLocalStorage(this)) delete observedEntries[stringKey];
+    if (isLocalStorage(this)) observedEntries.delete(stringKey);
     if (isLocalStorage(this) && !suppressSync) queueRemove(stringKey);
   };
 
@@ -320,7 +340,7 @@
       for (const [key, value] of Object.entries(preserved)) {
         if (value !== null) nativeStorage.setItem.call(this, key, value);
       }
-      observedEntries = { ...preserved };
+      observedEntries = new Map(Object.entries(preserved));
     }
     if (isLocalStorage(this) && !suppressSync) keys.forEach(queueRemove);
   };
@@ -332,10 +352,11 @@
   window.addEventListener("storage", (event) => {
     if (event.storageArea !== window.localStorage || suppressSync) return;
     if (event.key === null) observedEntries = localSnapshot();
-    else if (event.newValue === null) delete observedEntries[event.key];
-    else observedEntries[event.key] = event.newValue;
+    else if (event.newValue === null) observedEntries.delete(event.key);
+    else observedEntries.set(event.key, event.newValue);
   });
   window.addEventListener("pagehide", () => {
+    reconcileDirectChanges();
     const committed = sendPendingBeacon();
     if (committed) clearBrowserMirror();
     void flushPending(true);

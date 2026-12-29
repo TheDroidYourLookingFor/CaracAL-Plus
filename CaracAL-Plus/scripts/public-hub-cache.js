@@ -16,11 +16,14 @@ module.exports = function publicCache(maxBytes = 64 * 1024 * 1024) {
     const hit = entries.get(key);
     if (hit && hit.until > Date.now()) return hit.value;
     if (hit) remove(key);
-    if (pending.has(key)) return pending.get(key);
+    if (pending.has(key)) {
+      const result = await pending.get(key);
+      return result.cacheable === false ? load() : result;
+    }
     const task = Promise.resolve().then(load).then(value => {
-      if (value.status === 200 && value.body.length <= maxBytes) {
+      if (value.cacheable !== false && value.status === 200 && value.body.length <= maxBytes) {
         bytes += value.body.length;
-        entries.set(key, { value, until: Date.now() + ttl });
+        entries.set(key, { value, until: Date.now() + Math.min(ttl, value.ttl ?? ttl) });
         while (bytes > maxBytes || entries.size > 512) remove(entries.keys().next().value);
       }
       return value;

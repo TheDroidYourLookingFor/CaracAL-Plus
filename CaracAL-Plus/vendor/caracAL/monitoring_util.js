@@ -59,16 +59,24 @@ function register_stat_beat(g_con) {
     result.cc = character.cc;
     result.runtime_ms = Math.max(0, Date.now() - runtime_started_at);
     const inventory = Array.isArray(character.items) ? character.items : [];
-    const inventory_items = inventory.filter(Boolean).map((item) => ({
-      name: item.name || "unknown",
-      q: Number(item.q) || 1,
-      level: Number(item.level) || 0,
-      skin: item.skin || item.name || "",
-    }));
-    const quantityWithPrefix = (prefix) => inventory.reduce((total, item) => {
-      if (!item || typeof item.name !== "string" || !item.name.startsWith(prefix)) return total;
-      return total + (Number(item.q) || 1);
-    }, 0);
+    result.hp_potions = 0;
+    result.mp_potions = 0;
+    result.inventory_slots = new Array(inventory.length);
+    for (let slot = 0; slot < inventory.length; slot++) {
+      const item = inventory[slot];
+      if (!item) {
+        result.inventory_slots[slot] = null;
+        continue;
+      }
+      const q = Number(item.q) || 1;
+      if (typeof item.name === "string") {
+        if (item.name.startsWith("hpot")) result.hp_potions += q;
+        else if (item.name.startsWith("mpot")) result.mp_potions += q;
+      }
+      result.inventory_slots[slot] = {
+        name: item.name || "unknown", q, level: Number(item.level) || 0, skin: item.skin || item.name || "",
+      };
+    }
     const equipped = character.slots && typeof character.slots === "object"
       ? Object.keys(character.slots).filter((slot) => !slot.startsWith("trade") && character.slots[slot]).length
       : 0;
@@ -81,15 +89,6 @@ function register_stat_beat(g_con) {
       else if (entity.type === "character" || entity.ctype) counts.players += 1;
       return counts;
     }, { monsters: 0, players: 0 });
-    result.hp_potions = quantityWithPrefix("hpot");
-    result.mp_potions = quantityWithPrefix("mpot");
-    result.inventory_items = inventory_items;
-    result.inventory_slots = inventory.map((item) => item ? {
-      name: item.name || "unknown",
-      q: Number(item.q) || 1,
-      level: Number(item.level) || 0,
-      skin: item.skin || item.name || "",
-    } : null);
     result.gear_count = equipped;
     result.effects = effects;
     result.nearby_monsters = nearby.monsters;
@@ -123,12 +122,37 @@ function register_stat_beat(g_con) {
   }, STAT_BEAT_INTERVAL);
 }
 
+/** Compare the four item fields sent by the heartbeat, including the position of each empty slot. */
+function sameInventory(previous, slots) {
+  if (!previous || previous.length !== slots.length) return false;
+  for (let i = 0; i < slots.length; i++) {
+    const a = previous[i], b = slots[i];
+    if (a === b) continue;
+    if (!a || !b || a.name !== b.name || a.q !== b.q || a.level !== b.level || a.skin !== b.skin) return false;
+  }
+  return true;
+}
+
 /** g_child is a child process with a stat beat */
 function create_monitor_ui(bwi, char_name, child_block, enable_map) {
   let xp_histo = [];
   let xp_ph = 0;
   let gold_histo = [];
   let last_beat = null;
+  let inventory = null, inventoryText = "Empty", inventoryJson = "[]";
+  /** Format the last beat lazily, including older senders with only the dense list. */
+  function updateInventory() {
+    const slots = Array.isArray(last_beat.inventory_slots) ? last_beat.inventory_slots : null;
+    const items = slots || (Array.isArray(last_beat.inventory_items) ? last_beat.inventory_items : []);
+    if (slots && sameInventory(inventory, slots)) {
+      inventory = slots;
+      return;
+    }
+    inventory = slots;
+    inventoryJson = slots ? JSON.stringify(slots) : "[]";
+    inventoryText = items.filter(Boolean).map((item) =>
+      `${item.name}${item.level ? ` +${item.level}` : ""} ×${item.q}`).join(" · ") || "Empty";
+  }
   child_block.instance.on("message", (m) => {
     if (m.type == "stat_beat") {
       gold_histo.push(m.gold);
@@ -398,15 +422,13 @@ function create_monitor_ui(bwi, char_name, child_block, enable_map) {
       name: "inventory_items",
       type: "text",
       label: "Inventory items",
-      getter: () => (Array.isArray(last_beat.inventory_items) && last_beat.inventory_items.length
-        ? last_beat.inventory_items.map((item) => `${item.name}${item.level ? ` +${item.level}` : ""} ×${item.q}`).join(" · ")
-        : "Empty"),
+      getter: () => inventoryText,
     },
     {
       name: "inventory_slots",
       type: "text",
       label: "Inventory slots",
-      getter: () => JSON.stringify(Array.isArray(last_beat.inventory_slots) ? last_beat.inventory_slots : []),
+      getter: () => inventoryJson,
     },
     {
       name: "dps_estimate",
@@ -441,6 +463,7 @@ function create_monitor_ui(bwi, char_name, child_block, enable_map) {
         current_status: "Loading...",
       };
     }
+    if (inventory !== last_beat.inventory_slots || !inventory) updateInventory();
     const result = {};
     schema.forEach((x) => (result[x.name] = x.getter()));
     return result;

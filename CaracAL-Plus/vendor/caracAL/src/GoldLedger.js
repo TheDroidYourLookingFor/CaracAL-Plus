@@ -252,7 +252,7 @@ function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
       else own.net += row.income ? row.gold : -row.gold;
     }
     return { recordedFrom: rows[0]?.at || null, revision, precision: SLICE, estimated: found.some((row) => row.estimated), incomplete: !!unread, count: found.length, jobs: Object.values(JOBS), ...sum, flow: flow(found, since),
-      exchangesFrom: prizes[0]?.at || null, exchanges: exchanges(since), bosses: bosses.filter((row) => row.at >= since).slice(-100).reverse().map(({ players, ...row }) => ({ ...row, shares: bossShares(players) })), rows: (after === undefined ? found : rows.filter((row) => row.last >= since && row.last >= after)).sort((a, b) => b.last - a.last).slice(0, after === undefined ? limit : LIMIT) };
+      exchangesFrom: prizes[0]?.at || null, exchanges: exchanges(since), bosses: bosses.filter((row) => row.at >= since).slice(-100).reverse().map(({ players, ...row }) => ({ ...row, shares: bossShares(players) })), rows: Number.isNaN(after) ? [] : (after === undefined ? found : rows.filter((row) => row.last >= since && row.last >= after)).sort((a, b) => b.last - a.last).slice(0, after === undefined ? limit : LIMIT) };
   }
 
   return { add, boss, exchanged, outdated, read, refine, save };

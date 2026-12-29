@@ -1,5 +1,6 @@
 "use strict";
 
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { MARKET_TRENDS_KEY } = require("./MarketTrendStorage");
@@ -12,6 +13,7 @@ const HISTORY_LIMIT = 500;
 const LISTING_HISTORY_LIMIT = 50;
 const LISTING_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const LISTING_LIMIT = 4000;
+const MAX_TREND_DELTAS = 32;
 
 const number = (value) => (value === null || value === undefined || value === "" ? NaN : Number(value));
 
@@ -53,7 +55,7 @@ function normalize_stands(chars, own_names = []) {
 }
 
 /** Every quote counts with the time it was seen. A report of another player that was counted already, or that is older than what is known, changes nothing, and it never stands in for a listing the game itself shows. */
-function record_trends(trends, stands, now) {
+function record_trends(trends, stands, now, delta = null) {
   const best = new Map();
   for (const stand of stands) {
     const { region, id } = stand.server, seen = stand.seenAt || now, source = stand.seenAt ? "reported" : "realm";
@@ -74,9 +76,15 @@ function record_trends(trends, stands, now) {
       const old = trends.listings[listing_key];
       if (old && old.lastSeenAt >= seen) continue;
       const history = (old && old.priceHistory) || [];
-      trends.listings[listing_key] = { ...base, seller: stand.name, ownerId: stand.name, slot: listing.slot, rid: listing.rid || "",
+      const priceChanged = !old || old.lastPrice !== listing.price;
+      const nextListing = { ...base, seller: stand.name, ownerId: stand.name, slot: listing.slot, rid: listing.rid || "",
         firstSeenAt: (old && old.firstSeenAt) || seen, lastSeenAt: seen, lastPrice: listing.price, seenCount: ((old && old.seenCount) || 0) + 1,
-        priceHistory: old && old.lastPrice === listing.price ? history : [...history, { at: seen, price: listing.price }].slice(-LISTING_HISTORY_LIMIT) };
+        priceHistory: priceChanged ? [...history, { at: seen, price: listing.price }].slice(-LISTING_HISTORY_LIMIT) : history };
+      trends.listings[listing_key] = nextListing;
+      if (delta && priceChanged) {
+        delta.listings[listing_key] = nextListing;
+        delta.changed = true;
+      }
     }
   }
   for (const [key, { price, low, high, seen, ...base }] of best) {
@@ -84,16 +92,35 @@ function record_trends(trends, stands, now) {
     if (old.lastSeenAt >= seen) continue;
     let history = Array.isArray(old.history) ? old.history : [];
     const last = history[history.length - 1];
-    if (!last || last.price !== price || seen - last.at >= STEADY_SAMPLE_MS) history = [...history, { at: seen, price }].slice(-HISTORY_LIMIT);
-    trends.items[key] = { ...base, lastPrice: price,
-      lowestPrice: Number.isFinite(old.lowestPrice) ? Math.min(old.lowestPrice, low) : low,
-      highestPrice: Number.isFinite(old.highestPrice) ? Math.max(old.highestPrice, high) : high,
+    const sampled = !last || last.price !== price || seen - last.at >= STEADY_SAMPLE_MS;
+    if (sampled) history = [...history, { at: seen, price }].slice(-HISTORY_LIMIT);
+    const nextLow = Number.isFinite(old.lowestPrice) ? Math.min(old.lowestPrice, low) : low;
+    const nextHigh = Number.isFinite(old.highestPrice) ? Math.max(old.highestPrice, high) : high;
+    const itemChanged = !old.firstSeenAt || sampled || nextLow !== old.lowestPrice || nextHigh !== old.highestPrice || old.lastPrice !== price;
+    const nextItem = { ...base, lastPrice: price,
+      lowestPrice: nextLow,
+      highestPrice: nextHigh,
       firstSeenAt: old.firstSeenAt || seen, lastSeenAt: seen, lastSampleAt: history[history.length - 1].at,
       samples: (old.samples || 0) + 1, history };
+    trends.items[key] = nextItem;
+    if (delta && itemChanged) {
+      delta.items[key] = nextItem;
+      delta.changed = true;
+    }
   }
+  const beforeKeys = delta ? Object.keys(trends.listings) : null;
   const recent = Object.entries(trends.listings).filter(([, listing]) => now - listing.lastSeenAt < LISTING_KEEP_MS);
   if (recent.length > LISTING_LIMIT) recent.sort((left, right) => right[1].lastSeenAt - left[1].lastSeenAt).length = LISTING_LIMIT;
   trends.listings = Object.fromEntries(recent);
+  if (delta && beforeKeys) {
+    for (const key of beforeKeys) {
+      if (!(key in trends.listings)) {
+        delete delta.listings[key];
+        delta.removedListings.push(key);
+        delta.changed = true;
+      }
+    }
+  }
   trends.updatedAt = now;
   return trends;
 }
@@ -202,6 +229,11 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
   let running = null;
   let saved_at = Date.now();
   let dirty = false;
+  const boot = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+  let standsRevision = "";
+  let trendsSeq = 0;
+  let trendsRevision = boot + "-0";
+  const trendDeltas = [];
 
   function save() {
     if (!dirty || unread) return;
@@ -220,9 +252,22 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
       const [chars, reported] = await Promise.all([fetch_chars(), fetch_reported ? fetch_reported().catch((error) => { log.warn("ALData is not available: " + error.message); return []; }) : []]);
       const now = Date.now();
       const stands = normalize_stands(add_reported(chars, reported, now), own_names);
-      record_trends(known_trends(), stands, now);
+      const nextStandsRev = crypto.createHash("sha1").update(JSON.stringify(stands)).digest("base64url");
+      const delta = { items: {}, listings: {}, removedListings: [], changed: false };
+      const hadTrends = Boolean(state);
+      record_trends(known_trends(), stands, now, delta);
+      if (!hadTrends || delta.changed) {
+        const base = trendsRevision;
+        trendsSeq += 1;
+        trendsRevision = boot + "-" + trendsSeq;
+        if (hadTrends) {
+          trendDeltas.push({ base, revision: trendsRevision, items: delta.items, listings: delta.listings, removedListings: delta.removedListings });
+          if (trendDeltas.length > MAX_TREND_DELTAS) trendDeltas.shift();
+        }
+      }
+      standsRevision = nextStandsRev;
       dirty = true;
-      state = { live: true, source: "realm", updatedAt: now, visibleStandCount: stands.length, playerStands: stands };
+      state = { live: true, source: "realm", updatedAt: now, observedAt: now, standsRevision, trendsRevision, visibleStandCount: stands.length, playerStands: stands };
       if (now - saved_at >= SAVE_MS) save();
       return state;
     } catch (error) {
@@ -235,6 +280,25 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
   timer.unref();
   const on_exit = () => { try { save(); } catch (_) {} };
   process.on("exit", on_exit);
+  /** Merges sequential cached trend deltas from a client's revision to current, or null if outside the window. */
+  function trendsDeltaSince(rev) {
+    const start = trendDeltas.findIndex((entry) => entry.base === rev);
+    if (start < 0) return null;
+    const items = {}, listings = {}, removed = new Set();
+    for (let i = start; i < trendDeltas.length; i += 1) {
+      const step = trendDeltas[i];
+      Object.assign(items, step.items);
+      for (const [k, v] of Object.entries(step.listings)) {
+        removed.delete(k);
+        listings[k] = v;
+      }
+      for (const k of step.removedListings) {
+        delete listings[k];
+        removed.add(k);
+      }
+    }
+    return { base: rev, revision: trendsRevision, items, listings, removedListings: Array.from(removed) };
+  }
   return {
     refresh, save,
     async check_cart(jobs, waiting) {
@@ -242,11 +306,18 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
       if (!current) throw new Error("Market refresh failed. Try again shortly.");
       return cart_issues(jobs, current.playerStands, waiting);
     },
-    /** `since` lets an open panel poll without downloading an unchanged market. */
-    response(since, with_trends) {
+    /** `since` and `rev` let an open panel poll without downloading unchanged stands or full price histories. */
+    response(since, with_trends, rev) {
       if (!state) return null;
-      if (Number(since) === state.updatedAt) return { live: true, source: "realm", updatedAt: state.updatedAt, unchanged: true };
-      return with_trends ? { ...state, playerStands: [], trends } : state;
+      const meta = { live: true, source: "realm", updatedAt: state.updatedAt, observedAt: state.observedAt, standsRevision, trendsRevision, visibleStandCount: state.visibleStandCount };
+      if (with_trends) {
+        if ((rev && rev === trendsRevision) || (!rev && Number(since) === state.updatedAt)) return { ...meta, unchanged: true };
+        const patch = rev ? trendsDeltaSince(rev) : null;
+        if (patch) return { ...meta, playerStands: [], trendsDelta: patch };
+        return { ...state, playerStands: [], trends };
+      }
+      if ((rev && rev === standsRevision) || (!rev && Number(since) === state.updatedAt)) return { ...meta, unchanged: true };
+      return state;
     },
     stop() { clearInterval(timer); process.removeListener("exit", on_exit); on_exit(); },
   };

@@ -915,11 +915,23 @@
     if (!open.includes("script-storage")) query.set("metrics", open.some((id) => METRICS_DASHBOARDS.has(id)) ? "1" : "0");
     if (query.has("metrics")) query.set("logs", String((open.some(id => ["merchant-log", "logs"].includes(id)) ? 1 : 0) |
       (open.includes("merchant-ponty") ? 2 : 0) | (open.includes("trio-log") ? 4 : 0)));
-    if (had) query.set("since", had.revision);
+    const baseQuery = String(query);
+    const scope = baseQuery + ":" + (typeof signedOut === "function" && signedOut());
+    if (had?.scope === scope) {
+      query.set("since", had.revision);
+      query.set("revision", had.revision);
+    }
     const response = await fetch(STORAGE_ENDPOINT + "?" + query, { cache: "no-store", signal: globalThis.AbortSignal?.timeout?.(12000) });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.ok) throw new Error(payload.error || "Shared script storage is unavailable");
-    if (sequence < acceptedSequence) return { ...snapshotSeen, entries: { ...snapshotSeen.entries } };
+    if (scope !== baseQuery + ":" + (typeof signedOut === "function" && signedOut())) throw new Error("Permissions changed");
+    if (sequence < acceptedSequence) return snapshotSeen.page;
+    if (payload.changed === false) {
+      if (!had || had.scope !== scope || payload.revision !== had.revision) throw new Error("Missing storage base");
+      acceptedSequence = sequence;
+      return had.page;
+    }
+    if (!payload.entries) throw new Error("Missing storage entries");
     if (payload.base) {
       if (payload.base !== had?.revision) throw new Error("Storage revision changed");
       for (const [key, patch] of Object.entries(payload.patches || {})) {
@@ -935,7 +947,7 @@
       (payload.removed || []).forEach((key) => { delete payload.entries[key]; });
     }
     acceptedSequence = sequence;
-    snapshotSeen = { revision: payload.revision, entries: { ...payload.entries } };
+    snapshotSeen = { revision: payload.revision, entries: { ...payload.entries }, scope, page: payload };
     onStorageSnapshot?.(payload, sequence);
     return payload;
   }
@@ -991,50 +1003,95 @@
   let merchantMarketLimit = 60;
   let merchantMarketStandsAt = 0;
   let merchantMarketTrendsAt = 0;
-  /** The server's account-wide feed covers every realm. Keeps live stands and trend history updated independently so neither view wipes the other. */
+  let merchantMarketStandsRev = "";
+  let merchantMarketTrendsRev = "";
+  const marketInFlight = { stands: null, trends: null };
+  /** Applies an incremental market trends delta cleanly in place and invalidates the derived history index. */
+  function applyMarketTrendsDelta(delta) {
+    if (!isObject(merchantMarketTrends)) merchantMarketTrends = emptyMerchantMarketTrends();
+    if (!isObject(merchantMarketTrends.items)) merchantMarketTrends.items = {};
+    if (!isObject(merchantMarketTrends.listings)) merchantMarketTrends.listings = {};
+    Object.assign(merchantMarketTrends.items, delta.items || {});
+    Object.assign(merchantMarketTrends.listings, delta.listings || {});
+    for (const key of Array.isArray(delta.removedListings) ? delta.removedListings : []) {
+      delete merchantMarketTrends.listings[key];
+    }
+    delete merchantMarketTrends._index;
+  }
+  /** The server's account-wide feed covers every realm. Keeps live stands and trend history updated independently and coalesces concurrent requests across windows. */
   async function readRealmMarket(force = false, forDashboard = activeDashboard) {
     const needTrends = forDashboard === "merchant-market-trends" || !merchantMarketTrends?.listings;
-    const needStands = forDashboard === "merchant-market" || !Array.isArray(merchantMarketState?.playerStands) || !merchantMarketState.playerStands.length;
+    const needStands = forDashboard === "merchant-market" || forDashboard === "merchant-stand" || !Array.isArray(merchantMarketState?.playerStands) || !merchantMarketState.playerStands.length;
     const fetchOne = async (wantTrends) => {
-      const known = force ? 0 : (wantTrends ? merchantMarketTrendsAt : merchantMarketStandsAt);
-      const response = await fetch(MERCHANT_MARKET_ENDPOINT + "?since=" + known + (wantTrends ? "&trends=1" : ""), { cache: "no-store" });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || payload.source !== "realm") return false;
-      const stamp = Number(payload.updatedAt) || 0;
-      if (wantTrends) {
-        if (!payload.unchanged) {
-          if (payload.trends) merchantMarketTrends = payload.trends;
-          merchantMarketTrendsAt = stamp;
-        }
-        const prevStands = Array.isArray(merchantMarketState?.playerStands) ? merchantMarketState.playerStands : [];
-        merchantMarketState = {
-          ...(isObject(merchantMarketState) ? merchantMarketState : {}),
-          live: payload.live ?? merchantMarketState?.live ?? true,
-          source: "realm",
-          updatedAt: merchantMarketStandsAt || stamp || merchantMarketState?.updatedAt || 0,
-          playerStands: prevStands,
-          visibleStandCount: prevStands.length,
-        };
-      } else {
-        if (!payload.unchanged) {
-          const stands = Array.isArray(payload.playerStands) ? payload.playerStands : [];
-          merchantMarketStandsAt = stamp;
+      const slot = wantTrends ? "trends" : "stands";
+      if (!force && marketInFlight[slot]) return marketInFlight[slot];
+      const run = (async () => {
+        const known = force ? 0 : (wantTrends ? merchantMarketTrendsAt : merchantMarketStandsAt);
+        const rev = force ? "" : (wantTrends ? merchantMarketTrendsRev : merchantMarketStandsRev);
+        const params = new URLSearchParams({ since: String(known) });
+        if (wantTrends) params.set("trends", "1");
+        if (rev) params.set("rev", rev);
+        const response = await fetch(MERCHANT_MARKET_ENDPOINT + "?" + params, { cache: "no-store" });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.source !== "realm") return false;
+        const stamp = Number(payload.observedAt || payload.updatedAt) || 0;
+        if (wantTrends) {
+          if (payload.trendsDelta && payload.trendsDelta.base === merchantMarketTrendsRev) {
+            applyMarketTrendsDelta(payload.trendsDelta);
+            merchantMarketTrendsRev = String(payload.trendsDelta.revision || payload.trendsRevision || merchantMarketTrendsRev);
+            merchantMarketTrendsAt = stamp;
+          } else if (!payload.unchanged && payload.trends) {
+            merchantMarketTrends = payload.trends;
+            merchantMarketTrendsRev = String(payload.trendsRevision || "");
+            merchantMarketTrendsAt = stamp;
+          } else if (payload.unchanged) {
+            if (payload.trendsRevision) merchantMarketTrendsRev = String(payload.trendsRevision);
+            if (stamp) merchantMarketTrendsAt = stamp;
+            if (isObject(merchantMarketTrends)) delete merchantMarketTrends._index;
+          }
+          const prevStands = Array.isArray(merchantMarketState?.playerStands) ? merchantMarketState.playerStands : [];
           merchantMarketState = {
             ...(isObject(merchantMarketState) ? merchantMarketState : {}),
-            ...payload,
+            live: payload.live ?? merchantMarketState?.live ?? true,
             source: "realm",
-            updatedAt: stamp,
-            playerStands: stands,
-            visibleStandCount: Number(payload.visibleStandCount ?? stands.length),
+            observedAt: stamp || merchantMarketState?.observedAt || 0,
+            updatedAt: stamp || merchantMarketStandsAt || merchantMarketState?.updatedAt || 0,
+            playerStands: prevStands,
+            visibleStandCount: Number(payload.visibleStandCount ?? prevStands.length),
           };
+        } else {
+          if (payload.unchanged) {
+            if (payload.standsRevision) merchantMarketStandsRev = String(payload.standsRevision);
+            if (stamp) merchantMarketStandsAt = stamp;
+            if (isObject(merchantMarketState)) {
+              merchantMarketState.observedAt = stamp || merchantMarketState.observedAt;
+              merchantMarketState.updatedAt = stamp || merchantMarketState.updatedAt;
+            }
+          } else {
+            const stands = Array.isArray(payload.playerStands) ? payload.playerStands : [];
+            merchantMarketStandsAt = stamp;
+            merchantMarketStandsRev = String(payload.standsRevision || "");
+            merchantMarketState = {
+              ...(isObject(merchantMarketState) ? merchantMarketState : {}),
+              ...payload,
+              source: "realm",
+              observedAt: stamp,
+              updatedAt: stamp,
+              playerStands: stands,
+              visibleStandCount: Number(payload.visibleStandCount ?? stands.length),
+            };
+          }
         }
-      }
-      return true;
+        return true;
+      })().finally(() => { if (marketInFlight[slot] === run) marketInFlight[slot] = null; });
+      marketInFlight[slot] = run;
+      return run;
     };
-    let ok = false;
-    if (needStands) ok = await fetchOne(false) || ok;
-    if (needTrends) ok = await fetchOne(true) || ok;
-    if (!ok) return false;
+    const tasks = [];
+    if (needStands) tasks.push(fetchOne(false));
+    if (needTrends) tasks.push(fetchOne(true));
+    const results = await Promise.all(tasks);
+    if (!results.some(Boolean)) return false;
     const seen = entry("CaracAL.Market.v1") || entry(MERCHANT_NAME + ".CaracAL.Market.v1");
     const near = Date.now() - (marketTrendTimestamp(seen?.value?.updatedAt) || 0) < 30000 && Array.isArray(seen.value.listings) ? seen.value.listings : [];
     merchantMarketState.nearby = new Map(near.map((listing) => [listing.seller, listing.ownerId || listing.seller]));
@@ -1388,9 +1445,12 @@
   }
   async function readTrioGameData() {
     if (trioGameDataPromise) return trioGameDataPromise;
-    trioGameDataPromise = fetch(GAME_DATA_ENDPOINT, { cache: "no-store" }).then(async (response) => {
+    const load = window.PiGameCatalog || (() => fetch(GAME_DATA_ENDPOINT, { cache: "no-cache" }).then(async (response) => {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok) throw new Error(payload.error || "Cached game data is unavailable");
+      return payload;
+    }));
+    trioGameDataPromise = load().then((payload) => {
       trioGameData = payload;
       return payload;
     }).finally(() => { trioGameDataPromise = null; });
@@ -1410,12 +1470,66 @@
     mailState = payload;
     return mailState;
   }
-  async function readActivity() {
-    const response = await fetch(ACTIVITY_ENDPOINT, { cache: "no-store" });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || !payload.ok) throw new Error(payload.error || "The server-side activity log is unavailable");
-    activityState = payload;
+  let activityReadPromise = null;
+  let activityFeedRevision = "";
+  let activityFeedLoadedTo = 0;
+  /** Checks whether the Merchant's primary shared activity record is usable so the fallback feed can be skipped. */
+  function hasMerchantStoredActivity() {
+    const item = entry(MERCHANT_ACTIVITY_KEY) || entrySuffix(".MerchantActivityLog.entries");
+    return Boolean(Array.isArray(item?.value?.entries) && item.value.entries.length);
+  }
+  /** Merges incremental activity payloads into a bounded per-character store, preserving equal timestamps and resetting on server restarts. */
+  function mergeActivityPayload(payload) {
+    const prevBoot = activityFeedRevision ? activityFeedRevision.split("-")[0] : "";
+    const nextRev = String(payload.revision || "");
+    const nextBoot = nextRev ? nextRev.split("-")[0] : "";
+    const reset = Boolean(payload.reset || (prevBoot && nextBoot && prevBoot !== nextBoot));
+    activityFeedRevision = nextRev;
+    const baseChars = reset ? {} : (isObject(activityState?.characters) ? activityState.characters : {});
+    const nextChars = {};
+    let latest = reset ? 0 : activityFeedLoadedTo;
+    const names = new Set([...Object.keys(baseChars), ...Object.keys(payload.characters || {})]);
+    for (const name of names) {
+      const incoming = Array.isArray(payload.characters?.[name]) ? payload.characters[name] : [];
+      const existing = Array.isArray(baseChars[name]) ? baseChars[name] : [];
+      const seen = new Set();
+      const merged = [];
+      for (const record of [...incoming, ...existing]) {
+        if (!record || !record.message || !record.time) continue;
+        const at = Date.parse(record.time);
+        if (!Number.isFinite(at)) continue;
+        if (at > latest && at <= Date.now() + 60000) latest = at;
+        const key = `${record.time}\u0000${record.message}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(record);
+      }
+      merged.sort((left, right) => Date.parse(right.time) - Date.parse(left.time));
+      if (merged.length > 250) merged.length = 250;
+      if (merged.length) nextChars[name] = merged;
+    }
+    activityFeedLoadedTo = latest;
+    activityState = { ok: true, revision: nextRev, updatedAt: Number(payload.updatedAt) || Date.now(), characters: nextChars };
     return activityState;
+  }
+  async function readActivity() {
+    if (window.PiActivityFeed?.load && window.PiActivityFeed?.snapshot) {
+      await window.PiActivityFeed.load();
+      activityState = window.PiActivityFeed.snapshot();
+      return activityState;
+    }
+    if (activityReadPromise) return activityReadPromise;
+    const query = activityFeedRevision && activityFeedLoadedTo
+      ? `?since=${encodeURIComponent(new Date(Math.max(0, activityFeedLoadedTo - 60000)).toISOString())}&revision=${encodeURIComponent(activityFeedRevision)}`
+      : (activityFeedRevision ? `?revision=${encodeURIComponent(activityFeedRevision)}` : "");
+    activityReadPromise = (async () => {
+      const response = await fetch(ACTIVITY_ENDPOINT + query, { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.error || "The server-side activity log is unavailable");
+      if (payload.unchanged) return activityState;
+      return mergeActivityPayload(payload);
+    })().finally(() => { activityReadPromise = null; });
+    return activityReadPromise;
   }
   function make(tag, props = {}, ...children) {
     const node = document.createElement(tag);
@@ -2580,6 +2694,20 @@
     } catch {} finally { polling = false; }
   }
     function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (unsavedIn(dashboardId)) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
+  /** External non-storage dependency signature for a script window so unchanged refreshes skip full DOM rebuilds. */
+  function panelExternalKey(dashboardId) {
+    if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) {
+      const m = merchantLiveState || {};
+      return JSON.stringify([m.updatedAt || 0, m.phase || "", m.action || "", m.currentStep || "", m.hp || 0, m.mp || 0, m.gold || 0, m.serverRegion || "", m.serverId || "", m.servers?.length || 0]);
+    }
+    if (dashboardId === "merchant-stand") return JSON.stringify([merchantStandState?.updatedAt || 0, merchantStandState?.stand || "", merchantStandState?.ownItems?.length || 0, merchantMarketStandsRev || merchantMarketStandsAt]);
+    if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) return marketViewKey();
+    if (dashboardId === "skills") return String(merchantSkillsState?.skills?.length || 0) + ":" + String(Boolean(merchantSkillsState?.live));
+    if (dashboardId === "mail") return JSON.stringify([mailState?.count || 0, mailState?.messages?.length || 0, mailState?.messages?.[0]?.id || "", mailState?.error || ""]);
+    if (dashboardId === "trio-bosses") return JSON.stringify([bossRadar.at || 0, bossRadar.error || "", bossRadar.bosses?.length || 0, merchantLiveState?.servers?.length || 0]);
+    if (dashboardId === "alts") return JSON.stringify([altsState.name, altsState.error, altsState.data?.order?.phase || "", altsState.data?.characters?.length || 0, altsState.profiles?.[altsState.name]?.savedAt || 0]);
+    return "";
+  }
   function startRefresh(panel) {
     stopRefresh(panel);
     const dashboardId = panel?.dataset?.piDashboardId || activeDashboard;
@@ -2595,12 +2723,18 @@
         if (dashboardId === "trio-bosses" && Date.now() - bossRadar.players > 60000) { bossRadar.players = Date.now(); await readMerchantLiveState().catch(() => {}); } if (dashboardId === "merchant-stand") { await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) await readMerchantMarketState(false, dashboardId);
         if (dashboardId === "skills") await readMerchantSkillsState().catch(() => {});
         if (dashboardId === "mail") await readMail();
-        if (["logs", "merchant-log"].includes(dashboardId)) await readActivity();
+        if (dashboardId === "logs" || (dashboardId === "merchant-log" && !hasMerchantStoredActivity())) await readActivity();
+        if (!panel.isConnected || document.hidden) return;
+        if (["logs", "merchant-log"].includes(dashboardId) && panel._activityUpdate && panel._renderedView === dashboardId) {
+          panel._activityUpdate();
+          return;
+        }
         if (["bank", "logistics"].includes(dashboardId) && bankUnchanged(panel)) return;
         if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return;
         if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return;
         if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return;
         if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return;
+        if (panel._lastSnapshot === activeSnapshot && panel._lastExternalKey === panelExternalKey(dashboardId)) return;
         if (panel.isConnected && !unsavedIn(dashboardId) && !dashboardEditorActive(panel)) {
           activeDashboard = dashboardId;
           renderActive(panel);
@@ -2686,9 +2820,8 @@
     const fallback = Object.values(activityState?.characters || {}).flatMap((records) => Array.isArray(records) ? records : []);
     return { entries: fallback, source: ACTIVITY_ENDPOINT, label: "Server-persisted activity history" };
   }
-  function renderMerchantActivity(content) {
-    const data = merchantActivityRecords();
-    const allEntries = data.entries.slice();
+  function renderMerchantActivity(content, panel) {
+    const dashboardId = panel?.dataset?.piDashboardId || activeDashboard;
     const body = make("div", { class: "merchant-log-body" });
     const toolbar = make("div", { class: "merchant-log-toolbar" });
     const filter = make("select", {});
@@ -2697,58 +2830,127 @@
     const search = make("input", { type: "search", placeholder: "Search activity…", value: merchantActivitySearch });
     const count = make("span", { class: "merchant-log-count" });
     const characterFilter = make("div", { class: "merchant-log-characters", role: "group", "aria-label": "Filter activity by character" });
-    const knownCharacters = activeDashboard === "logs"
-      ? Object.entries(activityState?.characters || {}).filter(([name, records]) => name && Array.isArray(records)).map(([name]) => name)
-      : [];
-    const characterNames = Array.from(new Set([...knownCharacters, ...allEntries.map((record) => String(record?.character || "").trim())].filter(Boolean)))
-      .sort((left, right) => left.localeCompare(right, undefined, { sensitivity: "base" }));
-    if (merchantActivityCharacter !== "all" && !characterNames.includes(merchantActivityCharacter)) merchantActivityCharacter = "all";
-    const characterButtons = [["all", "All"], ...characterNames.map((name) => [name, name])].map(([key, label]) => {
-      const button = make("button", { type: "button", class: "merchant-log-character", text: label });
-      button.setAttribute("aria-pressed", String(merchantActivityCharacter === key));
-      button.addEventListener("click", () => { merchantActivityCharacter = key; paint(); });
-      characterFilter.append(button);
-      return { key, button };
-    });
     const list = make("div", { class: "merchant-log-list" });
+    const note = sourceNote("", "");
+    let lastSig = "";
+    let lastCharactersKey = "";
+    let characterButtons = [];
+    const rowCache = new Map();
+    const recordStamp = (record) => {
+      const value = timestamp(record?.at || record?.time || record?.updatedAt);
+      return Number.isFinite(value) ? value : 0;
+    };
+    const buildRow = (record) => {
+      const category = merchantLogCategory(record);
+      const badge = make("span", { class: "merchant-log-category", text: category.label });
+      badge.style.color = category.color;
+      badge.style.borderColor = category.color;
+      return make("div", { class: "merchant-log-row" },
+        make("span", { class: "merchant-log-time", text: merchantLogTime(record?.at || record?.time || record?.updatedAt) }),
+        badge,
+        make("span", { class: "merchant-log-message", text: safeText((record?.character ? record.character + ": " : "") + (record?.message || record?.text || JSON.stringify(record))) }));
+    };
     const paint = () => {
+      activeDashboard = dashboardId;
+      const data = merchantActivityRecords();
+      const allEntries = data.entries.slice();
       merchantActivityFilter = filter.value;
       merchantActivitySearch = search.value;
+      const knownCharacters = dashboardId === "logs"
+        ? Object.entries(activityState?.characters || {}).filter(([name, records]) => name && Array.isArray(records)).map(([name]) => name)
+        : [];
+      const characterNames = Array.from(new Set([...knownCharacters, ...allEntries.map((record) => String(record?.character || "").trim())].filter(Boolean)))
+        .sort((left, right) => left.localeCompare(right, undefined, { sensitivity: "base" }));
+      if (merchantActivityCharacter !== "all" && !characterNames.includes(merchantActivityCharacter)) merchantActivityCharacter = "all";
+      const charsKey = characterNames.join("\u0000");
+      if (charsKey !== lastCharactersKey) {
+        lastCharactersKey = charsKey;
+        characterFilter.replaceChildren();
+        characterButtons = [["all", "All"], ...characterNames.map((name) => [name, name])].map(([key, label]) => {
+          const button = make("button", { type: "button", class: "merchant-log-character", text: label });
+          button.addEventListener("click", () => { merchantActivityCharacter = key; paint(); });
+          characterFilter.append(button);
+          return { key, button };
+        });
+      }
       characterButtons.forEach(({ key, button }) => {
         const selected = merchantActivityCharacter === key;
         button.classList.toggle("active", selected);
         button.setAttribute("aria-pressed", String(selected));
       });
+      const dataSig = [
+        data.source,
+        data.source === ACTIVITY_ENDPOINT ? (activityState?.revision || activityState?.version || activityState?.updatedAt || allEntries.length) : allEntries.length,
+        allEntries[0]?.at || allEntries[0]?.time || "",
+        allEntries[0]?.message || allEntries[0]?.text || "",
+        allEntries[allEntries.length - 1]?.at || allEntries[allEntries.length - 1]?.time || "",
+        allEntries[allEntries.length - 1]?.message || allEntries[allEntries.length - 1]?.text || "",
+        merchantActivityCharacter,
+        merchantActivityFilter,
+        merchantActivitySearch,
+      ].join("\u0001");
+      if (dataSig === lastSig) return;
+      lastSig = dataSig;
+      note.textContent = "Source: " + data.source + " · " + data.label;
       const needle = merchantActivitySearch.trim().toLowerCase();
-      const visible = allEntries.filter((record) => {
+      const indexed = allEntries.map((record, index) => ({ record, index, stamp: recordStamp(record) }));
+      const visible = indexed.filter(({ record }) => {
         const category = merchantLogCategory(record);
         if (merchantActivityCharacter !== "all" && record?.character !== merchantActivityCharacter) return false;
         if (merchantActivityFilter !== "all" && category.key !== merchantActivityFilter) return false;
         if (!needle) return true;
-         return [record?.character, record?.message, record?.text, record?.category, record?.type, record?.level, category.label].filter(Boolean).join(" ").toLowerCase().includes(needle);
-      }).slice().reverse();
+        return [record?.character, record?.message, record?.text, record?.category, record?.type, record?.level, category.label].filter(Boolean).join(" ").toLowerCase().includes(needle);
+      });
+      const storedOrder = data.source !== ACTIVITY_ENDPOINT;
+      visible.sort((left, right) => right.stamp - left.stamp || (storedOrder ? right.index - left.index : left.index - right.index));
       count.textContent = visible.length + " of " + allEntries.length + " entries";
-      list.replaceChildren();
       if (!visible.length) {
-        list.append(make("div", { class: "merchant-log-empty", text: allEntries.length ? "No activity matches the current filter." : "No merchant activity has been published yet." }));
+        rowCache.clear();
+        list.replaceChildren(make("div", { class: "merchant-log-empty", text: allEntries.length ? "No activity matches the current filter." : "No merchant activity has been published yet." }));
         return;
       }
-      visible.forEach((record) => {
-        const category = merchantLogCategory(record);
-        const badge = make("span", { class: "merchant-log-category", text: category.label });
-        badge.style.color = category.color;
-        badge.style.borderColor = category.color;
-         list.append(make("div", { class: "merchant-log-row" }, make("span", { class: "merchant-log-time", text: merchantLogTime(record?.at || record?.time || record?.updatedAt) }), badge, make("span", { class: "merchant-log-message", text: safeText((record?.character ? record.character + ": " : "") + (record?.message || record?.text || JSON.stringify(record))) })));
+      const keyCounts = new Map();
+      const desiredKeys = [];
+      const desiredNodes = [];
+      visible.forEach(({ record }) => {
+        const baseKey = `${record?.character || ""}\u0000${record?.at || record?.time || record?.updatedAt || ""}\u0000${record?.category || record?.type || ""}\u0000${record?.message || record?.text || ""}`;
+        const n = (keyCounts.get(baseKey) || 0) + 1;
+        keyCounts.set(baseKey, n);
+        const rowKey = baseKey + "\u0000" + n;
+        desiredKeys.push(rowKey);
+        let node = rowCache.get(rowKey);
+        if (!node) {
+          node = buildRow(record);
+          rowCache.set(rowKey, node);
+        }
+        desiredNodes.push(node);
       });
+      const activeSet = new Set(desiredKeys);
+      for (const key of Array.from(rowCache.keys())) {
+        if (!activeSet.has(key)) rowCache.delete(key);
+      }
+      if (list.firstElementChild?.classList.contains("merchant-log-empty")) list.replaceChildren();
+      let cursor = list.firstChild;
+      for (let i = 0; i < desiredNodes.length; i += 1) {
+        const node = desiredNodes[i];
+        if (cursor === node) cursor = cursor.nextSibling;
+        else list.insertBefore(node, cursor);
+      }
+      while (cursor) {
+        const next = cursor.nextSibling;
+        list.removeChild(cursor);
+        cursor = next;
+      }
     };
     filter.addEventListener("change", paint);
     search.addEventListener("input", paint);
     toolbar.append(filter, search, count);
-    body.append(toolbar, characterFilter, list, sourceNote(data.source, data.label));
+    body.append(toolbar, characterFilter, list, note);
     content.append(body);
+    if (panel) panel._activityUpdate = paint;
     paint();
   }
-  function renderMerchantLog(content) { renderMerchantActivity(content); }
+  function renderMerchantLog(content, panel) { renderMerchantActivity(content, panel); }
   /** The choice of server with its SWITCH button. It moves the whole team. */
   function merchantServerRow(panel, state, servers) {
     const row = make("div", { class: "m-server-row" }); const select = make("select", {}); servers.forEach((server) => { const value = safeText(server.region) + "|" + safeText(server.id); const label = safeText(server.region) + " " + safeText(server.id) + (server.players == null ? "" : " · " + server.players + " players"); select.append(make("option", { value, text: label })); });
@@ -3153,14 +3355,25 @@
   function marketHistoryIndex() {
     const trends = isObject(merchantMarketTrends) ? merchantMarketTrends : {};
     if (trends._index) return trends._index;
+    const observedAt = marketTrendTimestamp(merchantMarketState?.observedAt || merchantMarketState?.updatedAt) || 0;
+    const activeListings = new Set();
+    if (observedAt && Array.isArray(merchantMarketState?.playerStands)) {
+      merchantMarketState.playerStands.forEach((stand) => {
+        const region = stand.server?.region || "", id = stand.server?.id || "";
+        (Array.isArray(stand.listings) ? stand.listings : []).forEach((item) => {
+          activeListings.add(JSON.stringify([region, id, stand.name, item.rid || "", item.slot, item.name, item.level || 0, item.side, "gold"]));
+        });
+      });
+    }
     const index = new Map();
-    Object.values(trends.listings || {}).forEach((listing) => {
+    Object.entries(trends.listings || {}).forEach(([listingKey, listing]) => {
       if (!listing?.name || (listing.currency && listing.currency !== "gold")) return;
       const key = marketKey(listing);
       if (!index.has(key)) index.set(key, { SELL: [], BUY: [] });
       const points = (Array.isArray(listing.priceHistory) ? listing.priceHistory : []).map((point) => ({ at: marketTrendTimestamp(point.at), price: Number(point.price) }))
         .filter((point) => point.at && Number.isFinite(point.price)).sort((a, b) => a.at - b.at);
-      const last = marketTrendTimestamp(listing.lastSeenAt) || points[points.length - 1]?.at;
+      const storedLast = marketTrendTimestamp(listing.lastSeenAt) || points[points.length - 1]?.at;
+      const last = activeListings.has(listingKey) ? Math.max(storedLast || 0, observedAt) : storedLast;
       points.forEach((point, i) => index.get(key)[listing.side === "BUY" ? "BUY" : "SELL"].push({ from: point.at, to: Math.max(point.at, points[i + 1]?.at ?? last) + 150000, price: point.price }));
     });
     Object.defineProperty(trends, "_index", { value: index, configurable: true });
@@ -3419,11 +3632,15 @@
   /** The check endpoint has just refreshed this snapshot. Avoid another download if it is already open. */
   async function marketReplacementQuotes(lines, available) {
     const cached = merchantMarketState;
-    const since = cached?.source === "realm" && cached.playerStands?.length ? merchantMarketStandsAt : 0;
-    const response = await fetch(MERCHANT_MARKET_ENDPOINT + "?since=" + since, { cache: "no-store" });
+    const hasCached = Boolean(cached?.source === "realm" && cached.playerStands?.length);
+    const since = hasCached ? merchantMarketStandsAt : 0;
+    const rev = hasCached ? merchantMarketStandsRev : "";
+    const params = new URLSearchParams({ since: String(since) });
+    if (rev) params.set("rev", rev);
+    const response = await fetch(MERCHANT_MARKET_ENDPOINT + "?" + params, { cache: "no-store" });
     const data = await response.json();
     if (!response.ok || data.source !== "realm" || !data.updatedAt) throw new Error("Could not check other sellers.");
-    const state = data.unchanged && data.updatedAt === since ? cached : data;
+    const state = data.unchanged && ((rev && data.standsRevision === rev) || data.updatedAt === since) ? cached : data;
     if (!Array.isArray(state?.playerStands)) throw new Error("Could not check other sellers.");
     return marketAlternatives(lines, available, marketGroups(state), standOrders().open, data.updatedAt);
   }
@@ -4188,7 +4405,7 @@
     panel._marketView = marketViewKey();
   }
   function marketViewKey() {
-    return merchantMarketState?.source === "realm" ? [merchantMarketStandsAt, merchantMarketTrendsAt, merchantMarketState.playerStands?.length || 0, ...Array.from(merchantMarketState.nearby?.keys?.() || [])].join("|") : "";
+    return merchantMarketState?.source === "realm" ? [merchantMarketStandsRev || merchantMarketStandsAt, merchantMarketTrendsRev || merchantMarketTrendsAt, merchantMarketState.playerStands?.length || 0, ...Array.from(merchantMarketState.nearby?.keys?.() || [])].join("|") : "";
   }
   function renderMerchantMarket(content, panel, options = {}) {
     if (merchantMarketState?.source === "realm") return renderRealmMarket(content, panel, options);
@@ -6396,7 +6613,7 @@
   function labReadGold(panel) {
     if (Date.now() - merchantLabGold.at < 60000) return;
     merchantLabGold.at = Date.now();
-    fetch("/pi-monitor/stats?ledger=" + new Date().setHours(0, 0, 0, 0), { cache: "no-store", credentials: "same-origin" }).then((response) => response.json()).then((payload) => {
+    fetch("/pi-monitor/stats?ledger=" + new Date().setHours(0, 0, 0, 0) + "&after=none", { cache: "no-store", credentials: "same-origin" }).then((response) => response.json()).then((payload) => {
       if (!payload.ok) return;
       merchantLabGold.spent = LAB_GOLD.reduce((sum, name) => sum + number(payload.spending?.[name]), 0);
       if (panel.isConnected && !settingsDirty) renderActive(panel);
@@ -9523,7 +9740,8 @@
   /** Team kills per hour. Every member counts the same kill, so the sum is divided by the team. */
   async function dropMeasure(panel) {
     try {
-      const stats = await fetch("/pi-monitor/stats?summary=1").then((response) => response.json());
+      const stats = window.PiStatsBreakdowns ? { breakdowns: await window.PiStatsBreakdowns() } :
+        await fetch("/pi-monitor/stats?summary=1").then((response) => response.json());
       const [monster, kills] = Object.entries(stats.breakdowns?.["1h"]?.kills || {}).sort((a, b) => b[1] - a[1])[0] || [];
       dropState.measured = monster ? { monster, kills: Math.round(kills / Math.max(1, activeTrioTeam().length)) } : {};
     } catch (_) { dropState.measured = {}; }
@@ -10513,7 +10731,7 @@
     body.append(sourceNote(bankPublisher?.key || bankSaved?.key || "CaracAL.Bank.v2", bankPublisher ? (bankPublisher.key.endsWith(".v2") ? "CaracAL.Bank.v2 publisher" : "CaracAL.Bank.v1 publisher") : "Saved MerchantBankUI bank snapshot"));
     content.append(body);
   }
-  function renderLogs(content) { renderMerchantActivity(content); }
+  function renderLogs(content, panel) { renderMerchantActivity(content, panel); }
   function renderStorageEditor(content, panel) { const entries = visibleEntries(activeSnapshot); const body = make("div", { class: "pi-body" }); body.append(make("div", { class: "pi-headline", text: "Script Storage" }), make("div", { class: "pi-sub", text: "Advanced editor for project script records. Authentication and session records are intentionally hidden." })); const select = make("select", {}); entries.forEach((item) => select.append(make("option", { value: item.key, text: item.key }))); storageEditorKey = entries.some((item) => item.key === storageEditorKey) ? storageEditorKey : (entries[0]?.key || ""); select.value = storageEditorKey; const area = make("textarea", { style: { minHeight: "420px" } }); const load = () => { storageEditorKey = select.value; const item = entries.find((candidate) => candidate.key === storageEditorKey); area.value = item ? JSON.stringify(item.value, null, 2) : ""; }; select.addEventListener("change", load); body.append(make("label", { class: "pi-field full" }, make("span", { text: "Storage record" }), select), area); const save = themedButton("SAVE JSON", async () => { try { const value = JSON.parse(area.value); statusNode(panel, "Saving " + storageEditorKey + "..."); await writeEntries({ [storageEditorKey]: value }); settingsDirty = false; statusNode(panel, "Saved to shared CaracAL storage."); } catch (error) { statusNode(panel, error.message || "Invalid JSON.", true); } }, "primary"); const clear = themedButton("STOP ALL CLIENTS + CLEAR STORAGE", () => { void clearAllStorage(panel, clear); }, "danger"); clear.title = "Stop every configured CaracAL+ client, then clear all shared localStorage records"; body.append(footer(panel, save, clear, sourceNote(storageEditorKey))); content.append(body); load(); }
    /** Everything in a window that is scrolled down: its place among the children, how far, and in a long list the line on top. */
    function scrollPlaces(root) {
@@ -11116,7 +11334,7 @@
     if (Date.now() - report.at < 60000) return;
     report.at = Date.now();
     const since = report.since = Math.round(reportSince());
-    const read = (query) => fetch("/pi-monitor/stats?" + query + "=" + since, { cache: "no-store", credentials: "same-origin" }).then((response) => response.json());
+    const read = (query) => fetch("/pi-monitor/stats?" + query + "=" + since + (query === "ledger" ? "&after=none" : ""), { cache: "no-store", credentials: "same-origin" }).then((response) => response.json());
     Promise.all([read("since"), read("ledger")]).then(([data, gold]) => {
       if (since !== report.since || !data.ok || !gold.ok) return;
       Object.assign(report, { data, gold });
@@ -11253,7 +11471,7 @@
      else if (dashboardId === "merchant-orders") renderMerchantOrders(content, panel);
      else if (dashboardId === "merchant-market") renderMerchantMarket(content, panel);
      else if (dashboardId === "merchant-market-trends") renderMerchantMarketTrendsWindow(content, panel);
-     else if (dashboardId === "merchant-log") renderMerchantLog(content);
+     else if (dashboardId === "merchant-log") renderMerchantLog(content, panel);
      else if (dashboardId === "merchant-server") renderMerchantServer(content, panel);
      else if (dashboardId === "merchant-config" || dashboardId === "merchant-settings") renderMerchantConfig(content, panel);
      else if (dashboardId === "merchant-route") renderMerchantRoute(content, panel);
@@ -11291,15 +11509,17 @@
      else if (dashboardId === "bestiary") renderBestiary(content, panel);
      else if (dashboardId === "skills") renderSkills(content, panel);
      else if (dashboardId === "bank") renderBank(content, panel);
-     else if (dashboardId === "logs") renderLogs(content);
+     else if (dashboardId === "logs") renderLogs(content, panel);
      else if (dashboardId === "script-storage") renderStorageEditor(content, panel);
      lockWindow(content);
      panel._renderedView = view();
+     panel._lastSnapshot = activeSnapshot;
+     panel._lastExternalKey = panelExternalKey(dashboardId);
      restoreScroll(content, scrolled);
      const notice = panel.__piDashboardNotice || null;
      statusNode(panel, notice?.message || "", notice?.error || false, false);
    }
-   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = (TRIO_PANELS[dashboardId] || ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId)) && !trioGameData.monsters.length; const needsItemData = (TRIO_PANELS[dashboardId] || ["merchant-anniversary", "trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-stand", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts", "logistics"].includes(dashboardId)) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
+   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = (TRIO_PANELS[dashboardId] || ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId)) && !trioGameData.monsters.length; const needsItemData = (TRIO_PANELS[dashboardId] || ["merchant-anniversary", "trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-stand", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts", "logistics"].includes(dashboardId)) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (dashboardId === "logs" || (dashboardId === "merchant-log" && !hasMerchantStoredActivity())) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
   function open(dashboardId, extra) {
     if (!dashboardTitle(dashboardId)) return;
     const panel = openDashboard(dashboardId, extra);

@@ -10,7 +10,7 @@ const { URL } = require("node:url");
 const pi_auth = require("./pi-auth");
 const site_config = require("./site-config");
 const { installBattleText } = require("./hub-battle-text");
-const { useViewerFiles, buildViewerFile } = require("./hub-viewer-files");
+const { VIEWER_KEY, useViewerFiles, buildViewerFile } = require("./hub-viewer-files");
 const { installCowModels } = require("./hub-cow-models");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -443,8 +443,18 @@ function installHubGround() {
     if (typeof window.retile_the_map !== "function" || typeof window.detach_map_tiles !== "function" || !window.renderer) return;
     clearInterval(timer);
     if (window.renderer.type !== PIXI.RENDERER_TYPE.WEBGL || window.mdraw_mode !== "redraw") return;
-    window.piGround = { release, update };
-    window.document?.addEventListener("visibilitychange", () => { if (window.document.hidden) trimFrames(shown); });
+    let trimTimer;
+    function trim() {
+      clearTimeout(trimTimer);
+      trimFrames(shown);
+    }
+    function activity(active) {
+      clearTimeout(trimTimer);
+      if (!active) trimTimer = setTimeout(() => { if (window.__piViewPaused) trim(); }, 1500);
+    }
+    window.piGround = { release, update, trim, activity };
+    if (window.__piViewPaused) activity(false);
+    window.document?.addEventListener("visibilitychange", () => { if (window.document.hidden) trim(); });
     if (window.piViewerFiles?.["/js/game.js"]) return;
     const detach = window.detach_map_tiles, retile = window.retile_the_map;
     window.detach_map_tiles = function () {
@@ -668,6 +678,7 @@ function installHubActiveGate() {
     if (next === active) return;
     active = next;
     window.__piViewPaused = !active;
+    window.piGround?.activity?.(active);
     window.__piPlateActivity?.(active);
     window.__piBattleActivity?.();
     patch();
@@ -1454,6 +1465,59 @@ function injectPiLayoutStyle(html) {
   return PI_LAYOUT_STYLE + html;
 }
 
+function transformHubAsset(body, remotePath, contentType, status) {
+  body = addPiAssetCacheBust(body, remotePath, contentType);
+  body = rewriteProxiedAssetPaths(body, contentType);
+  body = patchHubPortraitRenderers(body, remotePath, contentType);
+  return status === 200 ? buildViewerFile(body, remotePath) : body;
+}
+
+function staticAssetType(type) {
+  return /^(?:image\/|font\/|audio\/|(?:application|text)\/(?:javascript|x-javascript|css|font-woff)(?:;|$))/i.test(type);
+}
+
+function assetTag(body) {
+  return 'W/"' + crypto.createHash("sha256").update(body).digest("base64url") + '"';
+}
+
+function assetUnchanged(req, res, tag) {
+  if (!tag || !["GET", "HEAD"].includes(req.method)) return false;
+  res.setHeader("etag", tag);
+  res.setHeader("vary", "Accept-Encoding");
+  const matches = String(req.headers["if-none-match"] || "").split(",").some(value =>
+    value.trim() === "*" || value.trim().replace(/^W\//, "") === tag.slice(2));
+  if (matches) {
+    res.statusCode = 304;
+    res.end();
+  }
+  return matches;
+}
+
+async function readHubAsset(remotePath) {
+  const url = new URL(remotePath, REMOTE_ORIGIN);
+  const page = url.pathname === "/hub";
+  if (url.searchParams.has("pi_viewer")) url.searchParams.delete("pi_viewer");
+  const source = page ? "/hub" : url.pathname + url.search;
+  const load = async () => {
+    const response = await fetchRemote(source, {
+      method: "GET",
+      headers: page ? upstreamHeaders({ headers: {} }, true) : {},
+      redirect: "manual",
+    });
+    const type = response.headers.get("content-type") || "application/octet-stream";
+    const headers = new Headers({ "content-type": type });
+    const policy = response.headers.get("cache-control") || "";
+    const age = Number(response.headers.get("age")) || 0;
+    const maxAge = policy.match(/(?:^|,)\s*max-age\s*=\s*"?(\d+)/i);
+    const ttl = maxAge ? Math.max(0, Number(maxAge[1]) - age) * 1000 : 300000;
+    const cacheable = !page && response.status === 200 && staticAssetType(type) &&
+      !response.headers.has("set-cookie") && !/private|no-store|no-cache/i.test(policy);
+    const body = transformHubAsset(Buffer.from(await response.arrayBuffer()), remotePath, type, response.status);
+    return { status: response.status, headers, body, cacheable, ttl, tag: cacheable ? assetTag(body) : null };
+  };
+  return page ? load() : readPublicHub(JSON.stringify([VERSION, HUB_PARTY_PORTRAIT_CACHE_KEY, VIEWER_KEY, remotePath]), 300000, load);
+}
+
 async function proxyRemote(
   req,
   res,
@@ -1469,21 +1533,8 @@ async function proxyRemote(
   let upstream;
   let responseBody;
   if (isPublicHubMinimapRequest(req) && ["GET", "HEAD"].includes(req.method)) {
-    const page = new URL(remotePath, REMOTE_ORIGIN).pathname === "/hub";
-    const source = page ? "/hub" : remotePath.replace(/&pi_viewer=\w+/, "");
-    const session = getConfiguredSession();
-    const result = await readPublicHub((session?.userId || "") + ":" + source, page ? 15000 : 300000, async () => {
-      const response = await fetchRemote(source, {
-        method: "GET",
-        headers: page ? upstreamHeaders({ headers: {} }, true) : {},
-        redirect: "manual",
-      });
-      const headers = new Headers();
-      headers.set("content-type", response.headers.get("content-type") || "application/octet-stream");
-      return { status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) };
-    });
-    upstream = result;
-    responseBody = result.body;
+    upstream = await readHubAsset(remotePath);
+    responseBody = upstream.body;
   } else {
     upstream = await fetchRemote(remotePath, {
       method: req.method,
@@ -1491,13 +1542,9 @@ async function proxyRemote(
       body,
       redirect: "manual",
     });
-    responseBody = Buffer.from(await upstream.arrayBuffer());
+    responseBody = transformHubAsset(Buffer.from(await upstream.arrayBuffer()), remotePath, upstream.headers.get("content-type") || "", upstream.status);
   }
   const contentType = upstream.headers.get("content-type") || "";
-  responseBody = addPiAssetCacheBust(responseBody, remotePath, contentType);
-  responseBody = rewriteProxiedAssetPaths(responseBody, contentType);
-  responseBody = patchHubPortraitRenderers(responseBody, remotePath, contentType);
-  if (upstream.status === 200) responseBody = buildViewerFile(responseBody, remotePath);
   if (rewriteHubHtml && contentType.includes("text/html")) {
     let html = responseBody.toString("utf8");
     html = html.replace(
@@ -1547,6 +1594,11 @@ async function proxyRemote(
   }
   copyResponseHeaders(upstream, res);
   setProxyAssetCachePolicy(res, contentType);
+  if (upstream.cacheable === false) res.setHeader("cache-control", "no-store");
+  const policy = upstream.headers.get("cache-control") || "";
+  const proxyTag = upstream.tag !== undefined ? upstream.tag : (upstream.status === 200 && staticAssetType(contentType) &&
+    !upstream.headers.has("set-cookie") && !/private|no-store/i.test(policy) ? assetTag(responseBody) : null);
+  if (assetUnchanged(req, res, proxyTag)) return;
   res.statusCode = upstream.status;
   res.setHeader("content-length", responseBody.length);
   res.end(req.method === "HEAD" ? undefined : responseBody);
@@ -1691,8 +1743,11 @@ async function serveClientFile(req, res, requestPath) {
       html = injectPiClientScripts(html, await getPiStorageSeed());
       body = Buffer.from(injectPiLayoutStyle(html), "utf8");
     }
+    const type = MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream";
+    res.setHeader("cache-control", "no-cache");
+    if (staticAssetType(type) && assetUnchanged(req, res, assetTag(body))) return;
     res.writeHead(200, {
-      "content-type": MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream",
+      "content-type": type,
       "content-length": body.length,
       "cache-control": "no-cache",
       ...(hasVersionedClientAssetUrl(req, filePath)

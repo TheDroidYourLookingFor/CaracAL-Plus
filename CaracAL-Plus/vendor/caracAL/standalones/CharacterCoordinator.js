@@ -275,10 +275,10 @@ function normalize_monitor_stats_sample(sample) {
   return { version: sample.version === 2 ? 2 : 1, at: at.toISOString(), sessionKey, characters, accountGold, bankGold };
 }
 
+const { restoreSamples, insertSample } = require("../src/StatsCollector");
+
 function normalize_monitor_stats_store(value) {
-  const samples = Array.isArray(value?.samples) ? value.samples.map(normalize_monitor_stats_sample).filter(Boolean) : [];
-  const deduped = new Map();
-  samples.forEach((sample) => deduped.set(`${sample.sessionKey}\u0000${sample.at}`, sample));
+  const samples = restoreSamples(value?.samples, normalize_monitor_stats_sample);
   return {
     version: 1,
     updatedAt: Number(value?.updatedAt) || 0,
@@ -288,7 +288,7 @@ function normalize_monitor_stats_store(value) {
       accountGold: point.accountGold == null ? null : Number(point.accountGold),
     })).filter(point => Number.isFinite(point.at) && Number.isFinite(point.bankGold) && point.bankGold >= 0)
       .sort((a, b) => a.at - b.at).slice(-43800),
-    samples: thinSamples(Array.from(deduped.values()).sort((left, right) => Date.parse(left.at) - Date.parse(right.at)), PI_MONITOR_STATS_LIMIT),
+    samples: thinSamples(samples, PI_MONITOR_STATS_LIMIT),
   };
 }
 
@@ -330,14 +330,11 @@ function flush_monitor_stats_store_sync() {
 }
 process.on("exit", flush_monitor_stats_store_sync);
 
-async function append_monitor_stats_sample(sample) {
-  const safeSample = normalize_monitor_stats_sample(sample);
-  if (!safeSample) throw new Error("Invalid monitor statistics sample");
+/** Only the internal collector calls this, after validating and normalizing the sample. */
+async function append_monitor_stats_sample(safeSample) {
   const job = async () => {
     const store = await read_monitor_stats_store();
-    const key = `${safeSample.sessionKey}\u0000${safeSample.at}`;
-    const samples = store.samples.filter((item) => `${item.sessionKey}\u0000${item.at}` !== key);
-    samples.push(safeSample);
+    const samples = insertSample(store.samples, safeSample);
     if (safeSample.bankGold !== null) {
       const at = Date.parse(safeSample.at);
       const hour = Math.floor(at / 3600000);
@@ -346,7 +343,7 @@ async function append_monitor_stats_sample(sample) {
       store.goldHistory.sort((a, b) => a.at - b.at);
       store.goldHistory = store.goldHistory.slice(-43800);
     }
-    store.samples = thinSamples(samples.sort((left, right) => Date.parse(left.at) - Date.parse(right.at)), PI_MONITOR_STATS_LIMIT);
+    store.samples = thinSamples(samples, PI_MONITOR_STATS_LIMIT);
     appendEarnings(store, safeSample);
     if (store.earnings) store.earnings = thinEarnings(store.earnings);
     store.updatedAt = Date.now();
@@ -1602,6 +1599,41 @@ function create_storage_reader(publicEntries) {
       mode = storageMode;
       account = owner;
     }
+    if (query.focus !== undefined) {
+      const name = String(query.focus);
+      if (!name || name.length > 128 || /[.\x00-\x1f]/.test(name)) return { ok: false, error: "Invalid character" };
+      const gear = query.ack !== undefined;
+      const projected = local_storage_snapshot(store, storageMode, raw => {
+        const entries = authenticated ? raw : publicEntries(raw);
+        const result = {};
+        if (gear) {
+          const key = name + ".CaracAL.gearAck";
+          try {
+            const { id, ok, reason } = JSON.parse(entries[key] || "null") || {};
+            if (authenticated && id && id === query.ack) result[key] = JSON.stringify({ id, ok, reason });
+          } catch {}
+          return result;
+        }
+        for (const key of [name + ".CaracAL.Metrics.v2", name + ".Trio.metricsData", "CaracAL.TrioMetrics.v2"]) {
+          if (!entries[key]) continue;
+          try {
+            const record = JSON.parse(entries[key]);
+            const joined = key === "CaracAL.TrioMetrics.v2";
+            const data = joined ? record?.members?.[name]?.metrics : record;
+            if (!data) continue;
+            const metrics = {};
+            for (const field of ["startedAt", "sessionStartedAt", "updatedAt", "kills", "lootGold", "goldEarned", "xpEarned", "xpGained", "damage", "largestGoldDrop", "itemTotals", "itemCounts", "killsByMonster", "mobKills", "totals", "goldPerHour", "xpPerHour", "dps", "killsPerHour"]) {
+              if (data[field] !== undefined) metrics[field] = data[field];
+            }
+            result[key] = JSON.stringify(joined ? { members: { [name]: { metrics } } } : metrics);
+          } catch {}
+        }
+        return result;
+      });
+      const revision = JSON.stringify([account || "", authenticated, name, gear ? String(query.ack) : "", projected.revision]);
+      return query.revision === revision ? { ok: true, revision, changed: false } :
+        { ok: true, revision, changed: true, entries: projected.entries };
+    }
     const view = query.lite === "1" ? "lite" : query.metrics === undefined ? "full" : query.metrics === "1" ? "metrics" : "windows";
     const liveFields = view === "lite" && query.fields === "1";
     const compact = liveFields || ((view === "windows" || view === "metrics") && /^[0-7]$/.test(query.logs));
@@ -2162,9 +2194,11 @@ function install_monitor_wrapper(
       const store = await read_monitor_activity_store();
       const revision = monitor_activity_revision();
       if (req.query.revision === revision) return res.json({ ok: true, unchanged: true, native: true, revision });
-      const since = Date.parse(String(req.query.since || ""));
-      if (!Number.isFinite(since)) return res.json({ ok: true, ...store, native: true, revision });
-      const newer = (events) => (Array.isArray(events) ? events.filter((event) => Date.parse(event?.time) > since) : events);
+      const clientBoot = req.query.revision ? String(req.query.revision).split("-")[0] : "";
+      const reset = Boolean(clientBoot && clientBoot !== String(monitor_activity_boot));
+      const since = reset ? Number.NaN : Date.parse(String(req.query.since || ""));
+      if (!Number.isFinite(since)) return res.json({ ok: true, ...store, native: true, revision, ...(reset ? { reset: true } : {}) });
+      const newer = (events) => (Array.isArray(events) ? events.filter((event) => Date.parse(event?.time) >= since) : events);
       return res.json({ ok: true, ...store, native: true, revision, characters: Object.fromEntries(Object.entries(store.characters || {}).map(([name, events]) => [name, newer(events)])) });
     } catch (error) {
       return res.status(503).json({
@@ -2191,7 +2225,8 @@ function install_monitor_wrapper(
       if (req.query.summary === "1") {
         const now = Date.now();
         const monthStart = Number(req.query.monthStart);
-        const key = JSON.stringify([store.updatedAt, Math.floor(now / 300000), monthStart]);
+        const key = JSON.stringify([2, store.updatedAt, Math.floor(now / 60000), monthStart, Boolean(typeof pi_auth !== "undefined" && pi_auth?.authenticated?.(req))]);
+        if (req.query.revision === key) return res.json({ ok: true, revision: key, unchanged: true });
         const existing = monitorStatsResponseCache.get(key);
         if (existing) {
           const cached = await existing;
@@ -2242,7 +2277,7 @@ function install_monitor_wrapper(
             });
           }
           const payload = { ok: true, version: store.version, updatedAt: store.updatedAt,
-            ...projection, charSeries, collector: pi_monitor_stats_collector?.state || null };
+            ...projection, charSeries, revision: key, collector: pi_monitor_stats_collector?.state || null };
 
           if (typeof res.type === "function" && typeof res.send === "function") {
             Object.defineProperty(payload, "_json", { value: JSON.stringify(payload), enumerable: false });
@@ -2431,7 +2466,7 @@ function install_monitor_wrapper(
     }
   });
   wrapper.get("/pi-merchant/:character/market", async (req, res) => {
-    const market = pi_market_feed && pi_market_feed.response(req.query.since, req.query.trends === "1");
+    const market = pi_market_feed && pi_market_feed.response(req.query.since, req.query.trends === "1", req.query.rev);
     if (market) return res.json({ ok: true, ...market });
     const controls = get_monitor_controls && get_monitor_controls();
     if (!controls || typeof controls.runner_action !== "function") {
@@ -2568,7 +2603,18 @@ function install_monitor_wrapper(
   });
   wrapper.get("/pi-game-data/trio", async (req, res) => {
     try {
-      return res.json(await read_trio_game_data());
+      const catalog = await read_trio_game_data();
+      const tag = 'W/"catalog-2-' + catalog.version + '"';
+      res.set("ETag", tag);
+      res.set("Cache-Control", "private, no-cache");
+      if (req.fresh) return res.status(304).end();
+      if (typeof res.type === "function" && typeof res.send === "function") {
+        if (!Object.prototype.hasOwnProperty.call(catalog, "_json")) {
+          Object.defineProperty(catalog, "_json", { value: JSON.stringify(catalog), enumerable: false });
+        }
+        return res.type("application/json").send(catalog._json);
+      }
+      return res.json(catalog);
     } catch (error) {
       return res.status(503).json({
         ok: false,

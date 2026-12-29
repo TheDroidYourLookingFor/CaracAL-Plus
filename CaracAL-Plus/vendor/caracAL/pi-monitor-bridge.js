@@ -470,21 +470,51 @@
     operationsFullSeen = { revision: payload.revision, entries: { ...payload.entries } };
     return payload;
   }
-  function operationsEnsureLiveCharMetrics() {
+  let operationsMetricsScope = "", operationsMetricsRevision = "", operationsMetricsSeq = 0, operationsMetricsController = null;
+  async function operationsFocusedStorage(name, ack, signal) {
+    const query = new URLSearchParams({ focus: name });
+    if (ack) query.set("ack", ack);
+    else if (operationsMetricsRevision) query.set("revision", operationsMetricsRevision);
+    const { response, payload } = await operationsFetchJsonDeadline(OPERATIONS_STORAGE_ENDPOINT + "?" + query, { cache: "no-store", ...(signal ? { signal } : {}) });
+    if (!response.ok || !payload.ok) throw new Error("Character storage is unavailable");
+    return payload;
+  }
+  function operationsEnsureLiveCharMetrics(name) {
+    const scope = JSON.stringify([name, operationsViewOnly]);
+    if (operationsMetricsScope !== scope) {
+      operationsMetricsScope = scope;
+      operationsMetricsRevision = "";
+      operationsLiveCharMetrics = null;
+      operationsLiveCharMetricsAt = 0;
+      operationsLiveCharMetricsInFlight = false;
+      operationsMetricsSeq += 1;
+      if (operationsMetricsController) {
+        try { operationsMetricsController.abort(); } catch (_) {}
+        operationsMetricsController = null;
+      }
+    }
     if (operationsLiveCharMetricsInFlight) return;
     if (Date.now() - operationsLiveCharMetricsAt < 5000) return;
     operationsLiveCharMetricsInFlight = true;
     operationsLiveCharMetricsAt = Date.now();
-    operationsReadFullStorage()
+    const seq = ++operationsMetricsSeq;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    operationsMetricsController = controller;
+    operationsFocusedStorage(name, undefined, controller?.signal)
       .then((payload) => {
-        if (payload && payload.ok && payload.entries && typeof payload.entries === "object") {
-          operationsLiveCharMetrics = payload.entries;
-          operationsRequestLiveRender();
+        if (seq !== operationsMetricsSeq || operationsMetricsScope !== scope || scope !== JSON.stringify([name, operationsViewOnly])) return;
+        if (payload && payload.ok) {
+          if (payload.revision) operationsMetricsRevision = payload.revision;
+          if (payload.changed !== false && payload.entries && typeof payload.entries === "object") {
+            operationsLiveCharMetrics = payload.entries;
+            operationsRequestLiveRender();
+          }
         }
       })
       .catch(() => {})
       .finally(() => {
-        operationsLiveCharMetricsInFlight = false;
+        if (operationsMetricsController === controller) operationsMetricsController = null;
+        if (seq === operationsMetricsSeq) operationsLiveCharMetricsInFlight = false;
       });
   }
   function operationsEnsureLiveMerchantState(name) {
@@ -771,6 +801,14 @@
         operationsAuthLoaded = true;
         operationsSyncSignInLink();
         if (changed) {
+          operationsLastSnapshots.clear();
+          operationsLastBoxes.clear();
+          operationsMetricsScope = "";
+          operationsMetricsRevision = "";
+          operationsLiveCharMetrics = null;
+          operationsLoadStats._scope = "";
+          operationsLoadStats._revision = "";
+          operationsLoadStats._lastAt = 0;
           document.getElementById(MENU_ID)?.remove();
           operationsMarkLayoutDirty();
           mountToolsButton();
@@ -784,6 +822,14 @@
         if (!operationsAuthLoaded || !operationsViewOnly) {
           operationsViewOnly = true;
           operationsAuthLoaded = true;
+          operationsLastSnapshots.clear();
+          operationsLastBoxes.clear();
+          operationsMetricsScope = "";
+          operationsMetricsRevision = "";
+          operationsLiveCharMetrics = null;
+          operationsLoadStats._scope = "";
+          operationsLoadStats._revision = "";
+          operationsLoadStats._lastAt = 0;
           document.getElementById(MENU_ID)?.remove();
           operationsMarkLayoutDirty();
           mountToolsButton();
@@ -798,6 +844,12 @@
 
   async function operationsFetchJsonDeadline(endpoint, options = {}, timeoutMs = 10000) {
     const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const external = options?.signal || null;
+    const forwardAbort = () => { if (controller) controller.abort(); };
+    if (external) {
+      if (external.aborted) forwardAbort();
+      else external.addEventListener?.("abort", forwardAbort, { once: true });
+    }
     let timer;
     try {
       return await Promise.race([
@@ -813,37 +865,47 @@
       ]);
     } finally {
       window.clearTimeout(timer);
+      external?.removeEventListener?.("abort", forwardAbort);
     }
   }
 
   let operationsActivityLoadedTo = 0;
   let operationsActivityRevision = "";
   let operationsActivityNative = false;
+  let operationsActivityVersion = 0;
   function operationsLoadActivity() {
     if (operationsActivityLoad) return operationsActivityLoad;
-    const since = operationsActivityHydrated && operationsActivityLoadedTo ? `?since=${new Date(operationsActivityLoadedTo - 60000).toISOString()}&revision=${encodeURIComponent(operationsActivityRevision)}` : "";
+    const rev = typeof operationsActivityRevision === "string" ? operationsActivityRevision : "";
+    const since = operationsActivityHydrated && operationsActivityLoadedTo ? `?since=${new Date(operationsActivityLoadedTo - 60000).toISOString()}&revision=${encodeURIComponent(rev)}` : "";
     operationsActivityLoad = operationsFetchJsonDeadline(OPERATIONS_ACTIVITY_ENDPOINT + since, { cache: "no-store" })
       .then(({ response, payload }) => {
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Server activity history is unavailable");
         if (payload.native) operationsActivityNative = true;
         if (payload.unchanged) return;
-        operationsActivityRevision = String(payload.revision || "");
+        const prevRev = typeof operationsActivityRevision === "string" ? operationsActivityRevision : "";
+        const nextRev = String(payload.revision || "");
+        const prevBoot = prevRev ? prevRev.split("-")[0] : "";
+        const nextBoot = nextRev ? nextRev.split("-")[0] : "";
+        const reset = Boolean(payload.reset || (prevBoot && nextBoot && prevBoot !== nextBoot));
+        operationsActivityRevision = nextRev;
         const loaded = Object.entries(payload.characters || {}).flatMap(([name, events]) => (Array.isArray(events) ? events : [])
           .filter((event) => event && event.message && event.time)
           .map((event) => ({ name, message: String(event.message), time: new Date(event.time) }))
           .filter((event) => !Number.isNaN(event.time.getTime())));
-        operationsActivityLoadedTo = loaded.reduce((latest, event) => Math.max(latest, Math.min(Date.now(), event.time.getTime())), operationsActivityLoadedTo);
+        const base = reset ? [] : operationsActivity;
+        operationsActivityLoadedTo = loaded.reduce((latest, event) => Math.max(latest, Math.min(Date.now(), event.time.getTime())), reset ? 0 : operationsActivityLoadedTo);
         const seen = new Set();
-        const merged = [...operationsActivity, ...loaded].filter((event) => {
+        const merged = [...base, ...loaded].filter((event) => {
           const key = `${event.name}\u0000${event.time.toISOString()}\u0000${event.message}`;
           if (seen.has(key)) return false;
           seen.add(key);
           return true;
         });
-        if (operationsActivityHydrated && merged.length === operationsActivity.length) return;
+        if (!reset && operationsActivityHydrated && merged.length === operationsActivity.length) return;
         operationsActivity.splice(0, operationsActivity.length, ...merged);
         operationsTrimActivity();
         operationsActivityHydrated = true;
+        if (typeof operationsActivityVersion === "number") operationsActivityVersion += 1;
         operationsSeedActivity();
         renderOperationsDashboard();
       })
@@ -856,6 +918,22 @@
       });
     return operationsActivityLoad;
   }
+  window.PiActivityFeed = {
+    load: operationsLoadActivity,
+    snapshot() {
+      const characters = {};
+      for (const event of operationsActivity) {
+        (characters[event.name] ||= []).push({ time: event.time.toISOString(), message: event.message });
+      }
+      return {
+        ok: true,
+        revision: operationsActivityRevision,
+        version: operationsActivityVersion,
+        updatedAt: operationsActivityLoadedTo,
+        characters,
+      };
+    },
+  };
 
   function operationsPersistActivity(event) {
     if (!event || operationsViewOnly || operationsActivityNative) return;
@@ -908,11 +986,27 @@
       accountGold: balance.bankGold !== null ? balance.total : null, bankGold: balance.bankGold };
   }
 
-  function operationsLoadStats() {
+  window.PiStatsBreakdowns = async () => { await operationsLoadStats(); return operationsBreakdowns; };
+  function operationsLoadStats(force = false) {
     if (operationsStatsLoad) return operationsStatsLoad;
-    operationsStatsLoad = operationsFetchJsonDeadline(OPERATIONS_STATS_ENDPOINT + "?summary=1&monthStart=" + operationsHistoryRangeStart("month"), { cache: "no-store", credentials: "same-origin" })
+    const monthStart = operationsHistoryRangeStart("month");
+    const viewScope = typeof operationsViewOnly === "boolean" ? String(operationsViewOnly) : "";
+    const scope = `${monthStart}:${viewScope}`;
+    if (operationsLoadStats._scope !== scope) {
+      operationsLoadStats._scope = scope;
+      operationsLoadStats._revision = "";
+      operationsLoadStats._lastAt = 0;
+    }
+    if (!force && operationsLoadStats._lastAt && Date.now() - operationsLoadStats._lastAt < 55000) return Promise.resolve();
+    const rev = operationsLoadStats._revision || "";
+    operationsStatsLoad = operationsFetchJsonDeadline(OPERATIONS_STATS_ENDPOINT + "?summary=1&monthStart=" + monthStart + (rev ? "&revision=" + encodeURIComponent(rev) : ""), { cache: "no-store", credentials: "same-origin" })
       .then(({ response, payload }) => {
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Server statistics history is unavailable");
+        if (operationsLoadStats._scope !== scope) return;
+        operationsLoadStats._lastAt = Date.now();
+        if (typeof operationsStatsLastSentAt === "number") operationsStatsLastSentAt = operationsLoadStats._lastAt;
+        if (payload.unchanged) return;
+        operationsLoadStats._revision = payload.revision || "";
         operationsStats = Array.isArray(payload.samples) ? payload.samples : [];
         operationsHistoryTotalsByRange = payload.historyTotalsByRange || null;
         operationsStatsRevision = String(payload.updatedAt || "");
@@ -920,7 +1014,7 @@
         operationsEarnings = Array.isArray(payload.earnings) ? payload.earnings : [];
         operationsBreakdowns = payload.breakdowns || {};
         operationsCharSeries = payload.charSeries && typeof payload.charSeries === "object" ? payload.charSeries : {};
-        operationsRequestLiveRender();
+        if (typeof operationsRequestLiveRender === "function") operationsRequestLiveRender();
         const dashboard = document.getElementById(OPERATIONS_DASHBOARD_ID);
         if (dashboard) operationsUpdateHistoryPanel(dashboard, dashboard._caracalSnapshots || []);
       })
@@ -930,8 +1024,6 @@
   }
 
   function operationsPersistStats(snapshots) {
-    if (Date.now() - operationsStatsLastSentAt < 55000) return;
-    operationsStatsLastSentAt = Date.now();
     operationsLoadStats();
   }
 
@@ -5606,7 +5698,15 @@
 
   function operationsStoredObject(entries, key) {
     if (!entries || !key) return null;
-    const value = operationsStoredValue(entries[key]);
+    const cache = operationsStoredObject.cache ||= new WeakMap();
+    let records = cache.get(entries);
+    if (!records) cache.set(entries, records = new Map());
+    const raw = entries[key];
+    const saved = records.get(key);
+    if (saved && saved.raw === raw) return saved.value;
+    const value = operationsStoredValue(raw);
+    if (value && typeof value === "object" && !Array.isArray(value)) records.set(key, { raw, value });
+    else records.delete(key);
     return value && typeof value === "object" && !Array.isArray(value) ? value : null;
   }
 
@@ -5631,11 +5731,17 @@
       .filter(Boolean)
       .sort((left, right) => (operationsTimestamp(left.updatedAt) || 0) - (operationsTimestamp(right.updatedAt) || 0));
     if (!values.length) return null;
+    if (values.length === 1) return values[0];
     return Object.assign({}, ...values);
   }
 
   function operationsSharedCharacter(name) {
-    const entries = operationsStorageSnapshot?.entries || {};
+    const entries = operationsStorageSnapshot?.entries || null;
+    if (!entries || !name) return null;
+    const cache = operationsSharedCharacter.cache ||= new WeakMap();
+    let byName = cache.get(entries);
+    if (!byName) cache.set(entries, byName = new Map());
+    if (byName.has(name)) return byName.get(name);
     const stateKeys = [
       `${name}.Trio.state`,
       name === MERCHANT_NAME ? MERCHANT_NAME + ".MerchantEvents.stateV3" : "",
@@ -5718,8 +5824,13 @@
       operationsTimestamp(inventory.updatedAt) || 0,
       operationsTimestamp(position.updatedAt) || 0,
     );
-    if (!Object.keys(state).length && !Object.keys(metrics).length && !Object.keys(dashboard).length && !Object.keys(activity).length && !Object.keys(trio).length && !Object.keys(tracktrix).length && !Object.keys(exchange).length && !Object.keys(loot).length && !Object.keys(bank).length && !Object.keys(inventory).length && !Object.keys(position).length) return null;
-    return { state, metrics, dashboard, activity, equipment, trio, tracktrix, exchange, loot, bank, inventory, position, updatedAt };
+    if (!Object.keys(state).length && !Object.keys(metrics).length && !Object.keys(dashboard).length && !Object.keys(activity).length && !Object.keys(trio).length && !Object.keys(tracktrix).length && !Object.keys(exchange).length && !Object.keys(loot).length && !Object.keys(bank).length && !Object.keys(inventory).length && !Object.keys(position).length) {
+      byName.set(name, null);
+      return null;
+    }
+    const result = { state, metrics, dashboard, activity, equipment, trio, tracktrix, exchange, loot, bank, inventory, position, updatedAt };
+    byName.set(name, result);
+    return result;
   }
 
   function operationsHas(value, key) {
@@ -5818,10 +5929,10 @@
     return String(raw).replace(/^Player\s+/i, "").trim() || "None";
   }
 
-  function tileSpriteState(box) {
+  function tileSpriteState(box, existingShared) {
     const domState = readTileSprite(box);
     const name = operationsRead(box, "name", "");
-    const shared = name ? operationsSharedCharacter(name) : null;
+    const shared = existingShared !== undefined ? existingShared : (name ? operationsSharedCharacter(name) : null);
     const sharedCx = operationsFirstShared(shared, ["cx"]);
     const sharedCtype = operationsFirstShared(shared, ["ctype", "class_name"]);
     return {
@@ -6396,16 +6507,34 @@
     return record?.definition?.name || record?.item?.name || String(name || fallback);
   }
 
+  let operationsGameCatalog, operationsGameCatalogVersion = null;
+  window.PiGameCatalog = (versionHint) => {
+    if (versionHint && operationsGameCatalogVersion && versionHint !== operationsGameCatalogVersion) {
+      operationsGameCatalog = null;
+      operationsGameCatalogVersion = null;
+    }
+    return operationsGameCatalog ||= fetch(OPERATIONS_GAME_DATA_ENDPOINT, { cache: "no-cache", credentials: "same-origin" })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok || !data.ok || !Array.isArray(data.items) || !Array.isArray(data.monsters)) throw new Error("Game catalog unavailable");
+        operationsGameCatalogVersion = data.version ?? null;
+        return data;
+      }).catch(error => { operationsGameCatalog = null; operationsGameCatalogVersion = null; throw error; });
+  };
+  window.PiGameCatalog.invalidate = () => {
+    operationsGameCatalog = null;
+    operationsGameCatalogVersion = null;
+    operationsCatalogLoad = null;
+  };
   function operationsLoadCatalog() {
     if (operationsCatalogItems.length || operationsCatalogMonsters.length) return Promise.resolve(operationsCatalogItems);
     if (operationsCatalogLoad) return operationsCatalogLoad;
-    operationsCatalogLoad = fetch(OPERATIONS_GAME_DATA_ENDPOINT, { cache: "no-store", credentials: "same-origin" })
-      .then((response) => response.json().catch(() => ({})).then((payload) => {
-        if (!response.ok || payload.ok !== true || !Array.isArray(payload.items)) throw new Error(payload.error || "Game item catalog unavailable");
+    operationsCatalogLoad = window.PiGameCatalog()
+      .then((payload) => {
         operationsCatalogItems = payload.items;
         operationsCatalogMonsters = Array.isArray(payload.bestiary) ? payload.bestiary : [];
         return operationsCatalogItems;
-      }))
+      })
       .catch((error) => {
         console.debug("CaracAL item catalog unavailable", error);
         return operationsCatalogItems;
@@ -10239,7 +10368,8 @@
       if (!saved.ok) throw new Error((await saved.json().catch(() => ({}))).error || "The request could not be saved");
       for (let tries = 0; tries < 20; tries++) {
         await new Promise((resolve) => setTimeout(resolve, 500));
-        const state = await operationsReadFullStorage();
+        if (operationsViewOnly) throw new Error("Signed out");
+        const state = await operationsFocusedStorage(owner, id);
         let ack = null;
         try { ack = JSON.parse(state.entries?.[owner + ".CaracAL.gearAck"] || "null"); } catch (_) {}
         if (ack?.id !== id) continue;
@@ -16823,7 +16953,7 @@
           ]),
         );
       } else if (!isMerchant) {
-        operationsEnsureLiveCharMetrics();
+        operationsEnsureLiveCharMetrics(selected.name);
         const extraEntries = operationsLiveCharMetrics || {};
         const parseEntry = (key) => {
           const raw = extraEntries[key];
@@ -17660,6 +17790,13 @@
       if (box.parentElement !== container) container?.appendChild(box);
     });
     const snapshots = [...liveSnapshots, ...pausedSnapshots];
+    const retainedNames = new Set(snapshots.map((snapshot) => snapshot.name));
+    for (const key of Array.from(operationsLastSnapshots.keys())) {
+      if (!retainedNames.has(key)) operationsLastSnapshots.delete(key);
+    }
+    for (const key of Array.from(operationsLastBoxes.keys())) {
+      if (!retainedNames.has(key)) operationsLastBoxes.delete(key);
+    }
     if (!snapshots.length) {
       dashboard.hidden = true;
       return;
