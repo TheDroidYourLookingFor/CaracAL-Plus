@@ -11954,7 +11954,7 @@
   /** What a vendor pays for a piece. Items of the cash shop count as nothing. */
   const ledgerWorth = (item) => { const definition = window.G?.items?.[item]; return definition && !definition.cash ? Math.floor((Number(definition.g) || 0) * 0.6) : 0; };
 
-  const ledgerDrops = { data: null, sequence: 0, next: 0, failures: 0, catalogNext: 0, loading: false, error: "", view: "mob", search: "", sort: "chests", showZero: false };
+  const ledgerDrops = { data: null, sequence: 0, next: 0, failures: 0, catalogNext: 0, loading: false, error: "", view: "mob", search: "", sort: "chests", showZero: false, showEvent: true };
 
   /** Loads observed mob drop rates from the coordinator for the Ledger Drops tab. */
   async function operationsLoadDrops(force = false) {
@@ -12032,7 +12032,7 @@
     return 1 - own * everywhere * (best ?? 1);
   }
 
-  /** Lists theoretical direct/table item IDs a monster can drop for the 0-drop toggle. */
+  /** Lists theoretical direct/table item IDs a monster can drop for the expected-drops toggle. */
   function ledgerDropExpectedItems(monster) {
     const ids = new Set();
     const visit = (table, depth = 0) => {
@@ -12044,6 +12044,28 @@
     };
     visit(monster?.drops);
     return [...ids];
+  }
+
+  const LEDGER_EVENT_DROP_FALLBACK = [
+    "mistletoe", "ornament", "candycane", "candy0", "candy1", "greenenvelope",
+    "goldenegg", "basketofeggs", "eggnog", "hotchocolate",
+    "egg0", "egg1", "egg2", "egg3", "egg4", "egg5", "egg6", "egg7", "egg8",
+    "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+  ];
+
+  /** Returns the set of global/seasonal event drop item IDs from live drop tables plus historical seasonal items. */
+  function ledgerDropEventItems() {
+    const ids = new Set(LEDGER_EVENT_DROP_FALLBACK);
+    const visit = (table, depth = 0) => {
+      if (!Array.isArray(table) || depth > 4) return;
+      for (const row of table) {
+        if (row[1] === "open") visit(operationsCatalogDrops?.tables?.[row[2]], depth + 1);
+        else if (typeof row[1] === "string") ids.add(row[1]);
+      }
+    };
+    visit(operationsCatalogDrops?.maps?.global);
+    visit(operationsCatalogDrops?.maps?.global_static);
+    return ids;
   }
 
   /** Formats a drop probability cleanly for the Ledger Drops tab. */
@@ -12149,13 +12171,21 @@
       sort.append(opt);
     });
     tools.append(seg, search, sort);
+    const toggleStack = operationsMake("div");
+    toggleStack.style.cssText = "display:flex;flex-direction:column;gap:4px;align-items:flex-start;";
     if (ledgerDrops.view === "mob") {
       const sw = operationsMake("button", `clive-lg-switch${ledgerDrops.showZero ? " is-active" : ""}`);
       sw.type = "button";
-      sw.append(operationsMake("i"), document.createTextNode("Show 0-drop expected"));
+      sw.append(operationsMake("i"), document.createTextNode("Show expected drops"));
       sw.addEventListener("click", () => { ledgerDrops.showZero = !ledgerDrops.showZero; operationsRequestLiveRender(); });
-      tools.append(sw);
+      toggleStack.append(sw);
     }
+    const evSw = operationsMake("button", `clive-lg-switch${ledgerDrops.showEvent ? " is-active" : ""}`);
+    evSw.type = "button";
+    evSw.append(operationsMake("i"), document.createTextNode("Show event drops"));
+    evSw.addEventListener("click", () => { ledgerDrops.showEvent = !ledgerDrops.showEvent; operationsRequestLiveRender(); });
+    toggleStack.append(evSw);
+    tools.append(toggleStack);
     const refreshBtn = operationsMake("button", "clive-range-btn", ledgerDrops.loading ? "Loading..." : "Refresh");
     refreshBtn.type = "button";
     refreshBtn.addEventListener("click", () => void operationsLoadDrops(true));
@@ -12177,11 +12207,14 @@
     const paintDrops = () => {
       resultsHost.replaceChildren();
       const query = ledgerDrops.search.trim().toLowerCase();
+      const eventItems = ledgerDrops.showEvent ? null : ledgerDropEventItems();
       if (ledgerDrops.view === "item") {
         const byItem = new Map();
         for (const [mtype, mob] of Object.entries(mobs)) {
           const monster = bestiaryMap.get(mtype);
+          const ownItems = eventItems && monster ? new Set(ledgerDropExpectedItems(monster)) : null;
           for (const [itemId, entry] of Object.entries(mob.items || {})) {
+            if (eventItems && eventItems.has(itemId) && !ownItems?.has(itemId)) continue;
             const group = byItem.get(itemId) || { id: itemId, name: ledgerItem(itemId), drops: 0, qty: 0, sources: [] };
             group.drops += entry.drops;
             group.qty += entry.qty;
@@ -12246,7 +12279,9 @@
         const worth = operationsMake("div", "clive-lg-worth", `${operationsFormatInteger(mob.totalItems)} item${mob.totalItems === 1 ? "" : "s"} (${(mob.totalItems / Math.max(1, mob.chests)).toFixed(2)}/chest) · avg luck ${Math.round(avgLuck * 100)}%`);
         card.append(head, worth);
         const observedMap = mob.items || {}, itemKeys = new Set(Object.keys(observedMap));
-        if (ledgerDrops.showZero && monster) ledgerDropExpectedItems(monster).forEach((id) => itemKeys.add(id));
+        const ownItems = monster ? new Set(ledgerDropExpectedItems(monster)) : null;
+        if (ledgerDrops.showZero && ownItems) ownItems.forEach((id) => itemKeys.add(id));
+        if (eventItems) for (const id of [...itemKeys]) if (eventItems.has(id) && !ownItems?.has(id)) itemKeys.delete(id);
         const rows = [...itemKeys].map((itemId) => {
           const entry = observedMap[itemId] || { drops: 0, qty: 0 };
           const actual = mob.chests > mob.legacy ? (entry.hits || 0) / (mob.chests - mob.legacy) : 0;
