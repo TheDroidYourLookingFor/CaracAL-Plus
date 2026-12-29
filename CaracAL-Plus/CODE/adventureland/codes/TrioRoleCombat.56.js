@@ -797,7 +797,7 @@ async function warriorGearTick() {
                     var current = trioCombatPlan;
                     var live = current && current.id === plan.id && !current.supportOnly &&
                         now() - current.at <= TRIO_COMBAT_PLAN_MAX_AGE_MS && get_entity(current.id);
-                    var victims = live && !live.dead && !character.cave && !character.s?.penalty_cd &&
+                    var victims = live && !live.dead && !character.cave &&
                         trioMayFight(live) && !monsterStat(live, "invincible") && safeAreaSkillTargets(temp.skill);
                     var minVictims = temp.skill === "stomp" ? 1 : 2;
                     if (victims && victims.length >= minVictims) {
