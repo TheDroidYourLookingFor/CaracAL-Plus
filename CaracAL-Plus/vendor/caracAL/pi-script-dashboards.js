@@ -2288,11 +2288,55 @@
        #${WINDOW_ID} .needs-login{opacity:.55!important;cursor:not-allowed!important}#${WINDOW_ID} button.needs-login:not(.gx-switch,.lp-act)::after{content:" \u{1F512}";font-size:.85em}
        #${WINDOW_ID} .login-hint{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:8px 11px;border:1px solid var(--gx-tint-edge);border-radius:8px;background:var(--gx-tint);color:var(--gx-text);font:12.5px/1.4 var(--gx-font)}#${WINDOW_ID}.gx-window .login-hint{margin:12px 18px 0}
        #${WINDOW_ID} :is(.login-hint button,.login-open){padding:6px 13px;border:0;border-radius:6px;background:var(--gx-lime);color:var(--gx-ink);font:700 12.5px var(--gx-font);cursor:pointer}#${WINDOW_ID} .login-open{margin-top:12px}
-       #${WINDOW_ID} .stor-line{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px;padding:8px 11px;border:1px solid var(--gx-line);border-radius:8px;background:var(--gx-card);font-size:12.5px;line-height:1.4}#${WINDOW_ID} .stor-line.on{border-color:var(--gx-lime)}#${WINDOW_ID} .stor-line.bad{border-color:#b9822f}
-       #${WINDOW_ID} .stor-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:8px;font-size:12.5px}#${WINDOW_ID} .stor-bar label{display:flex;align-items:center;gap:7px}#${WINDOW_ID} .stor-warn{color:#fbbf24}
-       #${WINDOW_ID} .stor-sides{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px 20px;margin-top:12px}#${WINDOW_ID} .stor-left{flex:0 0 auto;padding:11px 13px 13px;border:1px solid var(--gx-line);border-radius:10px;background:var(--gx-card)}#${WINDOW_ID} .stor-right{flex:1 1 320px;min-width:0}
-       #${WINDOW_ID} .stor-title{margin-bottom:8px;font:700 14px/1.3 var(--gx-font);color:var(--gx-text)}#${WINDOW_ID} .stor-title select{font:13px var(--gx-font)}#${WINDOW_ID} .stor-banks{display:flex;flex-wrap:wrap;gap:4px 20px}#${WINDOW_ID} .stor-banks .pi-bank-tab{border-top:0}
-       #${WINDOW_ID} .stor-char{margin-top:10px}#${WINDOW_ID} .stor-head{display:flex;align-items:center;gap:9px;font-size:13px}#${WINDOW_ID} .stor-head b{color:var(--gx-lime)}#${WINDOW_ID} .stor-head button{margin-left:auto}#${WINDOW_ID} .stor-head button~button{margin-left:0}
+       #${WINDOW_ID} .stor-char{margin-top:10px}#${WINDOW_ID} .stor-head{display:flex;align-items:center;gap:9px;font-size:13px}#${WINDOW_ID} .stor-head b{color:var(--gx-lime)}#${WINDOW_ID} .stor-head button{margin-left:auto}
+       #${WINDOW_ID} .stor-trip{display:flex;flex-wrap:wrap;align-items:center;gap:7px 11px;min-width:0;font-size:13px;line-height:1.4}#${WINDOW_ID} .stor-trip>.stor-dot+span{flex:1;min-width:0}#${WINDOW_ID} .pi-body>.stor-trip{margin:8px 0;padding:8px 11px;border:1px solid var(--gx-line);border-radius:8px;background:var(--gx-card)}
+       #${WINDOW_ID} .stor-dim{color:var(--gx-dim)}#${WINDOW_ID} .stor-lime{color:var(--gx-lime)}#${WINDOW_ID} .stor-cyan{color:#38bdf8}#${WINDOW_ID} .stor-gold{color:#fbbf4a}#${WINDOW_ID} .stor-red{color:#f87171}#${WINDOW_ID} .stor-green{color:#4ade80}
+       #${WINDOW_ID} .stor-dot{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:#4ade80}#${WINDOW_ID} .stor-dot.off{background:rgba(148,163,196,.38)}#${WINDOW_ID} .stor-dot.pulse{background:currentColor;animation:stor-pulse 1.5s infinite ease-in-out}@keyframes stor-pulse{50%{opacity:.4;transform:scale(.8)}}
+       #${WINDOW_ID} .stor-state{--c:var(--gx-lime);display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:99px;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c);font-size:12px;font-weight:700;text-transform:uppercase}#${WINDOW_ID} .stor-state.gold{--c:#fbbf4a}#${WINDOW_ID} .stor-state.red{--c:#f87171}
+       #${WINDOW_ID} .stor-steps{display:inline-flex;align-items:center;gap:5px;color:var(--gx-dim);font-size:12px}#${WINDOW_ID} .stor-steps span{padding:2px 7px;border-radius:5px;background:rgba(148,163,196,.1)}#${WINDOW_ID} .stor-steps .on{background:color-mix(in srgb,var(--gx-lime) 18%,transparent);color:var(--gx-lime);font-weight:700}
+       #${WINDOW_ID} .stor-tag{--c:#98a1b6;display:inline-block;padding:2px 8px;border:1px solid color-mix(in srgb,var(--c) 38%,transparent);border-radius:99px;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--gx-text);font-size:12px;font-weight:600;line-height:1.35;white-space:nowrap}
+       #${WINDOW_ID} .stor-tag.cyan{--c:#38bdf8;color:#38bdf8}#${WINDOW_ID} .stor-tag.lime{--c:var(--gx-lime);color:var(--gx-lime)}#${WINDOW_ID} .stor-tag.gold{--c:#fbbf4a;color:#fbbf4a}#${WINDOW_ID} .stor-tag.red{--c:#f87171;color:#f87171}#${WINDOW_ID} .stor-tag.green{--c:#4ade80;color:#4ade80}
+       #${WINDOW_ID} .stor-kpi{display:flex;gap:0;padding:6px 4px;border:1px solid var(--gx-line);border-radius:8px;background:var(--gx-card);font-size:12.5px;white-space:nowrap}#${WINDOW_ID} .stor-pair{padding:0 10px;color:var(--gx-dim)}#${WINDOW_ID} .stor-pair+.stor-pair{border-left:1px solid var(--gx-line)}#${WINDOW_ID} .stor-pair b{color:var(--gx-text)}#${WINDOW_ID} .stor-pair b.stor-gold{color:#fbbf4a}
+       #${WINDOW_ID} .stor-badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:99px;background:rgba(148,163,196,.22);font-size:11px}#${WINDOW_ID} [aria-selected=true] .stor-badge{background:rgba(18,21,10,.2)}#${WINDOW_ID} .stor-badge[hidden]{display:none}
+       #${WINDOW_ID} .stor-banner{flex:none;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px;padding:10px 18px;border-bottom:1px solid var(--gx-line);background:var(--gx-card);font-size:13px}#${WINDOW_ID} .stor-banner>.stor-trip{flex:1 1 360px}#${WINDOW_ID} .stor-banner .gx-switch{font-weight:600}
+       #${WINDOW_ID} .stor-tools{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:9px 18px;border-bottom:1px solid var(--gx-line);background:rgba(5,7,12,.28)}#${WINDOW_ID} .stor-tools>input{flex:1 1 230px;max-width:360px}#${WINDOW_ID} .stor-chips{display:flex;flex-wrap:wrap;align-items:center;gap:5px}#${WINDOW_ID} .stor-chips.end{margin-left:auto}
+       #${WINDOW_ID} .stor-chip{padding:5px 11px;border:1px solid var(--gx-line);border-radius:99px;background:var(--gx-card);color:var(--gx-dim);font:600 12.5px/1.3 var(--gx-font);white-space:nowrap;cursor:pointer}#${WINDOW_ID} .stor-chip:hover{color:var(--gx-text);border-color:rgba(148,163,196,.5)}#${WINDOW_ID} .stor-chip.on{border-color:var(--gx-lime);background:var(--gx-lime);color:var(--gx-ink)}
+       #${WINDOW_ID} .stor-chip.tab{border-radius:8px}#${WINDOW_ID} .stor-chip small{font-size:11.5px;opacity:.8}#${WINDOW_ID} .stor-chip.purple.on{border-color:#c084fc;background:rgba(192,132,252,.22);color:#e9d5ff}#${WINDOW_ID} .stor-chip .stor-dot{margin-left:6px;background:currentColor}
+       #${WINDOW_ID} .stor-chip em,#${WINDOW_ID} .stor-pick em{margin-left:6px;padding:0 6px;border-radius:5px;background:color-mix(in srgb,currentColor 20%,transparent);font-style:normal;font-size:11.5px;font-weight:700}#${WINDOW_ID} .stor-pick em{color:var(--gx-lime)}
+       #${WINDOW_ID} .stor-toggle{display:inline-flex;padding:2px;border:1px solid var(--gx-line);border-radius:8px;background:rgba(5,7,12,.4)}#${WINDOW_ID} .stor-toggle>button{padding:4px 11px;border:0;border-radius:6px;background:none;color:var(--gx-dim);font:600 12.5px/1.35 var(--gx-font);cursor:pointer}#${WINDOW_ID} .stor-toggle>.on{background:rgba(148,163,196,.17);color:var(--gx-lime)}
+       #${WINDOW_ID} .stor-panes{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#${WINDOW_ID} .stor-pane{display:flex;flex-direction:column;min-height:0;min-width:0;background:color-mix(in srgb,var(--gx-card) 42%,transparent)}#${WINDOW_ID} .stor-pane.bank{border-left:1px solid var(--gx-line);background:none}
+       #${WINDOW_ID} .stor-pane>header,#${WINDOW_ID} .stor-cast header{flex:none;display:grid;gap:9px;padding:11px 16px;border-bottom:1px solid var(--gx-line)}#${WINDOW_ID} .stor-title2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:12.5px}#${WINDOW_ID} .stor-title2>b{font-size:15px}#${WINDOW_ID}.gx-window .stor-title2 .gx-select{max-width:160px}
+       #${WINDOW_ID} .stor-scroll,#${WINDOW_ID} .stor-detail{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(148,163,196,.36) transparent}#${WINDOW_ID} .stor-pane>.stor-scroll{display:flex;flex-direction:column;gap:14px;padding:14px 16px}
+       #${WINDOW_ID} .stor-offer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:7px 10px;padding:7px 11px;border:1px solid rgba(251,191,74,.34);border-radius:8px;background:rgba(251,191,74,.09);color:var(--gx-dim);font-size:12.5px}#${WINDOW_ID}.gx-window .gx-btn.gold{border-color:rgba(251,191,74,.5);background:rgba(251,191,74,.16);color:#fbbf4a}
+       #${WINDOW_ID} .stor-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#${WINDOW_ID} .stor-pick{display:grid;gap:5px;min-width:0;padding:7px 9px;border:1px solid var(--gx-line);border-radius:8px;background:var(--gx-card);color:var(--gx-text);font:12.5px/1.3 var(--gx-font);text-align:left;cursor:pointer}#${WINDOW_ID} .stor-pick:hover{border-color:rgba(148,163,196,.5)}
+       #${WINDOW_ID} .stor-pick>span{display:flex;justify-content:space-between;gap:5px;min-width:0}#${WINDOW_ID} .stor-pick b{overflow:hidden;text-overflow:ellipsis}#${WINDOW_ID} .stor-pick>span>b{flex:1;direction:rtl;text-align:left;white-space:nowrap}#${WINDOW_ID} .stor-pick small{color:var(--gx-dim);font-size:12px}#${WINDOW_ID} .stor-pick small.stor-red{color:#f87171}#${WINDOW_ID} .stor-pick i{font-style:normal}
+       #${WINDOW_ID} .stor-pick.on{border-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card))}#${WINDOW_ID} .stor-pick.target{border-color:color-mix(in srgb,var(--gx-lime) 42%,transparent)}#${WINDOW_ID} .stor-pick .gx-bar{height:6px}
+       #${WINDOW_ID} .stor-mule{display:grid;gap:9px;padding:12px 13px;border:1px solid var(--gx-line);border-radius:11px;background:var(--gx-card)}#${WINDOW_ID} .stor-mule.target{border-color:color-mix(in srgb,var(--gx-lime) 45%,transparent)}#${WINDOW_ID} .stor-vault{display:grid;gap:8px}
+       #${WINDOW_ID} .stor-cardhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:12.5px}#${WINDOW_ID} .stor-cardhead>b{font-size:14.5px}#${WINDOW_ID} .stor-sub{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;color:var(--gx-dim);font-size:12.5px}#${WINDOW_ID} .stor-sub.line{padding-top:10px;border-top:1px solid var(--gx-line)}
+       #${WINDOW_ID} .stor-grid{grid-template-columns:repeat(7,52px);grid-auto-rows:52px;gap:5px;margin:0}#${WINDOW_ID} .stor-grid.gear{grid-template-columns:repeat(4,56px);grid-auto-rows:56px}#${WINDOW_ID} .stor-grid .pi-bank-slot{width:100%;height:100%;border:1.5px solid rgba(148,163,196,.2);border-radius:8px;background:color-mix(in srgb,var(--gx-bg) 70%,#000);transition:border-color .12s,transform .1s,opacity .15s}
+       #${WINDOW_ID} .stor-grid .pi-bank-slot:disabled{opacity:1}#${WINDOW_ID} .stor-grid .pi-bank-slot.has-item{border-color:rgba(148,163,196,.36);background:color-mix(in srgb,var(--gx-card) 78%,#000)}#${WINDOW_ID} .stor-grid .pi-bank-slot.has-item:not(:disabled):hover{border-color:var(--gx-lime);transform:translateY(-1px)}
+       #${WINDOW_ID} .stor-grid .pi-bank-slot-icon{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%) scale(1.12)}#${WINDOW_ID} .stor-grid .pi-bank-slot-level{left:3px;top:2px;font-size:11px}#${WINDOW_ID} .stor-grid .pi-bank-slot-quantity{right:3px;bottom:1px;font-size:11px}
+       #${WINDOW_ID} .stor-grid .pi-bank-slot.fetch{border-color:#38bdf8;background:rgba(56,189,248,.18);box-shadow:0 0 0 1px #38bdf8,inset 0 0 12px rgba(56,189,248,.24)}#${WINDOW_ID} .stor-grid .pi-bank-slot.store{border-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 17%,transparent);box-shadow:0 0 0 1px var(--gx-lime),inset 0 0 12px color-mix(in srgb,var(--gx-lime) 24%,transparent)}
+       #${WINDOW_ID} .stor-grid .pi-bank-slot.dim{opacity:.22;filter:grayscale(.7)}#${WINDOW_ID} .stor-grid .pi-bank-slot.twin:not(.fetch,.store){box-shadow:inset 0 0 0 2px rgba(192,132,252,.85)}#${WINDOW_ID} .stor-grid .pi-bank-slot.locked{cursor:not-allowed}
+       #${WINDOW_ID} .stor-way,#${WINDOW_ID} .stor-lock{position:absolute;z-index:3;right:2px;top:2px;font-style:normal;pointer-events:none}#${WINDOW_ID} .stor-lock{font-size:9px;line-height:1;opacity:.85}#${WINDOW_ID} .stor-way{display:grid;place-items:center;width:15px;height:15px;border-radius:4px;background:#38bdf8;color:#06131c;font:900 11px/1 system-ui}#${WINDOW_ID} .store>.stor-way{background:var(--gx-lime);color:var(--gx-ink)}
+       #${WINDOW_ID} .stor-gap{color:color-mix(in srgb,var(--gx-dim) 62%,transparent);font:600 9.5px/1.1 var(--gx-font);text-transform:uppercase}
+       #${WINDOW_ID} .stor-rows{display:grid;gap:6px}#${WINDOW_ID} .stor-row{display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid var(--gx-line);border-radius:8px;background:color-mix(in srgb,var(--gx-bg) 80%,#000)}#${WINDOW_ID} .stor-row>span:nth-child(2){flex:1;min-width:0;font-size:13px}#${WINDOW_ID} .stor-row small{display:block;color:var(--gx-dim);font-size:12px}#${WINDOW_ID} .stor-row em{margin-left:6px;padding:0 6px;border-radius:5px;background:rgba(192,132,252,.2);color:#e9d5ff;font-style:normal;font-size:11.5px}
+       #${WINDOW_ID} .stor-row.fetch{border-color:#38bdf8;background:rgba(56,189,248,.11)}#${WINDOW_ID} .stor-row.store{border-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 10%,transparent)}#${WINDOW_ID} .stor-none{padding:22px 8px;color:var(--gx-dim);text-align:center}
+       #${WINDOW_ID} .stor-look{flex:none;display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:38px;box-sizing:border-box;padding:6px 18px;border-top:1px solid var(--gx-line);background:rgba(5,7,12,.4);font-size:12.5px;overflow:hidden}#${WINDOW_ID} .stor-line2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;min-width:0}#${WINDOW_ID} .stor-look .stor-line2{flex:none;flex-wrap:nowrap;white-space:nowrap}#${WINDOW_ID} .stor-cut{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+       #${WINDOW_ID} .stor-dock{flex:none;display:grid;gap:9px;padding:11px 18px;border-top:1px solid rgba(148,163,196,.36);background:var(--gx-card)}#${WINDOW_ID} .stor-dockrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 11px;font-size:12.5px}#${WINDOW_ID} .stor-forecast{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:5px 11px;border:1px solid var(--gx-line);border-radius:8px;background:rgba(5,7,12,.35)}#${WINDOW_ID} .stor-forecast.bad{border-color:rgba(248,113,113,.6)}#${WINDOW_ID} .stor-go{display:flex;gap:8px;margin-left:auto}#${WINDOW_ID}.gx-window .stor-go .gx-btn{padding:7px 14px;font-size:13.5px}
+       #${WINDOW_ID} .stor-manifest{display:grid;gap:9px;max-height:124px;overflow:auto;padding:10px 12px;border:1px solid var(--gx-line);border-radius:9px;background:rgba(5,7,12,.35);font-size:12.5px}#${WINDOW_ID} .stor-tickets{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+       #${WINDOW_ID} .stor-ticket{--c:#38bdf8;display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid color-mix(in srgb,var(--c) 38%,transparent);border-radius:7px;background:color-mix(in srgb,var(--c) 12%,transparent);color:var(--gx-text);font:12.5px/1.3 var(--gx-font);cursor:pointer}#${WINDOW_ID} .stor-ticket.store{--c:var(--gx-lime)}#${WINDOW_ID} .stor-ticket small{color:var(--c)}
+       #${WINDOW_ID} .stor-empty{display:grid;justify-items:center;gap:12px;max-width:430px;margin:60px auto;padding:0 18px;color:var(--gx-dim);text-align:center}#${WINDOW_ID} .stor-empty b{color:var(--gx-text);font-size:17px}
+       #${WINDOW_ID} .stor-cast{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(230px,28%) minmax(0,1fr)}#${WINDOW_ID} .stor-cast>aside{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--gx-line);background:rgba(5,7,12,.3)}#${WINDOW_ID} .stor-cast aside>.stor-scroll{display:flex;flex-direction:column;gap:5px;padding:9px 11px}#${WINDOW_ID} .stor-cast aside .stor-chip{padding:4px 9px}
+       #${WINDOW_ID} .stor-group{display:flex;justify-content:space-between;padding:7px 5px 3px;color:var(--gx-dim);font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}#${WINDOW_ID} .stor-who{flex:none;display:grid;gap:5px;padding:7px 10px;border:1px solid var(--gx-line);border-left:3px solid var(--c);border-radius:8px;background:var(--gx-card);color:var(--gx-text);font:13px/1.35 var(--gx-font);text-align:left;cursor:pointer}
+       #${WINDOW_ID} .stor-who:hover{border-color:rgba(148,163,196,.5);border-left-color:var(--c)}#${WINDOW_ID} .stor-who.on{border-color:var(--gx-lime);background:color-mix(in srgb,var(--gx-lime) 12%,var(--gx-card))}#${WINDOW_ID} .stor-who>span{display:flex;align-items:center;gap:7px;min-width:0}#${WINDOW_ID} .stor-who b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+       #${WINDOW_ID} .stor-who em{color:var(--c);font-style:normal;font-size:12px;font-weight:600}#${WINDOW_ID} .stor-who small{font-size:12px}#${WINDOW_ID} .stor-who small:first-child{flex:1;color:var(--gx-dim)}#${WINDOW_ID} .stor-who .stor-tag{padding:0 7px;font-size:11.5px}#${WINDOW_ID} .stor-who .gx-bar{height:4px}
+       #${WINDOW_ID} .stor-detail{display:flex;flex-direction:column;gap:13px;padding:15px 18px}#${WINDOW_ID} .stor-detail>*{flex:none}#${WINDOW_ID} .stor-box{display:grid;gap:10px;padding:13px 15px;border:1px solid var(--gx-line);border-radius:11px;background:var(--gx-card)}#${WINDOW_ID} .stor-box small{display:block;margin-top:2px;color:var(--gx-dim);font-size:12.5px}
+       #${WINDOW_ID} .stor-hero{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 16px;border:1px solid var(--gx-line);border-top:3px solid var(--c);border-radius:11px;background:linear-gradient(135deg,var(--gx-card),var(--gx-bg))}#${WINDOW_ID} .stor-hero h3{margin:0;font:800 18px/1.2 var(--gx-font)}#${WINDOW_ID} .stor-meta{display:flex;flex-wrap:wrap;gap:3px 14px;margin-top:5px;color:var(--gx-dim);font-size:12.5px}#${WINDOW_ID} .stor-meta b{color:var(--gx-text)}#${WINDOW_ID} .stor-meta b.stor-gold{color:#fbbf4a}
+       #${WINDOW_ID} .stor-role,#${WINDOW_ID} .stor-found,#${WINDOW_ID} .stor-buy{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}#${WINDOW_ID} .stor-role>div,#${WINDOW_ID} .stor-found>div,#${WINDOW_ID} .stor-buy>div{flex:1 1 240px;min-width:0}#${WINDOW_ID} .stor-role.on{border-color:color-mix(in srgb,var(--gx-lime) 38%,transparent)}#${WINDOW_ID} .stor-found{border-color:color-mix(in srgb,var(--gx-lime) 42%,transparent);background:color-mix(in srgb,var(--gx-lime) 8%,var(--gx-card))}#${WINDOW_ID} .stor-buy{border-color:rgba(251,191,74,.34)}
+       #${WINDOW_ID} .stor-doll{display:flex;flex-wrap:wrap;align-items:flex-start;gap:13px}#${WINDOW_ID} .stor-doll>*{flex:0 1 auto}
+       @media(max-width:860px){#${WINDOW_ID} .stor-panes,#${WINDOW_ID} .stor-cast{display:block;overflow:auto}#${WINDOW_ID} .stor-pane.bank{border:0;border-top:1px solid var(--gx-line)}#${WINDOW_ID} .stor-panes .stor-scroll,#${WINDOW_ID} .stor-detail{overflow:visible}#${WINDOW_ID} .stor-cast aside>.stor-scroll{max-height:230px}#${WINDOW_ID} .stor-strip{grid-template-columns:repeat(2,minmax(0,1fr))}#${WINDOW_ID} .stor-kpi{display:none}
+         #${WINDOW_ID} .stor-grid:not(.gear){grid-template-columns:repeat(7,minmax(38px,52px));grid-auto-rows:minmax(38px,52px);gap:3px}#${WINDOW_ID} .stor-look{display:none}#${WINDOW_ID}.gx-window .pi-head:has(>.caracal-tabs:not(.is-hub)){flex-wrap:wrap}#${WINDOW_ID}.gx-window .pi-head>.caracal-tabs:not(.is-hub){order:9;flex:1 1 100%;margin:0}#${WINDOW_ID}.gx-window .pi-head:has(>.caracal-tabs:not(.is-hub))>.pi-title{flex:1 1 0!important}}
        #${WINDOW_ID} .plan-bar{display:flex;gap:8px;margin:0 0 12px}#${WINDOW_ID} .plan-bar>button{flex:1 1 0;min-width:0;display:grid;gap:1px;padding:8px 12px;border:1px solid var(--gx-line);border-radius:9px;background:var(--gx-card);color:var(--gx-text);font:13.5px/1.3 var(--gx-font);text-align:left;text-transform:none;letter-spacing:0;cursor:pointer}#${WINDOW_ID} .plan-bar>button[aria-pressed=true]{border-color:var(--gx-lime);background:var(--gx-tint)}#${WINDOW_ID} .plan-bar>button:disabled{opacity:.5;cursor:default}#${WINDOW_ID} .plan-bar small{overflow:hidden;color:var(--gx-dim);font-size:12px;text-overflow:ellipsis;white-space:nowrap}#${WINDOW_ID} .plan-bar>.plan-edit{flex:none;align-content:center;font-weight:600}
        #${WINDOW_ID} .set-wrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:start}#${WINDOW_ID} .set-nav{position:sticky;top:0;display:grid;gap:9px;padding-right:14px;border-right:1px solid var(--gx-line);min-height:300px;align-content:start}
        #${WINDOW_ID} .set-find{box-sizing:border-box;width:100%;padding:8px 10px!important;border:1px solid var(--gx-edge);border-radius:7px;background:rgba(0,0,0,.25);color:var(--gx-text);font:13px/1.3 var(--gx-font)}#${WINDOW_ID} .set-list{display:grid;gap:2px}
@@ -9046,6 +9090,7 @@
     return slot;
   }
   const altsState = { data: null, name: "", profiles: {}, error: "" };
+  /** Asks the server about the characters, or tells it what the storage should do. */
   async function altsRequest(path, body) {
     const response = await fetch("/pi-account/" + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" } : { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
@@ -9064,17 +9109,27 @@
     const snapshot = entry("MerchantBankUI.BankSnapshot.v1")?.value || {};
     return Object.keys(snapshot).filter((key) => /^items\d+$/.test(key) && Array.isArray(snapshot[key])).sort((a, b) => a.slice(5) - b.slice(5)).map((pack) => ({ pack, slots: snapshot[pack] }));
   }
-  const logistics = { fetch: new Map(), store: new Map(), target: "" };
+  const logistics = { fetch: new Map(), store: new Map(), target: "", focused: "", scope: "focus", view: "grid", search: "", category: "all", tab: "all", twins: false, manifest: false };
+  const STORAGE_TRIP_ITEMS = 40, STORAGE_TRIPS = 7, STAND_ITEM = /^(stand\d|cstand)$/;
   const storageRecord = () => entry(MERCHANT_NAME + ".StorageAlt.bags")?.value || null;
+  const storageNames = (list) => list.length < 4 ? list.join(", ") : list.slice(0, 3).join(", ") + " and " + (list.length - 3) + " more";
+  const storageItemTitle = (item) => itemTitle(item.name) + jarText(item) + (item.level ? " +" + item.level : "") + (Number(item.q) > 1 ? " \u00d7" + formatNumber(item.q) : "");
   /** What the storage trips are doing, or how the last one went. */
   function storageTripLine(panel) {
-    const record = storageRecord(), order = record?.order, last = record?.last;
+    const record = storageRecord(), order = record?.order, last = record?.last, waiting = record?.waiting || [];
     if (!order && !last) return null;
-    const count = (order?.fetch ? formatNumber(order.fetch) + " to the bank" : "") + (order?.fetch && order.store ? ", " : "") + (order?.store ? formatNumber(order.store) + " to " + order.name : "") + (order?.stand ? "merchant stand" : "");
-    const text = order ? order.name + " \u00b7 " + count + ": " + (order.phase === "waiting" ? "waiting until the Merchant is free." : "moving items at the bank. The Merchant is offline until it is done.") + (order.auto ? " Asked for by the Merchant." : "") + (record.waiting?.length ? " " + record.waiting.length + " more trips after this." : "")
-      : "Last trip (" + last.name + ", " + formatTime(last.finishedAt) + "): " + last.message + (last.missed?.length ? " \u2014 " + last.missed.map((item) => merchantLootItemLabel(item.name) + (item.level ? " +" + item.level : "")).join(", ") : "");
-    const line = make("div", { class: "stor-line" + (order ? " on" : last.ok ? "" : " bad") }, make("span", { text }));
-    if (order?.phase === "waiting") line.append(themedButton("CANCEL", () => storageSend(panel, { op: "cancel" })));
+    if (!order) {
+      const missed = last.missed || [], bad = !last.ok || missed.length > 0;
+      return make("div", { class: "stor-trip" + (bad ? " bad" : "") }, bad ? make("span", { class: "stor-state red", text: last.ok ? "Partial trip" : "Trip failed" }) : make("i", { class: "stor-dot" }),
+        make("span", {}, bad ? null : make("span", { class: "stor-dim", text: "Last trip " }), make("b", { text: last.name }), make("span", { class: "stor-dim", text: " (" + formatTime(last.finishedAt) + "): " }), last.message,
+          missed.length ? make("span", { class: "stor-gold", text: " \u00b7 not moved: " + missed.map(storageItemTitle).join(", ") }) : null));
+    }
+    const phase = order.phase === "waiting" ? 0 : 1, count = [order.fetch ? formatNumber(order.fetch) + " to the bank" : "", order.store ? formatNumber(order.store) + " to " + order.name : "", order.stand ? "getting a merchant stand" : ""].filter(Boolean).join(", ");
+    const line = make("div", { class: "stor-trip on" }, make("span", { class: "stor-state " + (phase ? "lime" : "gold") }, make("i", { class: "stor-dot pulse" }), phase ? "Trip in progress" : "Waiting for Merchant"),
+      make("span", {}, make("b", { class: "stor-lime", text: order.name }), " \u00b7 " + count + (phase ? " \u00b7 Merchant paused" : " \u00b7 starts when the Merchant is free") + (order.auto ? " \u00b7 asked for by the Merchant" : "")),
+      make("span", { class: "stor-steps" }, ...["Wait", "Bank", "Restore"].flatMap((step, index) => [index ? "\u2192" : null, make("span", { class: index === phase ? "on" : "", text: index + 1 + ". " + step })])));
+    if (waiting.length) line.append(make("span", { class: "stor-tag cyan", text: "+" + waiting.length + " queued (" + storageNames(waiting.map((trip) => trip.name || trip)) + ")" }));
+    if (!phase) line.append(themedButton("Cancel trip", () => storageSend(panel, { op: "cancel" }), "danger"));
     return line;
   }
   async function storageSend(panel, ...requests) {
@@ -9092,118 +9147,342 @@
     store.forEach(({ name, level, q, pack, slot }) => trip(target).store.push({ name, level, q, pack, slot }));
     fetch.clear();
     store.clear();
+    logistics.manifest = false;
     return storageSend(panel, ...trips.values());
   }
-  /** The storage characters with their names and bags. A click marks what should go to the bank. */
-  function storageShelf(panel) {
-    const record = storageRecord(), characters = record?.characters || [], shelf = make("div", { class: "stor-shelf" });
-    const known = new Set(characters.flatMap((character) => character.items.map((item) => storagePickKey(character.name, item))));
+  /** The storage characters in the order of their names, with what is free, and without picks of things that are no longer there. */
+  function storageMules() {
+    const mules = (storageRecord()?.characters || []).map((character) => ({ ...character, stand: character.stand || 0, bag: (character.size || 0) - (character.stand || 0), free: (character.size || 0) - character.items.length }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), known = new Set(mules.flatMap((mule) => mule.items.map((item) => storagePickKey(mule.name, item))));
     Array.from(logistics.fetch.keys()).filter((key) => !known.has(key)).forEach((key) => logistics.fetch.delete(key));
-    const price = Number(gameCatalogItem("stand0")?.g) || 40000, without = characters.filter((character) => character.size && !character.stand && !character.items.some((item) => /^(stand\d|cstand)$/.test(item.name)));
-    const standButton = (text, act) => { const button = themedButton(text, act); loginOnly(button); return button; };
-    const buyStands = (names) => storageSend(panel, ...names.map((name) => ({ op: "order", name, stand: true })));
-    if (without.length > 1) shelf.append(make("div", { style: { maxWidth: "312px" } }, standButton("GIVE ALL " + without.length + " A MERCHANT STAND \u00b7 " + formatNumber(price * without.length) + " GOLD", () => buyStands(without.slice(0, 7).map((character) => character.name))),
-      make("div", { class: "pi-muted", style: { marginTop: "6px" }, text: "15 more places each. The stand is only opened inside the bank, where nobody can buy, and everything in it costs 99,999,999,999 gold." })));
-    characters.forEach(({ name, size, stand = 0, items }) => {
-      const shelves = [make("div", { class: "pi-bank-grid" })], free = items.filter((item) => !item.l), all = free.length > 0 && free.slice(0, 40).every((item) => logistics.fetch.has(storagePickKey(name, item)));
-      const set = (item, on) => { const key = storagePickKey(name, item); if (!on) logistics.fetch.delete(key); else if (Array.from(logistics.fetch.values()).filter((pick) => pick.owner === name).length < 40) logistics.fetch.set(key, { owner: name, item }); };
-      const bySlot = new Map(items.map((item) => [item.slot, item]));
-      for (let index = 0; index < size; index += 1) {
-        if (stand && index === size - stand) shelves.push(make("div", { class: "pi-muted", style: { margin: "5px 0 3px" }, text: "In the merchant stand \u00b7 " + items.filter((entry) => entry.slot >= index).length + "/" + stand }), make("div", { class: "pi-bank-grid" }));
-        const item = bySlot.get(index) || null, picked = Boolean(item && logistics.fetch.has(storagePickKey(name, item)));
-        shelves.at(-1).append(itemSlot(item, index, { picked, onClick: item && !item.l ? () => { set(item, !picked); renderActive(panel); } : null }));
-      }
+    return mules;
+  }
+  const muleNeedsStand = (mule) => mule.size > 0 && !mule.stand && !mule.items.some((item) => STAND_ITEM.test(item.name));
+  const standPrice = () => Number(gameCatalogItem("stand0")?.value) || 40000;
+  /** A button that buys a stand for each of these characters. */
+  function standButton(panel, text, mules, kind = "small gold") {
+    return loginOnly(gxButton(text, () => storageSend(panel, ...mules.map(({ name }) => ({ op: "order", name, stand: true }))), kind));
+  }
+  const muleHasPicked = (name) => Array.from(logistics.fetch.values()).filter((pick) => pick.owner === name).length;
+  /** Marks items of one place, or takes the marks away. Returns how many did not fit into one trip. */
+  function storagePick(owner, items, on) {
+    const own = owner !== null, map = own ? logistics.fetch : logistics.store;
+    let left = STORAGE_TRIP_ITEMS - (own ? muleHasPicked(owner) : map.size), missed = 0;
+    for (const item of items) {
+      const key = own ? storagePickKey(owner, item) : item.pack + ":" + item.slot;
+      if (!on) map.delete(key);
+      else if (map.has(key)) continue;
+      else if (left > 0) { map.set(key, own ? { owner, item } : item); left -= 1; }
+      else missed += 1;
+    }
+    return missed;
+  }
+  /** The storage characters with their names and bags for the Bank window. A click marks what should go to the bank. */
+  function storageShelf(panel) {
+    const shelf = make("div", { class: "stor-shelf" });
+    storageMules().forEach((mule) => {
+      const { name, size, items } = mule, free = items.filter((item) => !item.l), all = free.length > 0 && free.slice(0, STORAGE_TRIP_ITEMS).every((item) => logistics.fetch.has(storagePickKey(name, item))), bySlot = new Map(items.map((item) => [item.slot, item]));
+      const grid = (from, to) => make("div", { class: "pi-bank-grid" }, ...Array.from({ length: to - from }, (_, index) => {
+        const item = bySlot.get(from + index) || null, picked = Boolean(item && logistics.fetch.has(storagePickKey(name, item)));
+        return itemSlot(item, index, { picked, onClick: item && !item.l ? () => { storagePick(name, [item], !picked); renderActive(panel); } : null });
+      }));
       const head = make("div", { class: "stor-head" }, make("b", { text: name }), make("span", { class: "pi-muted", text: size ? items.length + "/" + size : "bag not read yet" }));
-      if (without.some((character) => character.name === name)) head.append(standButton("ADD STAND \u00b7 " + formatNumber(price), () => buyStands([name])));
-      if (free.length) head.append(themedButton(all ? "NONE" : "ALL", () => { free.forEach((item) => set(item, !all)); renderActive(panel); }));
-      shelf.append(make("section", { class: "stor-char" }, head, ...shelves));
+      if (free.length) head.append(themedButton(all ? "NONE" : "ALL", () => { storagePick(name, free, !all); renderActive(panel); }));
+      shelf.append(make("section", { class: "stor-char" }, head, grid(0, mule.bag),
+        ...(mule.stand ? [make("div", { class: "pi-muted", style: { margin: "5px 0 3px" }, text: "In the merchant stand \u00b7 " + items.filter((item) => item.slot >= mule.bag).length + "/" + mule.stand }), grid(mule.bag, size)] : [])));
     });
     return shelf;
   }
-  /** Moves items between the storage characters and the bank. */
+  const STORAGE_KINDS = [["all", "All"], ["gear", "Gear"], ["materials", "Materials"], ["scrolls", "Scrolls"], ["consumables", "Consumables"], ["upgraded", "Upgraded +"], ["stacks", "50+ Stacks"]];
+  /** The kind of thing an item is, for the filter chips. */
+  function storageKind(name) {
+    const type = gameCatalogItem(name)?.type || "";
+    if (/scroll$|^offering$/.test(type)) return "scrolls";
+    if (/^(?:pot|elixir|booster|xp|box|throw|gem|food|spawner)$/.test(type)) return "consumables";
+    return /^(?:weapon|helmet|chest|pants|shoes|gloves|cape|shield|source|quiver|misc_offhand|orb|ring|earring|amulet|belt|tool|tome)$/.test(type) ? "gear" : "materials";
+  }
+  /** Whether an item fits the search words and the chosen chip. */
+  function storageMatches(item, { search, category } = logistics) {
+    if (!item) return false;
+    const text = `${itemTitle(item.name)} ${item.name} ${item.level ? "+" + item.level : ""} ${storageKind(item.name)} ${item.stat_type || ""} ${jarText(item)}`.toLowerCase();
+    if (!search.trim().toLowerCase().split(/\s+/).every((word) => text.includes(word))) return false;
+    return category === "all" || (category === "upgraded" ? Number(item.level) > 0 : category === "stacks" ? Number(item.q) >= 50 : storageKind(item.name) === category);
+  }
+  /** Where each item is on the account: bank tabs, storage characters and the characters that were read. */
+  function storageWhere(tabs, mules) {
+    const where = new Map(), add = (item, place, kind) => {
+      if (!item || STAND_ITEM.test(item.name)) return;
+      const places = where.get(item.name) || where.set(item.name, new Map()).get(item.name), known = places.get(place) || places.set(place, { place, kind, stacks: 0 }).get(place);
+      known.stacks += 1;
+    };
+    tabs.forEach(({ pack, slots }) => slots.forEach((item) => add(item, "Bank " + pack, "bank")));
+    mules.forEach(({ name, items }) => items.forEach((item) => add(item, name, "mule")));
+    Object.entries(altsState.profiles).filter(([name]) => !mules.some((mule) => mule.name === name)).forEach(([name, profile]) => [...profile.inventory, ...Object.values(profile.equipment)].forEach((item) => add(item, name, "other")));
+    return where;
+  }
+  const storageWhereText = (where, name) => Array.from(where.get(name)?.values() || []).map(({ place, stacks }) => place + " (" + stacks + ")").join(" \u00b7 ");
+  /** The bank's gold and how full everything is, at the right end of the title line. The tabs show how many characters and picks there are. */
+  function storageHead(panel, tabs, mules) {
+    if (!panel) return;
+    const slots = tabs.flatMap((tab) => tab.slots), gold = bankSignature().gold, tally = (list) => list.reduce((sum, value) => sum + value, 0);
+    const pair = (label, value, tone = "") => make("span", { class: "stor-pair" }, label + " ", make("b", { class: tone, text: value }));
+    gxSide(panel, make("span", { class: "stor-kpi" }, Number.isFinite(Number(gold ?? NaN)) ? pair("Bank gold", formatNumber(gold), "stor-gold") : null, slots.length ? pair("Bank", slots.filter(Boolean).length + "/" + slots.length) : null,
+      mules.length ? pair("Mules", tally(mules.map((mule) => mule.items.length)) + "/" + tally(mules.map((mule) => mule.size || 0))) : null));
+    const badge = (id, count) => {
+      const tab = panel.querySelector(`[data-window-tab="${id}"]`);
+      if (!tab) return;
+      let mark = tab.querySelector(".stor-badge");
+      if (!mark) tab.append(mark = make("span", { class: "stor-badge" }));
+      mark.textContent = String(count || "");
+      mark.hidden = !count;
+    };
+    badge("alts", altsState.data?.characters?.length || 0);
+    badge("logistics", logistics.fetch.size + logistics.store.size);
+  }
+  /** The line that both tabs share: what the trips do, and the switch for trips the Merchant asks for. */
+  function storageBanner(panel, mules) {
+    const line = storageTripLine(panel) || make("div", { class: "stor-trip" }, make("span", { class: "stor-dim", text: mules.length ? "No trip yet. The Merchant logs off for a minute or two while a mule moves items at the bank." : "No storage mule yet." }));
+    const auto = mules.length ? loginOnly(gxSwitch(storageRecord()?.auto !== false, (on) => storageSend(panel, { op: "auto", on }), "Auto-bring what Merchant needs", "Mules bring items to the bank by themselves when the Merchant needs them for a craft or an upgrade")) : null;
+    return make("div", { class: "stor-banner" }, line, auto);
+  }
+  /** Moves items between the storage characters and the bank. Only the parts that changed are drawn again, so the search keeps its cursor and the bags their place. */
   function renderLogistics(content, panel) {
     if (panel) panel._bankSignature = bankSignature().contents;
-    const record = storageRecord(), characters = record?.characters || [], body = make("div", { class: "pi-body" }), line = storageTripLine(panel);
-    if (line) body.append(line);
-    if (!characters.length) {
-      body.append(make("div", { class: "pi-sub", text: "No storage character yet. Open Characters, choose a merchant that you do not play, and tick \u201cUse only for storage\u201d. Its bag then shows up here and in the Bank window." }), themedButton("OPEN CHARACTERS", () => switchTab(panel, "alts"), "primary"));
-      return content.append(body);
+    const state = logistics, mules = storageMules(), tabs = altsBankTabs(), byName = new Map(mules.map((mule) => [mule.name, mule]));
+    const bankItems = new Map(tabs.flatMap(({ pack, slots }) => slots.map((item, slot) => [pack + ":" + slot, item && { ...item, pack, slot }])));
+    state.store.forEach((item, key) => { if (bankItems.get(key)?.name !== item.name) state.store.delete(key); });
+    content.append(storageBanner(panel, mules));
+    if (!mules.length) {
+      storageHead(panel, tabs, mules);
+      const empty = make("div", { class: "stor-empty" }, make("b", { text: "No storage mule yet" }), make("span", { text: "Choose a merchant that you do not play and switch on \u201cUse only for storage\u201d. Its bag then shows up here and in the Bank window." }), gxButton("Open Characters", () => switchTab(panel, "alts"), "go"));
+      return content.append(empty);
     }
-    if (!characters.some((character) => character.name === logistics.target)) logistics.target = characters[0].name;
-    const { fetch, store, target } = logistics, home = characters.find((character) => character.name === target);
-    const room = home.size - home.items.length + Array.from(fetch.values()).filter((pick) => pick.owner === target).length;
-    const tabs = altsBankTabs(), space = tabs.reduce((sum, tab) => sum + tab.slots.filter((item) => !item).length, 0) + store.size;
-    const go = themedButton([fetch.size ? fetch.size + " TO THE BANK" : "", store.size ? store.size + " TO " + target.toUpperCase() : ""].filter(Boolean).join(" + ") || "CLICK ITEMS TO MOVE THEM", () => storageGo(panel), "primary");
-    go.disabled = !fetch.size && !store.size || store.size > room || fetch.size > space;
-    const auto = make("input", { type: "checkbox", checked: record.auto !== false });
-    auto.addEventListener("change", () => storageSend(panel, { op: "auto", on: auto.checked }));
-    loginOnly(auto);
-    const bar = make("div", { class: "stor-bar" }, go);
-    if (fetch.size || store.size) bar.append(themedButton("CLEAR", () => { fetch.clear(); store.clear(); renderActive(panel); }));
-    bar.append(make("label", {}, auto, make("span", { text: "Bring what the Merchant needs by itself" })));
-    if (store.size > room) bar.append(make("span", { class: "stor-warn", text: target + " has room for " + room + "." }));
-    if (fetch.size > space) bar.append(make("span", { class: "stor-warn", text: "The bank has room for " + space + "." }));
-    const banks = make("div", { class: "stor-banks" });
-    tabs.forEach(({ pack, slots }) => {
-      const grid = make("div", { class: "pi-bank-grid" });
-      slots.forEach((item, index) => {
-        const key = pack + ":" + index, picked = store.has(key);
-        grid.append(itemSlot(item, index, { picked, onClick: item && !item.l ? () => { if (picked) store.delete(key); else if (store.size < 40) store.set(key, { ...item, pack, slot: index }); renderActive(panel); } : null }));
+    const roomiest = () => mules.reduce((best, mule) => mule.free > best.free ? mule : best, mules[0]);
+    if (!byName.has(state.target)) state.target = roomiest().name;
+    if (!byName.has(state.focused)) state.focused = state.target;
+    if (state.tab !== "all" && !tabs.some((tab) => tab.pack === state.tab)) state.tab = "all";
+    const where = storageWhere(tabs, mules), twin = (name) => { const kinds = Array.from(where.get(name)?.values() || [], (place) => place.kind); return kinds.includes("bank") && kinds.includes("mule"); };
+    const tell = (text) => statusNode(panel, text, true, false);
+    const pick = (owner, items, on) => { statusNode(panel, "", false, false); if (storagePick(owner, items, on)) tell(`One trip moves at most ${STORAGE_TRIP_ITEMS} items${owner === null ? "" : " of " + owner}.`); draw(); };
+    const toolbar = make("div", { class: "stor-tools" }), left = make("section", { class: "stor-pane" }), right = make("section", { class: "stor-pane bank" }), inspector = make("div", { class: "stor-look" }), dock = make("footer", { class: "stor-dock" });
+
+    const search = make("input", { type: "search", class: "gx-input small", placeholder: "Search items, +level or scroll in the bank and all mules\u2026", value: state.search, "aria-label": "Search items" });
+    search.addEventListener("input", () => { state.search = search.value; draw(); });
+    const chips = make("div", { class: "stor-chips" }), views = make("div", { class: "stor-chips end" });
+    toolbar.append(search, chips, views);
+    const toggle = (list, value, change) => make("span", { class: "stor-toggle" }, ...list.map(([id, label]) => { const button = make("button", { type: "button", class: id === value ? "on" : "", text: label }); button.addEventListener("click", () => { change(id); draw(); }); return button; }));
+    const chip = (label, on, run, kind = "") => { const button = make("button", { type: "button", class: "stor-chip " + kind + (on ? " on" : "") }, label); button.setAttribute("aria-pressed", String(Boolean(on))); button.addEventListener("click", () => { run(); draw(); }); return button; };
+
+    const look = (item, place) => {
+      if (!item) return inspector.replaceChildren(make("span", {}, make("b", { text: "Click" }), " marks a stack \u00b7 ", make("b", { text: "Shift+click" }), " marks every stack of the same item and level in that place"), make("span", { class: "stor-dim", text: "At most " + STORAGE_TRIP_ITEMS + " items each way per trip" }));
+      inspector.replaceChildren(make("span", { class: "stor-line2" }, gxPicture(item.name, 22), make("b", { text: storageItemTitle(item) }), make("span", { class: "stor-tag", text: storageKind(item.name) }), make("span", { class: "stor-dim", text: "in " + place }), item.l ? make("span", { class: "stor-gold", text: "\u{1F512} locked" }) : null),
+        make("span", { class: "stor-dim stor-cut", text: "Across the account: " + storageWhereText(where, item.name) }));
+    };
+    const slot = (item, index, owner, place, filtered) => {
+      const map = owner === null ? state.store : state.fetch, key = item && (owner === null ? item.pack + ":" + item.slot : storagePickKey(owner, item)), picked = Boolean(item && map.has(key));
+      const node = itemSlot(item, index, { picked: false, onClick: item && !item.l ? (event) => {
+        const same = event.shiftKey ? place.items.filter((other) => !other.l && other.name === item.name && (Number(other.level) || 0) === (Number(item.level) || 0)) : [item];
+        pick(owner, same, event.shiftKey ? !same.every((other) => map.has(owner === null ? other.pack + ":" + other.slot : storagePickKey(owner, other))) : !picked);
+      } : null });
+      if (!item) return node;
+      if (picked) { node.classList.add(owner === null ? "store" : "fetch"); node.append(make("i", { class: "stor-way", text: owner === null ? "\u2190" : "\u2192" })); }
+      else if (item.l) { node.classList.add("locked"); node.append(make("i", { class: "stor-lock", text: "\u{1F512}" })); }
+      if (item && !item.l) node.setAttribute("aria-pressed", String(picked));
+      if (filtered && !storageMatches(item)) node.classList.add("dim");
+      if (state.twins && twin(item.name)) node.classList.add("twin");
+      node.addEventListener("pointerenter", () => look(item, place.title + " #" + (index + 1)));
+      node.addEventListener("focus", () => look(item, place.title + " #" + (index + 1)));
+      return node;
+    };
+    /** One row for each item and level instead of one square for each stack. */
+    const grouped = (items, owner, filtered) => {
+      const groups = new Map(), map = owner === null ? state.store : state.fetch, keyOf = (item) => owner === null ? item.pack + ":" + item.slot : storagePickKey(owner, item);
+      items.filter((item) => !filtered || storageMatches(item)).forEach((item) => { const id = [item.name, item.level || 0, Boolean(item.l), jarText(item)].join("|"); (groups.get(id) || groups.set(id, []).get(id)).push(item); });
+      if (!groups.size) return make("div", { class: "stor-none", text: filtered ? "Nothing here fits the search." : "Empty." });
+      return make("div", { class: "stor-rows" }, ...Array.from(groups.values()).sort((a, b) => b.length - a.length || itemTitle(a[0].name).localeCompare(itemTitle(b[0].name))).map((list) => {
+        const [first] = list, marked = list.filter((item) => map.has(keyOf(item))), open = list.filter((item) => !map.has(keyOf(item))), total = list.reduce((sum, item) => sum + (Number(item.q) || 1), 0);
+        const row = make("div", { class: "stor-row" + (marked.length ? owner === null ? " store" : " fetch" : "") }, gxPicture(first.name, 32, { box: true }), make("span", {}, make("b", { text: itemTitle(first.name) + jarText(first) + (first.level ? " +" + first.level : "") }), state.twins && twin(first.name) ? make("em", { text: "Dup" }) : null,
+          make("small", { text: list.length + (list.length === 1 ? " slot" : " slots") + (total > list.length ? " \u00b7 " + formatNumber(total) + " in total" : "") + (first.l ? " \u00b7 locked" : "") })));
+        row.addEventListener("pointerenter", () => look(first, owner || "the bank"));
+        if (!first.l) {
+          if (marked.length) row.append(make("span", { class: "stor-tag " + (owner === null ? "lime" : "cyan"), text: marked.length + "/" + list.length }));
+          if (open.length) row.append(gxButton("+1", () => pick(owner, open.slice(0, 1), true), "small"));
+          if (open.length > 10) row.append(gxButton("+10", () => pick(owner, open.slice(0, 10), true), "small"));
+          row.append(gxButton(open.length ? "All" : "None", () => pick(owner, list, open.length > 0), "small"));
+        }
+        return row;
+      }));
+    };
+    const muleCard = (mule, filtered) => {
+      const { name, items, bag, stand, size, free } = mule, open = items.filter((item) => !item.l), picked = muleHasPicked(name), all = open.length > 0 && open.slice(0, STORAGE_TRIP_ITEMS).every((item) => state.fetch.has(storagePickKey(name, item))), bySlot = new Map(items.map((item) => [item.slot, item]));
+      const head = make("div", { class: "stor-cardhead" }, make("b", { class: "stor-lime", text: name }), make("span", { class: "stor-tag" + (size && !free ? " red" : ""), text: size ? items.length + "/" + size + " slots" : "bag not read yet" }), state.target === name ? make("span", { class: "stor-tag lime", text: "Bank destination" }) : null, picked ? make("span", { class: "stor-tag cyan", text: "\u2192 " + picked + " to bank" }) : null, make("span", { class: "gx-grow" }));
+      if (state.target !== name) head.append(gxButton("Set as destination", () => { state.target = name; draw(); }, "small"));
+      if (open.length) head.append(gxButton(all ? "Clear" : "Pick all" + (open.length > STORAGE_TRIP_ITEMS ? " (max " + STORAGE_TRIP_ITEMS + ")" : ""), () => { if (all) pick(name, open, false); else { storagePick(name, open.slice(0, STORAGE_TRIP_ITEMS), true); draw(); } }, "small"));
+      const card = make("article", { class: "stor-mule" + (state.target === name ? " target" : "") }, head);
+      if (state.view === "grouped") { card.append(grouped(items, name, filtered)); return card; }
+      const grid = (from, to, title) => make("div", { class: "pi-bank-grid stor-grid" }, ...Array.from({ length: to - from }, (_, index) => slot(bySlot.get(from + index) || null, index, name, { title, items }, filtered)));
+      card.append(make("div", { class: "stor-sub" }, make("span", { text: "Bag \u00b7 " + items.filter((item) => item.slot < bag).length + "/" + bag }), make("span", { class: free ? "stor-green" : "stor-red", text: free + " free in all" })), grid(0, bag, name + "'s bag"));
+      if (stand) card.append(make("div", { class: "stor-sub line" }, make("span", {}, make("b", { class: "stor-gold", text: "Merchant stand" }), " \u00b7 " + items.filter((item) => item.slot >= bag).length + "/" + stand), make("span", { class: "stor-tag gold", title: "The stand is only opened inside the bank, where nobody can buy, and everything in it costs 99,999,999,999 gold", text: "Bank only \u00b7 99B protected" })), grid(bag, size, name + "'s stand"));
+      else if (muleNeedsStand(mule)) card.append(make("div", { class: "stor-sub line" }, make("span", { text: "No merchant stand \u00b7 15 more places that open only in the bank" }), standButton(panel, "+ Equip stand \u00b7 " + formatNumber(standPrice()) + " g", [mule])));
+      return card;
+    };
+    /** While searching through everything, only the places that have something. All of them when none has. */
+    const withHits = (places, itemsOf, filtered) => { const hits = filtered ? places.filter((place) => itemsOf(place).some((item) => storageMatches(item))) : places; return hits.length ? hits : places; };
+    const drawTools = () => {
+      chips.replaceChildren(...STORAGE_KINDS.map(([id, label]) => chip(label, state.category === id, () => { state.category = id; })));
+      views.replaceChildren(chip("\u2726 Duplicates", state.twins, () => { state.twins = !state.twins; }, "purple"), toggle([["grid", "Grid"], ["grouped", "Grouped"]], state.view, (id) => { state.view = id; }));
+    };
+    const pane = (node, head, cards, id) => {
+      const old = node.querySelector(".stor-scroll"), top = old?.dataset.of === id ? old.scrollTop : 0, body = make("div", { class: "stor-scroll", "data-of": id }, ...cards);
+      node.replaceChildren(head, body);
+      body.scrollTop = top;
+    };
+    const drawMules = (filtered) => {
+      const without = mules.filter(muleNeedsStand).slice(0, STORAGE_TRIPS), focus = state.scope === "focus";
+      const strip = make("div", { class: "stor-strip" }, ...mules.map((mule) => {
+        const out = muleHasPicked(mule.name), into = state.target === mule.name ? state.store.size : 0, hits = filtered ? mule.items.filter((item) => storageMatches(item)).length : 0, full = mule.size > 0 && !mule.free;
+        const button = make("button", { type: "button", class: "stor-pick" + (focus && state.focused === mule.name ? " on" : state.target === mule.name ? " target" : ""), title: mule.name + (mule.stand ? " \u00b7 with a merchant stand" : "") }, make("span", {}, make("b", { text: mule.name }), hits ? make("em", { text: String(hits) }) : mule.stand ? make("i", { class: "stor-gold", text: "\u2605" }) : null),
+          gxBar(mule.size ? mule.items.length / mule.size * 100 : 0, full ? "#f87171" : mule.free <= 6 ? "#fbbf4a" : ""), make("span", {}, make("small", { class: full ? "stor-red" : "", text: mule.size ? full ? "Full" : mule.free + " free" : "not read yet" }),
+            make("small", {}, out ? make("b", { class: "stor-cyan", text: "\u2191" + out + " " }) : null, into ? make("b", { class: "stor-lime", text: "\u2193" + into }) : null, !out && !into ? mule.items.length + "/" + mule.size : null)));
+        button.addEventListener("click", () => { state.focused = mule.name; state.scope = "focus"; if (mule.free > 0 && !state.store.size) state.target = mule.name; draw(); });
+        return button;
+      }));
+      const head = make("header", {}, make("div", { class: "stor-title2" }, make("b", { text: "Storage Mules" }), make("span", { class: "stor-tag cyan", text: "Click item \u2192 Bank" }), make("span", { class: "gx-grow" }), toggle([["focus", "Focused"], ["all", "All mules"]], state.scope, (id) => { state.scope = id; })),
+        without.length > 1 ? make("div", { class: "stor-offer" }, make("span", {}, make("b", { class: "stor-gold", text: without.length + " mules have no merchant stand" }), " \u00b7 15 more places each, opened only in the bank"), standButton(panel, "Equip all " + without.length + " \u00b7 " + formatNumber(standPrice() * without.length) + " g", without)) : null, strip);
+      pane(left, head, (focus ? [byName.get(state.focused)] : withHits(mules, (mule) => mule.items, filtered)).map((mule) => muleCard(mule, filtered)), focus ? state.focused : "all");
+    };
+    const drawBank = (filtered) => {
+      const to = gxSelect(mules.map((mule) => [mule.name, `${mule.name} (${mule.size ? mule.free ? mule.free + " free" : "FULL" : "not read yet"}${mule.stand ? " \u00b7 \u2605" : ""})`]), state.target, (name) => { state.target = name; draw(); }, true);
+      to.setAttribute("aria-label", "Storage mule that gets the items");
+      const tab = (id, label, slots) => {
+        const hits = filtered ? slots.filter((item) => storageMatches(item)).length : 0, staged = Array.from(state.store.values()).some((item) => id === "all" || item.pack === id);
+        return chip(make("span", {}, label + " ", make("small", { text: slots.filter(Boolean).length + "/" + slots.length }), hits ? make("em", { text: String(hits) }) : null, staged ? make("i", { class: "stor-dot" }) : null), state.tab === id, () => { state.tab = id; }, "tab");
+      };
+      const head = make("header", {}, make("div", { class: "stor-title2" }, make("b", { text: "Bank Vault" }), make("span", { class: "stor-tag lime", text: "Click item \u2192 Mule" }), make("span", { class: "gx-grow" }), make("span", { class: "stor-dim", text: "Send to" }), to,
+        Object.assign(gxButton("Auto", () => { state.target = roomiest().name; draw(); }, "small"), { title: "Send to the mule with the most room" })), make("div", { class: "stor-chips" }, tab("all", "All tabs", tabs.flatMap(({ slots }) => slots)), ...tabs.map(({ pack, slots }) => tab(pack, pack, slots))));
+      const cards = (state.tab === "all" ? withHits(tabs, (tab) => tab.slots, filtered) : tabs.filter(({ pack }) => state.tab === pack)).map(({ pack, slots }) => {
+        const items = slots.map((_, index) => bankItems.get(pack + ":" + index)).filter(Boolean), staged = Array.from(state.store.values()).filter((item) => item.pack === pack).length;
+        return make("section", { class: "stor-vault" }, make("div", { class: "stor-cardhead" }, make("b", { class: "stor-lime", text: pack }), make("span", { class: "stor-dim", text: items.length + "/" + slots.length + " \u00b7 " + (slots.length - items.length) + " free" }), staged ? make("span", { class: "stor-tag lime", text: "\u2190 " + staged + " to " + state.target }) : null),
+          state.view === "grouped" ? grouped(items, null, filtered) : make("div", { class: "pi-bank-grid stor-grid" }, ...slots.map((_, index) => slot(bankItems.get(pack + ":" + index) || null, index, null, { title: "bank " + pack, items }, filtered))));
       });
-      banks.append(make("section", {}, make("div", { class: "pi-section-title", text: pack + " \u00b7 " + slots.filter(Boolean).length + "/" + slots.length }), grid));
-    });
-    const to = make("select", { "aria-label": "Storage character that gets the items" }, ...characters.map(({ name }) => make("option", { value: name, text: name })));
-    to.value = target;
-    to.addEventListener("change", () => { logistics.target = to.value; renderActive(panel); });
-    body.append(bar, make("div", { class: "pi-muted", text: "The Merchant logs off for a minute or two, the storage character moves the items at the bank, and the Merchant comes back." }),
-      make("div", { class: "stor-sides" }, make("div", { class: "stor-left" }, make("div", { class: "stor-title", text: "Storage characters" }), storageShelf(panel)),
-        make("div", { class: "stor-right" }, make("div", { class: "stor-title" }, make("span", { text: "Bank \u00b7 to " }), to), banks)));
-    content.append(body);
+      pane(right, head, cards.length ? cards : [make("div", { class: "stor-none", text: "The Merchant has not looked into the bank yet." })], state.tab);
+    };
+    const drawDock = () => {
+      const out = state.fetch.size, into = state.store.size, total = out + into, names = Array.from(new Set([...Array.from(state.fetch.values(), (item) => item.owner), ...(into ? [state.target] : [])])), home = byName.get(state.target);
+      const bankFree = tabs.reduce((sum, { slots }) => sum + slots.filter((item) => !item).length, 0), bankAfter = bankFree + into - out, homeAfter = home.free + muleHasPicked(home.name) - into, tight = bankAfter < 0 || into > 0 && homeAfter < 0, tooMany = names.length > STORAGE_TRIPS;
+      const parts = [];
+      if (state.manifest && total) {
+        const list = (title, kind, map, place, item) => {
+          if (!map.size) return null;
+          const same = new Map();
+          map.forEach((value, key) => { const id = storageItemTitle(item(value)) + "|" + place(value); (same.get(id) || same.set(id, []).get(id)).push([key, value]); });
+          return make("div", {}, make("b", { class: kind === "fetch" ? "stor-cyan" : "stor-lime", text: title + " (" + map.size + ")" }), make("div", { class: "stor-tickets" }, ...Array.from(same.values(), (entries) => {
+            const [[, value]] = entries, button = make("button", { type: "button", class: "stor-ticket " + kind, title: "Take it off the list" }, gxPicture(item(value).name, 18), (entries.length > 1 ? entries.length + " \u00d7 " : "") + storageItemTitle(item(value)), make("small", { text: place(value) }), "\u2715");
+            button.addEventListener("click", () => { entries.forEach(([key]) => map.delete(key)); draw(); });
+            return button;
+          })));
+        };
+        parts.push(make("div", { class: "stor-manifest" }, list("Going to the bank", "fetch", state.fetch, (value) => value.owner, (value) => value.item), list("Going to " + state.target, "store", state.store, (value) => value.pack, (value) => value)));
+      }
+      const row = make("div", { class: "stor-dockrow" }), change = (label, before, after, bad) => make("span", { class: bad ? "stor-red" : "" }, label + " free: ", make("b", { text: before + " \u2192 " + after }));
+      if (!total) row.append(make("span", { class: "stor-dim", text: "Nothing marked yet. The Merchant pauses for a minute or two per trip while the mule moves items at the bank." }));
+      else {
+        const open = gxButton("", () => { state.manifest = !state.manifest; drawDock(); }, "small");
+        open.append(state.manifest ? "\u25be Hide" : "\u25b8 Manifest", out ? make("b", { class: "stor-cyan", text: "\u2192 " + out + " Bank" }) : "", into ? make("b", { class: "stor-lime", text: "\u2190 " + into + " " + state.target }) : "");
+        const forecast = make("span", { class: "stor-forecast" + (tight ? " bad" : "") }, change("Bank", bankFree, bankAfter, bankAfter < 0), into || muleHasPicked(home.name) ? change(home.name, home.free, homeAfter, homeAfter < 0) : null);
+        if (into && homeAfter < 0 && roomiest().name !== home.name) forecast.append(gxButton("Switch to " + roomiest().name, () => { state.target = roomiest().name; draw(); }, "small"));
+        row.append(open, forecast, make("span", { class: tooMany ? "stor-red" : "stor-dim", text: tooMany ? "At most " + STORAGE_TRIPS + " trips at once" : names.length + (names.length === 1 ? " trip: " : " trips: ") + storageNames(names) + " (about " + names.length + "\u2013" + names.length * 2 + " min)" }));
+      }
+      const go = gxButton(total ? "Start Transfer \u00b7 " + total + (total === 1 ? " item (" : " items (") + names.length + (names.length === 1 ? " trip)" : " trips)") : "Click items above to mark them", () => storageGo(panel), "go");
+      go.disabled = !total || tight || tooMany;
+      row.append(make("span", { class: "stor-go" }, total ? gxButton("Clear", () => { state.fetch.clear(); state.store.clear(); state.manifest = false; draw(); }) : null, go));
+      dock.replaceChildren(...parts, row);
+    };
+    function draw() {
+      const filtered = Boolean(state.search.trim()) || state.category !== "all";
+      drawTools(); drawMules(filtered); drawBank(filtered); drawDock();
+      if (!inspector.childElementCount) look(null);
+      storageHead(panel, tabs, mules);
+    }
+    content.append(toolbar, make("div", { class: "stor-panes" }, left, right), inspector, dock);
+    draw();
   }
+  const altsView = { search: "", filter: "all", item: null };
+  /** Gives a part the color of a class. */
+  const storageTint = (node, color) => { node.style.setProperty("--c", color); return node; };
+  const ALTS_WORN = [["earring1", "Ear 1"], ["helmet", "Helm"], ["earring2", "Ear 2"], ["amulet", "Amulet"], ["mainhand", "Main"], ["chest", "Chest"], ["offhand", "Off"], ["cape", "Cape"], ["ring1", "Ring 1"], ["pants", "Pants"], ["ring2", "Ring 2"], ["orb", "Orb"], ["belt", "Belt"], ["shoes", "Boots"], ["gloves", "Gloves"], ["elixir", "Elixir"]];
   /** Every character of the account with gear and bag, also offline. Merchants who are not played can be tagged to store things. */
   function renderAlts(content, panel) {
-    const state = altsState, body = make("div", { class: "pi-body" }), list = state.data?.characters || [];
+    const state = altsState, list = state.data?.characters || [], mules = storageMules(), tabs = altsBankTabs(), kept = (name) => mules.find((mule) => mule.name === name);
     if (!list.some((character) => character.name === state.name)) state.name = list.find((character) => !character.online)?.name || list[0]?.name || "";
-    const tabs = make("div", { class: "pi-catalog-toolbar" });
-    list.forEach((character) => {
-      const button = themedButton(character.name + " \u00b7 " + (GEAR_TIER_CLASS_LABELS[character.class] || "Merchant") + " " + character.level + (character.tagged ? " \u00b7 storage" : ""), () => {
-        state.name = character.name; renderActive(panel);
-        void altsProfile(character.name, panel);
-      }, character.name === state.name ? "primary" : "normal");
-      tabs.append(button);
-    });
-    body.append(tabs);
-    const current = list.find((character) => character.name === state.name), profile = state.profiles[state.name];
-    const line = storageTripLine(panel);
-    if (line) body.append(line);
-    if (current) {
-      const tag = make("input", { type: "checkbox", checked: current.tagged, disabled: !current.tagged && !!current.problem });
-      tag.addEventListener("change", () => storageSend(panel, { op: tag.checked ? "tag" : "untag", name: current.name }));
-      loginOnly(tag);
-      body.append(make("label", { style: { display: "flex", gap: "8px", alignItems: "center", margin: "2px 0 10px" } }, tag, make("span", { text: "Use " + current.name + " only for storage" }),
-        make("span", { class: "pi-muted", text: current.tagged ? "It stays offline. Its bag shows in the Bank window, and what the Merchant needs from it is brought to the bank." : current.problem ? "Not possible: " + current.problem.replace(/^./, (letter) => letter.toLowerCase()) + "." : "" })));
+    const color = (ctype) => GEAR_TIER_CLASS_COLORS[ctype] || "#7FD1FF", onTeam = (character) => !character.tagged && (/on your team/i.test(character.problem || "") || activeTrioTeam().some((member) => member.name === character.name) || character.name === MERCHANT_NAME);
+    const kindOf = (character) => character.tagged ? "storage" : onTeam(character) ? "team" : "other", count = (kind) => list.filter((character) => kindOf(character) === kind).length;
+    const roster = make("div", { class: "stor-scroll" }), detail = make("main", { class: "stor-detail" }), filters = make("div", { class: "stor-chips" }), search = make("input", { type: "search", class: "gx-input small", placeholder: "Filter characters\u2026", value: altsView.search, "aria-label": "Filter characters" });
+    search.addEventListener("input", () => { altsView.search = search.value; drawRoster(); });
+
+    function drawRoster() {
+      const words = altsView.search.trim().toLowerCase(), shown = list.filter((character) => (!words || `${character.name} ${character.class}`.toLowerCase().includes(words)) && (altsView.filter === "all" || altsView.filter === kindOf(character)));
+      filters.replaceChildren(...[["all", "All", list.length], ["team", "Team", count("team")], ["storage", "Storage", count("storage")], ["other", "Other", count("other")]].map(([id, label, many]) => {
+        const button = make("button", { type: "button", class: "stor-chip" + (altsView.filter === id ? " on" : "") }, label + " ", make("small", { text: String(many) }));
+        button.addEventListener("click", () => { altsView.filter = id; drawRoster(); });
+        return button;
+      }));
+      roster.replaceChildren(...[["team", "Active Team"], ["storage", "Storage Mules"], ["other", "Other Characters"]].flatMap(([kind, title]) => {
+        const group = shown.filter((character) => kindOf(character) === kind).sort((a, b) => kind === "team" ? 0 : a.name.localeCompare(b.name, undefined, { numeric: true }));
+        return group.length ? [make("div", { class: "stor-group" }, make("span", { text: title }), make("span", { text: String(group.length) })), ...group.map((character) => {
+          const mule = kept(character.name), full = mule?.size > 0 && !mule.free;
+          const button = storageTint(make("button", { type: "button", class: "stor-who" + (character.name === state.name ? " on" : "") }, make("span", {}, make("i", { class: "stor-dot" + (character.online ? "" : " off") }), make("b", { text: character.name }), make("em", { text: (GEAR_TIER_CLASS_LABELS[character.class] || className(character.class) || "Merchant") + " " + character.level })),
+            make("span", {}, make("small", { text: mule?.size ? (mule.stand ? "\u2605 Stand \u00b7 " : "") + mule.items.length + "/" + mule.size + " (" + mule.free + " free)" : character.online ? "Online" : "Offline" }), character.tagged ? make("small", { class: "stor-tag cyan", text: "Mule" }) : kind === "other" && !character.problem ? make("small", { class: "stor-tag lime", text: "Eligible" }) : null),
+            mule?.size ? gxBar(mule.items.length / mule.size * 100, full ? "#f87171" : mule.free <= 6 ? "#fbbf4a" : "var(--c)") : null), color(character.class));
+          button.addEventListener("click", () => { state.name = character.name; altsView.item = null; drawRoster(); drawDetail(); void altsProfile(character.name, panel); });
+          return button;
+        })] : [];
+      }));
+      if (!roster.childElementCount) roster.append(make("div", { class: "stor-none", text: list.length ? "No character fits." : "Reading the characters\u2026" }));
     }
-    if (state.error) body.append(make("div", { class: "pi-muted", style: { color: "#fbbf24" }, text: state.error }));
-    if (!profile) body.append(make("div", { class: "pi-muted", text: current ? "Reading " + current.name + "\u2026" : "Reading the characters\u2026" }));
-    else {
-      body.append(make("div", { class: "pi-muted", text: (profile.online ? "Online" : "Offline") + " \u00b7 " + formatNumber(profile.gold) + " gold \u00b7 " + (profile.map || "?") + (profile.savedAt ? " \u00b7 saved by the game " + new Date(profile.savedAt).toLocaleString() : "") }));
-      const worn = ["earring1", "helmet", "earring2", "amulet", "mainhand", "chest", "offhand", "cape", "ring1", "pants", "ring2", "orb", "belt", "shoes", "gloves", "elixir"];
-      const gear = make("div", { class: "pi-bank-grid", style: { gridTemplateColumns: "repeat(4,42px)" } });
-      worn.forEach((slot, index) => gear.append(itemSlot(profile.equipment[slot], index, { title: slot.replace(/^./, (letter) => letter.toUpperCase()) + (profile.equipment[slot] ? "" : ": empty") })));
-      const bag = make("div", { class: "pi-bank-grid" });
-      profile.inventory.forEach((item, index) => bag.append(itemSlot(item, index)));
-      body.append(make("div", { style: { display: "flex", flexWrap: "wrap", gap: "18px" } },
-        make("div", {}, make("div", { class: "pi-section-title", text: "Gear" }), gear),
-        make("div", {}, make("div", { class: "pi-section-title", text: "Bag \u00b7 " + profile.inventory.filter(Boolean).length + "/" + profile.inventory.length }), bag)));
-      const kept = storageRecord()?.characters?.find((character) => character.name === current?.name);
-      if (kept?.stand) {
-        const shelf = make("div", { class: "pi-bank-grid" }), first = kept.size - kept.stand;
-        for (let slot = first; slot < kept.size; slot += 1) shelf.append(itemSlot(kept.items.find((item) => item.slot === slot), slot - first));
-        body.append(make("div", { class: "pi-section-title", text: "Merchant stand \u00b7 " + kept.items.filter((item) => item.slot >= first).length + "/" + kept.stand }), shelf);
+    function drawDetail() {
+      const current = list.find((character) => character.name === state.name), profile = state.profiles[state.name], mule = kept(state.name), same = panel?._altsShown === state.name, top = same ? detail.scrollTop : 0;
+      if (panel) panel._altsShown = state.name;
+      if (!current) return detail.replaceChildren(make("div", { class: "stor-none", text: state.error || "Reading the characters\u2026" }));
+      const where = storageWhere(tabs, mules), look = (item, place) => () => { altsView.item = { item, place }; drawDetail(); }, used = profile ? profile.inventory.filter(Boolean).length : 0;
+      const hero = storageTint(make("section", { class: "stor-hero" }, gxAvatar(current.name, 48), make("div", {}, make("div", { class: "stor-line2" }, make("h3", { text: current.name }), make("span", { class: "stor-tag", style: { color: "var(--c)" }, text: (GEAR_TIER_CLASS_LABELS[current.class] || className(current.class) || "Merchant") + " Lv " + current.level }), make("span", { class: "stor-tag" + (current.online ? " green" : ""), text: current.online ? "\u25cf Online" : "\u25cf Offline" })),
+        profile ? make("div", { class: "stor-meta" }, make("span", {}, "Gold: ", make("b", { class: "stor-gold", text: formatNumber(profile.gold) })), make("span", {}, "Map: ", make("b", { text: profile.map || "?" })), make("span", {}, "Room: ", make("b", { text: mule?.size ? mule.items.length + "/" + mule.size : used + "/" + profile.inventory.length })), profile.savedAt ? make("span", { text: "Saved by the game " + new Date(profile.savedAt).toLocaleString() }) : null) : null), make("span", { class: "gx-grow" })), color(current.class));
+      if (current.tagged) hero.append(gxButton("Move Items in Logistics \u2192", () => { logistics.focused = current.name; logistics.scope = "focus"; if (mule?.free > 0 && !logistics.store.size) logistics.target = current.name; switchTab(panel, "logistics"); }, "go"));
+      const role = gxSwitch(current.tagged, (on) => storageSend(panel, { op: on ? "tag" : "untag", name: current.name }), current.tagged ? "Storage mule" : "Normal", "Use only for storage");
+      loginOnly(role);
+      if (!current.tagged && current.problem) role.disabled = true;
+      const parts = [hero, make("section", { class: "stor-box stor-role" + (current.tagged ? " on" : "") }, make("div", {}, make("b", { text: "Use " + current.name + " only for storage" }), make("small", { text: current.tagged ? "It stays offline. Its bag and stand show in Logistics and in the Bank window, and what the Merchant needs from it is brought to the bank." : current.problem ? "Not possible: " + current.problem.replace(/^./, (letter) => letter.toLowerCase()) + "." : "This merchant can store things for you. Switch it on to move bank items onto it." })), role)];
+      if (state.error) parts.push(make("div", { class: "stor-gold", text: state.error }));
+      if (altsView.item) {
+        const { item, place } = altsView.item;
+        parts.push(make("section", { class: "stor-box stor-found" }, gxPicture(item.name, 34, { box: true }), make("div", {}, make("b", { text: storageItemTitle(item) }), make("span", { class: "stor-dim", text: " \u00b7 " + place }), make("small", { text: "Found across the account: " + storageWhereText(where, item.name) })),
+          mules.length ? gxButton("Filter in Logistics \u2192", () => { Object.assign(logistics, { search: itemTitle(item.name), category: "all", scope: "all", tab: "all" }); switchTab(panel, "logistics"); }, "go small") : null));
       }
-      if (current?.tagged) body.append(make("div", { style: { marginTop: "12px" } }, themedButton("MOVE ITEMS (LOGISTICS)", () => switchTab(panel, "logistics"), "primary")));
+      if (!profile) parts.push(make("div", { class: "stor-none", text: "Reading " + current.name + "\u2026" }));
+      else {
+        const worn = ALTS_WORN.filter(([slot]) => profile.equipment[slot]).length, thing = (item, index, place, title = "") => {
+          const node = itemSlot(item, index, { onClick: item ? look(item, place) : null, title });
+          if (item?.l) node.append(make("i", { class: "stor-lock", text: "\u{1F512}" }));
+          return node;
+        };
+        const gear = make("div", { class: "pi-bank-grid stor-grid gear" }, ...ALTS_WORN.map(([slot, label], index) => {
+          const node = thing(profile.equipment[slot], index, "worn (" + label + ")", label + (profile.equipment[slot] ? "" : ": empty"));
+          if (!profile.equipment[slot]) node.append(make("small", { class: "stor-gap", text: label }));
+          return node;
+        }));
+        const box = (title, tail, grid) => make("section", { class: "stor-box" }, make("div", { class: "stor-sub" }, make("b", { class: "stor-lime", text: title }), make("span", { text: tail })), grid);
+        parts.push(make("div", { class: "stor-doll" }, box("Equipment", worn + "/16 worn", gear), box("Bag", used + "/" + profile.inventory.length + " used \u00b7 " + (profile.inventory.length - used) + " free", make("div", { class: "pi-bank-grid stor-grid" }, ...profile.inventory.map((item, index) => thing(item, index, "bag #" + (index + 1)))))));
+        if (mule?.stand) parts.push(make("section", { class: "stor-box" }, make("div", { class: "stor-sub" }, make("span", {}, make("b", { class: "stor-gold", text: "Merchant stand" }), " \u00b7 " + mule.items.filter((item) => item.slot >= mule.bag).length + "/" + mule.stand + " used"), make("span", { class: "stor-tag gold", text: "Opened inside the bank only \u00b7 99,999,999,999 g" })),
+          make("div", { class: "pi-bank-grid stor-grid" }, ...Array.from({ length: mule.stand }, (_, index) => thing(mule.items.find((item) => item.slot === mule.bag + index) || null, index, "stand #" + (index + 1))))));
+        else if (mule && muleNeedsStand(mule)) parts.push(make("section", { class: "stor-box stor-buy" }, make("div", {}, make("b", { class: "stor-gold", text: "Expand with a merchant stand (15 more places)" }), make("small", { text: "It is only opened inside the bank, where nobody can buy, and everything in it costs 99,999,999,999 gold." })), standButton(panel, "Equip stand \u00b7 " + formatNumber(standPrice()) + " g", [mule])));
+      }
+      detail.replaceChildren(...parts);
+      detail.scrollTop = top;
     }
-    content.append(body);
+    content.append(storageBanner(panel, mules), make("div", { class: "stor-cast" }, make("aside", {}, make("header", {}, search, filters), roster), detail));
+    storageHead(panel, tabs, mules);
+    drawRoster();
+    drawDetail();
   }
   /** Keeps the window up to date without redrawing it under the user's hands. */
   function altsWatch(panel) {
@@ -10308,6 +10587,7 @@
   }
   const gxTab = {};
   const GX_WINDOWS = {
+    "alts": ["🧳", "Characters & Storage", 1160, "min(88vh,860px)"], "logistics": ["🧳", "Characters & Storage", 1160, "min(88vh,860px)"],
     "merchant-loot": ["", "Merchant Loot Policies", 1010, "min(86vh,820px)"], "merchant-upgrade": ["⚒️", "Merchant Upgrades & Compound Lab", 960, "min(86vh,800px)"], "merchant-stand": ["🛒", "Merchant Stand", 760, "min(84vh,760px)"], "merchant-orders": ["📋", "Merchant Orders", 760, "min(84vh,760px)"],
     "trio-hunt": ["🎯", "Trio Hunt", 760, "min(86vh,760px)"],
     "merchant-ponty": ["", "Ponty — Auto-Buy & Server Sweep", 830, "min(86vh,780px)"], "merchant-anniversary": ["🎪", "Events", 900, "min(86vh,720px)"],
@@ -11019,7 +11299,7 @@
      const notice = panel.__piDashboardNotice || null;
      statusNode(panel, notice?.message || "", notice?.error || false, false);
    }
-   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = (TRIO_PANELS[dashboardId] || ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId)) && !trioGameData.monsters.length; const needsItemData = (TRIO_PANELS[dashboardId] || ["merchant-anniversary", "trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-stand", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts"].includes(dashboardId)) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
+   async function loadAndRender(panel) { const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; activeDashboard = dashboardId; try { statusNode(panel, "Reading shared CaracAL localStorage...", false, false); if (!(["catalog", "bestiary"].includes(dashboardId) && activeSnapshot)) activeSnapshot = await readSnapshot(); if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) { statusNode(panel, "Reading the active merchant runtime...", false, false); await readMerchantLiveState(); } if (dashboardId === "merchant-stand") { statusNode(panel, "Reading the actual merchant stand slots...", false, false); await readMerchantStandState(); await readMerchantMarketState(false, "merchant-market").catch(() => null); } if (["merchant-market", "merchant-market-trends"].includes(dashboardId)) { statusNode(panel, "Reading visible player stands from the game runtime...", false, false); await readMerchantMarketState(false, dashboardId); } if (dashboardId === "skills") { statusNode(panel, "Reading live merchant skills...", false, false); await readMerchantSkillsState().catch(() => {}); } const needsMonsterData = (TRIO_PANELS[dashboardId] || ["trio-options", "trio-hunt", "trio-hunt-menu", "trio-hunt-sub", "trio-stats", "bestiary", "drop-calculator", "catalog", "skills"].includes(dashboardId)) && !trioGameData.monsters.length; const needsItemData = (TRIO_PANELS[dashboardId] || ["merchant-anniversary", "trio-warrior-options", "trio-stats", "catalog", "bank", "merchant-stand", "merchant-market", "merchant-market-trends", "merchant-loot", "merchant-ponty", "merchant-upgrade", "merchant-deliver", "merchant-craft", "gear-tiers", "alts", "logistics"].includes(dashboardId)) && !trioGameData.items.length; if (needsMonsterData || needsItemData) { statusNode(panel, "Reading cached Adventure Land game data...", false, false); await readTrioGameData(); } if (dashboardId === "mail") { statusNode(panel, "Reading account mail through the server...", false, false); await readMail(); } if (dashboardId === "alts") { await altsLoad(); altsWatch(panel); } if (["logs", "merchant-log"].includes(dashboardId)) { statusNode(panel, "Reading server-persisted activity...", false, false); await readActivity().catch(() => activityState); } renderActive(panel); if (dashboardId === "alts") void altsProfile(altsState.name, panel); } catch (error) { statusNode(panel, error.message, true); } }
   function open(dashboardId, extra) {
     if (!dashboardTitle(dashboardId)) return;
     const panel = openDashboard(dashboardId, extra);
