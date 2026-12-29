@@ -437,8 +437,8 @@ function craftMaterialStock(name) {
 }
 
 /** True for a piece with a title such as Shiny or Lucky. Items found in the cave and old ones carry a mark as well, but are nothing special. */
-function craftTitled(item) {
-    return !!item && !!item.p && item.p !== "legacy" && item.p !== "cavefound";
+function craftTitled(item, kind) {
+    return !!item && !!item.p && item.p !== "legacy" && (item.p !== "cavefound" || kind === "upgrade");
 }
 
 /** The lowest chance for a titled piece: that of its rule, but at least the one set for titled items. */
@@ -449,7 +449,7 @@ function craftTitledChance(rule) {
 
 /** The rule to use for exactly these items: Auto rules come back with their scroll and offering filled in, others unchanged. Titled pieces get the careful chance. */
 function craftRuleFor(kind, items, rule) {
-    var first = items && items[0], titled = rule && craftTitled(first), given = rule;
+    var first = items && items[0], titled = rule && craftTitled(first, kind), given = rule;
     if (titled) rule = Object.assign({}, rule, { source: rule, minChance: craftTitledChance(rule) });
     if (!first || !rule || rule.scroll || Number(rule.higherScrollAt) > 0 || (!craftRuleIsAuto(rule) && !rule.offering)) return rule;
     var prefix = kind === "compound" ? "cscroll" : "scroll", needed = Math.max(0, item_grade(first));
@@ -541,7 +541,8 @@ async function craftStackPrimlings(index, scrollIndex, offeringIndex, minChance,
 /** Safety settings of the Upgrade & Compound window, and rules waiting for an offering that is neither in the bag nor known to be in the bank. */
 function craftRuleBlocked(kind, items, rule) {
     var first = items[0];
-    if (kind === "upgrade" && first.p && !craftTitled(first)) return true;
+    if (kind === "upgrade" && first.p && (!craftTitled(first, kind) ||
+        (first.p === "cavefound" && !(rule.minChance >= craftTitledChance(rule))))) return true;
     if (item_grade(first) > 2) return true;
     var scroll = productionScrollFor(kind, items, rule);
     if (craftIsRareScroll(scroll) && !craftRareAllowed(kind)) return true;
