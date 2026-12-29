@@ -465,6 +465,34 @@ var trioTownTripBlockedUntil = 0;
 var trioTownTripFailures = 0;
 var trioHurriedTrip = null;
 
+/** Cheap lower bound for whether a two-door tunnel shortcut on this map could beat walking in a straight line. */
+function trioSameMapDoorShortcutPossible(destination) {
+    if (!destination || destination.map !== character.map || character.map === "jail" ||
+        /^zone_/.test(character.map) || character.targets > 5) return false;
+    var walkDist = Math.hypot(Number(destination.x) - Number(character.real_x ?? character.x), Number(destination.y) - Number(character.real_y ?? character.y));
+    var speed = Number(character.speed) > 0 ? Number(character.speed) : 70;
+    if (!Number.isFinite(walkDist) || walkDist <= Math.max(250, speed * 1.7)) return false;
+    var map = G.maps && G.maps[character.map];
+    if (!map || !Array.isArray(map.doors) || !map.doors.length) return false;
+    var budget = walkDist - speed * 1.624;
+    var cx = Number(character.real_x ?? character.x), cy = Number(character.real_y ?? character.y);
+    for (var i = 0; i < map.doors.length; i++) {
+        var door = map.doors[i], next = door[4];
+        if (door[7] || !next || next === character.map) continue;
+        var nextMap = G.maps[next], entry = map.spawns && map.spawns[door[6]];
+        if (!entry || !nextMap || nextMap.ignore || nextMap.instance || !Array.isArray(nextMap.doors)) continue;
+        var toDoor = Math.max(0, Math.hypot(cx - entry[0], cy - entry[1]) - 100);
+        if (toDoor >= budget) continue;
+        for (var j = 0; j < nextMap.doors.length; j++) {
+            var back = nextMap.doors[j];
+            if (back[4] !== character.map || back[7]) continue;
+            var exit = map.spawns && map.spawns[back[5] || 0];
+            if (exit && toDoor + Math.hypot(Number(destination.x) - exit[0], Number(destination.y) - exit[1]) < budget) return true;
+        }
+    }
+    return false;
+}
+
 /** Let the planner compare Town with walking when the spawn saves more than a cast and a small margin. */
 function trioTownShortcut(destination) {
     if (!destination || destination.map !== character.map || character.map === "jail" ||
@@ -756,7 +784,8 @@ function startSmartTravel(destination, force, huntTransition) {
     var attempt;
     var withTown = !destination.sharedTurn && trioTripMayUseTown(destination);
     var compareTown = !destination.sharedTurn && trioTownShortcut(destination) && (withTown || characterIsUnderAttack());
-    var directRoute = !compareTown && destination.map === character.map &&
+    var compareShortcut = !destination.sharedTurn && typeof __caracalALPathfind === "function" && trioSameMapDoorShortcutPossible(destination);
+    var directRoute = !compareTown && !compareShortcut && destination.map === character.map &&
         Number.isFinite(Number(destination.x)) && Number.isFinite(Number(destination.y)) &&
         typeof can_move_to === "function" && typeof move === "function" &&
         can_move_to(Number(destination.x), Number(destination.y));
@@ -773,7 +802,8 @@ function startSmartTravel(destination, force, huntTransition) {
             smart.flags.trioPace = trioWaitAtTurn;
             smart.flags.lastMap = character.map;
         }
-        if (!walkingTo && smart.flags && destination.map && destination.map !== character.map &&
+        if (!walkingTo && smart.flags && destination.map &&
+            (destination.map !== character.map || (compareShortcut && realTrip)) &&
             typeof trioLeads !== "undefined" && trioLeads && typeof __caracalALPathfind === "function" &&
             typeof trioRouteMembers === "function" && !trioCaveUnderway()) {
             var peers = trioRouteMembers();
@@ -1271,8 +1301,12 @@ function trioRouteMembers() {
         if (!player || player.rip || (state && (state.scriptPaused || state.resting || state.setupComplete === false)) ||
             (player.map ?? state?.map) !== character.map || (player.in ?? state?.instance) !== character.in ||
             !Number.isFinite(player.x) || !Number.isFinite(player.y) || !(player.speed > 0)) continue;
-        peers.push({name: name, map: character.map, in: character.in, x: player.x, y: player.y, speed: player.speed,
-            useTown: !player.targets && !player.town && !(player.c && player.c.town)});
+        peers.push({
+            name: name, map: character.map, in: character.in, x: player.x, y: player.y, speed: player.speed,
+            useTown: !player.targets && !player.town && !(player.c && player.c.town),
+            targets: Number(player.targets) || 0,
+            dampened: player.s && player.s.dampened ? (Number(player.s.dampened.ms) > 0 ? Number(player.s.dampened.ms) / 1000 : true) : 0
+        });
     }
     return peers;
 }

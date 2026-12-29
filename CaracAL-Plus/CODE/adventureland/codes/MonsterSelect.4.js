@@ -567,14 +567,41 @@ function enableRaidBossesOnce() {
     set(TRIO_RAID_DEFAULT_KEY, true);
 }
 
+var TRIO_EVENT_JOIN_LANDINGS = {
+    icegolem: { map: "winterland", x: 820, y: 425, threshold: 100 },
+    crabxx: { map: "main", x: -1000, y: 1700, threshold: 200 },
+    franky: { map: "level2w", x: -300, y: 150, threshold: 200 },
+    horseman: { map: "halloween", x: -405, y: -1560, threshold: 200 },
+    graveyard: { map: "spookytown", x: 255, y: -1030, threshold: 200 }
+};
+
 var trioEventJoinAt = 0;
+
+/** Uses actual reachability and the server's join threshold so eligible fighters on the Winterland shore can join Ice Golem. */
+function trioEventReachableOnFoot(type, live) {
+    if (!live || character.map !== live.map) return false;
+    var landing = TRIO_EVENT_JOIN_LANDINGS[type];
+    var threshold = landing && landing.map === character.map ? landing.threshold : 200;
+    if (landing && landing.map === character.map && Math.hypot(character.x - landing.x, character.y - landing.y) <= threshold) return true;
+    if (typeof can_move_to === "function" && can_move_to(live.x, live.y)) return true;
+    if (typeof __caracalALPathfind === "function") {
+        var from = { map: character.map, in: character.in, x: character.real_x ?? character.x, y: character.real_y ?? character.y };
+        var to = { map: live.map, x: live.x, y: live.y };
+        var route = __caracalALPathfind(from, to, { speed: character.speed || 50, useTown: false, getWithin: 20, goal: "within", strictWithin: true });
+        return !!(route && route.length);
+    }
+    return type !== "icegolem";
+}
+
 function trioJoinLiveEvent(leader) {
+    if (character.ctype === "merchant" || character.bank || /^bank/.test(String(character.map || ""))) return false;
     var type = trioLeads ? bossInterruptState && bossInterruptState.event && bossInterruptState.type :
         leader && leader.bossInterruptActive;
     var event = type && G.events && G.events[type];
     if (!event || !event.join || typeof join !== "function") return false;
     var live = trioLiveEvent(type);
-    if (!live || (character.map === live.map && distance(character, live) < 600)) return false;
+    if (!live) return false;
+    if (character.map === live.map && distance(character, live) < 600 && trioEventReachableOnFoot(type, live)) return false;
     if ((character.s && character.s.hopsickness) || is_transporting(character) || (character.c && character.c.town)) return false;
     if (now() - trioEventJoinAt < 15000) return now() - trioEventJoinAt < 3000;
     trioEventJoinAt = now();

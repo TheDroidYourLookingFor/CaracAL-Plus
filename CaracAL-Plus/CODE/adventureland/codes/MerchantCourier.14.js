@@ -385,6 +385,23 @@ function merchantCourierMoveOptions(name, destination) {
         useTown: false,
         timeoutMs: Math.max(10000, Number(MERCHANT_CONFIG.courier.rendezvousTimeoutMs) || 180000),
         arrivalCheck: function () { return merchantCourierPlayerInRange(name); },
+        recipient: name,
+        serviceRange: merchantCourierServiceRange(),
+        recipientPoint: function () {
+            var live = typeof get_player === "function" ? get_player(name) : null;
+            if (live && !live.rip && Number.isFinite(live.x) && Number.isFinite(live.y)) {
+                return { map: live.map, in: live.in, x: live.x, y: live.y };
+            }
+            if (typeof freshTeamMemberState === "function") {
+                var state = freshTeamMemberState(name);
+                if (state && !state.rip && Number.isFinite(state.x) && Number.isFinite(state.y)) {
+                    return { map: state.map, in: state.instance, x: state.x, y: state.y };
+                }
+            }
+            return destination && Number.isFinite(Number(destination.x)) && Number.isFinite(Number(destination.y))
+                ? { map: destination.map, in: destination.in, x: Number(destination.x), y: Number(destination.y) }
+                : null;
+        },
         cacheSmartRoute: outboundFromTown ? "courier-main-from-town" : null
     };
 }

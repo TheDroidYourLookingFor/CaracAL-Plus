@@ -445,17 +445,93 @@ function merchantStandPurchaseDestination() {
 
 var merchantSmartRouteCache = {};
 
-function merchantReuseSmartRoute(key, destination) {
+/** Compact wall signature for the current map so cached routes drop whenever scenery or walls change. */
+function merchantMapGeoVersion(mapName) {
+    var geo = typeof G !== "undefined" && G && G.geometry && G.geometry[mapName];
+    if (!geo) return "0";
+    return (geo.version || 0) + ":" + (geo.x_lines && geo.x_lines.length || 0) + ":" + (geo.y_lines && geo.y_lines.length || 0);
+}
+
+/** Checks whether a two-door shortcut on this map could beat a straight same-map walk. */
+function merchantSameMapDoorShortcutPossible(destination) {
+    if (!destination || destination.map !== character.map || character.map === "jail" ||
+        /^zone_/.test(String(character.map || "")) || character.targets > 5) return false;
+    var cx = Number(character.real_x ?? character.x), cy = Number(character.real_y ?? character.y);
+    var walkDist = Math.hypot(Number(destination.x) - cx, Number(destination.y) - cy);
+    var speed = Number(character.speed) > 0 ? Number(character.speed) : 70;
+    if (!Number.isFinite(walkDist) || walkDist <= Math.max(250, speed * 1.7)) return false;
+    var map = typeof G !== "undefined" && G && G.maps && G.maps[character.map];
+    if (!map || !Array.isArray(map.doors) || !map.doors.length) return false;
+    var budget = walkDist - speed * 1.624;
+    for (var i = 0; i < map.doors.length; i++) {
+        var door = map.doors[i], next = door[4];
+        if (door[7] || !next || next === character.map) continue;
+        var nextMap = G.maps[next], entry = map.spawns && map.spawns[door[6]];
+        if (!entry || !nextMap || nextMap.ignore || nextMap.instance || !Array.isArray(nextMap.doors)) continue;
+        var toDoor = Math.max(0, Math.hypot(cx - entry[0], cy - entry[1]) - 100);
+        if (toDoor >= budget) continue;
+        for (var j = 0; j < nextMap.doors.length; j++) {
+            var back = nextMap.doors[j];
+            if (back[4] !== character.map || back[7]) continue;
+            var exit = map.spawns && map.spawns[back[5] || 0];
+            if (exit && toDoor + Math.hypot(Number(destination.x) - exit[0], Number(destination.y) - exit[1]) < budget) return true;
+        }
+    }
+    return false;
+}
+
+/** Revalidates cached courier routes against live walls, instance and recipient reach; trims valid prefix and repairs tail or rejects. */
+function merchantReuseSmartRoute(key, destination, options) {
     var cached = key && merchantSmartRouteCache[key];
     if (!cached || !destination || character.map !== cached.map ||
         destination.map !== cached.map || !Array.isArray(cached.plot) ||
-        !cached.plot.length ||
-        Math.hypot(Number(destination.x) - cached.x, Number(destination.y) - cached.y) > 250 ||
-        typeof can_move_to !== "function") return false;
-    try {
-        if (!can_move_to(cached.plot[0].x, cached.plot[0].y)) return false;
-    } catch (_) { return false; }
-    smart.plot = cached.plot.map(function (point) { return Object.assign({}, point); });
+        !cached.plot.length || typeof can_move_to !== "function") return false;
+    if (cached.in !== undefined && (character.in || "") !== cached.in) return false;
+    if (cached.geoVer && cached.geoVer !== merchantMapGeoVersion(cached.map)) return false;
+    var recipient = options && options.recipient;
+    if (recipient && cached.recipient && cached.recipient !== recipient) return false;
+    var recipientPoint = options && typeof options.recipientPoint === "function" ? options.recipientPoint() : (options && options.recipientPoint);
+    if (recipient && options && ("recipientPoint" in options)) {
+        if (!recipientPoint || recipientPoint.map !== cached.map ||
+            (recipientPoint.in && character.in && recipientPoint.in !== character.in)) return false;
+    }
+    var serviceRange = Number(options && options.serviceRange) || Number(cached.serviceRange) || 0;
+    var cx = Number(character.real_x ?? character.x), cy = Number(character.real_y ?? character.y);
+    var validPrefix = [];
+    var prevX = cx, prevY = cy;
+    for (var i = 0; i < cached.plot.length; i++) {
+        var pt = cached.plot[i];
+        if (!pt || pt.map !== cached.map || pt.town || pt.transport || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) break;
+        var ok = false;
+        try {
+            ok = i === 0 ? !!can_move_to(pt.x, pt.y) :
+                (typeof can_move === "function" ? !!can_move({ map: cached.map, x: prevX, y: prevY, going_x: pt.x, going_y: pt.y, base: character.base }) : true);
+        } catch (_) { ok = false; }
+        if (!ok) break;
+        validPrefix.push({ map: pt.map, x: pt.x, y: pt.y });
+        prevX = pt.x;
+        prevY = pt.y;
+    }
+    if (!validPrefix.length) return false;
+    var tail = validPrefix[validPrefix.length - 1];
+    var destX = Number(destination.x), destY = Number(destination.y);
+    var tailCoversGoal = recipientPoint && serviceRange > 0
+        ? Math.hypot(tail.x - recipientPoint.x, tail.y - recipientPoint.y) <= Math.max(25, serviceRange - 10)
+        : Math.hypot(tail.x - destX, tail.y - destY) <= 20;
+    var finalPlot = validPrefix;
+    if (!tailCoversGoal) {
+        if (recipientPoint && serviceRange > 0 && Math.hypot(destX - recipientPoint.x, destY - recipientPoint.y) > serviceRange) return false;
+        var canRepairTail = false;
+        try {
+            canRepairTail = typeof can_move === "function" &&
+                !!can_move({ map: cached.map, x: tail.x, y: tail.y, going_x: destX, going_y: destY, base: character.base });
+        } catch (_) { canRepairTail = false; }
+        if (!canRepairTail) return false;
+        finalPlot = validPrefix.concat([{ map: cached.map, x: destX, y: destY }]);
+    } else if (validPrefix.length < cached.plot.length) {
+        return false;
+    }
+    smart.plot = finalPlot;
     smart.try_exact_spot = false;
     smart.searching = true;
     smart.found = true;
@@ -463,7 +539,7 @@ function merchantReuseSmartRoute(key, destination) {
     return true;
 }
 
-function merchantWatchSmartRoute(key, destination) {
+function merchantWatchSmartRoute(key, destination, options) {
     if (!key || !destination || destination.map !== character.map) return null;
     var intervalId = null;
     var stopWatching = function () {
@@ -487,7 +563,13 @@ function merchantWatchSmartRoute(key, destination) {
                     !point.town && !point.transport;
             })) {
                 merchantSmartRouteCache[key] = {
-                    map: destination.map, x: Number(destination.x), y: Number(destination.y),
+                    map: destination.map,
+                    in: character.in || "",
+                    x: Number(destination.x),
+                    y: Number(destination.y),
+                    recipient: options && options.recipient || null,
+                    serviceRange: Number(options && options.serviceRange) || 0,
+                    geoVer: merchantMapGeoVersion(destination.map),
                     plot: plot.map(function (point) { return { map: point.map, x: point.x, y: point.y }; })
                 };
             }
@@ -499,9 +581,10 @@ function merchantWatchSmartRoute(key, destination) {
     return stopWatching;
 }
 
-/** Lets the planner cast Town inside a route where that is faster, not on a patrol past other players or with a monster after him. */
+/** Lets the planner cast Town inside a route where that is faster, honoring explicit useTown:false and patrol or threat rules. */
 function merchantAllowRouteTown(options) {
-    smart.use_town = !(options && options.mluckPatrolSeen) && !character.rip && !threatNearby() &&
+    var townDisabled = !!(options && (options.useTown === false || options.townShortcut === false));
+    smart.use_town = !townDisabled && !(options && options.mluckPatrolSeen) && !character.rip && !threatNearby() &&
         !(typeof is_on_cooldown === "function" && is_on_cooldown("use_town"));
 }
 
@@ -522,13 +605,14 @@ async function merchantGo(destination, options) {
         var townDestination = destination === "town" || destination === "bank" ||
             (destination && typeof destination === "object" &&
              (destination.to === "town" || destination.to === "bank"));
+        var townDisabled = !!(options && (options.useTown === false || options.townShortcut === false));
         var plannedTrip = typeof __caracalALPathfind === "function";
-        if (!plannedTrip && townDestination && options && options.useTown === true) {
+        if (!plannedTrip && !townDisabled && townDestination && options && options.useTown === true) {
             var townResult = await merchantGoTown(destination);
             merchantClearMovementFailure(destination);
             return townResult;
         }
-        if (!plannedTrip && townDestination && !(options && options.townShortcut === false) &&
+        if (!plannedTrip && !townDisabled && townDestination &&
             character.map !== "main" && !/^bank/.test(String(character.map)) &&
             merchantTownShortcutMap(destination) !== character.map) {
             var shortcutMap = merchantTownShortcutMap(destination) === "bank" ? "main" : merchantTownShortcutMap(destination);
@@ -538,7 +622,7 @@ async function merchantGo(destination, options) {
         }
 
         merchantCheckpoint();
-        if (!plannedTrip && (!options || (!options.mluckPatrolSeen && (!options.arrivalCheck || options.stopInReach) && options.townShortcut !== false))) await merchantTownFirst(destination);
+        if (!plannedTrip && !townDisabled && (!options || (!options.mluckPatrolSeen && (!options.arrivalCheck || options.stopInReach)))) await merchantTownFirst(destination);
         merchantCheckpoint();
 
         var patrolSeen = (options && options.mluckPatrolSeen) || {};
@@ -548,19 +632,22 @@ async function merchantGo(destination, options) {
             Number.isFinite(Number(destination.y)) && typeof can_move_to === "function" &&
             typeof move === "function" &&
             can_move_to(Number(destination.x), Number(destination.y));
-        if (plannedTrip && directRoute && !(options && (options.mluckPatrolSeen || options.townShortcut === false))) {
-            var map = G.maps[character.map];
-            var spawn = map && !map.event && !map.generated && map.spawns && map.spawns[0];
-            if (spawn && Math.hypot(destination.x - character.x, destination.y - character.y) -
-                Math.hypot(destination.x - spawn[0], destination.y - spawn[1]) > (character.speed || 70) * 3.2) directRoute = false;
+        if (plannedTrip && directRoute && !(options && options.mluckPatrolSeen)) {
+            if (!townDisabled) {
+                var map = G.maps[character.map];
+                var spawn = map && !map.event && !map.generated && map.spawns && map.spawns[0];
+                if (spawn && Math.hypot(destination.x - character.x, destination.y - character.y) -
+                    Math.hypot(destination.x - spawn[0], destination.y - spawn[1]) > (character.speed || 70) * 3.2) directRoute = false;
+            }
+            if (directRoute && merchantSameMapDoorShortcutPossible(destination)) directRoute = false;
         }
         if (!directRoute) merchantAllowRouteTown(options);
         var movePromise = Promise.resolve(directRoute ?
             move(Number(destination.x), Number(destination.y)) : smart_move(destination));
         movePromise.catch(function () { });
         var routeCacheKey = options && options.cacheSmartRoute;
-        var reusedSmartRoute = !directRoute && merchantReuseSmartRoute(routeCacheKey, destination);
-        var stopRouteWatch = directRoute || reusedSmartRoute ? null : merchantWatchSmartRoute(routeCacheKey, destination);
+        var reusedSmartRoute = !directRoute && merchantReuseSmartRoute(routeCacheKey, destination, options);
+        var stopRouteWatch = directRoute || reusedSmartRoute ? null : merchantWatchSmartRoute(routeCacheKey, destination, options);
         var movementTimeoutMs = Math.max(10000,
             Number(options && options.timeoutMs) || Number(MERCHANT_CONFIG.movementTimeoutMs) || 120000);
         var movementDeadline = now() + movementTimeoutMs;
