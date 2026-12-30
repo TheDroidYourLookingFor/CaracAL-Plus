@@ -7639,7 +7639,7 @@
         },
         make("span", { style: { display: "inline-flex", alignItems: "center", gap: "6px", color: "var(--gx-text)" } },
           merchantUpgradeSmallIcon(merchantItemMeta(it.name)?.skin || it.name, 20),
-          make("span", { text: merchantLootItemLabel(it.name) + (it.level ? ` +${it.level}` : "") + (it.q > 1 ? ` ×${it.q}` : "") + (it.tab ? ` (${it.tab})` : "") })),
+          make("span", { text: (it.level ? `+${it.level} ` : "") + merchantLootItemLabel(it.name) + (it.q > 1 ? ` ×${it.q}` : "") + (it.tab ? ` (${it.tab})` : "") })),
         make("span", { text: `→ ${it.targetSlot || "bag"}`, style: { color: it.targetSlot ? "#ffd98a" : "var(--gx-dim)", fontWeight: "700", fontSize: "10px" } })));
       });
       return card;
@@ -7835,7 +7835,7 @@
           },
           merchantUpgradeSmallIcon(merchantItemMeta(it.name)?.skin || it.name, 26),
           make("span", { style: { display: "flex", flexDirection: "column", minWidth: "0", flex: "1" } },
-            make("span", { text: merchantLootItemLabel(it.name) + (it.level ? ` +${it.level}` : ""), style: { fontSize: "11px", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }),
+            make("span", { text: (it.level ? `+${it.level} ` : "") + merchantLootItemLabel(it.name), style: { fontSize: "11px", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }),
             make("span", { text: `${it.q > 1 ? "×" + it.q + " · " : ""}${it.tab}${it.locked ? " · locked" : ""}`, style: { fontSize: "9px", color: "var(--gx-dim)" } }),
           ),
           make("span", { text: checked ? "✓" : "", style: { color: "#ffd98a", fontWeight: "800", fontSize: "12px", width: "12px" } }));
@@ -7954,7 +7954,7 @@
             },
           },
           merchantUpgradeSmallIcon(merchantItemMeta(it.name)?.skin || it.name, 20),
-          make("span", { text: merchantLootItemLabel(it.name) + (it.level ? ` +${it.level}` : "") }));
+          make("span", { text: (it.level ? `+${it.level} ` : "") + merchantLootItemLabel(it.name) }));
           chip.addEventListener("dragstart", (ev) => {
             ev.dataTransfer.setData("text/plain", it.key);
             ev.dataTransfer.effectAllowed = "move";
@@ -7969,7 +7969,7 @@
         const assignedKey = merchantDeliverState.assignments[slotId] || null;
         const assignedItem = assignedKey ? itemByKey.get(assignedKey) : null;
         const currentEquipped = charSlots[slotId] || null;
-        const describe = (item) => merchantLootItemLabel(item.name) + (item.level ? ` +${item.level}` : "");
+        const describe = (item) => (item.level ? `+${item.level} ` : "") + merchantLootItemLabel(item.name);
         const slotEl = make("div", {
           title: slotLabel + (assignedItem ? `: ${describe(assignedItem)}` : "") +
             (currentEquipped?.name ? `\nWorn now: ${describe(currentEquipped)}` : assignedItem ? "" : ": empty"),
