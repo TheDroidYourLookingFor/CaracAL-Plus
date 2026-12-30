@@ -503,6 +503,7 @@ function installHubView3D() {
       "outside:800:608", "outside:768:608", "outside:864:640", "outside:832:640", "outside:832:592",
       "winter:64:512", "winter:64:448", "winter:64:456", "winter:16:512", "winter:16:560", "winter:288:496", "winter:416:496",
       "winter:112:480", "winter:144:400", "winter:176:400", "winter:208:400", "winter:240:400", "winter:240:432", "winter:240:440",
+      "winter:592:16", "winter:656:16", "winter:720:16", "winter:592:80", "winter:656:80", "winter:720:80",
       "winter:144:464", "winter:192:464", "winter:240:464",
       "jungle:240:80", "jungle:160:64", "jungle:16:304", "jungle:48:304",
       "beach:112:80", "beach:192:48",
@@ -522,8 +523,12 @@ function installHubView3D() {
       "inside:144:488", "inside:304:480", "inside:528:144", "inside:528:208",
     ]);
     const isCanopyTile = (t) => t && t[0] === "outside" && t[1] >= 752 && t[1] <= 880 && t[2] >= 192 && t[2] <= 288 && (t[3] || 16) === 16 && (t[4] || 16) === 16;
+    const isCliffTile = (t) => t && (t[3] || 16) === 16 && (t[4] || 16) === 16 && (
+      (t[0] === "outside" && t[1] >= 464 && t[1] <= 576 && t[2] >= 16 && t[2] <= 416) ||
+      (t[0] === "winter" && t[1] >= 480 && t[1] <= 592 && t[2] >= 16 && t[2] <= 304)
+    );
     const keys = geo.tiles.map(t => t && t.slice(0, 3).join(":"));
-    const buildings = [], models = new Map(), placed = new Set(), bushCells = new Map();
+    const buildings = [], models = new Map(), placed = new Set(), bushCells = new Map(), cliffCells = new Map();
     const canvasFor = (w, h) => {
       const c = document.createElement("canvas");
       c.width = w;
@@ -605,6 +610,11 @@ function installHubView3D() {
         if (set !== "house" && set !== "winter" && set !== "doors" && set !== "fort") continue;
         if (set === "winter" && Math.max(w, h) < 64 && y < b.top + b.eave) continue;
         return drawTileToCtx(b.ctx, mapName, id, x - b.x, y - b.top);
+      }
+      if (isCliffTile(t) && !caves.has(k)) {
+        const sideKind = set === "winter" ? "winter" : t[2] >= 304 ? "sand" : t[2] >= 144 ? "gray" : "brown";
+        cliffCells.set(Math.floor(x / 16) + "," + Math.floor(y / 16), { gx: Math.floor(x / 16), gy: Math.floor(y / 16), id, set, sideKind });
+        return false;
       }
       return false;
     }
@@ -720,12 +730,69 @@ function installHubView3D() {
       mesh.castShadow = mesh.receiveShadow = true;
       mapGroup.add(mesh);
     }
+    function buildCliffs() {
+      if (!cliffCells.size) return;
+      const bySet = new Map();
+      for (const cell of cliffCells.values()) {
+        if (!bySet.has(cell.set)) bySet.set(cell.set, []);
+        bySet.get(cell.set).push(cell);
+      }
+      const sideFrames = {
+        brown: { x: 480, y: 96, width: 16, height: 16 },
+        gray: { x: 480, y: 240, width: 16, height: 16 },
+        sand: { x: 480, y: 368, width: 16, height: 16 },
+        winter: { x: 496, y: 112, width: 16, height: 16 },
+      };
+      for (const [, list] of bySet) {
+        const src = window.tile_textures?.[mapName]?.[list[0].id]?.[0]?.baseTexture?.source;
+        const iw = src?.naturalWidth || src?.width || 0, ih = src?.naturalHeight || src?.height || 0;
+        if (!src || !(iw > 0 && ih > 0)) continue;
+        const cliffTex = new THREE.Texture(src);
+        cliffTex.magFilter = THREE.NearestFilter;
+        cliffTex.minFilter = THREE.NearestFilter;
+        cliffTex.colorSpace = THREE.SRGBColorSpace;
+        cliffTex.generateMipmaps = false;
+        cliffTex.needsUpdate = true;
+        const xyz = [], uv = [];
+        const h = 24;
+        const push = (a, b, c, d, f) => {
+          const u0 = f.x / iw, u1 = (f.x + f.width) / iw;
+          const v1 = 1 - f.y / ih, v0 = 1 - (f.y + f.height) / ih;
+          const pts = [[a, u0, v0], [b, u1, v0], [c, u1, v1], [d, u0, v1]];
+          for (const i of [0, 1, 2, 0, 2, 3]) {
+            xyz.push(pts[i][0][0], pts[i][0][1], pts[i][0][2]);
+            uv.push(pts[i][1], pts[i][2]);
+          }
+        };
+        for (const cell of list) {
+          const frame = window.tile_textures?.[mapName]?.[cell.id]?.[0]?.frame;
+          if (!frame) continue;
+          const side = sideFrames[cell.sideKind] || frame;
+          const x0 = cell.gx * 16, x1 = x0 + 16, z0 = cell.gy * 16, z1 = z0 + 16;
+          push([x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0], frame);
+          if (!cliffCells.has(cell.gx + "," + (cell.gy + 1))) push([x0, 0, z1], [x1, 0, z1], [x1, h, z1], [x0, h, z1], side);
+          if (!cliffCells.has(cell.gx + "," + (cell.gy - 1))) push([x1, 0, z0], [x0, 0, z0], [x0, h, z0], [x1, h, z0], side);
+          if (!cliffCells.has((cell.gx + 1) + "," + cell.gy)) push([x1, 0, z1], [x1, 0, z0], [x1, h, z0], [x1, h, z1], side);
+          if (!cliffCells.has((cell.gx - 1) + "," + cell.gy)) push([x0, 0, z0], [x0, 0, z1], [x0, h, z1], [x0, h, z0], side);
+        }
+        if (!xyz.length) continue;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(xyz, 3));
+        g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+        g.computeVertexNormals();
+        const mat = new THREE.MeshStandardMaterial({ map: cliffTex, alphaTest: 0.25, side: THREE.DoubleSide, roughness: 0.94 });
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.castShadow = mesh.receiveShadow = true;
+        mapGroup.add(mesh);
+      }
+    }
     function finish() {
       for (const b of buildings) {
         const depth = b.kind === "cave" ? Math.round(b.w * 0.72) : Math.min(b.w * 0.76, b.eave * 1.12);
         add(b.canvas, b.kind, b.eave, b.x + b.w / 2, b.bottom - depth / 2, b);
       }
       buildBushes();
+      buildCliffs();
     }
     return { lift, group, fillFootprints, finish };
   }
@@ -1000,8 +1067,10 @@ function installHubView3D() {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.generateMipmaps = false;
       const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.2, side: THREE.DoubleSide, roughness: 0.88, metalness: 0 });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), mat);
-      mesh.position.set(gx0 + pw / 2, ph / 2, gy1 - (Number(grp[0][5]) || 0));
+      const solidProp = pw >= 12 && ph >= 14 && pw <= 64 && ph <= 80 && pw < ph * 2.2;
+      const geoProp = solidProp ? sceneryGeometry(c, "statue", 0) : new THREE.PlaneGeometry(pw, ph);
+      const mesh = new THREE.Mesh(geoProp, mat);
+      mesh.position.set(gx0 + pw / 2, solidProp ? 0 : ph / 2, gy1 - (Number(grp[0][5]) || 0));
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mapGroup.add(mesh);
@@ -1163,9 +1232,16 @@ function installHubView3D() {
           const layer = state.layer++;
           m.renderOrder = (textLike ? 2000 : 100) + layer;
 
+          let fy = f.y;
+          if (state.dirShift && !textLike && depth <= 1 && info.h >= f.height * 4) {
+            const shifted = f.y + state.dirShift * f.height;
+            if (shifted >= 0 && shifted + f.height <= info.h && Math.floor(f.y / (f.height * 4)) === Math.floor(shifted / (f.height * 4))) {
+              fy = shifted;
+            }
+          }
           const u0 = f.x / info.w, u1 = (f.x + f.width) / info.w;
-          const vTop = 1 - f.y / info.h, vBot = 1 - (f.y + f.height) / info.h;
-          const flipX = (lsx < 0) !== (depth <= 1 && !textLike && Boolean(state.flipX));
+          const vTop = 1 - fy / info.h, vBot = 1 - (fy + f.height) / info.h;
+          const flipX = lsx < 0;
           const ua = flipX ? u1 : u0, ub = flipX ? u0 : u1;
           const uv = slot.uvAttr;
           uv.setXY(0, ua, vTop);
@@ -1192,7 +1268,7 @@ function installHubView3D() {
   }
 
   function updateWeather(mapName, time, x, z) {
-    const kind = options.weather === "auto" ? (/winter|snow|ice/.test(mapName) ? "snow" : "off") : options.weather;
+    const kind = options.weather === "auto" ? (!indoor && /winter|snow|ice/.test(mapName) ? "snow" : "off") : options.weather;
     if (kind !== weatherKind) {
       if (weather) {
         scene.remove(weather);
@@ -1311,39 +1387,50 @@ function installHubView3D() {
     spriteUsed = 0;
     frameNumber++;
     const pitchTilt = -Math.max(0, (tiltRad - 0.52) * 0.35);
+    const camFwdX = Math.sin(yawRad), camFwdZ = Math.cos(yawRad);
     const camRightX = Math.cos(yawRad), camRightZ = -Math.sin(yawRad);
+    const dirVec = [[0, 1], [-1, 0], [1, 0], [0, -1]];
     const seen = new Set();
     const addNode = (node, liftY, isText) => {
       if (!node || node._destroyed || node.visible === false || seen.has(node)) return;
       seen.add(node);
       const p = entityPos(node);
       if (!p || Math.hypot(p.x - camX, p.y - camZ) > RANGE) return;
-      let wx = p.x, wz = p.y, flipX = false;
-      if (!isText && node.type === "monster" && node.target) {
-        const tgt = window.entities?.[node.target] || (window.character?.name === node.target ? window.character : null);
-        const tp = tgt && !tgt._destroyed ? entityPos(tgt) : null;
-        if (tp) {
-          let dx = wx - tp.x, dz = wz - tp.y;
-          const dist = Math.hypot(dx, dz);
-          if (dist < 14) {
-            if (dist > 0.5) { dx /= dist; dz /= dist; }
-            else {
-              let h = 0;
-              const s = String(node.id || "");
-              for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-              const ang = (Math.abs(h) % 360) * Math.PI / 180;
-              dx = Math.cos(ang);
-              dz = Math.sin(ang);
-            }
-            wx = tp.x + dx * 14;
-            wz = tp.y + dz * 14;
+      let wx = p.x, wz = p.y, dirShift = 0;
+      const tgt = !isText && node.target ? (window.entities?.[node.target] || (window.character?.name === node.target ? window.character : null)) : null;
+      const tp = tgt && !tgt._destroyed ? entityPos(tgt) : null;
+      if (!isText && node.type === "monster" && tp) {
+        let dx = wx - tp.x, dz = wz - tp.y;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 14) {
+          if (dist > 0.5) { dx /= dist; dz /= dist; }
+          else {
+            let h = 0;
+            const s = String(node.id || "");
+            for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+            const ang = (Math.abs(h) % 360) * Math.PI / 180;
+            dx = Math.cos(ang);
+            dz = Math.sin(ang);
           }
-          const toTargetScreen = (tp.x - wx) * camRightX + (tp.y - wz) * camRightZ;
-          if (node.direction === 1 && toTargetScreen > 1) flipX = true;
-          else if (node.direction === 2 && toTargetScreen < -1) flipX = true;
+          wx = tp.x + dx * 14;
+          wz = tp.y + dz * 14;
         }
       }
-      placeSprites(node, wx, wz, liftY, yawRad, pitchTilt, 0, 0, 1, 1, 1, 0, isText, { layer: 0, flipX, inPlate: false });
+      if (!isText && typeof node.direction === "number" && node.direction >= 0 && node.direction <= 3) {
+        let fx = dirVec[node.direction][0], fz = dirVec[node.direction][1];
+        if (node.moving && Number.isFinite(node.going_x) && Number.isFinite(node.going_y)) {
+          const mdx = node.going_x - wx, mdz = node.going_y - wz;
+          if (Math.hypot(mdx, mdz) > 1) { fx = mdx; fz = mdz; }
+        } else if (tp) {
+          const tdx = tp.x - wx, tdz = tp.y - wz;
+          if (Math.hypot(tdx, tdz) > 1) { fx = tdx; fz = tdz; }
+        }
+        const viewToward = fx * camFwdX + fz * camFwdZ;
+        const viewRight = fx * camRightX + fz * camRightZ;
+        const desiredDir = Math.abs(viewRight) > Math.abs(viewToward) ? (viewRight > 0 ? 2 : 1) : (viewToward >= 0 ? 0 : 3);
+        dirShift = desiredDir - node.direction;
+      }
+      placeSprites(node, wx, wz, liftY, yawRad, pitchTilt, 0, 0, 1, 1, 1, 0, isText, { layer: 0, dirShift, inPlate: false });
     };
 
     if (window.character) addNode(window.character, 0, false);
