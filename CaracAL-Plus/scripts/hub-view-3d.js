@@ -368,6 +368,42 @@ function installHubView3D() {
         }
       }
       depth = w;
+    } else if (kind === "cross") {
+      const half = w / 2;
+      quad([-half, 0, 0, 0, h], [half, 0, 0, w, h], [half, h, 0, w, 0], [-half, h, 0, 0, 0]);
+      quad([0, 0, half, 0, h], [0, 0, -half, w, h], [0, h, -half, w, 0], [0, h, half, 0, 0]);
+      depth = w;
+    } else if (kind === "statue") {
+      const half = w / 2;
+      depth = Math.max(8, Math.min(18, Math.round(w * 0.45)));
+      const z = depth / 2;
+      const pixels = canvas.getContext("2d").getImageData(0, 0, w, h).data;
+      let uL = 2, uR = Math.max(6, Math.round(w * 0.3));
+      for (let x = 0; x < w; x++) {
+        let solid = 0;
+        for (let y = Math.floor(h * 0.3); y < h; y++) if (pixels[(y * w + x) * 4 + 3] >= 150) solid++;
+        if (solid >= h * 0.45) { uL = x; uR = Math.min(w - 1, x + 6); break; }
+      }
+      quad([-half, 0, z, 0, h], [half, 0, z, w, h], [half, h, z, w, 0], [-half, h, z, 0, 0]);
+      quad([half, 0, -z, w, h], [-half, 0, -z, 0, h], [-half, h, -z, 0, 0], [half, h, -z, w, 0]);
+      quad([half, 0, z, uR, h], [half, 0, -z, uL, h], [half, h, -z, uL, 0], [half, h, z, uR, 0]);
+      quad([-half, 0, -z, uL, h], [-half, 0, z, uR, h], [-half, h, z, uR, 0], [-half, h, -z, uL, 0]);
+      quad([-half, h, z, 0, 2], [half, h, z, w, 2], [half, h, -z, w, 0], [-half, h, -z, 0, 0]);
+    } else if (kind === "cave") {
+      const half = w / 2;
+      depth = Math.round(w * 0.72);
+      const z = depth / 2;
+      height = h;
+      const uL = 1, uR = Math.max(8, Math.round(w * 0.28));
+      const topH = Math.round(h * 0.72);
+      quad([-half, 0, z, 0, h], [half, 0, z, w, h], [half, topH, z, w, h - topH], [-half, topH, z, 0, h - topH]);
+      quad([-half, topH, z, 0, h - topH], [half, topH, z, w, h - topH], [half * 0.78, height, 0, w - 4, 2], [-half * 0.78, height, 0, 4, 2]);
+      quad([half, 0, -z, uR, h], [-half, 0, -z, uL, h], [-half, topH, -z, uL, h - topH], [half, topH, -z, uR, h - topH]);
+      quad([half, topH, -z, uR, h - topH], [-half, topH, -z, uL, h - topH], [-half * 0.78, height, 0, uL, 2], [half * 0.78, height, 0, uR, 2]);
+      quad([half, 0, z, uR, h], [half, 0, -z, uL, h], [half, topH, -z, uL, h - topH], [half, topH, z, uR, h - topH]);
+      quad([half, topH, z, uR, h - topH], [half, topH, -z, uL, h - topH], [half * 0.78, height, 0, uL, 2], [half * 0.78, height, 0, uR, 2]);
+      quad([-half, 0, -z, uL, h], [-half, 0, z, uR, h], [-half, topH, z, uR, h - topH], [-half, topH, -z, uL, h - topH]);
+      quad([-half, topH, -z, uL, h - topH], [-half, topH, z, uR, h - topH], [-half * 0.78, height, 0, uR, 2], [-half * 0.78, height, 0, uL, 2]);
     } else {
       const pixels = canvas.getContext("2d").getImageData(0, 0, w, h).data;
       const wallStart = Math.max(0, Math.min(h - 1, eave));
@@ -454,12 +490,26 @@ function installHubView3D() {
       "house:32:16": [0, 144, 64, 48, "shed"], "house:592:464": [16, 112, 80, 48],
       "house:736:464": [16, 112, 80, 48], "house:592:144": [0, 80, 80, 48],
       "house:320:464": [0, 112, 80, 40], "house:176:304": [32, 116, 112, 32],
-      "winter:560:448": [0, 112, 80, 48], "winter:560:384": [0, 144, 64, 64, "shed"], "fort:160:608": [16, 112, 96, 48]
+      "winter:560:448": [0, 112, 80, 48], "winter:560:384": [0, 144, 64, 64, "shed"], "fort:160:608": [16, 112, 96, 48],
     };
-    const trees = new Set(["outside:752:16", "outside:744:16", "outside:752:80", "outside:744:80",
-      "winter:64:512", "winter:64:448", "winter:64:456", "winter:16:512", "winter:16:560", "winter:288:496"]);
+    const caves = new Set(["outside:512:224", "outside:512:88", "outside:480:88", "winter:496:96", "winter:512:256", "doors:128:128"]);
+    const trees = new Set([
+      "outside:752:16", "outside:744:16", "outside:752:80", "outside:744:80",
+      "outside:848:80", "outside:848:88", "outside:848:112", "outside:848:120", "outside:848:152",
+      "outside:800:608", "outside:768:608", "outside:864:640", "outside:832:640", "outside:832:592",
+      "winter:64:512", "winter:64:448", "winter:64:456", "winter:16:512", "winter:16:560", "winter:288:496", "winter:416:496",
+      "winter:112:480", "winter:144:400", "winter:176:400", "winter:208:400", "winter:240:400", "winter:240:432", "winter:240:440",
+      "winter:144:464", "winter:192:464", "winter:240:464",
+      "custom2:216:304", "custom2:176:304",
+    ]);
+    const crosses = new Set([
+      "winter:192:352", "winter:144:352", "winter:152:352", "winter:288:352", "winter:416:352",
+      "outside:680:312", "outside:608:320", "outside:624:320",
+    ]);
+    const statues = new Set(["dungeon:720:128", "dungeon:752:304", "outside:688:144"]);
+    const isCanopyTile = (t) => t && t[0] === "outside" && t[1] >= 752 && t[1] <= 880 && t[2] >= 192 && t[2] <= 288 && (t[3] || 16) === 16 && (t[4] || 16) === 16;
     const keys = geo.tiles.map(t => t && t.slice(0, 3).join(":"));
-    const buildings = [], models = new Map(), placed = new Set();
+    const buildings = [], models = new Map(), placed = new Set(), bushCells = new Map();
     const canvasFor = (w, h) => {
       const c = document.createElement("canvas");
       c.width = w;
@@ -467,7 +517,15 @@ function installHubView3D() {
       return c;
     };
     const register = ([id, x, y]) => {
-      const recipe = roofs[keys[id]];
+      const k = keys[id];
+      if (caves.has(k)) {
+        const bx = x - 16, top = y - 16;
+        if (buildings.some(b => b.kind === "cave" && Math.abs(b.x - bx) < 32 && Math.abs(b.top - top) < 32)) return;
+        const canvas = canvasFor(48, 48), ctx = canvas.getContext("2d");
+        buildings.push({ x: bx, top, w: 48, eave: 16, kind: "cave", canvas, ctx, bottom: top + 48 });
+        return;
+      }
+      const recipe = roofs[k];
       if (!recipe) return;
       const [offset, w, eave, wall, kind = "house"] = recipe;
       if (geo.tiles[id][3] < Math.min(64, w) && kind !== "shed") return;
@@ -499,24 +557,38 @@ function installHubView3D() {
       props.push(mesh);
       return true;
     }
-    function lift(id, x, y, w, h) {
-      const k = keys[id];
-      if (trees.has(k) && w >= 40 && h >= w * 0.7) {
-        const at = x + ":" + y;
-        if (placed.has(at)) return true;
-        let canvas;
-        if (!models.has(id)) {
-          canvas = canvasFor(w, h);
-          if (!drawTileToCtx(canvas.getContext("2d"), mapName, id, 0, 0)) return false;
-        }
-        if (!add(canvas, "tree", 0, x + w / 2, y + h - 4, id)) return false;
-        placed.add(at);
-        return true;
+    function liftProp(id, x, y, w, h, kind) {
+      const at = kind + ":" + x + ":" + y;
+      if (placed.has(at)) return true;
+      const mKey = kind + ":" + id;
+      let canvas;
+      if (!models.has(mKey)) {
+        canvas = canvasFor(w, h);
+        if (!drawTileToCtx(canvas.getContext("2d"), mapName, id, 0, 0)) return false;
       }
-      const set = geo.tiles[id][0];
-      if (set !== "house" && set !== "winter" && set !== "doors" && set !== "fort") return false;
+      if (!add(canvas, kind, 0, x + w / 2, y + h - Math.min(4, h * 0.15), mKey)) return false;
+      placed.add(at);
+      return true;
+    }
+    function lift(id, x, y, w, h) {
+      const k = keys[id], t = geo.tiles[id];
+      if (trees.has(k) && w >= 16 && h >= 16) return liftProp(id, x, y, w, h, "tree");
+      if (crosses.has(k) && w >= 16 && h >= 16) return liftProp(id, x, y, w, h, "cross");
+      if (statues.has(k) && w >= 16 && h >= 16) return liftProp(id, x, y, w, h, "statue");
+      if (isCanopyTile(t)) {
+        bushCells.set(Math.floor(x / 16) + "," + Math.floor(y / 16), { gx: Math.floor(x / 16), gy: Math.floor(y / 16), id, bark: t[2] >= 240 });
+        return false;
+      }
+      const set = t[0];
       for (const b of buildings) {
         if (x < b.x || x >= b.x + b.w || y < b.top || y >= b.bottom) continue;
+        if (b.kind === "cave") {
+          const isRock = (set === "outside" && t[1] >= 448 && t[1] <= 592 && t[2] <= 304) ||
+            (set === "winter" && t[1] >= 464 && t[1] <= 592 && t[2] <= 304) || set === "doors";
+          if (!isRock) continue;
+          return drawTileToCtx(b.ctx, mapName, id, x - b.x, y - b.top);
+        }
+        if (set !== "house" && set !== "winter" && set !== "doors" && set !== "fort") continue;
         if (set === "winter" && Math.max(w, h) < 64 && y < b.top + b.eave) continue;
         return drawTileToCtx(b.ctx, mapName, id, x - b.x, y - b.top);
       }
@@ -525,8 +597,9 @@ function installHubView3D() {
     function group(grp) {
       const [id, x, y] = grp[0], t = geo.tiles[id];
       if (!t) return false;
-      if (grp.length === 1 && trees.has(keys[id])) return lift(id, x, y, t[3], t[4] || t[3]);
-      if (keys[id] === "winter:632:160") {
+      const k = keys[id];
+      if (grp.length === 1 && (trees.has(k) || crosses.has(k) || statues.has(k))) return lift(id, x, y, t[3], t[4] || t[3]);
+      if (k === "winter:632:160") {
         const c = canvasFor(64, 64);
         for (const [i, a, b] of grp) drawTileToCtx(c.getContext("2d"), mapName, i, a - x, b - y);
         return add(c, "dome", 0, x + 32, y + 60, id);
@@ -587,10 +660,58 @@ function installHubView3D() {
         }
       }
     }
+    function buildBushes() {
+      if (!bushCells.size) return;
+      const sample = bushCells.values().next().value;
+      const src = window.tile_textures?.[mapName]?.[sample.id]?.[0]?.baseTexture?.source;
+      const iw = src?.naturalWidth || src?.width || 0, ih = src?.naturalHeight || src?.height || 0;
+      if (!src || !(iw > 0 && ih > 0)) return;
+      const bushTex = new THREE.Texture(src);
+      bushTex.magFilter = THREE.NearestFilter;
+      bushTex.minFilter = THREE.NearestFilter;
+      bushTex.colorSpace = THREE.SRGBColorSpace;
+      bushTex.generateMipmaps = false;
+      bushTex.needsUpdate = true;
+      const xyz = [], uv = [];
+      const h = 24;
+      const push = (a, b, c, d, f) => {
+        const u0 = f.x / iw, u1 = (f.x + f.width) / iw;
+        const v1 = 1 - f.y / ih, v0 = 1 - (f.y + f.height) / ih;
+        const pts = [[a, u0, v0], [b, u1, v0], [c, u1, v1], [d, u0, v1]];
+        for (const i of [0, 1, 2, 0, 2, 3]) {
+          xyz.push(pts[i][0][0], pts[i][0][1], pts[i][0][2]);
+          uv.push(pts[i][1], pts[i][2]);
+        }
+      };
+      const leafFrame = { x: 768, y: 208, width: 16, height: 16 };
+      const barkFrame = { x: 800, y: 272, width: 16, height: 16 };
+      for (const cell of bushCells.values()) {
+        const frame = window.tile_textures?.[mapName]?.[cell.id]?.[0]?.frame;
+        if (!frame) continue;
+        const side = cell.bark ? barkFrame : leafFrame;
+        const x0 = cell.gx * 16, x1 = x0 + 16, z0 = cell.gy * 16, z1 = z0 + 16;
+        push([x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0], frame);
+        if (!bushCells.has(cell.gx + "," + (cell.gy + 1))) push([x0, 0, z1], [x1, 0, z1], [x1, h, z1], [x0, h, z1], side);
+        if (!bushCells.has(cell.gx + "," + (cell.gy - 1))) push([x1, 0, z0], [x0, 0, z0], [x0, h, z0], [x1, h, z0], side);
+        if (!bushCells.has((cell.gx + 1) + "," + cell.gy)) push([x1, 0, z1], [x1, 0, z0], [x1, h, z0], [x1, h, z1], side);
+        if (!bushCells.has((cell.gx - 1) + "," + cell.gy)) push([x0, 0, z0], [x0, 0, z1], [x0, h, z1], [x0, h, z0], side);
+      }
+      if (!xyz.length) return;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(xyz, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      g.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({ map: bushTex, alphaTest: 0.25, side: THREE.DoubleSide, roughness: 0.94 });
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mapGroup.add(mesh);
+    }
     function finish() {
       for (const b of buildings) {
-        add(b.canvas, b.kind, b.eave, b.x + b.w / 2, b.bottom - Math.min(b.w * 0.76, b.eave * 1.12) / 2, b);
+        const depth = b.kind === "cave" ? Math.round(b.w * 0.72) : Math.min(b.w * 0.76, b.eave * 1.12);
+        add(b.canvas, b.kind, b.eave, b.x + b.w / 2, b.bottom - depth / 2, b);
       }
+      buildBushes();
     }
     return { lift, group, fillFootprints, finish };
   }
