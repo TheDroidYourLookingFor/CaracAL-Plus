@@ -132,7 +132,7 @@
   const LIVE_UI_DEFAULTS = {
     bar: 16, party: 1, logs: 10, buffSize: 16, sharedBuffs: false, bossBars: true, lowPower: false, oneView: false,
     rotate: true, rotateSeconds: 30, bars: "blade",
-    view3d: { enabled: false, tilt: 36, yaw: 0, zoom: 1.0, walls: false, shadows: true, fog: true },
+    view3d: { enabled: false, tilt: 40, yaw: 0, zoom: 1.0, lighting: "day", shadows: true, fog: true },
     text: {
       size: 1, time: 1, icons: true, iconSize: 1, debuffs: true,
       damage: { show: true, size: 1, color: "" }, crit: { show: true, size: 1, color: "" }, hurt: { show: true, size: 1, color: "" }, heal: { show: true, size: 1, color: "" },
@@ -16225,15 +16225,26 @@
         operationsRequestLiveRender();
       }, "Class-colored name bars for your party on the map. Off shows the game's own names.");
       const v3 = liveUi.view3d;
+      const v3Light = operationsMake("div", "clive-lg-seg");
+      [["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]].forEach(([id, label]) => {
+        const btn = operationsMake("button", `clive-range-btn${v3.lighting === id ? " is-active" : ""}`, label);
+        btn.type = "button";
+        btn.addEventListener("click", () => {
+          v3.lighting = id;
+          v3Light.querySelectorAll("button").forEach((b, i) => b.classList.toggle("is-active", ["day", "sunset", "night"][i] === id));
+          liveUiChanged();
+        });
+        v3Light.append(btn);
+      });
       body.append(
         title("3D View (HD-2D)"),
-        row("Enable 3D perspective", toggle(v3.enabled, (on) => { v3.enabled = on; }, "Render Adventure Land's 2D tiles and sprites in 3D perspective with upright billboards. Off has zero overhead.")),
-        row("Camera tilt", slider(v3, "tilt", 18, 65, 1, "°")),
-        row("Camera angle", slider(v3, "yaw", -35, 35, 1, "°")),
-        row("3D zoom", slider(v3, "zoom", 0.5, 2.0, 0.05, "×")),
-        row("Wall depth", toggle(v3.walls, (on) => { v3.walls = on; }, "Extrude map wall lines using the map's own edge tiles")),
-        row("Ground shadows", toggle(v3.shadows, (on) => { v3.shadows = on; }, "Soft contact shadows beneath standing characters, monsters and chests")),
-        row("Horizon fog", toggle(v3.fog, (on) => { v3.fog = on; }, "Subtle distance fade along the far edge of the map")),
+        row("Enable 3D world (Three.js)", toggle(v3.enabled, (on) => { v3.enabled = on; }, "Stepped terrain, recessed water, upright 3D props and live sprites from Adventure Land's own assets. Right-drag to orbit, scroll to zoom.")),
+        row("Lighting", v3Light),
+        row("Camera tilt", slider(v3, "tilt", 18, 68, 1, "°")),
+        row("Camera angle", slider(v3, "yaw", -180, 180, 5, "°")),
+        row("3D zoom", slider(v3, "zoom", 0.4, 2.5, 0.05, "×")),
+        row("Dynamic shadows", toggle(v3.shadows, (on) => { v3.shadows = on; }, "Soft directional sunlight shadows cast by trees, props and characters")),
+        row("Horizon fog", toggle(v3.fog, (on) => { v3.fog = on; }, "Atmospheric distance fog blending into the sky")),
         title("Map"),
         row("Font nameplates in every theme", plates),
         row("Switch characters when none is pinned", toggle(liveUi.rotate, (on) => { liveUi.rotate = on; operationsRequestLiveRender(); }, "Click a character to pin the view, click again to unpin")),

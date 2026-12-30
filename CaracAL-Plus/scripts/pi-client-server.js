@@ -282,7 +282,7 @@ function isPublicHubMinimapRequest(req) {
     if (p === "/_alhub/hub" && parsed.searchParams.get("pi_minimap") === "1") return true;
     if (/^\/_alhub\/(js|css|images|img|fonts|sounds|phrases|socket\.io)\//.test(p)) return true;
     if (p.startsWith("/sounds/")) return true;
-    if (p === "/_alhub/data.js" || p === "/_alhub/favicon.ico" || p === "/pi-localstorage-bridge.js" || p === "/fonts/inpin-hongmengti.ttf") return true;
+    if (p === "/_alhub/data.js" || p === "/_alhub/favicon.ico" || p === "/pi-localstorage-bridge.js" || p === "/fonts/inpin-hongmengti.ttf" || p === "/vendor/three.module.min.mjs") return true;
     return false;
   }
   if (referer.includes("pi_minimap=1")) {
@@ -1882,6 +1882,12 @@ async function handler(req, res) {
     if (!font) return sendText(res, 404, "Not found");
     res.setHeader("cache-control", "public, max-age=2592000");
     return sendText(res, 200, font, "font/ttf");
+  }
+  if (parsed.pathname === "/vendor/three.module.min.mjs") {
+    const lib = await fs.readFile(path.join(ROOT, "vendor/caracAL/vendor/three.module.min.mjs")).catch(() => null);
+    if (!lib) return sendText(res, 404, "Not found");
+    res.setHeader("cache-control", "public, max-age=2592000");
+    return sendText(res, 200, lib, "application/javascript; charset=utf-8");
   }
   if (parsed.pathname === "/__pi_client_restart") {
     if (!isInternalClientRestartRequest(req)) return sendText(res, 403, "Forbidden");

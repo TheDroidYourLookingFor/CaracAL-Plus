@@ -2,68 +2,47 @@
 
 /**
  * Runs inside the game page (Live Hub view or playable client), so it must be self-contained:
- * pi-client-server.js injects its source. Renders an optional HD-2D / 2.5D perspective view
- * using strictly Adventure Land's own live 2D map tiles, spritesheets, effects, and geometry.
+ * pi-client-server.js injects its source. Lazy-loads the locally bundled Three.js r170 module
+ * only when enabled and renders an HD-2D 3D world using strictly Adventure Land's own tilesets,
+ * map geometry, standing props, and live sprites.
  */
 function installHubView3D() {
-  const DEFAULTS = { tilt: 36, yaw: 0, zoom: 1.0, walls: false, shadows: true, fog: true };
-  const GROUND_SIZE = 1536;
-  const RANGE = 720;
+  const DEFAULTS = { tilt: 40, yaw: 0, zoom: 1.0, lighting: "day", shadows: true, fog: true };
+  const CHUNK = 1024;
+  const CELL = 16;
+  const WATER_Y = -8;
+  const RANGE = 900;
 
+  const LIGHT_PRESETS = {
+    day: { sky: 0x8fb8de, fog: 0x9fc2e0, sun: 0xfff4dc, sunInt: 1.55, hemiSky: 0xdbeeff, hemiGnd: 0x6b604e, hemiInt: 0.95, exposure: 1.08, waterShallow: [0.24, 0.54, 0.78], waterDeep: [0.11, 0.28, 0.52] },
+    sunset: { sky: 0xc97b63, fog: 0xd48d6a, sun: 0xffa45b, sunInt: 1.65, hemiSky: 0xffcdb2, hemiGnd: 0x4b384c, hemiInt: 0.85, exposure: 1.04, waterShallow: [0.38, 0.45, 0.62], waterDeep: [0.18, 0.2, 0.36] },
+    night: { sky: 0x10182b, fog: 0x141f36, sun: 0x8fb2ff, sunInt: 0.85, hemiSky: 0x3b5284, hemiGnd: 0x161b26, hemiInt: 0.65, exposure: 0.96, waterShallow: [0.09, 0.2, 0.36], waterDeep: [0.04, 0.09, 0.19] },
+  };
+
+  let THREE = null;
+  let threePromise = null;
   let enabled = false;
   let options = { ...DEFAULTS };
   let focus = "";
-  let canvas = null;
-  let gl = null;
-  let program = null;
-  let locs = null;
-  let vbo = null;
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let sun = null;
+  let hemi = null;
+  let mapGroup = null;
+  let entityGroup = null;
+  let waterMesh = null;
+  let waterUniforms = null;
+  let builtMap = "";
   let raf = 0;
-  let groundRT = null;
-  let groundTex = null;
-  let groundOrigin = { map: "", x: NaN, y: NaN, water: -1, at: 0 };
-  let shadowTex = null;
-  let wallVerts = new Float32Array(0);
-  let wallKey = "";
+  let drag = null;
+  let orbitYaw = 0;
+  let orbitTilt = 0;
+  let wheelZoom = 1;
   let sourceTex = new WeakMap();
-  const ownedTex = new Set();
-
-  const VS = `
-    attribute vec3 aPos;
-    attribute vec2 aUv;
-    attribute vec4 aColor;
-    uniform mat4 uMvp;
-    varying vec2 vUv;
-    varying vec4 vColor;
-    varying float vDepth;
-    void main() {
-      vec4 clip = uMvp * vec4(aPos, 1.0);
-      gl_Position = clip;
-      vUv = aUv;
-      vColor = aColor;
-      vDepth = clip.z / max(clip.w, 0.0001);
-    }
-  `;
-  const FS = `
-    precision mediump float;
-    uniform sampler2D uTex;
-    uniform float uShade;
-    uniform float uFog;
-    uniform vec3 uFogColor;
-    varying vec2 vUv;
-    varying vec4 vColor;
-    varying float vDepth;
-    void main() {
-      vec4 c = texture2D(uTex, vUv) * vColor;
-      if (c.a < 0.04) discard;
-      vec3 rgb = c.rgb * uShade;
-      if (uFog > 0.5) {
-        float f = clamp((vDepth - 0.86) / 0.13, 0.0, 1.0);
-        rgb = mix(rgb, uFogColor, f * 0.6);
-      }
-      gl_FragColor = vec4(rgb, c.a);
-    }
-  `;
+  const ownedTextures = new Set();
+  const spritePool = [];
+  let spriteUsed = 0;
 
   function clamp(v, lo, hi, fallback) {
     const n = Number(v);
@@ -72,161 +51,127 @@ function installHubView3D() {
 
   function readOptions(raw) {
     const o = raw && typeof raw === "object" ? raw : {};
+    const lighting = ["day", "sunset", "night"].includes(o.lighting) ? o.lighting : DEFAULTS.lighting;
     return {
-      tilt: clamp(o.tilt, 18, 65, DEFAULTS.tilt),
-      yaw: clamp(o.yaw, -35, 35, DEFAULTS.yaw),
-      zoom: clamp(o.zoom, 0.5, 2.0, DEFAULTS.zoom),
-      walls: o.walls === true,
+      tilt: clamp(o.tilt, 18, 68, DEFAULTS.tilt),
+      yaw: clamp(o.yaw, -180, 180, DEFAULTS.yaw),
+      zoom: clamp(o.zoom, 0.4, 2.5, DEFAULTS.zoom),
+      lighting,
       shadows: o.shadows !== false,
       fog: o.fog !== false,
     };
   }
 
-  function mat4Mul(a, b) {
-    const out = new Float32Array(16);
-    for (let col = 0; col < 4; col++) {
-      for (let row = 0; row < 4; row++) {
-        out[col * 4 + row] =
-          a[row] * b[col * 4] +
-          a[4 + row] * b[col * 4 + 1] +
-          a[8 + row] * b[col * 4 + 2] +
-          a[12 + row] * b[col * 4 + 3];
+  function loadThree() {
+    if (THREE) return Promise.resolve(THREE);
+    if (threePromise) return threePromise;
+    threePromise = import("/vendor/three.module.min.mjs").then((mod) => {
+      THREE = mod;
+      return mod;
+    }).catch((err) => {
+      threePromise = null;
+      throw err;
+    });
+    return threePromise;
+  }
+
+  function applyLighting() {
+    if (!scene || !THREE) return;
+    const p = LIGHT_PRESETS[options.lighting] || LIGHT_PRESETS.day;
+    scene.background = new THREE.Color(p.sky);
+    scene.fog = options.fog ? new THREE.FogExp2(p.fog, 0.00055) : null;
+    if (renderer) renderer.toneMappingExposure = p.exposure;
+    if (sun) {
+      sun.color.setHex(p.sun);
+      sun.intensity = p.sunInt;
+      sun.castShadow = options.shadows;
+    }
+    if (hemi) {
+      hemi.color.setHex(p.hemiSky);
+      hemi.groundColor.setHex(p.hemiGnd);
+      hemi.intensity = p.hemiInt;
+    }
+    if (waterUniforms) {
+      waterUniforms.uShallow.value.set(...p.waterShallow);
+      waterUniforms.uDeep.value.set(...p.waterDeep);
+      waterUniforms.uFogColor.value.setHex(p.fog);
+      waterUniforms.uFogDensity.value = options.fog ? 0.00055 : 0;
+    }
+  }
+
+  function initScene() {
+    if (renderer && scene) return true;
+    const view = window.renderer?.view;
+    if (!view || !view.parentNode || !THREE) return false;
+    renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.domElement.id = "pi-hub-view-3d";
+    renderer.domElement.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;image-rendering:pixelated;";
+    view.parentNode.insertBefore(renderer.domElement, view.nextSibling);
+
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(42, 1, 5, 10000);
+    hemi = new THREE.HemisphereLight(0xdbeeff, 0x6b604e, 0.95);
+    scene.add(hemi);
+    sun = new THREE.DirectionalLight(0xfff4dc, 1.55);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.near = 40;
+    sun.shadow.camera.far = 1600;
+    sun.shadow.camera.left = -460;
+    sun.shadow.camera.right = 460;
+    sun.shadow.camera.top = 460;
+    sun.shadow.camera.bottom = -460;
+    sun.shadow.bias = -0.0006;
+    scene.add(sun);
+    scene.add(sun.target);
+
+    mapGroup = new THREE.Group();
+    entityGroup = new THREE.Group();
+    scene.add(mapGroup);
+    scene.add(entityGroup);
+    applyLighting();
+    return true;
+  }
+
+  function clearGroup(group) {
+    if (!group) return;
+    while (group.children.length) {
+      const child = group.children.pop();
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) {
+        if (Array.isArray(child.material)) child.material.forEach((m) => { m.map?.dispose?.(); m.dispose?.(); });
+        else { child.material.map?.dispose?.(); child.material.dispose?.(); }
       }
     }
-    return out;
-  }
-
-  function mat4Perspective(fovRad, aspect, near, far) {
-    const f = 1 / Math.tan(fovRad / 2);
-    const nf = 1 / (near - far);
-    const m = new Float32Array(16);
-    m[0] = f / Math.max(0.01, aspect);
-    m[5] = f;
-    m[10] = (far + near) * nf;
-    m[11] = -1;
-    m[14] = 2 * far * near * nf;
-    return m;
-  }
-
-  function mat4LookAt(eye, target, up) {
-    let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
-    const zl = Math.hypot(zx, zy, zz) || 1;
-    zx /= zl; zy /= zl; zz /= zl;
-    let xx = up[1] * zz - up[2] * zy;
-    let xy = up[2] * zx - up[0] * zz;
-    let xz = up[0] * zy - up[1] * zx;
-    const xl = Math.hypot(xx, xy, xz) || 1;
-    xx /= xl; xy /= xl; xz /= xl;
-    const yx = zy * xz - zz * xy;
-    const yy = zz * xx - zx * xz;
-    const yz = zx * xy - zy * xx;
-    const m = new Float32Array(16);
-    m[0] = xx; m[1] = yx; m[2] = zx; m[3] = 0;
-    m[4] = xy; m[5] = yy; m[6] = zy; m[7] = 0;
-    m[8] = xz; m[9] = yz; m[10] = zz; m[11] = 0;
-    m[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
-    m[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
-    m[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
-    m[15] = 1;
-    return m;
-  }
-
-  function compile(type, src) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, src);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return null;
-    return shader;
-  }
-
-  function createTexture(nearest = true) {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const mode = nearest ? gl.NEAREST : gl.LINEAR;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mode);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mode);
-    ownedTex.add(tex);
-    return tex;
-  }
-
-  function buildShadowTexture() {
-    const c = document.createElement("canvas");
-    c.width = c.height = 32;
-    const ctx = c.getContext("2d");
-    const g = ctx.createRadialGradient(16, 16, 2, 16, 16, 15);
-    g.addColorStop(0, "rgba(0,0,0,0.48)");
-    g.addColorStop(0.65, "rgba(0,0,0,0.22)");
-    g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 32, 32);
-    const tex = createTexture(false);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
-    return tex;
-  }
-
-  function initGL() {
-    if (canvas && gl) return true;
-    const view = window.renderer?.view;
-    if (!view || !view.parentNode) return false;
-    canvas = document.createElement("canvas");
-    canvas.id = "pi-hub-view-3d";
-    canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;image-rendering:pixelated;";
-    view.parentNode.insertBefore(canvas, view.nextSibling);
-    gl = canvas.getContext("webgl", { alpha: true, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
-    if (!gl) {
-      canvas.remove();
-      canvas = null;
-      return false;
-    }
-    const vs = compile(gl.VERTEX_SHADER, VS);
-    const fs = compile(gl.FRAGMENT_SHADER, FS);
-    if (!vs || !fs) { teardown(); return false; }
-    program = gl.createProgram();
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { teardown(); return false; }
-    locs = {
-      aPos: gl.getAttribLocation(program, "aPos"),
-      aUv: gl.getAttribLocation(program, "aUv"),
-      aColor: gl.getAttribLocation(program, "aColor"),
-      uMvp: gl.getUniformLocation(program, "uMvp"),
-      uShade: gl.getUniformLocation(program, "uShade"),
-      uFog: gl.getUniformLocation(program, "uFog"),
-      uFogColor: gl.getUniformLocation(program, "uFogColor"),
-      uTex: gl.getUniformLocation(program, "uTex"),
-    };
-    vbo = gl.createBuffer();
-    groundTex = createTexture(true);
-    shadowTex = buildShadowTexture();
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    return true;
   }
 
   function teardown() {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if (window.renderer?.view) window.renderer.view.style.visibility = "";
-    for (const tex of ownedTex) {
-      try { gl?.deleteTexture(tex); } catch (_) {}
+    clearGroup(mapGroup);
+    for (const item of spritePool) {
+      item.mesh.geometry?.dispose?.();
+      item.mesh.material?.dispose?.();
     }
-    ownedTex.clear();
+    spritePool.length = 0;
+    spriteUsed = 0;
+    for (const tex of ownedTextures) {
+      try { tex.dispose(); } catch (_) {}
+    }
+    ownedTextures.clear();
     sourceTex = new WeakMap();
-    try { groundRT?.destroy(true); } catch (_) {}
-    groundRT = null;
-    try { if (vbo) gl?.deleteBuffer(vbo); } catch (_) {}
-    try { if (program) gl?.deleteProgram(program); } catch (_) {}
-    groundTex = shadowTex = vbo = program = locs = null;
-    if (canvas) { canvas.remove(); canvas = null; }
-    gl = null;
-    groundOrigin = { map: "", x: NaN, y: NaN, water: -1, at: 0 };
-    wallVerts = new Float32Array(0);
-    wallKey = "";
+    if (renderer) {
+      renderer.domElement.remove();
+      renderer.dispose();
+    }
+    renderer = scene = camera = sun = hemi = mapGroup = entityGroup = waterMesh = waterUniforms = null;
+    builtMap = "";
+    drag = null;
   }
 
   function watchedEntity() {
@@ -242,19 +187,295 @@ function installHubView3D() {
     return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
   }
 
-  function isDynamicMapChild(child, tileSet) {
-    if (!child || child._destroyed) return false;
-    if (tileSet && tileSet.has(child)) return false;
-    if (child === window.dtile || child === window.wtile || child === window.ftile || child === window.ftile2 || child === window.ftile3 || child === window.tiles) return false;
-    if (child.tilePosition) return false;
-    if (window.text_layer && (child.parentGroup === window.text_layer || child.displayGroup === window.text_layer)) return true;
-    if (window.animation_layer && (child.parentGroup === window.animation_layer || child.displayGroup === window.animation_layer)) return true;
-    if (window.player_layer && (child.parentGroup === window.player_layer || child.displayGroup === window.player_layer)) return true;
-    if (window.monster_layer && (child.parentGroup === window.monster_layer || child.displayGroup === window.monster_layer)) return true;
-    return false;
+  function isWaterTile(geo, idx) {
+    const def = geo?.tiles?.[idx];
+    if (!def) return false;
+    const set = String(def[0] || "").toLowerCase();
+    if (set.includes("water")) return true;
+    const frames = window.tile_textures?.[builtMap]?.[idx];
+    return idx === geo.default && Array.isArray(frames) && frames.length > 1;
   }
 
-  function textureForSource(base) {
+  function drawTileToCtx(ctx, mapName, idx, dx, dy) {
+    const frames = window.tile_textures?.[mapName]?.[idx];
+    const tex = frames && frames[0];
+    const src = tex?.baseTexture?.source;
+    const f = tex?.frame;
+    if (!src || !f || !f.width || !f.height) return false;
+    try {
+      ctx.drawImage(src, f.x, f.y, f.width, f.height, dx, dy, f.width, f.height);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function makeWaterShader(waterTileTex) {
+    const p = LIGHT_PRESETS[options.lighting] || LIGHT_PRESETS.day;
+    waterUniforms = {
+      uTime: { value: 0 },
+      uTex: { value: waterTileTex },
+      uHasTex: { value: waterTileTex ? 1 : 0 },
+      uShallow: { value: new THREE.Vector3(...p.waterShallow) },
+      uDeep: { value: new THREE.Vector3(...p.waterDeep) },
+      uFogColor: { value: new THREE.Color(p.fog) },
+      uFogDensity: { value: options.fog ? 0.00055 : 0 },
+    };
+    return new THREE.ShaderMaterial({
+      uniforms: waterUniforms,
+      vertexShader: `
+        varying vec2 vWorld;
+        varying float vDist;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorld = wp.xz;
+          vec4 mv = viewMatrix * wp;
+          vDist = -mv.z;
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform sampler2D uTex;
+        uniform float uHasTex;
+        uniform vec3 uShallow;
+        uniform vec3 uDeep;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+        varying vec2 vWorld;
+        varying float vDist;
+        void main() {
+          vec2 uv = fract((vWorld + vec2(uTime * 6.0, uTime * 3.5)) / 32.0);
+          float w1 = sin(vWorld.x * 0.045 + uTime * 1.8) * cos(vWorld.y * 0.045 - uTime * 1.3);
+          float w2 = sin((vWorld.x - vWorld.y) * 0.07 + uTime * 2.4);
+          float shimmer = smoothstep(0.55, 0.98, 0.5 + 0.3 * w1 + 0.2 * w2);
+          vec3 base = mix(uDeep, uShallow, 0.5 + 0.22 * w1);
+          if (uHasTex > 0.5) {
+            vec3 t = texture2D(uTex, uv).rgb;
+            base = mix(base, t * 1.08, 0.62);
+          }
+          vec3 col = base + vec3(0.22, 0.28, 0.34) * shimmer * 0.45;
+          float fogFactor = 1.0 - exp(-pow(vDist * uFogDensity, 2.0));
+          col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+  }
+
+  function buildWaterTileTexture(mapName, idx) {
+    const frames = window.tile_textures?.[mapName]?.[idx];
+    const tex = frames && frames[0];
+    const src = tex?.baseTexture?.source;
+    const f = tex?.frame;
+    if (!src || !f) return null;
+    const c = document.createElement("canvas");
+    c.width = f.width;
+    c.height = f.height;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(src, f.x, f.y, f.width, f.height, 0, 0, f.width, f.height);
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.generateMipmaps = false;
+    return t;
+  }
+
+  function buildMap3D(mapName) {
+    clearGroup(mapGroup);
+    waterMesh = null;
+    waterUniforms = null;
+    builtMap = mapName;
+    const geo = window.G?.geometry?.[mapName];
+    const textures = window.tile_textures?.[mapName];
+    if (!geo || !textures) return;
+
+    const minX = Number(geo.min_x) || -1600, maxX = Number(geo.max_x) || 1600;
+    const minY = Number(geo.min_y) || -1600, maxY = Number(geo.max_y) || 1600;
+    const hasWaterDefault = geo.default !== undefined && isWaterTile(geo, geo.default);
+
+    const chunks = new Map();
+    const landCells = new Set();
+    const cellKey = (cx, cy) => cx + "," + cy;
+
+    const getChunk = (cx, cy) => {
+      const k = cx + "," + cy;
+      let ch = chunks.get(k);
+      if (!ch) {
+        const c = document.createElement("canvas");
+        c.width = c.height = CHUNK;
+        const ctx = c.getContext("2d");
+        ctx.imageSmoothingEnabled = false;
+        if (!hasWaterDefault && geo.default !== undefined) {
+          const def = geo.tiles?.[geo.default];
+          const tw = def?.[3] || 16, th = def?.[4] || tw;
+          for (let y = 0; y < CHUNK; y += th) {
+            for (let x = 0; x < CHUNK; x += tw) drawTileToCtx(ctx, mapName, geo.default, x, y);
+          }
+        }
+        ch = { cx, cy, canvas: c, ctx, touched: !hasWaterDefault };
+        chunks.set(k, ch);
+      }
+      return ch;
+    };
+
+    const drawStamp = (idx, wx, wy, tw, th, water) => {
+      const c0x = Math.floor(wx / CHUNK), c1x = Math.floor((wx + tw - 1) / CHUNK);
+      const c0y = Math.floor(wy / CHUNK), c1y = Math.floor((wy + th - 1) / CHUNK);
+      for (let cy = c0y; cy <= c1y; cy++) {
+        for (let cx = c0x; cx <= c1x; cx++) {
+          const ch = getChunk(cx, cy);
+          const lx = wx - cx * CHUNK, ly = wy - cy * CHUNK;
+          if (water) {
+            ch.ctx.clearRect(lx, ly, tw, th);
+          } else if (drawTileToCtx(ch.ctx, mapName, idx, lx, ly)) {
+            ch.touched = true;
+          }
+        }
+      }
+      if (hasWaterDefault) {
+        const g0x = Math.floor(wx / CELL), g1x = Math.floor((wx + tw - 1) / CELL);
+        const g0y = Math.floor(wy / CELL), g1y = Math.floor((wy + th - 1) / CELL);
+        for (let gy = g0y; gy <= g1y; gy++) {
+          for (let gx = g0x; gx <= g1x; gx++) {
+            const ck = cellKey(gx, gy);
+            if (water) landCells.delete(ck);
+            else landCells.add(ck);
+          }
+        }
+      }
+    };
+
+    let waterIdx = hasWaterDefault ? geo.default : -1;
+    for (const pl of geo.placements || []) {
+      const idx = pl[0], def = geo.tiles?.[idx];
+      if (!def) continue;
+      const tw = def[3] || 16, th = def[4] || tw;
+      const water = isWaterTile(geo, idx);
+      if (water && waterIdx < 0) waterIdx = idx;
+      const x1 = pl[1], y1 = pl[2], x2 = pl[3] !== undefined ? pl[3] : x1, y2 = pl[4] !== undefined ? pl[4] : y1;
+      for (let x = x1; x <= x2; x += tw) {
+        for (let y = y1; y <= y2; y += th) {
+          drawStamp(idx, x, y, tw, th, water);
+        }
+      }
+    }
+
+    if (waterIdx >= 0) {
+      const waterW = Math.max(6000, (maxX - minX) + 3200);
+      const waterH = Math.max(6000, (maxY - minY) + 3200);
+      const wTex = buildWaterTileTexture(mapName, waterIdx);
+      const wMat = makeWaterShader(wTex);
+      const wGeo = new THREE.PlaneGeometry(waterW, waterH);
+      wGeo.rotateX(-Math.PI / 2);
+      waterMesh = new THREE.Mesh(wGeo, wMat);
+      waterMesh.position.set((minX + maxX) / 2, WATER_Y, (minY + maxY) / 2);
+      mapGroup.add(waterMesh);
+    }
+
+    for (const ch of chunks.values()) {
+      if (!ch.touched) continue;
+      const tex = new THREE.CanvasTexture(ch.canvas);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.1, roughness: 0.92, metalness: 0.0 });
+      const g = new THREE.PlaneGeometry(CHUNK, CHUNK);
+      g.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.position.set(ch.cx * CHUNK + CHUNK / 2, 0, ch.cy * CHUNK + CHUNK / 2);
+      mesh.receiveShadow = true;
+      mapGroup.add(mesh);
+    }
+
+    if (hasWaterDefault && landCells.size) {
+      const positions = [];
+      const normals = [];
+      const pushFace = (x1, z1, x2, z2, nx, nz) => {
+        positions.push(
+          x1, 0, z1, x2, 0, z2, x2, WATER_Y, z2,
+          x1, 0, z1, x2, WATER_Y, z2, x1, WATER_Y, z1,
+        );
+        for (let i = 0; i < 6; i++) normals.push(nx, 0, nz);
+      };
+      for (const ck of landCells) {
+        const [gx, gy] = ck.split(",").map(Number);
+        const x0 = gx * CELL, x1 = x0 + CELL, z0 = gy * CELL, z1 = z0 + CELL;
+        if (!landCells.has(cellKey(gx, gy + 1))) pushFace(x0, z1, x1, z1, 0, 1);
+        if (!landCells.has(cellKey(gx, gy - 1))) pushFace(x1, z0, x0, z0, 0, -1);
+        if (!landCells.has(cellKey(gx + 1, gy))) pushFace(x1, z1, x1, z0, 1, 0);
+        if (!landCells.has(cellKey(gx - 1, gy))) pushFace(x0, z0, x0, z1, -1, 0);
+      }
+      if (positions.length) {
+        const bankGeo = new THREE.BufferGeometry();
+        bankGeo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        bankGeo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+        const bankMat = new THREE.MeshStandardMaterial({ color: 0x5c5346, roughness: 0.95, metalness: 0 });
+        const bankMesh = new THREE.Mesh(bankGeo, bankMat);
+        bankMesh.receiveShadow = true;
+        mapGroup.add(bankMesh);
+      }
+    }
+
+    for (const grp of geo.groups || []) {
+      if (!grp.length) continue;
+      let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
+      for (const tile of grp) {
+        const def = geo.tiles?.[tile[0]];
+        if (!def) continue;
+        const tw = def[3] || 16, th = def[4] || tw;
+        const x2 = tile[3] !== undefined ? tile[3] : tile[1];
+        const y2 = tile[4] !== undefined ? tile[4] : tile[2];
+        if (tile[1] < gx0) gx0 = tile[1];
+        if (tile[2] < gy0) gy0 = tile[2];
+        if (x2 + tw > gx1) gx1 = x2 + tw;
+        if (y2 + th > gy1) gy1 = y2 + th;
+      }
+      const pw = Math.ceil(gx1 - gx0), ph = Math.ceil(gy1 - gy0);
+      if (!(pw > 0 && ph > 0 && pw <= 512 && ph <= 512)) continue;
+      const c = document.createElement("canvas");
+      c.width = pw;
+      c.height = ph;
+      const ctx = c.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      for (const tile of grp) {
+        const def = geo.tiles?.[tile[0]];
+        if (!def) continue;
+        const tw = def[3] || 16, th = def[4] || tw;
+        const x2 = tile[3] !== undefined ? tile[3] : tile[1];
+        const y2 = tile[4] !== undefined ? tile[4] : tile[2];
+        for (let x = tile[1]; x <= x2; x += tw) {
+          for (let y = tile[2]; y <= y2; y += th) drawTileToCtx(ctx, mapName, tile[0], x - gx0, y - gy0);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = false;
+      const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.2, side: THREE.DoubleSide, roughness: 0.88, metalness: 0 });
+      const plane = new THREE.PlaneGeometry(pw, ph);
+      const mesh = new THREE.Mesh(plane, mat);
+      mesh.position.set(gx0 + pw / 2, ph / 2, gy1);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mapGroup.add(mesh);
+      if (ph >= 40 && pw >= 32) {
+        const cross = new THREE.Mesh(plane, mat);
+        cross.position.copy(mesh.position);
+        cross.rotation.y = Math.PI / 2;
+        cross.castShadow = true;
+        cross.receiveShadow = true;
+        mapGroup.add(cross);
+      }
+    }
+  }
+
+  function getThreeTexture(base) {
     const src = base?.source;
     if (!src) return null;
     const isImg = typeof HTMLImageElement !== "undefined" && src instanceof HTMLImageElement;
@@ -265,291 +486,170 @@ function installHubView3D() {
     let entry = sourceTex.get(src);
     const dirty = base.dirtyId || 0;
     if (!entry) {
-      entry = { tex: createTexture(true), w, h, dirty: -1 };
+      const tex = new THREE.Texture(src);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = false;
+      tex.flipY = true;
+      tex.needsUpdate = true;
+      ownedTextures.add(tex);
+      entry = { tex, w, h, dirty };
       sourceTex.set(src, entry);
-    }
-    if (entry.dirty !== dirty) {
-      try {
-        gl.bindTexture(gl.TEXTURE_2D, entry.tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-        entry.w = w;
-        entry.h = h;
-        entry.dirty = dirty;
-      } catch (_) {
-        return null;
-      }
+    } else if (entry.dirty !== dirty) {
+      entry.tex.needsUpdate = true;
+      entry.w = w;
+      entry.h = h;
+      entry.dirty = dirty;
     }
     return entry;
   }
 
-  function captureGround(camX, camY, tileSet) {
-    if (!window.map || !window.renderer || !window.PIXI) return false;
-    const mapName = String(window.current_map || "");
-    const water = Number(window.last_water_frame || 0);
-    const now = performance.now();
-    const moved = Math.hypot(camX - groundOrigin.x, camY - groundOrigin.y);
-    const waterChanged = groundOrigin.water !== water && now - groundOrigin.at >= 400;
-    if (groundOrigin.map === mapName && moved < 120 && !waterChanged) return true;
-
-    if (!groundRT) groundRT = PIXI.RenderTexture.create(GROUND_SIZE, GROUND_SIZE, PIXI.SCALE_MODES.NEAREST, 1);
-    const hidden = [];
-    const hide = (node) => {
-      if (node && !node._destroyed && node.renderable !== false) {
-        node.renderable = false;
-        hidden.push(node);
-      }
-    };
-    for (const e of Object.values(window.entities || {})) hide(e);
-    if (window.character) hide(window.character);
-    for (const c of Object.values(window.chests || {})) hide(c);
-    for (const p of Object.values(window.projectiles || {})) hide(p);
-    for (const child of window.map.children || []) {
-      if (!child || child._destroyed) continue;
-      if (isDynamicMapChild(child, tileSet)) hide(child);
-      else if (typeof PIXI.Graphics === "function" && child instanceof PIXI.Graphics) hide(child);
+  function acquireBillboard() {
+    if (spriteUsed < spritePool.length) {
+      const slot = spritePool[spriteUsed++];
+      slot.mesh.visible = true;
+      return slot;
     }
-
-    const oldX = window.map.x, oldY = window.map.y, oldSX = window.map.scale.x, oldSY = window.map.scale.y;
-    const gx = Math.round(camX), gy = Math.round(camY);
-    try {
-      window.map.scale.set(1, 1);
-      window.map.position.set(GROUND_SIZE / 2 - gx, GROUND_SIZE / 2 - gy);
-      window.renderer.render(window.map, groundRT, true);
-      const extracted = window.renderer.extract.canvas(groundRT);
-      gl.bindTexture(gl.TEXTURE_2D, groundTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, extracted);
-      groundOrigin = { map: mapName, x: gx, y: gy, water, at: now };
-    } catch (_) {
-      return false;
-    } finally {
-      window.map.position.set(oldX, oldY);
-      window.map.scale.set(oldSX, oldSY);
-      for (const node of hidden) node.renderable = true;
-    }
-    return true;
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const mat = new THREE.MeshStandardMaterial({ alphaTest: 0.15, transparent: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    entityGroup.add(mesh);
+    const slot = { mesh, uvAttr: geo.attributes.uv };
+    spritePool.push(slot);
+    spriteUsed++;
+    return slot;
   }
 
-  function rebuildWalls(mapName, gx, gy) {
-    const key = mapName + ":" + gx + ":" + gy;
-    if (wallKey === key) return;
-    wallKey = key;
-    const geo = window.G?.geometry?.[mapName];
-    if (!geo) { wallVerts = new Float32Array(0); return; }
-    const half = GROUND_SIZE / 2;
-    const h = 10;
-    const tris = [];
-    const pushQuad = (x1, y1, x2, y2) => {
-      const u1 = Math.max(0.002, Math.min(0.998, (x1 - gx + half) / GROUND_SIZE));
-      const v1 = Math.max(0.002, Math.min(0.998, (y1 - gy + half) / GROUND_SIZE));
-      const u2 = Math.max(0.002, Math.min(0.998, (x2 - gx + half) / GROUND_SIZE));
-      const v2 = Math.max(0.002, Math.min(0.998, (y2 - gy + half) / GROUND_SIZE));
-      const vt = Math.max(0.002, v1 - 0.008);
-      const vt2 = Math.max(0.002, v2 - 0.008);
-      tris.push(
-        x1, -y1, 0, u1, v1, 1, 1, 1, 1,
-        x2, -y2, 0, u2, v2, 1, 1, 1, 1,
-        x2, -y2, h, u2, vt2, 1, 1, 1, 1,
-        x1, -y1, 0, u1, v1, 1, 1, 1, 1,
-        x2, -y2, h, u2, vt2, 1, 1, 1, 1,
-        x1, -y1, h, u1, vt, 1, 1, 1, 1,
-      );
-    };
-    const minX = gx - half + 16, maxX = gx + half - 16, minY = gy - half + 16, maxY = gy + half - 16;
-    for (const line of geo.x_lines || []) {
-      const [x, y1, y2] = line;
-      if (x < minX || x > maxX || Math.max(y1, y2) < minY || Math.min(y1, y2) > maxY) continue;
-      pushQuad(x, Math.max(minY, y1), x, Math.min(maxY, y2));
-      if (tris.length > 90000) break;
-    }
-    for (const line of geo.y_lines || []) {
-      const [y, x1, x2] = line;
-      if (y < minY || y > maxY || Math.max(x1, x2) < minX || Math.min(x1, x2) > maxX) continue;
-      pushQuad(Math.max(minX, x1), y, Math.min(maxX, x2), y);
-      if (tris.length > 90000) break;
-    }
-    wallVerts = new Float32Array(tris);
-  }
-
-  function pushEntitySprites(node, worldX, worldY, liftZ, rx, ry, ox, oy, sx, sy, alpha, depth, drawList) {
+  function placeSprites(node, wx, wz, liftY, yawRad, pitchTilt, ox, oy, sx, sy, alpha, depth, isText) {
     if (!node || node._destroyed || node.visible === false || node.renderable === false || depth > 5) return;
     const a = alpha * (node.alpha === undefined ? 1 : Number(node.alpha));
-    if (!(a > 0.02)) return;
+    if (!(a > 0.04)) return;
     const lx = depth === 0 ? 0 : ox + (node.x || 0) * sx;
     const ly = depth === 0 ? 0 : oy + (node.y || 0) * sy;
     const lsx = (depth === 0 ? 1 : sx) * (node.scale?.x ?? 1);
     const lsy = (depth === 0 ? 1 : sy) * (node.scale?.y ?? 1);
     const t = node.texture;
     if (t && t.baseTexture?.source && t.frame && t.frame.width > 0 && t.frame.height > 0) {
-      const info = textureForSource(t.baseTexture);
+      const info = getThreeTexture(t.baseTexture);
       if (info) {
         const f = t.frame;
         const ax = node.anchor?.x || 0;
         const ay = node.anchor?.y || 0;
-        const w = f.width * lsx;
-        const h = f.height * lsy;
-        const left = lx - ax * w;
-        const right = left + w;
-        const topY = ly - ay * h;
-        const botY = topY + h;
-        const zTop = liftZ - topY;
-        const zBot = liftZ - botY;
-        const u0 = f.x / info.w, v0 = f.y / info.h;
-        const u1 = (f.x + f.width) / info.w, v1 = (f.y + f.height) / info.h;
-        const x1 = worldX + rx * left, y1 = worldY + ry * left;
-        const x2 = worldX + rx * right, y2 = worldY + ry * right;
-        const tint = typeof node.tint === "number" ? node.tint : 0xffffff;
-        const r = ((tint >> 16) & 255) / 255;
-        const g = ((tint >> 8) & 255) / 255;
-        const b = (tint & 255) / 255;
-        let last = drawList[drawList.length - 1];
-        if (!last || last.tex !== info.tex) drawList.push(last = { tex: info.tex, verts: [] });
-        last.verts.push(
-          x1, y1, zBot, u0, v1, r, g, b, a,
-          x2, y2, zBot, u1, v1, r, g, b, a,
-          x2, y2, zTop, u1, v0, r, g, b, a,
-          x1, y1, zBot, u0, v1, r, g, b, a,
-          x2, y2, zTop, u1, v0, r, g, b, a,
-          x1, y1, zTop, u0, v0, r, g, b, a,
-        );
+        const w = Math.abs(f.width * lsx);
+        const h = Math.abs(f.height * lsy);
+        if (w > 0.2 && h > 0.2) {
+          const cx = lx + (0.5 - ax) * f.width * lsx;
+          const cy = ly + (0.5 - ay) * f.height * lsy;
+          const slot = acquireBillboard();
+          const m = slot.mesh;
+          const mat = m.material;
+          if (mat.map !== info.tex) { mat.map = info.tex; mat.needsUpdate = true; }
+          const tint = typeof node.tint === "number" ? node.tint : 0xffffff;
+          mat.color.setHex(tint);
+          mat.opacity = a;
+          mat.emissive.setHex(isText ? tint : 0x000000);
+          mat.emissiveIntensity = isText ? 0.65 : 0;
+          m.castShadow = options.shadows && !isText && depth <= 1;
+          m.renderOrder = isText ? 10 : 1;
+
+          const u0 = f.x / info.w, u1 = (f.x + f.width) / info.w;
+          const vTop = 1 - f.y / info.h, vBot = 1 - (f.y + f.height) / info.h;
+          const flipX = lsx < 0;
+          const ua = flipX ? u1 : u0, ub = flipX ? u0 : u1;
+          const uv = slot.uvAttr;
+          uv.setXY(0, ua, vTop);
+          uv.setXY(1, ub, vTop);
+          uv.setXY(2, ua, vBot);
+          uv.setXY(3, ub, vBot);
+          uv.needsUpdate = true;
+
+          const rx = Math.cos(yawRad), rz = -Math.sin(yawRad);
+          m.scale.set(w, h, 1);
+          m.position.set(wx + rx * cx, liftY - cy, wz + rz * cx + depth * 0.08);
+          m.rotation.set(pitchTilt, yawRad, 0, "YXZ");
+        }
       }
     }
     if (Array.isArray(node.children) && node.children.length) {
       for (let i = 0; i < node.children.length; i++) {
-        pushEntitySprites(node.children[i], worldX, worldY, liftZ, rx, ry, lx, ly, lsx, lsy, a, depth + 1, drawList);
+        placeSprites(node.children[i], wx, wz, liftY, yawRad, pitchTilt, lx, ly, lsx, lsy, a, depth + 1, isText);
       }
     }
   }
 
-  function drawBuffer(verts, tex, shade, fog, mvp) {
-    if (!verts.length) return;
-    gl.useProgram(program);
-    gl.uniformMatrix4fv(locs.uMvp, false, mvp);
-    gl.uniform1f(locs.uShade, shade);
-    gl.uniform1f(locs.uFog, fog ? 1 : 0);
-    gl.uniform3f(locs.uFogColor, 0.043, 0.051, 0.071);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.uniform1i(locs.uTex, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(locs.aPos);
-    gl.vertexAttribPointer(locs.aPos, 3, gl.FLOAT, false, 36, 0);
-    gl.enableVertexAttribArray(locs.aUv);
-    gl.vertexAttribPointer(locs.aUv, 2, gl.FLOAT, false, 36, 12);
-    gl.enableVertexAttribArray(locs.aColor);
-    gl.vertexAttribPointer(locs.aColor, 4, gl.FLOAT, false, 36, 20);
-    gl.drawArrays(gl.TRIANGLES, 0, verts.length / 9);
-  }
-
-  function renderFrame() {
+  function renderFrame(timeMs) {
     raf = 0;
     if (!enabled || window.__piViewPaused || document.hidden) return;
     raf = requestAnimationFrame(renderFrame);
-    if (!window.renderer || !window.map || !gl) return;
+    if (!window.renderer || !window.map || !renderer || !scene) return;
 
     const view = window.renderer.view;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.round((view.clientWidth || window.innerWidth || 800) * dpr));
-    const h = Math.max(1, Math.round((view.clientHeight || window.innerHeight || 600) * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const w = Math.max(1, Math.round(view.clientWidth || window.innerWidth || 800));
+    const h = Math.max(1, Math.round(view.clientHeight || window.innerHeight || 600));
+    if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio()) ||
+        renderer.domElement.height !== Math.round(h * renderer.getPixelRatio())) {
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
     if (view.style.visibility !== "hidden") view.style.visibility = "hidden";
+
+    const mapName = String(window.current_map || "");
+    if (mapName && mapName !== builtMap && window.G?.geometry?.[mapName] && window.tile_textures?.[mapName]) {
+      buildMap3D(mapName);
+    }
+
+    if (waterUniforms) waterUniforms.uTime.value = (timeMs || 0) * 0.001;
 
     const target = watchedEntity();
     const pos = target ? entityPos(target) : null;
-    const camX = pos ? pos.x : (window.map ? (window.width / 2 - window.map.x) / (window.scale || 1) : 0);
-    const camY = pos ? pos.y : (window.map ? (window.height / 2 - window.map.y) / (window.scale || 1) : 0);
-    const tileSet = Array.isArray(window.map_tiles) ? new Set(window.map_tiles) : null;
-    if (!captureGround(camX, camY, tileSet)) return;
+    const camX = pos ? pos.x : 0;
+    const camZ = pos ? pos.y : 0;
 
-    const tiltRad = options.tilt * Math.PI / 180;
-    const yawRad = options.yaw * Math.PI / 180;
-    const dist = 280 / options.zoom;
+    const tiltDeg = clamp(options.tilt + orbitTilt, 18, 68, DEFAULTS.tilt);
+    const yawDeg = options.yaw + orbitYaw;
+    const zoom = clamp(options.zoom * wheelZoom, 0.4, 2.5, DEFAULTS.zoom);
+    const tiltRad = tiltDeg * Math.PI / 180;
+    const yawRad = yawDeg * Math.PI / 180;
+    const dist = 290 / zoom;
     const horiz = Math.cos(tiltRad) * dist;
-    const eyeX = camX + Math.sin(yawRad) * horiz;
-    const eyeY = -camY - Math.cos(yawRad) * horiz;
-    const eyeZ = Math.sin(tiltRad) * dist;
 
-    const proj = mat4Perspective(45 * Math.PI / 180, w / h, 10, 4000);
-    const look = mat4LookAt([eyeX, eyeY, eyeZ], [camX, -camY, 18], [0, 0, 1]);
-    const mvp = mat4Mul(proj, look);
+    camera.position.set(camX + Math.sin(yawRad) * horiz, Math.sin(tiltRad) * dist, camZ + Math.cos(yawRad) * horiz);
+    camera.lookAt(camX, 16, camZ);
 
-    gl.viewport(0, 0, w, h);
-    gl.clearColor(0.043, 0.051, 0.071, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    sun.position.set(camX + 260, 420, camZ + 220);
+    sun.target.position.set(camX, 0, camZ);
+    sun.target.updateMatrixWorld();
 
-    const gx = groundOrigin.x, gy = groundOrigin.y, half = GROUND_SIZE / 2;
-    const floorVerts = new Float32Array([
-      gx - half, -(gy - half), 0, 0, 0, 1, 1, 1, 1,
-      gx + half, -(gy - half), 0, 1, 0, 1, 1, 1, 1,
-      gx + half, -(gy + half), 0, 1, 1, 1, 1, 1, 1,
-      gx - half, -(gy - half), 0, 0, 0, 1, 1, 1, 1,
-      gx + half, -(gy + half), 0, 1, 1, 1, 1, 1, 1,
-      gx - half, -(gy + half), 0, 0, 1, 1, 1, 1, 1,
-    ]);
-    gl.depthMask(true);
-    drawBuffer(floorVerts, groundTex, 1.0, options.fog, mvp);
-
-    if (options.walls) {
-      rebuildWalls(groundOrigin.map, gx, gy);
-      if (wallVerts.length) drawBuffer(wallVerts, groundTex, 0.72, options.fog, mvp);
-    }
-
-    const items = [];
+    spriteUsed = 0;
+    const pitchTilt = -Math.max(0, (tiltRad - 0.52) * 0.35);
     const seen = new Set();
-    const pushItem = (node, kind) => {
+    const addNode = (node, liftY, isText) => {
       if (!node || node._destroyed || node.visible === false || seen.has(node)) return;
       seen.add(node);
       const p = entityPos(node);
-      if (!p || Math.hypot(p.x - camX, p.y - camY) > RANGE) return;
-      const dx = p.x - eyeX, dy = -p.y - eyeY;
-      items.push({ node, x: p.x, y: -p.y, distSq: dx * dx + dy * dy, kind });
+      if (!p || Math.hypot(p.x - camX, p.y - camZ) > RANGE) return;
+      placeSprites(node, p.x, p.y, liftY, yawRad, pitchTilt, 0, 0, 1, 1, 1, 0, isText);
     };
-    if (window.character) pushItem(window.character, "entity");
-    for (const ent of Object.values(window.entities || {})) pushItem(ent, "entity");
-    for (const chest of Object.values(window.chests || {})) pushItem(chest, "chest");
-    for (const projItem of Object.values(window.projectiles || {})) pushItem(projItem, "proj");
+
+    if (window.character) addNode(window.character, 0, false);
+    for (const ent of Object.values(window.entities || {})) addNode(ent, 0, false);
+    for (const chest of Object.values(window.chests || {})) addNode(chest, 0, false);
+    for (const anim of Object.values(window.map_animations || {})) addNode(anim, 0, false);
+    for (const proj of Object.values(window.projectiles || {})) addNode(proj, 14, true);
     for (const child of window.map.children || []) {
       if (!child || seen.has(child) || child._destroyed || child.visible === false) continue;
       if (window.text_layer && (child.parentGroup === window.text_layer || child.displayGroup === window.text_layer)) {
-        pushItem(child, "text");
-      } else if (isDynamicMapChild(child, tileSet)) {
-        pushItem(child, "fx");
+        addNode(child, 26, true);
+      } else if (window.animation_layer && (child.parentGroup === window.animation_layer || child.displayGroup === window.animation_layer)) {
+        addNode(child, 14, true);
       }
     }
-    items.sort((a, b) => {
-      const aTop = a.kind === "text" ? 1 : 0;
-      const bTop = b.kind === "text" ? 1 : 0;
-      return aTop !== bTop ? aTop - bTop : b.distSq - a.distSq;
-    });
 
-    const rx = Math.cos(yawRad), ry = Math.sin(yawRad);
-    gl.depthMask(false);
-    if (options.shadows && shadowTex) {
-      const shadowVerts = [];
-      for (const item of items) {
-        if (item.kind !== "entity" && item.kind !== "chest") continue;
-        const sr = item.kind === "chest" ? 10 : 14;
-        shadowVerts.push(
-          item.x - sr, item.y - sr * 0.7, 0.4, 0, 0, 1, 1, 1, 1,
-          item.x + sr, item.y - sr * 0.7, 0.4, 1, 0, 1, 1, 1, 1,
-          item.x + sr, item.y + sr * 0.7, 0.4, 1, 1, 1, 1, 1, 1,
-          item.x - sr, item.y - sr * 0.7, 0.4, 0, 0, 1, 1, 1, 1,
-          item.x + sr, item.y + sr * 0.7, 0.4, 1, 1, 1, 1, 1, 1,
-          item.x - sr, item.y + sr * 0.7, 0.4, 0, 1, 1, 1, 1, 1,
-        );
-      }
-      if (shadowVerts.length) drawBuffer(new Float32Array(shadowVerts), shadowTex, 1.0, false, mvp);
-    }
-
-    const drawList = [];
-    for (const item of items) {
-      const liftZ = item.kind === "text" ? 28 : item.kind === "proj" || item.kind === "fx" ? 14 : 0;
-      pushEntitySprites(item.node, item.x, item.y, liftZ, rx, ry, 0, 0, 1, 1, 1, 0, drawList);
-    }
-    for (const batch of drawList) {
-      drawBuffer(new Float32Array(batch.verts), batch.tex, 1.0, options.fog, mvp);
-    }
-    gl.depthMask(true);
+    for (let i = spriteUsed; i < spritePool.length; i++) spritePool[i].mesh.visible = false;
+    renderer.render(scene, camera);
   }
 
   function syncLoop() {
@@ -557,9 +657,29 @@ function installHubView3D() {
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       return;
     }
-    if (!gl && !initGL()) return;
+    if (!THREE) {
+      void loadThree().then(() => { if (enabled) syncLoop(); }).catch(() => {});
+      return;
+    }
+    if (!renderer && !initScene()) return;
     if (!raf) raf = requestAnimationFrame(renderFrame);
   }
+
+  window.addEventListener("mousedown", (e) => {
+    if (!enabled || e.button !== 2) return;
+    drag = { x: e.clientX, y: e.clientY, yaw: orbitYaw, tilt: orbitTilt };
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!enabled || !drag) return;
+    orbitYaw = drag.yaw - (e.clientX - drag.x) * 0.35;
+    orbitTilt = clamp(drag.tilt + (e.clientY - drag.y) * 0.25, -25, 30, 0);
+  });
+  window.addEventListener("mouseup", () => { drag = null; });
+  window.addEventListener("contextmenu", (e) => { if (enabled && drag) e.preventDefault(); });
+  window.addEventListener("wheel", (e) => {
+    if (!enabled) return;
+    wheelZoom = clamp(wheelZoom * (e.deltaY > 0 ? 0.92 : 1.08), 0.4, 2.5, 1);
+  }, { passive: true });
 
   window.__piView3DActivity = syncLoop;
   document.addEventListener("visibilitychange", syncLoop);
@@ -568,6 +688,9 @@ function installHubView3D() {
     if (event.source !== window.parent || !event.data || event.data.type !== "caracal-3d-view") return;
     focus = String(event.data.focus || "");
     options = readOptions(event.data.options);
+    orbitYaw = 0;
+    orbitTilt = 0;
+    wheelZoom = 1;
     const next = Boolean(event.data.enabled);
     if (!next) {
       enabled = false;
@@ -575,6 +698,7 @@ function installHubView3D() {
       return;
     }
     enabled = true;
+    applyLighting();
     syncLoop();
   });
 }
