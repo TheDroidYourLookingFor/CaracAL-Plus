@@ -787,12 +787,11 @@ function trioChasesHoppingEvent() {
 var trioRaidSamples = {};
 
 /**
- * True for a boss nobody can get away from: the Ice Golem's frostballs reach every corner of its closed island, and each hit ends
- * the Town cast, which needs three seconds. A frostball does 800 before resistance, which potions and the Priest make good.
+ * True for a boss where Town cannot escape. Monster hits such as Ice Golem's frostballs do not cancel a Town channel on the
+ * server, so characters can always channel Town to leave the island and rejoin the team.
  */
 function trioRaidIsTrap(monsterType) {
-    var definition = G.monsters[monsterType];
-    return !!(definition && definition.abilities && definition.abilities.multi_freeze);
+    return false;
 }
 
 /** Notes the HP a raid boss has on this server, to see how fast the others bring it down. */
