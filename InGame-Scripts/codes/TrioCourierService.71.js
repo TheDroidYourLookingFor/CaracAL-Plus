@@ -1,10 +1,11 @@
 function queueCourierEquipment(event) {
     if (!CONFIG.autoEquipCourierUpgrades || !event || event.from !== CONFIG.merchant ||
         !Number.isInteger(event.num) || event.num < 0 || event.num >= character.items.length) return;
-    var definition = G.items[event.name];
+    var name = event.item || event.name;
+    var definition = G.items[name];
     if (!definition || (!definition.upgrade && !definition.compound)) return;
     courierEquipmentQueue = courierEquipmentQueue.filter(function (entry) { return entry.index !== event.num; });
-    courierEquipmentQueue.push({ index: event.num, name: event.name, receivedAt: now() });
+    courierEquipmentQueue.push({ index: event.num, name: name, receivedAt: now() });
 }
 
 function courierItemFitsSlot(item, state, slot) {
@@ -327,6 +328,11 @@ function courierItemDisposition(item) {
     if (!item || isKeepItem(item)) return null;
     var definition = G.items[item.name];
     if (!definition) return null;
+    if (CONFIG.autoEquipCourierUpgrades && itemLevel(item) > 0 && (definition.compound || definition.upgrade)) {
+        var slots = courierEquipmentSlotsForItem(item);
+        if (slots.length && slots[0] !== "mainhand" && slots[0] !== "offhand" &&
+            courierSameItemSlot(item, { ctype: character.ctype, level: character.level, equipment: character.slots }, slots)) return null;
+    }
 
     if (isLegacyVitalityElixir(item) || trioSurplusPotion(item)) return "bank";
 
