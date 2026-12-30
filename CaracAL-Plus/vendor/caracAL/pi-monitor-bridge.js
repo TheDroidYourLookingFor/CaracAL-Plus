@@ -15724,7 +15724,7 @@
         dash("merchant-deliver", "Deliver"), dash("merchant-config", "Merchant Settings"), ["merchant-stand", "Merchant Stand", "🛒", null], dash("merchant-server", "Switch Server"), dash("merchant-log", "Merchant Activity")]],
       ["Economy", "🪙", [["ledger", "Ledger", "📒", modal(() => { operationsLiveLedgerModalOpen = true; })], ["drop-tracker", "Observed Drops", "🎯", modal(() => { operationsLiveLedgerTab = "drops"; operationsLiveLedgerModalOpen = true; })], ["merchant-market", "Player Market", "🛍️", null], ["merchant-market-trends", "Market Trends", "📈", null],
         dash("logistics", "Bank & Logistics"), ["mail", "Mail", "✉", null]]],
-      ["World & Events", "🌍", [dash("trio-map", "World Map"), dash("trio-bosses", "Boss Radar"), ["timers", "Timers & Calendar", "◷", openBossTimers], ["tracktrix", "Tracktrix", "🐾", modal(() => { operationsLiveTrackerModalOpen = true; })],
+      ["World & Events", "🌍", [dash("trio-map", "World Map"), ["chat", "World Chat", "💬", () => openHubChatPanel()], dash("trio-bosses", "Boss Radar"), ["timers", "Timers & Calendar", "◷", openBossTimers], ["tracktrix", "Tracktrix", "🐾", modal(() => { operationsLiveTrackerModalOpen = true; })],
         dash("merchant-anniversary", "Events"), ["cave-guide", "Cave Guide", "🕳️", () => window.caracalCaveGuide()], ["hunt-guide", "Hunt Guide", "📋", () => window.caracalHuntGuide()], ["witch-guide", "Witch Guide", "🧙", () => witchGuideOpen(true)]]],
       ["Compendium", "📚", [["bestiary", "Bestiary", "🐉", null], ["catalog", "Item Catalog", "🗃️", null], dash("gear-tiers", "Gear Tiers"), dash("drop-calculator", "Drops"), ["skills", "Skills", "✨", null]]],
       ["System & UI", "⚙️", [["ui", "Appearance & HUD", "🎨", () => liveUiSettingsOpen()], ["alerts", "Alerts", "🔔", () => alertsOpen()], ["log", "caracAL Log", "📜", () => logWindowOpen()], dash("alts", "Characters"), ["ping", "Server & Ping", "📶", () => openServerLatencyPanel()],
@@ -18186,6 +18186,7 @@
       mBody.appendChild(spacer);
       const grid = operationsMake("div", "clive-ctrl-grid");
       [
+        ["Chat", "💬", () => openHubChatPanel()],
         ["Combat & XP", "⚔️", () => operationsOpenScriptDashboard("trio-combat", "Combat & XP")],
         ["Gear", "🛡️", () => operationsOpenScriptDashboard("trio-gear", "Gear")],
         ["Server & Ping", "📶", () => openServerLatencyPanel()],
@@ -19372,6 +19373,121 @@
     const amount = Number(value);
     if (!Number.isFinite(amount)) return "#f0c766";
     return amount >= 90 ? "#ff8d8d" : amount >= 75 ? "#f0c766" : "#8fe388";
+  }
+
+  const HUB_CHAT_PANEL_ID = "pi-hub-chat-panel";
+  let hubChatZIndex = 2147483200;
+
+  /** Opens a draggable, resizable floating window hosting the native Hub World Chat. */
+  function openHubChatPanel() {
+    const existing = document.getElementById(HUB_CHAT_PANEL_ID);
+    if (existing) {
+      existing.style.zIndex = String(++hubChatZIndex);
+      return;
+    }
+    const panel = document.createElement("div");
+    panel.id = HUB_CHAT_PANEL_ID;
+    Object.assign(panel.style, {
+      position: "fixed",
+      left: "max(16px, calc(50vw - 420px))",
+      top: "max(16px, calc(50vh - 310px))",
+      width: "min(840px, calc(100vw - 32px))",
+      height: "min(620px, calc(100vh - 72px))",
+      minWidth: "340px",
+      minHeight: "300px",
+      resize: "both",
+      overflow: "hidden",
+      display: "flex",
+      flexDirection: "column",
+      background: "var(--clive-window, #111520)",
+      color: "var(--clive-text, #eef1f8)",
+      border: "1px solid var(--clive-line, rgba(148,163,196,.28))",
+      borderRadius: "10px",
+      boxShadow: "0 18px 48px rgba(0,0,0,.65)",
+      zIndex: String(++hubChatZIndex),
+    });
+    panel.addEventListener("pointerdown", () => { panel.style.zIndex = String(++hubChatZIndex); });
+
+    const head = document.createElement("div");
+    Object.assign(head.style, {
+      display: "flex",
+      alignItems: "center",
+      gap: "8px",
+      padding: "10px 14px",
+      background: "var(--clive-window-2, #181c28)",
+      borderBottom: "1px solid var(--clive-line, rgba(148,163,196,.24))",
+      cursor: "move",
+      userSelect: "none",
+      flexShrink: "0",
+    });
+    const title = document.createElement("strong");
+    title.textContent = "💬 WORLD CHAT";
+    Object.assign(title.style, {
+      flex: "1",
+      color: "var(--clive-accent, #d4f84a)",
+      font: "700 14px/1.2 var(--clive-font, system-ui), sans-serif",
+      letterSpacing: ".03em",
+    });
+    const makeHeadBtn = (label, tip, onClick) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = label;
+      btn.title = tip;
+      Object.assign(btn.style, {
+        padding: "4px 10px",
+        border: "1px solid var(--clive-line, rgba(148,163,196,.3))",
+        borderRadius: "6px",
+        background: "var(--clive-window, #111520)",
+        color: "inherit",
+        font: "600 12px system-ui, sans-serif",
+        cursor: "pointer",
+      });
+      btn.addEventListener("click", (ev) => { ev.stopPropagation(); onClick(); });
+      return btn;
+    };
+
+    const frame = document.createElement("iframe");
+    const chatUrl = () => piClientUrl("/_alhub/hub?pi_chat=1");
+    frame.src = chatUrl();
+    frame.title = "Adventure Land World Chat";
+    Object.assign(frame.style, {
+      flex: "1 1 auto",
+      width: "100%",
+      height: "100%",
+      border: "0",
+      display: "block",
+      background: "#0b0e14",
+    });
+
+    const reloadBtn = makeHeadBtn("↻ Reload", "Reload World Chat", () => { frame.src = chatUrl(); });
+    const closeBtn = makeHeadBtn("×", "Close World Chat", () => { panel.remove(); });
+    head.append(title, reloadBtn, closeBtn);
+
+    let drag = null;
+    head.addEventListener("pointerdown", (ev) => {
+      if (ev.target.closest("button")) return;
+      const rect = panel.getBoundingClientRect();
+      drag = { dx: ev.clientX - rect.left, dy: ev.clientY - rect.top };
+      frame.style.pointerEvents = "none";
+      head.setPointerCapture?.(ev.pointerId);
+    });
+    head.addEventListener("pointermove", (ev) => {
+      if (!drag) return;
+      const x = Math.max(0, Math.min(window.innerWidth - 120, ev.clientX - drag.dx));
+      const y = Math.max(0, Math.min(window.innerHeight - 48, ev.clientY - drag.dy));
+      panel.style.left = `${x}px`;
+      panel.style.top = `${y}px`;
+    });
+    const endDrag = () => {
+      if (!drag) return;
+      drag = null;
+      frame.style.pointerEvents = "";
+    };
+    head.addEventListener("pointerup", endDrag);
+    head.addEventListener("pointercancel", endDrag);
+
+    panel.append(head, frame);
+    document.body.appendChild(panel);
   }
 
   function closeResourcePanel() {

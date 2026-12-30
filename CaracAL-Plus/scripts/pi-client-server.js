@@ -833,6 +833,40 @@ function installHubActiveGate() {
   updateActive();
 }
 
+/** Turns /_alhub/hub?pi_chat=1 into a full-bleed native World Chat view using the hub's real chat UI. */
+function injectHubChatStyle(html, remotePath) {
+  let isChat = false;
+  try {
+    isChat = new URL(remotePath, REMOTE_ORIGIN).searchParams.get("pi_chat") === "1";
+  } catch (_) {}
+  if (!isChat || html.includes('id="pi-hub-chat-mode"')) return html;
+  const style = `<style id="pi-hub-chat-mode">
+html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important; overflow: hidden !important; background: #0b0e14 !important; }
+body > :not(#comm-chat) { display: none !important; }
+#comm-chat { position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; display: flex !important; flex-direction: column !important; z-index: 9999 !important; box-sizing: border-box !important; }
+#comm-chat.hidden { display: flex !important; }
+#comm-chat-expand, #comm-chat .comm-chat-heading button[aria-label="Hide chat"] { display: none !important; }
+#comm-chat .comm-chat-body { flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; max-height: none !important; }
+</style><script id="pi-hub-chat-init">
+(function () {
+  function openChat() {
+    var panel = document.getElementById("comm-chat");
+    if (!panel) return;
+    if (panel.classList && panel.classList.contains("hidden")) {
+      if (typeof window.toggle_comm_chat === "function") {
+        try { window.toggle_comm_chat(); } catch (_) { panel.classList.remove("hidden"); }
+      } else {
+        panel.classList.remove("hidden");
+      }
+    }
+  }
+  document.addEventListener("DOMContentLoaded", openChat);
+  window.addEventListener("load", function () { openChat(); setTimeout(openChat, 400); });
+})();
+</script>`;
+  return html.replace(/<\/head>/i, (tag) => style + tag);
+}
+
 function injectHubMinimapStyle(html, remotePath) {
   let minimap = false;
   let fullview = false;
@@ -1607,11 +1641,12 @@ async function proxyRemote(
       "var base_url=location.origin",
     );
     const isMinimapHub = new URL(remotePath, REMOTE_ORIGIN).searchParams.get("pi_minimap") === "1";
+    const isChatHub = new URL(remotePath, REMOTE_ORIGIN).searchParams.get("pi_chat") === "1";
     if (rewriteCharacterSocketTarget) {
       html = rewriteCharacterSocket(html);
-      if (!isMinimapHub) html = injectPiClientScripts(html, await getPiStorageSeed(), false);
+      if (!isMinimapHub && !isChatHub) html = injectPiClientScripts(html, await getPiStorageSeed(), false);
     } else if (injectStorageBridge) {
-      html = injectPiClientScripts(html, isMinimapHub ? null : await getPiStorageSeed());
+      html = injectPiClientScripts(html, (isMinimapHub || isChatHub) ? null : await getPiStorageSeed());
     }
     const hubCharacter = new URL(remotePath, REMOTE_ORIGIN).searchParams.get("pi_character");
     if (isMinimapHub) {
@@ -1619,12 +1654,15 @@ async function proxyRemote(
       html = html.replace(/<\/head>/i, (tag) => `<script id="pi-hub-recover">(${recoverHubView.toString()})();</script>` + tag);
     }
     if (hubCharacter) html = injectHubCharacterSelection(html, hubCharacter);
+    html = injectHubChatStyle(html, remotePath);
     html = injectHubMinimapStyle(html, remotePath);
-    html = disableNightLighting(html);
-    html = injectBattleText(html, remotePath);
-    html = injectCowModels(html, remotePath);
-    html = injectView3D(html, remotePath);
-    html = injectPiLayoutStyle(html);
+    if (!isChatHub) {
+      html = disableNightLighting(html);
+      html = injectBattleText(html, remotePath);
+      html = injectCowModels(html, remotePath);
+      html = injectView3D(html, remotePath);
+      html = injectPiLayoutStyle(html);
+    }
     responseBody = Buffer.from(html, "utf8");
   }
   copyResponseHeaders(upstream, res);
