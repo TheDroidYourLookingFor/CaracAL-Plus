@@ -1726,32 +1726,17 @@ async function make_game(proc_args, reusedVisit = false) {
         const ents = nearbyDue ? [] : undefined;
         for (const e of nearbyDue ? pickNearby(game_context) : []) {
           const kind = e.type === "character" ? "player" : "monster";
-          ents.push({
-            id: String(e.id),
-            kind,
-            name: e.name ? String(e.name) : (e.mtype ? String(e.mtype) : ""),
-            mtype: e.mtype ? String(e.mtype) : "",
-            ctype: e.ctype ? String(e.ctype) : "",
-            skin: e.skin ? String(e.skin) : "",
-            cx: kind === "player" ? scalarCx(e.cx) : null,
-            party: kind === "player" && e.party ? String(e.party) : "",
-            level: num(e.level),
-            hp: num(e.hp) ?? 0,
-            maxHp: num(e.max_hp) ?? 0,
-            mp: kind === "player" ? (num(e.mp) ?? 0) : 0,
-            maxMp: kind === "player" ? (num(e.max_mp) ?? 0) : 0,
-            x: num(e.real_x !== undefined ? e.real_x : e.x) ?? 0,
-            y: num(e.real_y !== undefined ? e.real_y : e.y) ?? 0,
-            goingX: e.moving ? num(e.going_x) : null,
-            goingY: e.moving ? num(e.going_y) : null,
-            moving: Boolean(e.moving),
-            speed: num(e.speed) ?? 0,
-            target: e.target ? String(e.target) : "",
-            effects: kind === "player" || e.target || ch.target === e.id
+          ents.push([
+            String(e.id), kind, num(e.real_x !== undefined ? e.real_x : e.x) ?? 0, num(e.real_y !== undefined ? e.real_y : e.y) ?? 0,
+            num(e.hp) ?? 0, num(e.max_hp) ?? 0, num(e.speed) ?? 0, String(e.name || e.mtype || ""), String(e.mtype || ""),
+            String(e.ctype || ""), String(e.skin || ""), kind === "player" ? scalarCx(e.cx) : null,
+            kind === "player" && e.party ? String(e.party) : "", num(e.level),
+            kind === "player" ? (num(e.mp) ?? 0) : 0, kind === "player" ? (num(e.max_mp) ?? 0) : 0,
+            String(e.target || ""), kind === "player" || e.target || ch.target === e.id
               ? spectatorEffects(e.s, game_context.G?.conditions) : undefined,
-            npc: e.npc ? true : undefined,
-            dead: Boolean(e.dead || e.rip),
-          });
+            Boolean(e.npc), Boolean(e.dead || e.rip), Boolean(e.moving),
+            e.moving ? num(e.going_x) : null, e.moving ? num(e.going_y) : null
+          ]);
         }
         const events = spectatorEvents.splice(0, spectatorEvents.length);
         const totalsDue = Date.now() - telemetryAt >= 1000;
@@ -1777,7 +1762,7 @@ async function make_game(proc_args, reusedVisit = false) {
           craftHold,
           bank: bankChange(ch, game_context.G),
           records: records.report(),
-          frame: { at: Date.now(), self, entities: ents, events, chests: chestsSeen.list(self.map), xp: chestsSeen.xp() },
+          frame: { at: Date.now(), self, entityRows: ents, events, chests: chestsSeen.list(self.map), xp: chestsSeen.xp() },
         }, () => {});
       } catch (_) {}
     }, frameInterval).unref();

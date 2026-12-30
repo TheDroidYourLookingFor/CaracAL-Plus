@@ -1158,6 +1158,18 @@ function installHubView3D() {
     return slot;
   }
 
+  /** Reuse the pooled plane's existing float32 UVs until its atlas rectangle or flip changes. */
+  function setBillboardUV(uv, left, right, top, bottom) {
+    const values = uv.array;
+    if (values[0] === Math.fround(left) && values[2] === Math.fround(right) &&
+        values[1] === Math.fround(top) && values[5] === Math.fround(bottom)) return;
+    uv.setXY(0, left, top);
+    uv.setXY(1, right, top);
+    uv.setXY(2, left, bottom);
+    uv.setXY(3, right, bottom);
+    uv.needsUpdate = true;
+  }
+
   function getPlateTexture(w, color) {
     const key = w + ":" + color;
     let tex = plateTextures.get(key);
@@ -1220,9 +1232,7 @@ function installHubView3D() {
       m.castShadow = false;
       const layer = state.layer++;
       m.renderOrder = 2000 + layer;
-      const uv = slot.uvAttr;
-      uv.setXY(0, 0, 1); uv.setXY(1, 1, 1); uv.setXY(2, 0, 0); uv.setXY(3, 1, 0);
-      uv.needsUpdate = true;
+      setBillboardUV(slot.uvAttr, 0, 1, 1, 0);
       m.scale.set(pw, ph, 1);
       const toward = -ly * Math.sin(pitchTilt) + layer * 0.16;
       m.position.set(wx + rx * lx - rz * toward, liftY - ly * Math.cos(pitchTilt), wz + rz * lx + rx * toward);
@@ -1274,12 +1284,7 @@ function installHubView3D() {
           const vTop = 1 - fy / info.h, vBot = 1 - (fy + f.height) / info.h;
           const flipX = lsx < 0;
           const ua = flipX ? u1 : u0, ub = flipX ? u0 : u1;
-          const uv = slot.uvAttr;
-          uv.setXY(0, ua, vTop);
-          uv.setXY(1, ub, vTop);
-          uv.setXY(2, ua, vBot);
-          uv.setXY(3, ub, vBot);
-          uv.needsUpdate = true;
+          setBillboardUV(slot.uvAttr, ua, ub, vTop, vBot);
 
           m.scale.set(w, h, 1);
           const toward = -cy * Math.sin(pitchTilt) + layer * 0.16;

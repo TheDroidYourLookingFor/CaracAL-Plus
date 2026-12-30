@@ -1215,9 +1215,11 @@ function trioEscapeSpot() {
  * Jack-o' orb makes everything let go of him at once. During a boss fight others decide, except for one who meets a boss alone. He runs to a clear place and stays out until he has recovered; the others come along.
  */
 function trioLeaderEscapes() {
-    var hopper = trioHopperInSight();
-    if (!trioLeads || hopper || bossInterruptState && (bossInterruptState.event || TEAM.length > 1) || character.rip) { trioEscape = null; return false; }
-    var life = ratio(character.hp, character.max_hp), attackers = trioMonstersOnMe();
+    if (!trioLeads || bossInterruptState && (bossInterruptState.event || TEAM.length > 1) || character.rip) { trioEscape = null; return false; }
+    var life = ratio(character.hp, character.max_hp);
+    if (!trioEscape && life >= 0.5 && !(life < CONFIG.retreatBelow)) return false;
+    if (trioHopperInSight()) { trioEscape = null; return false; }
+    var attackers = trioMonstersOnMe();
     if (!trioEscape) {
         if (!attackers.length) return false;
         var healer = isTeammate(CONFIG.healer) ? trioVisiblePlayer(CONFIG.healer) : null, state = teamState[CONFIG.healer];

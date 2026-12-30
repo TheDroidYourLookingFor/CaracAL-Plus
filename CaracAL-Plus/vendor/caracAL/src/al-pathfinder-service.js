@@ -256,8 +256,8 @@ function stopAtDoorReach(plot, from, G, allowedPlaces) {
     for (let i = 0; places.length && i < walk.length; i++) {
       const end = walk[i], length = Math.hypot(end.x - at.x, end.y - at.y);
       if (length < 1e-6) { at = end; continue; }
-      const pointAt = d => [at.x + (end.x - at.x) * d / length, at.y + (end.y - at.y) * d / length];
-      const inside = d => { const [px, py] = pointAt(d); return reached(px, py); };
+      const dx = end.x - at.x, dy = end.y - at.y;
+      const inside = d => reached(at.x + dx * d / length, at.y + dy * d / length);
       let gone = length;
       if (places.length === 1 && reached(end.x, end.y)) {
         let low = 0, high = Math.ceil(length / 4);
@@ -269,8 +269,9 @@ function stopAtDoorReach(plot, from, G, allowedPlaces) {
         gone = Math.min(length, low * 4);
       } else {
         for (gone = 0; gone < length;) {
-          const [x, y] = pointAt(gone);
-          const gap = Math.min(...places.map(place => gapTo(place, x, y)));
+          const x = at.x + dx * gone / length, y = at.y + dy * gone / length;
+          let gap = gapTo(places[0], x, y);
+          for (let j = 1; j < places.length && gap > 0; j++) gap = Math.min(gap, gapTo(places[j], x, y));
           if (gap <= 0) break;
           gone += Math.max(2, gap);
         }
@@ -290,7 +291,7 @@ function stopAtDoorReach(plot, from, G, allowedPlaces) {
         }
       }
       if (gone < length) {
-        const [cx, cy] = pointAt(gone);
+        const cx = at.x + dx * gone / length, cy = at.y + dy * gone / length;
         walk = walk.slice(0, i).concat({ map: start.map, x: cx, y: cy });
         break;
       }
@@ -469,10 +470,13 @@ function explain(from, to, options, G) {
   if (!joined && landed.length) {
     value.reason = "isolated:" + name;
     for (const near of [80, 160, 250]) {
-      const spot = landed.map(start => planSmartPlot(start, goal, { ...settings, getWithin: near }, G)?.at(-1)).find(end => end?.map === name);
-      if (!spot) continue;
-      value.staging = { map: name, x: spot.x, y: spot.y, distance: Math.hypot(spot.x - x, spot.y - y) };
-      break;
+      for (const start of landed) {
+        const spot = planSmartPlot(start, goal, { ...settings, getWithin: near }, G)?.at(-1);
+        if (spot?.map !== name) continue;
+        value.staging = { map: name, x: spot.x, y: spot.y, distance: Math.hypot(spot.x - x, spot.y - y) };
+        break;
+      }
+      if (value.staging) break;
     }
     const pack = (G.maps[name].monsters || []).find(({ type, boundary }) => G.events?.[type]?.join && boundary && x >= boundary[0] - 150 && x <= boundary[2] + 150 && y >= boundary[1] - 150 && y <= boundary[3] + 150);
     if (pack) value.reason = "event_join:" + pack.type;

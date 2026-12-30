@@ -14,7 +14,21 @@ module.exports = function createSpectatorFeed() {
   const { Z_SYNC_FLUSH } = require("node:zlib").constants;
   let sequence = 0;
   let lastFullAt = 0;
+  /** Worker rows retain exact positions and movement. Expand once for all snapshot and stream readers. */
+  function unpack(row) {
+    return { id: row[0], kind: row[1], x: row[2], y: row[3], hp: row[4], maxHp: row[5],
+      speed: row[6], name: row[7], mtype: row[8], ctype: row[9], skin: row[10], cx: row[11],
+      party: row[12], level: row[13], mp: row[14], maxMp: row[15], target: row[16],
+      effects: row[17] ?? undefined, npc: row[18] || undefined, dead: row[19],
+      moving: row[20], goingX: row[21], goingY: row[22] };
+  }
   function publish(character, frame) {
+    if (Array.isArray(frame.entityRows)) {
+      const rows = frame.entityRows;
+      for (let i = 0; i < rows.length; i++) rows[i] = unpack(rows[i]);
+      frame.entities = rows;
+      frame.entityRows = undefined;
+    }
     const live = { ...frame, character, sequence: ++sequence };
     if (!live.stopped && Array.isArray(frame?.entities)) lastFullAt = Math.max(lastFullAt, Number(frame.at) || Date.now());
     live.nearbyAt = Array.isArray(frame.entities) ? frame.at : frames.get(character)?.nearbyAt;
