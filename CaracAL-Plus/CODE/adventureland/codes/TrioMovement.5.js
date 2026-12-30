@@ -781,6 +781,8 @@ function mainLoop() {
 
     if (trioGrinchWait()) return;
 
+    if (typeof trioPowerlevelTick === "function" && trioPowerlevelTick()) return;
+
     if (!trioLeads && !hopper && trioLeaderMovementHandoff(leader)) return;
 
     if (!hopper && handleRegroupTravel()) return;

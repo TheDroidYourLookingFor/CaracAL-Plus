@@ -369,6 +369,7 @@
     { id: "trio-rogue-options", label: "Rogue Options", shortLabel: "Rogue", icon: "🗡️", group: "Trio" },
     { id: "trio-mage-options", label: "Mage Options", shortLabel: "Mage", icon: "🔮", group: "Trio" },
     { id: "trio-hunt", label: "Trio Hunt", shortLabel: "Hunt", icon: "🎯", group: "Trio" },
+    { id: "trio-powerlevel", label: "Powerlevel", shortLabel: "Powerlevel", icon: "⚡", group: "Trio" },
     { id: "trio-hunt-menu", label: "Hunt Menu", shortLabel: "Targets", icon: "🐉", group: "Trio" },
     { id: "trio-log", label: "Trio Activity Log", shortLabel: "Activity", icon: "📜", group: "Trio" },
     { id: "trio-inventory", label: "Trio Inventory", shortLabel: "Inventory", icon: "🎒", group: "Trio" },
@@ -15476,7 +15477,7 @@
   setInterval(() => { void alertsTick(); }, 5000);
 
   const WINDOW_GROUPS = [
-    { title: "⚔️ Combat Hub", hub: true, tabs: [["trio-hunt", "Hunt"], ["trio-combat", "Combat & XP"], ["trio-dungeons", "Cave & Crypt"], ["trio-ai", "Party AI"], ["trio-options", "Session Options"], ["trio-log", "Activity"]] },
+    { title: "⚔️ Combat Hub", hub: true, tabs: [["trio-hunt", "Hunt"], ["trio-powerlevel", "Powerlevel"], ["trio-combat", "Combat & XP"], ["trio-dungeons", "Cave & Crypt"], ["trio-ai", "Party AI"], ["trio-options", "Session Options"], ["trio-log", "Activity"]] },
     { title: "🏪 Merchant Hub", hub: true, tabs: [["merchant-orders", "Orders"], ["merchant-loot", "Loot"], ["merchant-upgrade", "Upgrades"], ["merchant-ponty", "Ponty"], ["merchant-craft", "Craft"], ["merchant-route", "Patrol"], ["merchant-deliver", "Deliver"], ["merchant-config", "Settings"]] },
     { title: "📚 Compendium", tabs: [["bestiary", "Bestiary"], ["catalog", "Catalog"], ["drop-calculator", "Drops"], ["skills", "Skills"]] },
     { title: "🛡️ Gear", tabs: [["trio-gear", "Equipped"], ["gear-tiers", "Gear Tiers"]] },
@@ -15657,7 +15658,7 @@
     const dash = (id, label) => { const known = INGAME_SCRIPT_DASHBOARDS.find((entry) => entry.id === id); return [id, label || known?.shortLabel || id, known?.icon || "▫", null]; };
     const modal = (open) => () => { open(); operationsRequestLiveRender(); };
     return [
-      ["Combat Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
+      ["Combat Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-powerlevel", "Powerlevel"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
         dash("trio-timeline", "Session & Loot"), dash("trio-warrior-options", "Warrior Options"), dash("trio-priest-options", "Priest Options"), dash("trio-ranger-options", "Ranger Options"), dash("trio-rogue-options", "Rogue Options"),
         dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf Schedule", "🐺", () => window.caracalLoneWolf()], ["team-roles", "Team Roles", "👥", () => window.caracalTeamRoles()], dash("trio-log", "Trio Activity")]],
       ["Merchant Hub", "🏪", [dash("merchant-orders", "Orders"), dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
@@ -18036,7 +18037,7 @@
 
       const LIVE_HIDDEN_DASHBOARD_IDS = new Set([
         "gear-tiers", "trio-log", "trio-inventory", "trio-runtime", "trio-graphs", "trio-stats", "trio-hunt-menu", "merchant-log", "merchant-server",
-        "trio-bosses", "trio-timeline", "trio-map", "trio-gear", "trio-combat",
+        "trio-bosses", "trio-timeline", "trio-map", "trio-gear", "trio-combat", "trio-powerlevel",
       ]);
       const addDashboardGroup = (heading, groupKey) => {
         const items = INGAME_SCRIPT_DASHBOARDS.filter((d) => d.group === groupKey && !LIVE_HIDDEN_DASHBOARD_IDS.has(d.id));

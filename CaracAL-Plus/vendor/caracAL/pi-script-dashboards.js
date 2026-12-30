@@ -558,7 +558,7 @@
   const EDITABLE_DASHBOARDS = new Set([
     "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-upgrade",
     "merchant-ponty", "merchant-anniversary", "merchant-deliver", "merchant-craft", "merchant-stand", "trio-options", "trio-warrior-options", "trio-priest-options",
-    "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-log", "trio-runtime", "script-storage", "trio-ai", "trio-xp-planner",
+    "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-log", "trio-runtime", "script-storage", "trio-ai", "trio-xp-planner", "trio-powerlevel",
   ]);
   const STATIC_DASHBOARDS = new Set(["catalog", "bestiary", "gear-tiers", "alts", "drop-calculator"]);
   let dashboardWindowSequence = 0;
@@ -10847,7 +10847,7 @@
     "merchant-ponty": ["", "Ponty — Auto-Buy & Server Sweep", 830, "min(86vh,780px)"], "merchant-anniversary": ["🎪", "Events", 900, "min(86vh,720px)"],
     "trio-combat": ["⚔️", "Combat & XP", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 1060, "min(88vh,860px)"],
     "trio-map": ["🗺️", "World Map", 1060, "min(86vh,720px)"], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session & Loot", 760, "min(80vh,720px)"],
-    "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600],
+    "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600], "trio-powerlevel": ["⚡", "Powerlevel", 640],
   };
   /** Gives a window the look of the new design: its icon and title, a place for pills, and its size. */
   function gxDress(panel, id) {
@@ -11481,10 +11481,157 @@
     content.append(body);
   }
 
+  let powerlevelDraft = null;
+  function powerlevelKey() {
+    return (MERCHANT_NAME && MERCHANT_NAME !== "no-merchant" ? MERCHANT_NAME : LEADER_NAME) + ".Trio.powerlevel";
+  }
+  function readPowerlevelConfig() {
+    const saved = entry(powerlevelKey())?.value;
+    const src = isObject(saved) ? saved : {};
+    const levelers = Array.isArray(src.levelers) ? src.levelers.map(String).filter(Boolean) : [];
+    const trainees = Array.isArray(src.trainees) ? src.trainees.map(String).filter((n) => !levelers.includes(n)) : [];
+    return {
+      enabled: src.enabled === true,
+      levelers,
+      trainees,
+      levelerMob: String(src.levelerMob || "crab"),
+      traineeAction: ["hunt", "follow", "idle"].includes(src.traineeAction) ? src.traineeAction : "hunt",
+      traineeMob: String(src.traineeMob || "bee"),
+      stopAtLevel: Math.max(0, Math.min(99, Math.floor(number(src.stopAtLevel, 0)))),
+      updatedAt: number(src.updatedAt, 0),
+    };
+  }
+  function renderPowerlevelPanel(content, panel) {
+    const saved = readPowerlevelConfig();
+    if (!powerlevelDraft || powerlevelDraft._baseUpdatedAt !== saved.updatedAt) {
+      powerlevelDraft = { ...saved, levelers: [...saved.levelers], trainees: [...saved.trainees], _baseUpdatedAt: saved.updatedAt };
+    }
+    const cfg = powerlevelDraft;
+    const team = activeTrioTeam();
+    gxSide(panel, saved.enabled ? gxPill("ACTIVE", "green") : gxPill("OFF"));
+    const body = make("div", { class: "gx-main" });
+
+    const mobList = (trioGameData.monsters || []).slice().sort((a, b) => String(a.name || a.type).localeCompare(String(b.name || b.type)));
+    const mobOption = (m) => {
+      const ratio = m.hp > 0 ? (m.xp / m.hp).toFixed(2) : "—";
+      return make("option", { value: m.type, text: `${m.name || m.type} (HP ${compact(m.hp)} · ${ratio} XP/HP)` });
+    };
+
+    const statusText = saved.enabled
+      ? `${saved.levelers.join(", ") || "None"} carrying ${saved.trainees.join(", ") || "None"} on ${monsterTitle(saved.levelerMob)}` +
+        (saved.traineeAction === "hunt" ? ` · trainees hunting ${monsterTitle(saved.traineeMob)}` : saved.traineeAction === "follow" ? " · trainees following" : " · trainees safe in town")
+      : "Powerlevel mode is off. Your team runs normal Trio hunt rules.";
+    body.append(make("div", { class: "gx-strip" }, make("b", { text: saved.enabled ? "ACTIVE: " : "OFF: " }), statusText));
+
+    const rosterCard = panelCard("1 · WHO IS POWERLEVELING & WHO IS GETTING POWERLEVELED");
+    const rosterHint = make("div", { class: "gx-label", style: { marginBottom: "6px" }, text: "Pick 1–2 Power Levelers and 1–2 Trainees from your active fighters. All party members share 1/3 XP across maps." });
+    rosterCard.append(rosterHint);
+    team.forEach((member) => {
+      const st = stateFor(member.name);
+      const lvl = number(st.level, 0);
+      const xpPct = st.max_xp > 0 ? Math.floor(number(st.xp, 0) / number(st.max_xp, 1) * 100) + "%" : "";
+      const roleNow = cfg.levelers.includes(member.name) ? "leveler" : cfg.trainees.includes(member.name) ? "trainee" : "off";
+      const setRole = (nextRole) => {
+        cfg.levelers = cfg.levelers.filter((n) => n !== member.name);
+        cfg.trainees = cfg.trainees.filter((n) => n !== member.name);
+        if (nextRole === "leveler") cfg.levelers.push(member.name);
+        else if (nextRole === "trainee") cfg.trainees.push(member.name);
+        renderActive(panel);
+      };
+      const roleBtn = (id, label) => {
+        const b = make("button", { type: "button", class: "gx-btn" + (roleNow === id ? " primary" : ""), text: label, style: { padding: "4px 9px", fontSize: "12px" } });
+        b.addEventListener("click", () => setRole(id));
+        return b;
+      };
+      rosterCard.append(make("div", { style: { display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: "8px", alignItems: "center", padding: "5px 0", borderBottom: "1px solid var(--gx-edge)" } },
+        make("div", {}, make("b", { style: { color: member.color }, text: member.name }), make("span", { class: "gx-label", text: ` · ${member.role || member.ctype || ""}${lvl ? ` · Lv ${lvl}` : ""}${xpPct ? ` (${xpPct})` : ""}` })),
+        make("div", { style: { display: "flex", gap: "5px" } }, roleBtn("leveler", "⚔️ Leveler"), roleBtn("trainee", "⭐ Trainee"), roleBtn("off", "Off"))));
+    });
+    const swapBtn = panelButton("👥 EDIT TEAM ROSTER", () => window.caracalTeamRoles?.(dashboardWindowZIndex));
+    rosterCard.append(make("div", { style: { marginTop: "8px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" } },
+      make("span", { class: "gx-label", text: "Need different characters (e.g. Rogue + 2 alts)?" }), swapBtn));
+    body.append(rosterCard);
+
+    const levelerCard = panelCard("2 · POWER LEVELER HUNT MOB");
+    const levelerSelect = make("select", { class: "gx-select", style: { width: "100%" } }, ...mobList.map(mobOption));
+    if (!mobList.some((m) => m.type === cfg.levelerMob)) levelerSelect.append(make("option", { value: cfg.levelerMob, text: cfg.levelerMob }));
+    levelerSelect.value = cfg.levelerMob;
+    levelerSelect.addEventListener("change", () => { cfg.levelerMob = levelerSelect.value; });
+    const levelerQuick = ["crab", "spider", "bat", "croc", "snake", "osnake", "scorpion", "iceroamer", "stoneworm"].map((type) => {
+      const b = make("button", { type: "button", class: "gx-btn" + (cfg.levelerMob === type ? " primary" : ""), text: monsterTitle(type), style: { padding: "3px 8px", fontSize: "11.5px" } });
+      b.addEventListener("click", () => { cfg.levelerMob = type; renderActive(panel); });
+      return b;
+    });
+    levelerCard.append(levelerSelect, make("div", { style: { display: "flex", flexWrap: "wrap", gap: "5px", marginTop: "7px" } }, ...levelerQuick));
+    body.append(levelerCard);
+
+    const traineeCard = panelCard("3 · WHAT TRAINEES DO WHILE BEING POWERLEVELED");
+    const modeRow = make("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "8px" } },
+      ...[["hunt", "🗡️ Hunt own mob"], ["follow", "🤝 Follow leveler"], ["idle", "🏠 Safe in town"]].map(([id, label]) => {
+        const b = make("button", { type: "button", class: "gx-btn" + (cfg.traineeAction === id ? " primary" : ""), text: label });
+        b.addEventListener("click", () => { cfg.traineeAction = id; renderActive(panel); });
+        return b;
+      }));
+    traineeCard.append(modeRow);
+    if (cfg.traineeAction === "hunt") {
+      const traineeSelect = make("select", { class: "gx-select", style: { width: "100%" } }, ...mobList.map(mobOption));
+      if (!mobList.some((m) => m.type === cfg.traineeMob)) traineeSelect.append(make("option", { value: cfg.traineeMob, text: cfg.traineeMob }));
+      traineeSelect.value = cfg.traineeMob;
+      traineeSelect.addEventListener("change", () => { cfg.traineeMob = traineeSelect.value; });
+      const traineeQuick = ["bee", "goo", "crab", "snake", "osnake", "squigtoad", "squig", "armadillo", "minimush", "rat"].map((type) => {
+        const b = make("button", { type: "button", class: "gx-btn" + (cfg.traineeMob === type ? " primary" : ""), text: monsterTitle(type), style: { padding: "3px 8px", fontSize: "11.5px" } });
+        b.addEventListener("click", () => { cfg.traineeMob = type; renderActive(panel); });
+        return b;
+      });
+      traineeCard.append(traineeSelect, make("div", { style: { display: "flex", flexWrap: "wrap", gap: "5px", marginTop: "7px" } }, ...traineeQuick),
+        make("div", { class: "gx-label", style: { marginTop: "6px" }, text: "Trainees travel to this mob, kill it, and loot their own chests while sharing 1/3 XP with the whole party." }));
+    } else if (cfg.traineeAction === "follow") {
+      traineeCard.append(make("div", { class: "gx-label", text: "Trainees stay near the primary Power Leveler, heal if Priest, and assist on safe targets." }));
+    } else {
+      traineeCard.append(make("div", { class: "gx-label", text: "Trainees wait safely in town while soaking 1/3 XP from every Power Leveler kill." }));
+    }
+    const stopInput = make("input", { class: "gx-input", type: "number", min: 0, max: 99, value: cfg.stopAtLevel, style: { width: "70px" } });
+    stopInput.addEventListener("change", () => { cfg.stopAtLevel = Math.max(0, Math.min(99, Math.floor(number(stopInput.value, 0)))); });
+    traineeCard.append(make("div", { style: { display: "flex", alignItems: "center", gap: "8px", marginTop: "10px" } },
+      make("span", { class: "gx-label", text: "Auto-stop when all trainees reach level (0 = never):" }), stopInput));
+    body.append(traineeCard);
+
+    const savePowerlevel = async (nextEnabled) => {
+      if (nextEnabled && (!cfg.levelers.length || !cfg.trainees.length)) {
+        statusNode(panel, "Pick at least 1 Power Leveler and 1 Trainee first.", true);
+        return;
+      }
+      const payload = {
+        enabled: nextEnabled,
+        levelers: [...cfg.levelers],
+        trainees: [...cfg.trainees],
+        levelerMob: cfg.levelerMob,
+        traineeAction: cfg.traineeAction,
+        traineeMob: cfg.traineeMob,
+        stopAtLevel: cfg.stopAtLevel,
+        updatedAt: Date.now(),
+      };
+      try {
+        await writeEntries({ [powerlevelKey()]: payload });
+        powerlevelDraft = { ...payload, levelers: [...payload.levelers], trainees: [...payload.trainees], _baseUpdatedAt: payload.updatedAt };
+        statusNode(panel, nextEnabled ? "Powerlevel mode enabled! Characters will switch within ~2s." : "Powerlevel mode disabled. Returning to normal Trio mode.");
+        renderActive(panel);
+      } catch (error) {
+        statusNode(panel, error.message || "Could not save Powerlevel settings.", true);
+      }
+    };
+
+    const actions = make("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "4px" } },
+      panelButton(saved.enabled ? "💾 SAVE CHANGES" : "⚡ START POWERLEVELING", () => void savePowerlevel(true), "primary"),
+      saved.enabled ? panelButton("⏹ STOP POWERLEVELING", () => void savePowerlevel(false), "danger") : panelButton("💾 SAVE DRAFT", () => void savePowerlevel(false)));
+    body.append(actions);
+    content.append(body);
+  }
+
   const TRIO_PANELS = {
     "trio-combat": ["Combat & XP", 560, renderCombatPanel], "trio-dungeons": ["Cave & Crypt", 640, renderDungeonPanel], "trio-bosses": ["Boss Radar", 640, renderBossPanel], "trio-gear": ["Gear & Loadout", 900, renderGearPanel],
     "trio-map": ["World Map", 900, renderMapPanel], "trio-ai": ["Party AI", 520, renderPartyAiPanel], "trio-timeline": ["Session & Loot", 560, renderTimelinePanel],
-    "trio-loot-feed": ["Loot Feed", 520, renderLootFeed], "trio-xp-planner": ["XP Planner", 640, renderXpPlanner], "trio-quick": ["Quick Actions", 520, renderQuickActions],
+    "trio-loot-feed": ["Loot Feed", 520, renderLootFeed], "trio-xp-planner": ["XP Planner", 640, renderXpPlanner], "trio-quick": ["Quick Actions", 520, renderQuickActions], "trio-powerlevel": ["Powerlevel", 640, renderPowerlevelPanel],
   };
 
    /** Draws the window again. Within the same view everything stays scrolled where it is. */
