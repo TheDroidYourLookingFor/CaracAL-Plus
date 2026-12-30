@@ -1581,7 +1581,7 @@ async function make_game(proc_args, reusedVisit = false) {
     const { readBossTimers } = require("./boss-timers");
     const frameInterval = 125;
     const nearbyInterval = 500;
-    let nearbyAt = 0, nearbyMap = "";
+    let nearbyAt = 0, nearbyMap = "", nearbyInstance;
     const latency = require("./character-latency").characterLatency(frameInterval, performance.now());
     let nextTimersAt = 0;
     const changes = { gear: true, bank: true };
@@ -1721,8 +1721,8 @@ async function make_game(proc_args, reusedVisit = false) {
           ping: num(ch.ping),
           rip: Boolean(ch.rip),
         };
-        const nearbyDue = Date.now() - nearbyAt >= nearbyInterval - 5 || nearbyMap !== self.map;
-        if (nearbyDue) { nearbyAt = Date.now(); nearbyMap = self.map; }
+        const nearbyDue = Date.now() - nearbyAt >= nearbyInterval - 5 || nearbyMap !== self.map || nearbyInstance !== ch.in;
+        if (nearbyDue) { nearbyAt = Date.now(); nearbyMap = self.map; nearbyInstance = ch.in; }
         const ents = nearbyDue ? [] : undefined;
         for (const e of nearbyDue ? pickNearby(game_context) : []) {
           const kind = e.type === "character" ? "player" : "monster";

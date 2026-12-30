@@ -11623,6 +11623,14 @@
     }
   }
 
+  /** Restore the named fields for existing Live panels before retaining the frame. */
+  function opsNearbyV1(row) {
+    return { id: row[0], kind: row[1], x: row[2], y: row[3], hp: row[4], maxHp: row[5],
+      speed: row[6], name: row[7], mtype: row[8], ctype: row[9], skin: row[10], cx: row[11],
+      party: row[12], level: row[13], mp: row[14], maxMp: row[15], target: row[16],
+      effects: row[17] ?? undefined, npc: row[18] ?? undefined, dead: row[19] };
+  }
+
   function opsSpectatorIngest(msg) {
     const key = msg?.character || msg?.self?.name;
     if (!key) return;
@@ -11647,6 +11655,10 @@
       return opsSpectatorFrames.delete(key);
     }
     if (!msg.self?.name) return;
+    if (Array.isArray(msg.nearbyV1)) {
+      msg.entities = msg.nearbyV1.map(opsNearbyV1);
+      msg.nearbyV1 = undefined;
+    }
     if (opsSpectatorRelogs.delete(key)) {
       const frame = document.querySelector(`.clive-hub-frame[data-hub-char="${CSS.escape(key)}"]`);
       try { frame?.contentWindow?.postMessage({ type: "caracal-hub-relogged" }, new URL(frame.src).origin); } catch (_) {}
@@ -12620,7 +12632,7 @@
     operationsLiveGear.clear();
     try {
       opsSpectatorSource?.close();
-      const source = new EventSource(`/pi-monitor/spectator/stream?view=${encodeURIComponent(view || "")}&gearDelta=1`);
+      const source = new EventSource(`/pi-monitor/spectator/stream?view=${encodeURIComponent(view || "")}&gearDelta=1&nearby=1`);
       opsSpectatorSource = source;
       let opened = changedView;
       source.onopen = () => { if (source === opsSpectatorSource && !opened) opsSpectatorReset(); opened = false; };

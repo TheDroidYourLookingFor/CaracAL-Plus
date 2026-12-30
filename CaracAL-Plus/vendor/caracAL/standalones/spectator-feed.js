@@ -55,16 +55,20 @@ module.exports = function createSpectatorFeed() {
    * For the Live page: at most one picture per character in `every` ms, and the surroundings only of the character on
    * screen. The game view draws the world from its own feed, so eight full pictures a second were wasted.
    */
-  function slim(frame, view) {
+  function slim(frame, view, rows) {
     if (frame.stopped) return frame;
     const round = (thing) => ({ ...thing, x: Math.round(thing.x), y: Math.round(thing.y),
       goingX: undefined, goingY: undefined, moving: undefined });
     return { at: frame.at, nearbyAt: frame.character === view ? frame.nearbyAt : undefined, character: frame.character, sequence: frame.sequence, self: round(frame.self || {}),
-      entities: frame.character === view ? (frame.entities || []).map(round) : undefined,
+      entities: frame.character === view && !rows ? (frame.entities || []).map(round) : undefined,
+      nearbyV1: frame.character === view && rows ? (frame.entities || []).map(e => [
+        e.id, e.kind, Math.round(e.x), Math.round(e.y), e.hp, e.maxHp, e.speed, e.name, e.mtype,
+        e.ctype, e.skin, e.cx, e.party, e.level, e.mp, e.maxMp, e.target, e.effects, e.npc, e.dead
+      ]) : undefined,
       chests: frame.character === view ? frame.chests : undefined, xp: frame.character === view ? frame.xp : undefined };
   }
 
-  function subscribeSlim(res, view, every, delta = false, gzip = false) {
+  function subscribeSlim(res, view, every, delta = false, gzip = false, rows = false) {
     const meter = { view, gzip, bytes: 0, full: 0, slots: 0, skipped: 0 };
     active.add(meter);
     const count = data => { meter.bytes += data.length; };
@@ -92,8 +96,8 @@ module.exports = function createSpectatorFeed() {
       sentAt.set(name, Date.now());
       let cached = compact.get(frame);
       if (!cached) compact.set(frame, cached = {});
-      const key = frame.character === view ? "nearby" : "self";
-      write(cached[key] ??= encode(slim(frame, view)));
+      const key = frame.character === view ? (rows ? "rows" : "nearby") : "self";
+      write(cached[key] ??= encode(slim(frame, view, rows)));
     };
     const send = (name, _payload, frame) => {
       if (frame.stopped) {

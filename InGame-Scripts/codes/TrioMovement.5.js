@@ -642,7 +642,7 @@ function trioNearbyDangerousBoss() {
     var bestDist = Infinity;
     for (var i = 0; i < entities.length; i++) {
         var m = entities[i];
-        if (!m || m.type !== "monster" || m.dead || m.visible === false) continue;
+        if (!m || m.type !== "monster" || m.dead || m.rip || m.hp === 0 || m.visible === false) continue;
         if (m.map && m.map !== character.map) continue;
         if (m.in != null && m.in !== character.in) continue;
         var def = typeof G !== "undefined" && G.monsters && G.monsters[m.mtype];
@@ -680,6 +680,7 @@ function trioEmergencyTownEscape() {
         set_message("Emergency Town (" + (trioEmergencyTownBoss || "boss") + ")");
         return true;
     }
+    if ((character.targets || 0) > 5 || now() < trioEmergencyTownRetryAt || (character.c && character.c.town)) return false;
     var boss = trioNearbyDangerousBoss();
     if (!boss) {
         if (now() >= trioEmergencyTownUntil) {
@@ -706,7 +707,6 @@ function trioEmergencyTownEscape() {
         }
         return false;
     }
-    if ((character.targets || 0) > 5 || now() < trioEmergencyTownRetryAt || (character.c && character.c.town)) return false;
     trioEmergencyTownBoss = boss.mtype;
     if (smart.moving || travelPromise) cancelSmartTravel();
     if (typeof is_moving === "function" && is_moving(character) && typeof stop === "function") stop("move");

@@ -2113,10 +2113,11 @@ function install_monitor_wrapper(
     res.flushHeaders?.();
     if (view === null) return spectatorFeed.subscribe(res, wanted);
     const delta = req.query.gearDelta === "1";
-    if (!packed) return spectatorFeed.subscribeSlim(res, view, 1000, delta);
+    const rows = req.query.nearby === "1";
+    if (!packed) return spectatorFeed.subscribeSlim(res, view, 1000, delta, false, rows);
     const zip = zlib.createGzip({ level: 1 });
     zip.pipe(res);
-    const leave = spectatorFeed.subscribeSlim(zip, view, 1000, delta, true);
+    const leave = spectatorFeed.subscribeSlim(zip, view, 1000, delta, true, rows);
     res.once("close", () => { leave(); zip.destroy(); });
   });
   const sprite_resources = {
