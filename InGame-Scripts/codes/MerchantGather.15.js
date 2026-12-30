@@ -506,19 +506,76 @@ function movementBroomIndex() {
     return best;
 }
 
-/** Back on the broom before any walk. Never throws: without it the walk is only slower. */
-async function wearMovementBroom() {
-    if (character.rip || movementBroomEquipped() || movementBroomIndex() === -1) return;
+/** Configured offhand item name to wear while moving with the broom, or empty string. */
+function movementOffhandName() {
+    return String((MERCHANT_CONFIG.gathering && MERCHANT_CONFIG.gathering.travelOffhand) || "").trim();
+}
+
+/** True when no movement offhand is configured or the configured item is already worn in offhand. */
+function movementOffhandEquipped() {
+    var wanted = movementOffhandName();
+    if (!wanted) return true;
+    var offhand = character.slots && character.slots.offhand;
+    return !!(offhand && offhand.name === wanted);
+}
+
+/** The highest-level copy of the configured movement offhand in inventory, or -1. */
+function movementOffhandIndex() {
+    var wanted = movementOffhandName();
+    if (!wanted) return -1;
+    var best = -1;
+    character.items.forEach(function (item, index) {
+        if (item && item.name === wanted && (best === -1 || itemLevel(item) > itemLevel(character.items[best]))) best = index;
+    });
+    return best;
+}
+
+/** Equips the configured movement offhand when the main hand is not holding a two-handed tool. */
+async function wearMovementOffhand() {
+    if (character.rip || mrt.gatheringActive || gatheringChannel() || movementOffhandEquipped()) return;
+    if (isGatheringToolItem(character.slots && character.slots.mainhand)) return;
+    var main = character.slots && character.slots.mainhand;
+    var mainDef = main && G.items && G.items[main.name];
+    var merchantClass = G.classes && G.classes.merchant;
+    if (mainDef && merchantClass && merchantClass.doublehand && merchantClass.doublehand[mainDef.wtype]) return;
+    var index = movementOffhandIndex();
+    if (index === -1) return;
     try {
-        await equipMovementBroom();
+        merchantCheckpoint();
+        mrt.lastMovementBroomAttemptAt = now();
+        setMerchantStep("Equipping +" + itemLevel(character.items[index]) + " " + movementOffhandName() + " in offhand");
+        var result = await Promise.resolve(equip(index, "offhand"));
+        if (result && (result.failed || result.success === false || result.ok === false)) throw result;
+        var deadline = now() + 2000;
+        while (!movementOffhandEquipped() && now() < deadline) {
+            merchantCheckpoint();
+            if (mrt.gatheringActive || gatheringChannel()) return;
+            await sleep(50);
+        }
     } catch (error) {
-        if (!error || !(error.merchantInterrupted || error.alStopped)) logError("Movement broom", error);
+        if (!error || !(error.merchantInterrupted || error.alStopped)) logError("Movement offhand", error);
     }
 }
 
+/** Back on the broom and configured offhand before any walk. Never throws: without them the walk is only slower. */
+async function wearMovementBroom() {
+    if (character.rip) return;
+    if (!movementBroomEquipped() && movementBroomIndex() !== -1) {
+        try {
+            await equipMovementBroom();
+        } catch (error) {
+            if (!error || !(error.merchantInterrupted || error.alStopped)) logError("Movement broom", error);
+        }
+    }
+    await wearMovementOffhand();
+}
+
 function movementBroomEquipNeeded() {
-    if (mrt.gatheringActive || gatheringChannel() || movementBroomEquipped()) return false;
-    if (movementBroomIndex() === -1) return false;
+    if (mrt.gatheringActive || gatheringChannel()) return false;
+    var needsBroom = !movementBroomEquipped() && movementBroomIndex() !== -1;
+    var needsOffhand = !movementOffhandEquipped() && movementOffhandIndex() !== -1 &&
+        !isGatheringToolItem(character.slots && character.slots.mainhand);
+    if (!needsBroom && !needsOffhand) return false;
     return now() - (mrt.lastMovementBroomAttemptAt || 0) >= 5000;
 }
 
@@ -547,8 +604,8 @@ async function doGathering(selectedSkill) {
     try {
         finished = await doGatheringInner(selectedSkill);
     } finally {
-        await restoreStowedOffhand();
         await wearMovementBroom();
+        await restoreStowedOffhand();
     }
     var skill = selectedSkill || gatheringSkill();
     if (finished || !skill || gatheringCooldownMs(skill) > 30000) await returnAfterGathering();

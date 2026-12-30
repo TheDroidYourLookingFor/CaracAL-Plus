@@ -674,9 +674,23 @@ function merchantCraftReconciliationPending() {
         (safeCraftState && safeCraftState.pending && !safeCraftState.pending.inventoryUncertain));
 }
 
+/** True when this inventory item is the best copy of the Merchant's configured movement offhand while it is not worn. */
+function merchantTravelOffhandItem(item) {
+    var wanted = String((MERCHANT_CONFIG.gathering && MERCHANT_CONFIG.gathering.travelOffhand) || "").trim();
+    if (!wanted || !item || item.name !== wanted) return false;
+    if (character.slots && character.slots.offhand && character.slots.offhand.name === wanted) return false;
+    var best = null;
+    for (var i = 0; i < character.items.length; i++) {
+        var entry = character.items[i];
+        if (entry && entry.name === wanted && (!best || itemLevel(entry) > itemLevel(best))) best = entry;
+    }
+    return best === item;
+}
+
 function isProtectedMerchantItem(item, allowUpgradeExcessSale) {
 
     if (merchantCraftReconciliationPending()) return true;
+    if (merchantTravelOffhandItem(item)) return true;
     if (item && typeof statScrollHolds === "function" && statScrollHolds(item)) return true;
     if (item && typeof upgradeGoalHolds === "function" && upgradeGoalHolds(item)) return true;
     if (item && typeof standJobHolds === "function" && standJobHolds(item)) return true;
@@ -710,6 +724,7 @@ function hasProductionRule(item) {
 
 function shouldKeep(item, forCourierSpace) {
     if (typeof merchantSnowGear === "function" && merchantSnowGear(item)) return true;
+    if (merchantTravelOffhandItem(item)) return true;
     if (!item || item.l || item.b || item.name === "xptome" || courierHoldsBooster(item) || typeof merchantOwnBooster === "function" && merchantOwnBooster(item) || reservedForReturn(item)) return true;
     if (typeof statScrollHolds === "function" && statScrollHolds(item)) return true;
     if (typeof upgradeGoalHolds === "function" && upgradeGoalHolds(item)) return true;

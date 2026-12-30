@@ -145,6 +145,7 @@ var MERCHANT_CONFIG = {
         cooldownSafetyMs: 250,
 
         preferredSkill: "auto",
+        travelOffhand: "",
 
         fishingSpot: { map: "main", x: -1370, y: -50 },
 
