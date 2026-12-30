@@ -11,8 +11,7 @@ function installHubView3D() {
   const CHUNK = 1024;
   const CELL = 8;
   const WATER_Y = -15;
-  const STEP = 32;
-  let terrain = null;
+  let indoor = false;
   const RANGE = 900;
 
   const LIGHT_PRESETS = {
@@ -92,7 +91,7 @@ function installHubView3D() {
   function applyLighting() {
     if (!scene || !THREE) return;
     const p = LIGHT_PRESETS[options.lighting] || LIGHT_PRESETS.day;
-    const interior = terrain?.indoor;
+    const interior = indoor;
     scene.background = new THREE.Color(interior ? 0x15141e : p.sky);
     scene.fog = options.fog ? new THREE.FogExp2(interior ? 0x15141e : p.fog, 0.00078) : null;
     if (renderer) renderer.toneMappingExposure = p.exposure;
@@ -175,7 +174,7 @@ function installHubView3D() {
   }
 
   function teardown() {
-    terrain = null;
+    indoor = false;
     window.__pi3DReady = false;
     if (retry) clearTimeout(retry);
     retry = 0;
@@ -331,45 +330,259 @@ function installHubView3D() {
     return t;
   }
 
-  /** Use the footprint of painted tiles to raise inland slopes and recess the floors of enclosed maps. */
-  function buildRelief(geo, water, stamp) {
-    const x0 = Math.floor(geo.min_x / STEP) - 2, z0 = Math.floor(geo.min_y / STEP) - 2;
-    const w = Math.ceil(geo.max_x / STEP) - x0 + 3, h = Math.ceil(geo.max_y / STEP) - z0 + 3;
-    if (!(w > 2 && h > 2 && w * h <= 500000)) return null;
-    const heights = new Float32Array(w * h);
-    const indoor = /^(inside|dungeon)/.test(geo.tiles?.[geo.default]?.[0] || "");
-    for (let z = 1; z < h - 1; z++) for (let x = 1; x < w - 1; x++) {
-      const painted = stamp(x + x0, z + z0);
-      if (painted !== indoor) heights[z * w + x] = indoor ? 2 : 7;
+  /** Build fixed world meshes in local coordinates, with UVs in the original sprite's pixel space. */
+  function sceneryGeometry(canvas, kind, eave) {
+    const w = canvas.width, h = canvas.height, xyz = [], uv = [];
+    let width = w, height = h, depth = 0;
+    function quad(a, b, c, d) {
+      for (const v of [a, b, c, a, c, d]) {
+        xyz.push(v[0], v[1], v[2]);
+        uv.push(v[3] / w, 1 - v[4] / h);
+      }
     }
-    for (let i = w + 1; i < heights.length - w - 1; i++) {
-      if (heights[i]) heights[i] = Math.min(heights[i], heights[i - 1] + 1, heights[i - w] + 1,
-        heights[i - w - 1] + 1.414, heights[i - w + 1] + 1.414);
+    if (kind === "tree" || kind === "dome") {
+      const pixels = canvas.getContext("2d").getImageData(0, 0, w, h).data;
+      const rows = [];
+      for (let y = 0; y < h; y++) {
+        let l = 0, r = w - 1;
+        while (l < w && pixels[(y * w + l) * 4 + 3] < 150) l++;
+        while (r > l && pixels[(y * w + r) * 4 + 3] < 150) r--;
+        if (l <= r) rows.push({ y, l, r });
+      }
+      if (rows.length < 2) return null;
+      height = rows.length;
+      const sides = 12, step = Math.max(2, Math.round(h / 18));
+      const ring = (row, level, i) => {
+        const angle = i * 2 * Math.PI / sides;
+        const radius = (row.r - row.l + 1) / 2;
+        const mid = (row.l + row.r + 1) / 2;
+        const scale = level === 0 ? 0 : radius;
+        const u = mid + Math.sin(angle) * (radius - 0.5) * 0.91;
+        return [scale * Math.sin(angle), height - level, scale * Math.cos(angle), u, row.y + 0.5];
+      };
+      for (let a = 0; a < height; a += step) {
+        const b = Math.min(height, a + step);
+        const top = rows[a], bottom = rows[Math.min(height - 1, b)];
+        for (let i = 0; i < sides; i++) {
+          quad(ring(top, a, i), ring(bottom, b, i), ring(bottom, b, i + 1), ring(top, a, i + 1));
+        }
+      }
+      depth = w;
+    } else {
+      const pixels = canvas.getContext("2d").getImageData(0, 0, w, h).data;
+      const wallStart = Math.max(0, Math.min(h - 1, eave));
+      const wallRows = Math.max(1, h - wallStart);
+      const colOpaque = new Uint8Array(w);
+      for (let x = 0; x < w; x++) {
+        let solid = 0;
+        for (let y = wallStart; y < h; y++) {
+          if (pixels[(y * w + x) * 4 + 3] >= 150) solid++;
+        }
+        if (solid >= wallRows * 0.72) colOpaque[x] = 1;
+      }
+      let bestL = 0, bestR = 0, runL = -1;
+      for (let x = 0; x <= w; x++) {
+        if (x < w && colOpaque[x]) {
+          if (runL < 0) runL = x;
+        } else if (runL >= 0) {
+          if (x - runL > bestR - bestL) { bestL = runL; bestR = x; }
+          runL = -1;
+        }
+      }
+      let solidCols = 0;
+      for (let x = 0; x < w; x++) solidCols += colOpaque[x];
+      const openFront = solidCols < w * 0.75;
+      let sideL = bestL + 1, sideR = bestR - 1;
+      if (sideR - sideL < 6) { sideL = 2; sideR = Math.max(8, Math.min(w - 2, Math.round(w * 0.25))); }
+      else if (sideR - sideL > w * 0.36) sideR = sideL + Math.round(w * 0.36);
+
+      let roofTop = 0;
+      while (roofTop < wallStart - 2) {
+        let opaque = 0;
+        for (let x = 0; x < w; x++) if (pixels[(roofTop * w + x) * 4 + 3] >= 150) opaque++;
+        if (opaque >= w * 0.25) break;
+        roofTop++;
+      }
+
+      const half = w / 2, wall = h - eave, ridge = Math.min(32, w * 0.245);
+      depth = Math.min(w * 0.76, eave * 1.12);
+      const z = depth / 2;
+      height = wall + ridge;
+      for (const sign of [-1, 1]) {
+        const face = sign * z, x = sign * half;
+        const backU0 = sign < 0 && openFront ? sideL : 0;
+        const backU1 = sign < 0 && openFront ? sideR : w;
+        quad([-half, 0, face, backU0, h], [half, 0, face, backU1, h], [half, wall, face, backU1, eave], [-half, wall, face, backU0, eave]);
+        quad([x, 0, -z, sideL, h - 1], [x, 0, z, sideR, h - 1], [x, wall, z, sideR, eave + 1], [x, wall, -z, sideL, eave + 1]);
+        if (kind === "shed") {
+          const rTop = Math.min(eave - 2, roofTop + 2);
+          quad([-half, wall, face, 1, eave - 1], [half, wall, face, w - 1, eave - 1], [half, height, 0, w - 1, rTop], [-half, height, 0, 1, rTop]);
+          const midU = (sideL + sideR) / 2;
+          quad([x, wall, -z, sideL, eave + 1], [x, wall, z, sideR, eave + 1], [x, height, 0, midU, h - 1], [x, height, 0, midU, h - 1]);
+        } else {
+          const top = eave - ridge;
+          const gableU0 = sign < 0 && openFront ? sideL : 0;
+          const gableU1 = sign < 0 && openFront ? sideR : w;
+          const gableMid = (gableU0 + gableU1) / 2;
+          quad([-half, wall, face, gableU0, eave], [half, wall, face, gableU1, eave], [0, height, face, gableMid, top], [0, height, face, gableMid, top]);
+          const edge = half + sign * (half - 3);
+          quad([0, height, -z, half, Math.max(roofTop + 2, 5)], [0, height, z, half, top], [x, wall, z, edge, eave - 1], [x, wall, -z, edge, ridge + 4]);
+        }
+      }
     }
-    for (let i = heights.length - w - 2; i > w; i--) {
-      if (heights[i]) heights[i] = Math.min(heights[i], heights[i + 1] + 1, heights[i + w] + 1,
-        heights[i + w + 1] + 1.414, heights[i + w - 1] + 1.414);
-    }
-    const surface = new Float32Array(w * h);
-    for (let z = 1; z < h - 1; z++) for (let x = 1; x < w - 1; x++) {
-      const i = z * w + x;
-      const d = (4 * heights[i] + heights[i - w] + heights[i + w] + heights[i - 1] + heights[i + 1]) / 8;
-      surface[i] = indoor ? d * 19 : d * (water ? 10 : 8) *
-        (1 + 0.24 * Math.sin((x + x0) / 4) * Math.cos((z + z0) / 5));
-    }
-    return { x0, z0, w, h, surface, indoor };
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(xyz, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometry.computeVertexNormals();
+    geometry.parameters = { width, height, depth };
+    return geometry;
   }
 
-  /** Interpolate on the same diagonal as Three's PlaneGeometry, including negative map coordinates. */
-  function groundAt(x, z) {
-    if (!terrain) return 0;
-    const { x0, z0, w, h, surface } = terrain;
-    const u = x / STEP - x0, v = z / STEP - z0;
-    if (!(u >= 0 && v >= 0 && u < w - 1 && v < h - 1)) return 0;
-    const col = Math.floor(u), row = Math.floor(v), i = row * w + col;
-    const a = u - col, b = v - row;
-    return a + b <= 1 ? surface[i] * (1 - a - b) + surface[i + 1] * a + surface[i + w] * b :
-      surface[i + w + 1] * (a + b - 1) + surface[i + 1] * (1 - b) + surface[i + w] * (1 - a);
+  /** Atlas coordinates identify art across map versions without relying on local tile indices. */
+  function collectScenery(geo, mapName) {
+    const roofs = {
+      "house:32:160": [0, 112, 80, 64], "house:736:256": [16, 112, 80, 48],
+      "house:32:16": [0, 144, 64, 48, "shed"], "house:592:464": [16, 112, 80, 48],
+      "house:736:464": [16, 112, 80, 48], "house:592:144": [0, 80, 80, 48],
+      "house:320:464": [0, 112, 80, 40], "house:176:304": [32, 116, 112, 32],
+      "winter:560:448": [0, 112, 80, 48], "winter:560:384": [0, 144, 64, 64, "shed"], "fort:160:608": [16, 112, 96, 48]
+    };
+    const trees = new Set(["outside:752:16", "outside:744:16", "outside:752:80", "outside:744:80",
+      "winter:64:512", "winter:64:448", "winter:64:456", "winter:16:512", "winter:16:560", "winter:288:496"]);
+    const keys = geo.tiles.map(t => t && t.slice(0, 3).join(":"));
+    const buildings = [], models = new Map(), placed = new Set();
+    const canvasFor = (w, h) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      return c;
+    };
+    const register = ([id, x, y]) => {
+      const recipe = roofs[keys[id]];
+      if (!recipe) return;
+      const [offset, w, eave, wall, kind = "house"] = recipe;
+      if (geo.tiles[id][3] < Math.min(64, w) && kind !== "shed") return;
+      const top = y - offset;
+      if (buildings.some(b => b.x === x && b.top === top)) return;
+      const canvas = canvasFor(w, eave + wall), ctx = canvas.getContext("2d");
+      buildings.push({ x, top, w, eave, kind, canvas, ctx, bottom: top + canvas.height });
+    };
+    for (const tile of geo.placements || []) register(tile);
+    for (const group of geo.groups || []) for (const tile of group) register(tile);
+
+    function add(canvas, kind, eave, x, z, key) {
+      let template = models.get(key);
+      if (!template) {
+        const geometry = sceneryGeometry(canvas, kind, eave);
+        if (!geometry) return false;
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.magFilter = THREE.NearestFilter;
+        texture.minFilter = THREE.NearestMipmapNearestFilter;
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const material = new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide, alphaTest: 0.28, roughness: 0.94 });
+        models.set(key, template = { geometry, material });
+      }
+      const mesh = new THREE.Mesh(template.geometry, template.material);
+      mesh.position.set(x, 0, z);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mapGroup.add(mesh);
+      props.push(mesh);
+      return true;
+    }
+    function lift(id, x, y, w, h) {
+      const k = keys[id];
+      if (trees.has(k) && w >= 40 && h >= w * 0.7) {
+        const at = x + ":" + y;
+        if (placed.has(at)) return true;
+        let canvas;
+        if (!models.has(id)) {
+          canvas = canvasFor(w, h);
+          if (!drawTileToCtx(canvas.getContext("2d"), mapName, id, 0, 0)) return false;
+        }
+        if (!add(canvas, "tree", 0, x + w / 2, y + h - 4, id)) return false;
+        placed.add(at);
+        return true;
+      }
+      const set = geo.tiles[id][0];
+      if (set !== "house" && set !== "winter" && set !== "doors" && set !== "fort") return false;
+      for (const b of buildings) {
+        if (x < b.x || x >= b.x + b.w || y < b.top || y >= b.bottom) continue;
+        if (set === "winter" && Math.max(w, h) < 64 && y < b.top + b.eave) continue;
+        return drawTileToCtx(b.ctx, mapName, id, x - b.x, y - b.top);
+      }
+      return false;
+    }
+    function group(grp) {
+      const [id, x, y] = grp[0], t = geo.tiles[id];
+      if (!t) return false;
+      if (grp.length === 1 && trees.has(keys[id])) return lift(id, x, y, t[3], t[4] || t[3]);
+      if (keys[id] === "winter:632:160") {
+        const c = canvasFor(64, 64);
+        for (const [i, a, b] of grp) drawTileToCtx(c.getContext("2d"), mapName, i, a - x, b - y);
+        return add(c, "dome", 0, x + 32, y + 60, id);
+      }
+      if (!grp.some(([i]) => roofs[keys[i]] || keys[i] === "house:176:160")) return false;
+      let drawn = false;
+      for (const [i, a, b] of grp) {
+        const def = geo.tiles[i];
+        drawn = lift(i, a, b, def[3], def[4] || def[3]) || drawn;
+      }
+      return drawn;
+    }
+    function fillFootprints(chunks, getChunk, markLand) {
+      const samplePatch = (sx, sy) => {
+        const cx = Math.floor(sx / CHUNK), cy = Math.floor(sy / CHUNK);
+        const ch = chunks.get(cx + "," + cy);
+        if (!ch) return null;
+        const lx = sx - cx * CHUNK, ly = sy - cy * CHUNK;
+        if (lx < 0 || ly < 0 || lx + 16 > CHUNK || ly + 16 > CHUNK) return null;
+        const data = ch.ctx.getImageData(lx, ly, 16, 16).data;
+        for (let i = 3; i < data.length; i += 4) if (data[i] < 220) return null;
+        const patch = canvasFor(16, 16);
+        patch.getContext("2d").drawImage(ch.canvas, lx, ly, 16, 16, 0, 0, 16, 16);
+        return patch;
+      };
+      for (const b of buildings) {
+        const fx0 = b.x - 8, fx1 = b.x + b.w + 8, fy0 = b.top - 8, fy1 = b.bottom + 8;
+        markLand(fx0, fy0, fx1 - fx0, fy1 - fy0, false);
+        const probes = [
+          [b.x + Math.floor(b.w / 2), b.bottom + 8], [b.x + Math.floor(b.w / 2), b.top - 24],
+          [b.x - 24, b.bottom - 16], [b.x + b.w + 8, b.bottom - 16],
+          [b.x - 24, b.top], [b.x + b.w + 8, b.top],
+        ];
+        let patch = null;
+        for (const [px, py] of probes) {
+          patch = samplePatch(px, py);
+          if (patch) break;
+        }
+        if (!patch) continue;
+        const c0x = Math.floor(fx0 / CHUNK), c1x = Math.floor((fx1 - 1) / CHUNK);
+        const c0y = Math.floor(fy0 / CHUNK), c1y = Math.floor((fy1 - 1) / CHUNK);
+        for (let cy = c0y; cy <= c1y; cy++) {
+          for (let cx = c0x; cx <= c1x; cx++) {
+            const ch = getChunk(cx, cy);
+            const x0 = Math.max(fx0, cx * CHUNK), x1 = Math.min(fx1, (cx + 1) * CHUNK);
+            const y0 = Math.max(fy0, cy * CHUNK), y1 = Math.min(fy1, (cy + 1) * CHUNK);
+            ch.ctx.save();
+            ch.ctx.beginPath();
+            ch.ctx.rect(x0 - cx * CHUNK, y0 - cy * CHUNK, x1 - x0, y1 - y0);
+            ch.ctx.clip();
+            ch.ctx.globalCompositeOperation = "destination-over";
+            for (let y = y0; y < y1; y += 16) {
+              for (let x = x0; x < x1; x += 16) ch.ctx.drawImage(patch, x - cx * CHUNK, y - cy * CHUNK);
+            }
+            ch.ctx.restore();
+            ch.touched = true;
+          }
+        }
+      }
+    }
+    function finish() {
+      for (const b of buildings) {
+        add(b.canvas, b.kind, b.eave, b.x + b.w / 2, b.bottom - Math.min(b.w * 0.76, b.eave * 1.12) / 2, b);
+      }
+    }
+    return { lift, group, fillFootprints, finish };
   }
 
   function buildMap3D(mapName) {
@@ -387,7 +600,7 @@ function installHubView3D() {
 
     const chunks = new Map();
     const landCells = new Set();
-    const painted = new Set();
+    const scenery = collectScenery(geo, mapName);
     const stride = 1048576;
     const cellKey = (cx, cy) => cy * stride + cx + stride / 2;
 
@@ -412,6 +625,19 @@ function installHubView3D() {
       return ch;
     };
 
+    const markLand = (wx, wy, tw, th, water) => {
+      if (!hasWaterDefault) return;
+      const g0x = Math.floor(wx / CELL), g1x = Math.floor((wx + tw - 1) / CELL);
+      const g0y = Math.floor(wy / CELL), g1y = Math.floor((wy + th - 1) / CELL);
+      for (let gy = g0y; gy <= g1y; gy++) {
+        for (let gx = g0x; gx <= g1x; gx++) {
+          const ck = cellKey(gx, gy);
+          if (water) landCells.delete(ck);
+          else landCells.add(ck);
+        }
+      }
+    };
+
     const drawStamp = (idx, wx, wy, tw, th, water) => {
       const c0x = Math.floor(wx / CHUNK), c1x = Math.floor((wx + tw - 1) / CHUNK);
       const c0y = Math.floor(wy / CHUNK), c1y = Math.floor((wy + th - 1) / CHUNK);
@@ -427,24 +653,7 @@ function installHubView3D() {
           }
         }
       }
-      if (!hasWaterDefault) {
-        for (let z = Math.ceil(wy / STEP); z * STEP < wy + th; z++) {
-          for (let x = Math.ceil(wx / STEP); x * STEP < wx + tw; x++) {
-            if (water) painted.delete(cellKey(x, z));
-            else painted.add(cellKey(x, z));
-          }
-        }
-      } else {
-        const g0x = Math.floor(wx / CELL), g1x = Math.floor((wx + tw - 1) / CELL);
-        const g0y = Math.floor(wy / CELL), g1y = Math.floor((wy + th - 1) / CELL);
-        for (let gy = g0y; gy <= g1y; gy++) {
-          for (let gx = g0x; gx <= g1x; gx++) {
-            const ck = cellKey(gx, gy);
-            if (water) landCells.delete(ck);
-            else landCells.add(ck);
-          }
-        }
-      }
+      markLand(wx, wy, tw, th, water);
     };
 
     let waterIdx = hasWaterDefault ? geo.default : -1;
@@ -457,10 +666,12 @@ function installHubView3D() {
       const x1 = pl[1], y1 = pl[2], x2 = pl[3] ?? x1, y2 = pl[4] ?? y1;
       for (let x = x1; x <= x2; x += tw) {
         for (let y = y1; y <= y2; y += th) {
-          drawStamp(idx, x, y, tw, th, water);
+          if (scenery.lift(idx, x, y, tw, th)) markLand(x, y, tw, th, false);
+          else drawStamp(idx, x, y, tw, th, water);
         }
       }
     }
+    scenery.fillFootprints(chunks, getChunk, markLand);
 
     if (waterIdx >= 0) {
       const waterW = maxX - minX + 24000;
@@ -474,8 +685,7 @@ function installHubView3D() {
       mapGroup.add(waterMesh);
     }
 
-    terrain = buildRelief(geo, hasWaterDefault, (x, z) => hasWaterDefault ?
-      landCells.has(cellKey(x * STEP / CELL, z * STEP / CELL)) : painted.has(cellKey(x, z)));
+    indoor = /^(inside|dungeon)/.test(geo.tiles?.[geo.default]?.[0] || "");
     applyLighting();
     for (const ch of chunks.values()) {
       if (!ch.touched) continue;
@@ -485,16 +695,8 @@ function installHubView3D() {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
       const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.1, roughness: 0.92, metalness: 0.0 });
-      const divisions = CHUNK / STEP;
-      const g = new THREE.PlaneGeometry(CHUNK, CHUNK, divisions, divisions);
+      const g = new THREE.PlaneGeometry(CHUNK, CHUNK);
       g.rotateX(-Math.PI / 2);
-      const vertices = g.attributes.position;
-      for (let i = 0; i < vertices.count; i++) {
-        const x = ch.cx * CHUNK + i % (divisions + 1) * STEP;
-        const z = ch.cy * CHUNK + Math.floor(i / (divisions + 1)) * STEP;
-        vertices.setY(i, groundAt(x, z));
-      }
-      g.computeVertexNormals();
       const mesh = new THREE.Mesh(g, mat);
       mesh.position.set(ch.cx * CHUNK + CHUNK / 2, 0, ch.cy * CHUNK + CHUNK / 2);
       mesh.receiveShadow = true;
@@ -505,10 +707,10 @@ function installHubView3D() {
       const positions = [];
       const normals = [];
       const pushFace = (x1, z1, x2, z2, nx, nz) => {
-        const a = groundAt(x1, z1), b = groundAt(x2, z2);
+
         positions.push(
-          x1, a, z1, x2, WATER_Y, z2, x2, b, z2,
-          x1, a, z1, x1, WATER_Y, z1, x2, WATER_Y, z2,
+          x1, 0, z1, x2, WATER_Y, z2, x2, 0, z2,
+          x1, 0, z1, x1, WATER_Y, z1, x2, WATER_Y, z2,
         );
         for (let i = 0; i < 6; i++) normals.push(nx, 0, nz);
       };
@@ -532,7 +734,7 @@ function installHubView3D() {
     }
 
     for (const grp of geo.groups || []) {
-      if (!grp.length) continue;
+      if (!grp.length || scenery.group(grp)) continue;
       let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
       for (const tile of grp) {
         const def = geo.tiles?.[tile[0]];
@@ -568,28 +770,14 @@ function installHubView3D() {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.generateMipmaps = false;
       const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.2, side: THREE.DoubleSide, roughness: 0.88, metalness: 0 });
-      const wall = pw >= 128 && pw >= ph * 3;
-      const segments = wall ? Math.ceil(pw / STEP) : 1;
-      const plane = new THREE.PlaneGeometry(pw, ph, segments, 1);
-      const mesh = new THREE.Mesh(plane, mat);
-      const base = gy1 - (Number(grp[0][5]) || 0);
-      const floor = groundAt(gx0 + pw / 2, base);
-      mesh.position.set(gx0 + pw / 2, ph / 2 + floor, base);
-      if (wall) {
-        const vertices = plane.attributes.position;
-        for (let i = 0; i <= segments; i++) {
-          const delta = groundAt(gx0 + pw * i / segments, base) - floor;
-          vertices.setY(i, ph / 2 + delta);
-          vertices.setY(i + segments + 1, -ph / 2 + delta);
-        }
-        plane.computeVertexNormals();
-        mesh.fixedWall = true;
-      }
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), mat);
+      mesh.position.set(gx0 + pw / 2, ph / 2, gy1 - (Number(grp[0][5]) || 0));
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mapGroup.add(mesh);
       props.push(mesh);
     }
+    scenery.finish();
   }
 
   function getThreeTexture(base) {
@@ -803,30 +991,19 @@ function installHubView3D() {
     const dist = 475 / distanceZoom;
     const horiz = Math.cos(tiltRad) * dist;
 
-    const ground = groundAt(camX, camZ);
-    camera.position.set(camX + Math.sin(yawRad) * horiz, ground + Math.sin(tiltRad) * dist, camZ + Math.cos(yawRad) * horiz);
-    camera.lookAt(camX, ground + 16, camZ);
+    camera.position.set(camX + Math.sin(yawRad) * horiz, Math.sin(tiltRad) * dist, camZ + Math.cos(yawRad) * horiz);
+    camera.lookAt(camX, 16, camZ);
     groundRing.visible = options.marker && !!pos;
-    groundRing.position.set(camX, ground + 0.8, camZ);
-    if (groundRing.visible) {
-      const rim = groundRing.geometry.attributes.position;
-      for (let i = 0; i < rim.count; i++) {
-        rim.setZ(i, groundAt(camX + rim.getX(i), camZ - rim.getY(i)) - ground);
-      }
-      rim.needsUpdate = true;
-    }
+    groundRing.position.set(camX, 0.8, camZ);
     updateWeather(mapName, timeMs, camX, camZ);
     lastFrame = timeMs;
-    const forwardX = Math.sin(yawRad), forwardZ = Math.cos(yawRad);
+    const forwardX = Math.sin(yawRad) || 1e-9, forwardZ = Math.cos(yawRad) || 1e-9;
     for (const prop of props) {
       const dx = prop.position.x - camX, dz = prop.position.z - camZ;
-      const along = dx * forwardX + dz * forwardZ;
-      const across = dx * forwardZ - dz * forwardX;
-      const { width, height } = prop.geometry.parameters;
-      const blocks = along > 0 && along < horiz && Math.abs(across) < width / 2 + 8 &&
-        prop.position.y + height / 2 > ground + along * (camera.position.y - ground - 16) / horiz + 6;
-      prop.visible = !blocks;
-      if (!blocks && !prop.fixedWall) prop.rotation.y = yawRad;
+      const { width, height, depth = 1 } = prop.geometry.parameters;
+      const near = Math.max(0, (dx - Math.sign(forwardX) * width / 2) / forwardX || 0, (dz - Math.sign(forwardZ) * depth / 2) / forwardZ || 0);
+      const far = Math.min((dx + Math.sign(forwardX) * width / 2) / forwardX, (dz + Math.sign(forwardZ) * depth / 2) / forwardZ);
+      prop.visible = !(far > near && near < horiz && height > 14 + near * (camera.position.y - 16) / horiz);
     }
 
     sun.position.set(camX + 260, 420, camZ + 220);
@@ -842,7 +1019,7 @@ function installHubView3D() {
       seen.add(node);
       const p = entityPos(node);
       if (!p || Math.hypot(p.x - camX, p.y - camZ) > RANGE) return;
-      placeSprites(node, p.x, p.y, liftY + groundAt(p.x, p.y), yawRad, pitchTilt, 0, 0, 1, 1, 1, 0, isText);
+      placeSprites(node, p.x, p.y, liftY, yawRad, pitchTilt, 0, 0, 1, 1, 1, 0, isText);
     };
 
     if (window.character) addNode(window.character, 0, false);
