@@ -903,7 +903,9 @@ function priestWarmsUp(target) {
 
 function priestDamage(target) {
     if (priestWarmsUp(target)) return;
-    var boss = isTrioListedBossType(target.mtype) || TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1;
+    var raidBoss = TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1 || (target.attack || 0) >= 800;
+    if (raidBoss && visibleTeammates().some(function (mate) { return !mate.rip && ratio(mate.hp, mate.max_hp) < 0.95; })) return;
+    var boss = isTrioListedBossType(target.mtype) || raidBoss;
     var reserve = Math.max(CONFIG.priestHealingReserveMp, boss ? 0.4 * character.max_mp : 0) + (character.mp_cost || 0);
     if (ratio(character.mp, character.max_mp) > 0.80 && ratio(character.hp, character.max_hp) > 0.80 &&
         !character.s?.darkblessing) castRoleCombatSkill("darkblessing", null, reserve);
@@ -2109,7 +2111,7 @@ function priestTriage(target, supportOnly) {
         }
     }
 
-    if (needsLivingHeal) return false;
+    if (needsLivingHeal) return true;
 
     var fallen = reviveTarget();
     if (fallen) {
