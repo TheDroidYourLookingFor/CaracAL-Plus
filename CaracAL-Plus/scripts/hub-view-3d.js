@@ -15,9 +15,9 @@ function installHubView3D() {
   const RANGE = 900;
 
   const LIGHT_PRESETS = {
-    day: { sky: 0x8fb8de, fog: 0x9fc2e0, sun: 0xfff4dc, sunInt: 1.55, hemiSky: 0xdbeeff, hemiGnd: 0x6b604e, hemiInt: 0.95, exposure: 1.08, waterShallow: [0.24, 0.54, 0.78], waterDeep: [0.11, 0.28, 0.52] },
-    sunset: { sky: 0xc97b63, fog: 0xd48d6a, sun: 0xffa45b, sunInt: 1.65, hemiSky: 0xffcdb2, hemiGnd: 0x4b384c, hemiInt: 0.85, exposure: 1.04, waterShallow: [0.38, 0.45, 0.62], waterDeep: [0.18, 0.2, 0.36] },
-    night: { sky: 0x10182b, fog: 0x141f36, sun: 0x8fb2ff, sunInt: 0.85, hemiSky: 0x3b5284, hemiGnd: 0x161b26, hemiInt: 0.65, exposure: 0.96, waterShallow: [0.09, 0.2, 0.36], waterDeep: [0.04, 0.09, 0.19] },
+    day: { sky: 0x8fb8de, fog: 0x9fc2e0, sun: 0xfff8ea, sunInt: 0.85, hemiSky: 0xffffff, hemiGnd: 0xd8dee6, hemiInt: 1.5, spriteGlow: 0.24, exposure: 1.08, waterShallow: [0.24, 0.54, 0.78], waterDeep: [0.11, 0.28, 0.52] },
+    sunset: { sky: 0xc97b63, fog: 0xd48d6a, sun: 0xffae6b, sunInt: 1.05, hemiSky: 0xffdec9, hemiGnd: 0x9a7b82, hemiInt: 1.25, spriteGlow: 0.16, exposure: 1.04, waterShallow: [0.38, 0.45, 0.62], waterDeep: [0.18, 0.2, 0.36] },
+    night: { sky: 0x10182b, fog: 0x141f36, sun: 0x8fb2ff, sunInt: 0.6, hemiSky: 0x526da3, hemiGnd: 0x2c384f, hemiInt: 0.9, spriteGlow: 0.12, exposure: 0.98, waterShallow: [0.09, 0.2, 0.36], waterDeep: [0.04, 0.09, 0.19] },
   };
 
   let THREE = null;
@@ -412,21 +412,30 @@ function installHubView3D() {
         const face = sign * z, x = sign * half;
         const backU0 = sign < 0 && openFront ? sideL : 0;
         const backU1 = sign < 0 && openFront ? sideR : w;
-        quad([-half, 0, face, backU0, h], [half, 0, face, backU1, h], [half, wall, face, backU1, eave], [-half, wall, face, backU0, eave]);
-        quad([x, 0, -z, sideL, h - 1], [x, 0, z, sideR, h - 1], [x, wall, z, sideR, eave + 1], [x, wall, -z, sideL, eave + 1]);
+        if (sign > 0) {
+          quad([-half, 0, face, backU0, h], [half, 0, face, backU1, h], [half, wall, face, backU1, eave], [-half, wall, face, backU0, eave]);
+          quad([x, 0, z, sideR, h - 1], [x, 0, -z, sideL, h - 1], [x, wall, -z, sideL, eave + 1], [x, wall, z, sideR, eave + 1]);
+        } else {
+          quad([half, 0, face, backU1, h], [-half, 0, face, backU0, h], [-half, wall, face, backU0, eave], [half, wall, face, backU1, eave]);
+          quad([x, 0, -z, sideL, h - 1], [x, 0, z, sideR, h - 1], [x, wall, z, sideR, eave + 1], [x, wall, -z, sideL, eave + 1]);
+        }
         if (kind === "shed") {
           const rTop = Math.min(eave - 2, roofTop + 2);
-          quad([-half, wall, face, 1, eave - 1], [half, wall, face, w - 1, eave - 1], [half, height, 0, w - 1, rTop], [-half, height, 0, 1, rTop]);
+          if (sign > 0) quad([-half, wall, face, 1, eave - 1], [half, wall, face, w - 1, eave - 1], [half, height, 0, w - 1, rTop], [-half, height, 0, 1, rTop]);
+          else quad([half, wall, face, w - 1, eave - 1], [-half, wall, face, 1, eave - 1], [-half, height, 0, 1, rTop], [half, height, 0, w - 1, rTop]);
           const midU = (sideL + sideR) / 2;
-          quad([x, wall, -z, sideL, eave + 1], [x, wall, z, sideR, eave + 1], [x, height, 0, midU, h - 1], [x, height, 0, midU, h - 1]);
+          if (sign > 0) quad([x, wall, z, sideR, eave + 1], [x, wall, -z, sideL, eave + 1], [x, height, 0, midU, h - 1], [x, height, 0, midU, h - 1]);
+          else quad([x, wall, -z, sideL, eave + 1], [x, wall, z, sideR, eave + 1], [x, height, 0, midU, h - 1], [x, height, 0, midU, h - 1]);
         } else {
           const top = eave - ridge;
           const gableU0 = sign < 0 && openFront ? sideL : 0;
           const gableU1 = sign < 0 && openFront ? sideR : w;
           const gableMid = (gableU0 + gableU1) / 2;
-          quad([-half, wall, face, gableU0, eave], [half, wall, face, gableU1, eave], [0, height, face, gableMid, top], [0, height, face, gableMid, top]);
+          if (sign > 0) quad([-half, wall, face, gableU0, eave], [half, wall, face, gableU1, eave], [0, height, face, gableMid, top], [0, height, face, gableMid, top]);
+          else quad([half, wall, face, gableU1, eave], [-half, wall, face, gableU0, eave], [0, height, face, gableMid, top], [0, height, face, gableMid, top]);
           const edge = half + sign * (half - 3);
-          quad([0, height, -z, half, Math.max(roofTop + 2, 5)], [0, height, z, half, top], [x, wall, z, edge, eave - 1], [x, wall, -z, edge, ridge + 4]);
+          if (sign > 0) quad([0, height, z, half, top], [0, height, -z, half, Math.max(roofTop + 2, 5)], [x, wall, -z, edge, ridge + 4], [x, wall, z, edge, eave - 1]);
+          else quad([0, height, -z, half, Math.max(roofTop + 2, 5)], [0, height, z, half, top], [x, wall, z, edge, eave - 1], [x, wall, -z, edge, ridge + 4]);
         }
       }
     }
@@ -477,8 +486,9 @@ function installHubView3D() {
         if (!geometry) return false;
         const texture = new THREE.CanvasTexture(canvas);
         texture.magFilter = THREE.NearestFilter;
-        texture.minFilter = THREE.NearestMipmapNearestFilter;
+        texture.minFilter = THREE.NearestFilter;
         texture.colorSpace = THREE.SRGBColorSpace;
+        texture.generateMipmaps = false;
         const material = new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide, alphaTest: 0.28, roughness: 0.94 });
         models.set(key, template = { geometry, material });
       }
@@ -857,13 +867,14 @@ function installHubView3D() {
           const tint = typeof node.tint === "number" ? node.tint : 0xffffff;
           mat.color.setHex(tint);
           mat.opacity = a;
-          mat.emissive.setHex(0x000000);
-          if (mat.emissiveMap !== (isText ? info.tex : null)) {
-            if (Boolean(mat.emissiveMap) !== isText) mat.needsUpdate = true;
-            mat.emissiveMap = isText ? info.tex : null;
+          const preset = LIGHT_PRESETS[options.lighting] || LIGHT_PRESETS.day;
+          const glow = isText ? 0.8 : preset.spriteGlow;
+          if (mat.emissiveMap !== info.tex) {
+            if (!mat.emissiveMap) mat.needsUpdate = true;
+            mat.emissiveMap = info.tex;
           }
-          if (isText) mat.emissive.setHex(tint);
-          mat.emissiveIntensity = isText ? 0.8 : 0;
+          mat.emissive.setHex(tint);
+          mat.emissiveIntensity = glow;
           m.castShadow = options.shadows && !isText && depth <= 1;
           m.renderOrder = isText ? 10 : 1;
 
