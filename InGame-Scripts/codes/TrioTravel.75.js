@@ -203,7 +203,9 @@ function mostInjuredTeammate(inRangeOnly, teammates) {
 
 /** True while a Town cast runs or was just asked for. The server ends it at any potion, equip, attack or heal. */
 function trioTownCasting() {
-    return Boolean(character.c && character.c.town) || Boolean(typeof smart !== "undefined" && smart.moving && smart.town);
+    return Boolean(character.c && character.c.town) ||
+        Boolean(typeof smart !== "undefined" && smart.moving && smart.town) ||
+        (typeof trioEmergencyTownActive === "function" && trioEmergencyTownActive());
 }
 
 function movementIsBusy() {

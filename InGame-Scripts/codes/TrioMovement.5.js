@@ -318,6 +318,7 @@ function trioPotionChoice(hpRatio, mpRatio) {
 /** Called from the fast fight loops too, so the next potion follows as soon as the last one allows it. */
 function drinkPotion() {
     if (character.rip || trioRecoveryActionInFlight.use_hp || trioRecoveryActionInFlight.use_mp) return false;
+    if (typeof trioEmergencyTownActive === "function" && trioEmergencyTownActive()) return false;
     var hpRatio = ratio(character.hp, character.max_hp), mpRatio = ratio(character.mp, character.max_mp);
     if (hpRatio >= CONFIG.retreatBelow && typeof trioTownCasting === "function" && trioTownCasting()) return false;
     var skill = trioPotionChoice(hpRatio, mpRatio);
@@ -579,11 +580,142 @@ function trioCombatTick() {
     if (swing && pendingCombatActionCount === before) trioCombatRestUntil = now() + 100;
 }
 
+var trioEmergencyTownUntil = 0;
+var trioEmergencyTownRetryAt = 0;
+var trioEmergencyTownBoss = "";
+
+/** True while an emergency boss Town escape is channeling or was just requested. */
+function trioEmergencyTownActive() {
+    return now() < trioEmergencyTownUntil || Boolean(trioEmergencyTownUntil && character.c && character.c.town);
+}
+
+/** True when the character is already near the current map's Town spawn point. */
+function trioAtMapSpawn() {
+    var mapData = typeof G !== "undefined" && G.maps && G.maps[character.map];
+    var spawn = mapData && mapData.spawns && mapData.spawns[0];
+    if (!spawn || spawn.length < 2) return false;
+    return Math.hypot(character.x - spawn[0], character.y - spawn[1]) <= 180;
+}
+
+/** Returns the strongest nearby boss ability or base attack burst damage. */
+function trioBossBurstDamage(boss) {
+    var base = Number(boss && boss.attack) || 0;
+    var def = typeof G !== "undefined" && G.monsters && boss && G.monsters[boss.mtype];
+    var best = Math.max(base, Number(def && def.attack) || 0);
+    var abilities = (def && def.abilities) || (boss && boss.abilities);
+    if (abilities && typeof abilities === "object") {
+        Object.keys(abilities).forEach(function (key) {
+            var ability = abilities[key];
+            if (ability && Number(ability.damage) > best) best = Number(ability.damage);
+        });
+    }
+    return best;
+}
+
+/** Finds a nearby living boss that can threaten the character. */
+function trioNearbyDangerousBoss() {
+    if (typeof trioVisibleEntities !== "function") return null;
+    var entities = trioVisibleEntities();
+    var best = null;
+    var bestDist = Infinity;
+    for (var i = 0; i < entities.length; i++) {
+        var m = entities[i];
+        if (!m || m.type !== "monster" || m.dead || m.visible === false) continue;
+        if (m.map && m.map !== character.map) continue;
+        if (m.in != null && m.in !== character.in) continue;
+        var def = typeof G !== "undefined" && G.monsters && G.monsters[m.mtype];
+        var isBoss = (typeof TRIO_RAID_BOSS_TYPES !== "undefined" && TRIO_RAID_BOSS_TYPES.indexOf(m.mtype) !== -1) ||
+            (typeof isTrioListedBossType === "function" && isTrioListedBossType(m.mtype)) ||
+            Boolean(m.cooperative || (def && def.cooperative)) ||
+            (Number(m.attack) || 0) >= 800;
+        if (!isBoss) continue;
+        var dist = distance(character, m);
+        var threatRange = Math.max(420, (Number(m.range) || 0) + 160);
+        if (dist > threatRange) continue;
+        if (!m.target && m.mtype !== selectedMonster && dist > Math.max(260, (Number(m.range) || 0) + 100)) continue;
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = m;
+        }
+    }
+    return best;
+}
+
+/** Channels Town to escape a nearby boss before the character dies. */
+function trioEmergencyTownEscape() {
+    if (character.rip || character.cave || character.map === "jail" || is_transporting(character)) {
+        trioEmergencyTownUntil = 0;
+        trioEmergencyTownBoss = "";
+        return false;
+    }
+    if (trioAtMapSpawn()) {
+        trioEmergencyTownUntil = 0;
+        trioEmergencyTownBoss = "";
+        return false;
+    }
+    if (trioEmergencyTownUntil && character.c && character.c.town) {
+        trioCombatPlan = null;
+        set_message("Emergency Town (" + (trioEmergencyTownBoss || "boss") + ")");
+        return true;
+    }
+    var boss = trioNearbyDangerousBoss();
+    if (!boss) {
+        if (now() >= trioEmergencyTownUntil) {
+            trioEmergencyTownUntil = 0;
+            trioEmergencyTownBoss = "";
+        }
+        return false;
+    }
+    var hpRatio = ratio(character.hp, character.max_hp);
+    var burst = trioBossBurstDamage(boss);
+    var healer = typeof isTeammate === "function" && isTeammate(CONFIG.healer) ? trioVisiblePlayer(CONFIG.healer) : null;
+    var healerReach = ((typeof G !== "undefined" && G.skills && G.skills.heal && G.skills.heal.range) ||
+        (healer && healer.range) || 260) + 60;
+    var healerMissing = role !== "priest" && (!healer || healer.rip || distance(character, healer) > healerReach);
+    var lowThreshold = role === "priest" ? 0.50 : Math.max(0.45, (CONFIG.retreatBelow || 0.22) + 0.15);
+    var danger = hpRatio <= lowThreshold ||
+        (burst > 0 && character.hp <= burst * 1.5) ||
+        (healerMissing && hpRatio <= 0.65) ||
+        (boss.target === character.name && role !== "warrior" && hpRatio <= 0.70);
+    if (!danger) {
+        if (now() >= trioEmergencyTownUntil) {
+            trioEmergencyTownUntil = 0;
+            trioEmergencyTownBoss = "";
+        }
+        return false;
+    }
+    if ((character.targets || 0) > 5) return false;
+    trioCombatPlan = null;
+    trioEmergencyTownBoss = boss.mtype;
+    if (smart.moving || travelPromise) cancelSmartTravel();
+    if (typeof is_moving === "function" && is_moving(character) && typeof stop === "function") stop("move");
+    if (!(character.c && character.c.town) && now() >= trioEmergencyTownRetryAt) {
+        trioEmergencyTownUntil = now() + 4200;
+        trioEmergencyTownRetryAt = now() + 1200;
+        trioActivity("survival", "Emergency Town: escaping " + boss.mtype + " at " + Math.round(hpRatio * 100) + "% HP.", "warning");
+        try {
+            var townReq = use_skill("town");
+            if (townReq && typeof townReq.catch === "function") {
+                townReq.catch(function () {
+                    if (!(character.c && character.c.town)) trioEmergencyTownUntil = 0;
+                });
+            }
+        } catch (_) {
+            trioEmergencyTownUntil = 0;
+        }
+    }
+    set_message("Emergency Town (" + boss.mtype + ")");
+    return true;
+}
+
 function trioCombatLoop() {
     trioCombatWakeTimer = null;
     try {
-        if (setupComplete && !scriptPaused && !courierTransferActive) drinkPotion();
-        trioCombatTick();
+        var escaping = setupComplete && !scriptPaused && !courierTransferActive && trioEmergencyTownEscape();
+        if (!escaping) {
+            if (setupComplete && !scriptPaused && !courierTransferActive) drinkPotion();
+            trioCombatTick();
+        }
     }
     catch (error) {
         trioCombatRestUntil = now() + 1000;
@@ -733,6 +865,8 @@ function mainLoop() {
         set_message("Paused");
         return;
     }
+
+    if (trioEmergencyTownEscape()) return;
 
     if (typeof trioLoot === "function") trioLoot();
     else loot();
