@@ -52,6 +52,7 @@ function installHubView3D() {
   const props = [];
   let sourceTex = new WeakMap();
   const ownedTextures = new Set();
+  const plateTextures = new Map();
   const spritePool = [];
   let spriteUsed = 0;
 
@@ -131,7 +132,7 @@ function installHubView3D() {
     view.parentNode.insertBefore(renderer.domElement, view.nextSibling);
 
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(42, 1, 5, 10000);
+    camera = new THREE.PerspectiveCamera(42, 1, 15, 5000);
     hemi = new THREE.HemisphereLight(0xdbeeff, 0x6b604e, 0.95);
     scene.add(hemi);
     sun = new THREE.DirectionalLight(0xfff4dc, 1.55);
@@ -199,6 +200,8 @@ function installHubView3D() {
       entry.tex.dispose();
     }
     ownedTextures.clear();
+    for (const tex of plateTextures.values()) tex.dispose();
+    plateTextures.clear();
     sourceTex = new WeakMap();
     if (renderer) {
       renderer.domElement.remove();
@@ -1055,7 +1058,39 @@ function installHubView3D() {
     return slot;
   }
 
-  function placeSprites(node, wx, wz, liftY, yawRad, pitchTilt, ox, oy, sx, sy, alpha, depth, isText) {
+  function getPlateTexture(w, color) {
+    const key = w + ":" + color;
+    let tex = plateTextures.get(key);
+    if (tex) return tex;
+    const scale = 2;
+    const cw = Math.max(8, (w * 2 + 4) * scale);
+    const ch = 14 * scale;
+    const c = document.createElement("canvas");
+    c.width = cw;
+    c.height = ch;
+    const ctx = c.getContext("2d");
+    const cx = cw / 2, cy = ch / 2, hw = w * scale, hh = 5 * scale;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw + scale, cy - hh);
+    ctx.lineTo(cx + hw + scale, cy - hh);
+    ctx.lineTo(cx + hw - scale, cy + hh);
+    ctx.lineTo(cx - hw - scale, cy + hh);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = scale;
+    ctx.strokeStyle = "#0b0d10";
+    ctx.stroke();
+    tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
+    plateTextures.set(key, tex);
+    return tex;
+  }
+
+  function placeSprites(node, wx, wz, liftY, yawRad, pitchTilt, ox, oy, sx, sy, alpha, depth, isText, state) {
     if (!node || node._destroyed || node.visible === false || node.renderable === false || depth > 5) return;
     const a = alpha * (node.alpha === undefined ? 1 : Number(node.alpha));
     if (!(a > 0.04)) return;
@@ -1064,6 +1099,36 @@ function installHubView3D() {
     const lsx = (depth === 0 ? 1 : sx) * (node.scale?.x ?? 1);
     const lsy = (depth === 0 ? 1 : sy) * (node.scale?.y ?? 1);
     if (typeof node.updateText === "function") node.updateText(true);
+    const rx = Math.cos(yawRad), rz = -Math.sin(yawRad);
+
+    if (node.__piPlate) {
+      const pw = node.__piPlate.w * 2 + 4, ph = 14;
+      const pTex = getPlateTexture(node.__piPlate.w, node.__piPlate.color);
+      const slot = acquireBillboard();
+      const m = slot.mesh, mat = m.material;
+      if (!mat.map) mat.needsUpdate = true;
+      mat.map = pTex;
+      mat.color.setHex(0xffffff);
+      mat.opacity = a;
+      if (mat.emissiveMap !== pTex) {
+        if (!mat.emissiveMap) mat.needsUpdate = true;
+        mat.emissiveMap = pTex;
+      }
+      mat.emissive.setHex(0xffffff);
+      mat.emissiveIntensity = 0.85;
+      mat.depthWrite = false;
+      m.castShadow = false;
+      const layer = state.layer++;
+      m.renderOrder = 2000 + layer;
+      const uv = slot.uvAttr;
+      uv.setXY(0, 0, 1); uv.setXY(1, 1, 1); uv.setXY(2, 0, 0); uv.setXY(3, 1, 0);
+      uv.needsUpdate = true;
+      m.scale.set(pw, ph, 1);
+      const toward = -ly * Math.sin(pitchTilt) + layer * 0.16;
+      m.position.set(wx + rx * lx - rz * toward, liftY - ly * Math.cos(pitchTilt), wz + rz * lx + rx * toward);
+      m.rotation.set(pitchTilt, yawRad, 0, "YXZ");
+    }
+
     const t = node.texture;
     if (t && t.baseTexture?.source && t.frame && t.frame.width > 0 && t.frame.height > 0) {
       const info = getThreeTexture(t.baseTexture);
@@ -1085,19 +1150,22 @@ function installHubView3D() {
           mat.color.setHex(tint);
           mat.opacity = a;
           const preset = LIGHT_PRESETS[options.lighting] || LIGHT_PRESETS.day;
-          const glow = isText ? 0.8 : preset.spriteGlow;
+          const textLike = isText || typeof node.updateText === "function" || Boolean(state.inPlate);
+          const glow = textLike ? 0.8 : preset.spriteGlow;
           if (mat.emissiveMap !== info.tex) {
             if (!mat.emissiveMap) mat.needsUpdate = true;
             mat.emissiveMap = info.tex;
           }
           mat.emissive.setHex(tint);
           mat.emissiveIntensity = glow;
-          m.castShadow = options.shadows && !isText && depth <= 1;
-          m.renderOrder = isText ? 10 : 1;
+          mat.depthWrite = !textLike;
+          m.castShadow = options.shadows && !textLike && depth <= 1;
+          const layer = state.layer++;
+          m.renderOrder = (textLike ? 2000 : 100) + layer;
 
           const u0 = f.x / info.w, u1 = (f.x + f.width) / info.w;
           const vTop = 1 - f.y / info.h, vBot = 1 - (f.y + f.height) / info.h;
-          const flipX = lsx < 0;
+          const flipX = (lsx < 0) !== (depth <= 1 && !textLike && Boolean(state.flipX));
           const ua = flipX ? u1 : u0, ub = flipX ? u0 : u1;
           const uv = slot.uvAttr;
           uv.setXY(0, ua, vTop);
@@ -1106,18 +1174,20 @@ function installHubView3D() {
           uv.setXY(3, ub, vBot);
           uv.needsUpdate = true;
 
-          const rx = Math.cos(yawRad), rz = -Math.sin(yawRad);
           m.scale.set(w, h, 1);
-          const toward = -cy * Math.sin(pitchTilt) + depth * 0.08;
+          const toward = -cy * Math.sin(pitchTilt) + layer * 0.16;
           m.position.set(wx + rx * cx - rz * toward, liftY - cy * Math.cos(pitchTilt), wz + rz * cx + rx * toward);
           m.rotation.set(pitchTilt, yawRad, 0, "YXZ");
         }
       }
     }
     if (Array.isArray(node.children) && node.children.length) {
+      const wasPlate = state.inPlate;
+      if (node.__piPlate) state.inPlate = true;
       for (let i = 0; i < node.children.length; i++) {
-        placeSprites(node.children[i], wx, wz, liftY, yawRad, pitchTilt, lx, ly, lsx, lsy, a, depth + 1, isText);
+        placeSprites(node.children[i], wx, wz, liftY, yawRad, pitchTilt, lx, ly, lsx, lsy, a, depth + 1, isText, state);
       }
+      state.inPlate = wasPlate;
     }
   }
 
@@ -1241,13 +1311,39 @@ function installHubView3D() {
     spriteUsed = 0;
     frameNumber++;
     const pitchTilt = -Math.max(0, (tiltRad - 0.52) * 0.35);
+    const camRightX = Math.cos(yawRad), camRightZ = -Math.sin(yawRad);
     const seen = new Set();
     const addNode = (node, liftY, isText) => {
       if (!node || node._destroyed || node.visible === false || seen.has(node)) return;
       seen.add(node);
       const p = entityPos(node);
       if (!p || Math.hypot(p.x - camX, p.y - camZ) > RANGE) return;
-      placeSprites(node, p.x, p.y, liftY, yawRad, pitchTilt, 0, 0, 1, 1, 1, 0, isText);
+      let wx = p.x, wz = p.y, flipX = false;
+      if (!isText && node.type === "monster" && node.target) {
+        const tgt = window.entities?.[node.target] || (window.character?.name === node.target ? window.character : null);
+        const tp = tgt && !tgt._destroyed ? entityPos(tgt) : null;
+        if (tp) {
+          let dx = wx - tp.x, dz = wz - tp.y;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 14) {
+            if (dist > 0.5) { dx /= dist; dz /= dist; }
+            else {
+              let h = 0;
+              const s = String(node.id || "");
+              for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+              const ang = (Math.abs(h) % 360) * Math.PI / 180;
+              dx = Math.cos(ang);
+              dz = Math.sin(ang);
+            }
+            wx = tp.x + dx * 14;
+            wz = tp.y + dz * 14;
+          }
+          const toTargetScreen = (tp.x - wx) * camRightX + (tp.y - wz) * camRightZ;
+          if (node.direction === 1 && toTargetScreen > 1) flipX = true;
+          else if (node.direction === 2 && toTargetScreen < -1) flipX = true;
+        }
+      }
+      placeSprites(node, wx, wz, liftY, yawRad, pitchTilt, 0, 0, 1, 1, 1, 0, isText, { layer: 0, flipX, inPlate: false });
     };
 
     if (window.character) addNode(window.character, 0, false);

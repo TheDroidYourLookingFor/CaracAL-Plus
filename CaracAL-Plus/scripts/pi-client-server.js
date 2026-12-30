@@ -337,6 +337,7 @@ function installHubNameplates() {
         graphic.lineStyle(1, 0x0b0d10).beginFill(parseInt(color.slice(1), 16));
         graphic.drawPolygon([-w + 1, -5, w + 1, -5, w - 1, 5, -w - 1, 5, -w + 1, -5]);
         graphic.endFill();
+        graphic.__piPlate = { w, color };
       }
       graphic.addChild(label);
       const native = tag.children[0];
