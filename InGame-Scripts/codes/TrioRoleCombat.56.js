@@ -1710,14 +1710,31 @@ function travelBroomFindCombatWeapon() {
 
 var TRAVEL_BROOM_MIN_WALK = 500;
 
-/** True while the Priest is actively traveling outside a cave and nobody nearby needs a heal. For a short way she does not take the broom out; one she holds stays until she is there. */
+/** True while the Priest is actively traveling (including safe cave navigation) and nobody nearby needs a heal. For a short way she does not take the broom out; one she holds stays until she arrives or combat starts. */
 function travelBroomWantsBroom() {
-    if (!travelBroomSupported() || character.cave) return false;
+    if (!travelBroomSupported()) return false;
+    if (ratio(character.hp, character.max_hp) < 0.85) return false;
+    if (visibleTeammates().some(function (mate) { return !mate.rip && ratio(mate.hp, mate.max_hp) < 0.85; })) return false;
+    if (character.cave) {
+        var entities = typeof trioVisibleEntities === "function" ? trioVisibleEntities() : [];
+        var reach = Math.max(220, (Number(character.range) || 200) + 40);
+        for (var i = 0; i < entities.length; i++) {
+            var m = entities[i];
+            if (!m || m.type !== "monster" || m.dead || m.visible === false) continue;
+            if ((typeof isCurrentPartyMember === "function" && isCurrentPartyMember(m.target)) ||
+                (typeof distance === "function" && distance(character, m) <= reach)) return false;
+        }
+        var caveMoving = Boolean(character.moving || (typeof smart !== "undefined" && smart.moving) || travelPromise);
+        if (!caveMoving) return false;
+        if (travelBroomHeld()) return true;
+        var leg = character.moving && Number.isFinite(character.going_x) && Number.isFinite(character.going_y)
+            ? Math.hypot(character.going_x - character.x, character.going_y - character.y) : 0;
+        var hasPath = typeof cavePath !== "undefined" && cavePath && Array.isArray(cavePath.points) && cavePath.points.length > 0;
+        return leg >= 80 || hasPath || Boolean((typeof smart !== "undefined" && smart.moving) || travelPromise);
+    }
     var traveling = Boolean((typeof smart !== "undefined" && smart.moving) || travelPromise);
     if (!traveling) return false;
     if (!travelBroomHeld() && trioWalkLeft(true) < TRAVEL_BROOM_MIN_WALK) return false;
-    if (ratio(character.hp, character.max_hp) < 0.85) return false;
-    if (visibleTeammates().some(function (mate) { return !mate.rip && ratio(mate.hp, mate.max_hp) < 0.85; })) return false;
     return true;
 }
 
