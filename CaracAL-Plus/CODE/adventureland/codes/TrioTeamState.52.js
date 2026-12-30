@@ -362,6 +362,8 @@ function ownState() {
         y: character.y,
         speed: character.speed,
         targets: character.targets || 0,
+        dampenedUntil: character.s?.dampened ? (Number(character.s.dampened.ms) > 0 ?
+            stateTime + Number(character.s.dampened.ms) : true) : undefined,
         setupComplete: setupComplete,
         readyForParty: readyForParty(),
         resting: typeof trioResting !== "undefined" && trioResting,

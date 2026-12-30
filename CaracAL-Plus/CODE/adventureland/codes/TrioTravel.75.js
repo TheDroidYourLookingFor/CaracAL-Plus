@@ -1305,7 +1305,9 @@ function trioRouteMembers() {
             name: name, map: character.map, in: character.in, x: player.x, y: player.y, speed: player.speed,
             useTown: !player.targets && !player.town && !(player.c && player.c.town),
             targets: Number(player.targets) || 0,
-            dampened: player.s && player.s.dampened ? (Number(player.s.dampened.ms) > 0 ? Number(player.s.dampened.ms) / 1000 : true) : 0
+            dampened: player.s && player.s.dampened ? (Number(player.s.dampened.ms) > 0 ? Number(player.s.dampened.ms) / 1000 : true) :
+                player !== state || !state.dampenedUntil ? 0 : state.dampenedUntil === true ? true :
+                    Math.max(0, state.dampenedUntil - now()) / 1000
         });
     }
     return peers;

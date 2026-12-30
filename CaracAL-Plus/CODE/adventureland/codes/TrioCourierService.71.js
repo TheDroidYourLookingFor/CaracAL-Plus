@@ -105,11 +105,15 @@ function courierUpgradeSlot(item) {
     if (typeof travelBroomSupported === "function" && travelBroomSupported() && travelBroomHeld()) {
         slots = slots.filter(function (slot) { return slot !== "mainhand"; });
     }
+    var preferredGear = gearGuidePreferences();
+    if (slots[0] === "mainhand" || slots[0] === "offhand") {
+        var hand = preferredGear[slots[0]];
+        if (hand && !hand.tiers.length) return null;
+    }
     var best = courierSameItemSlot(item, equipment, slots);
     var bestCurrentScore = Infinity;
     var candidateScore = courierEquipmentScore(item);
     if (best) return best;
-    var preferredGear = gearGuidePreferences();
     for (var i = 0; i < slots.length; i++) {
         var slot = slots[i];
         var guide = preferredGear[slot];
@@ -117,7 +121,8 @@ function courierUpgradeSlot(item) {
         if (!courierItemFitsSlot(item, equipment, slot)) continue;
         var current = character.slots[slot];
         if (!current) return slot;
-        if (current.l || current.b) continue;
+        if (current.l || current.b || (current.p && current.p !== item.p) ||
+            (current.stat_type && current.stat_type !== item.stat_type)) continue;
         var sameItemUpgrade = current.name === item.name && current.stat_type === item.stat_type &&
             current.p === item.p && itemLevel(item) > itemLevel(current);
         var currentScore = courierEquipmentScore(current);
@@ -180,6 +185,7 @@ function trioMerchantInventorySnapshot() {
                 level: item.level || 0,
                 q: item.q || 1,
                 p: item.p,
+                stat_type: item.stat_type,
                 l: item.l,
                 b: item.b,
                 s: item.s,

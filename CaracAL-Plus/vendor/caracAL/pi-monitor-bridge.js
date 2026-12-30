@@ -14074,7 +14074,17 @@
     let known = liveFrameSettings.get(frame);
     if (!known) {
       liveFrameSettings.set(frame, known = new Map());
-      frame.addEventListener("load", () => known.clear());
+      frame.addEventListener("load", () => {
+        const latest = Array.from(known.values());
+        known.clear();
+        if (!frame.isConnected || !frame.classList.contains("is-active") ||
+            document.hidden || spectatorSuspended) return;
+        for (const { text } of latest) {
+          const setting = JSON.parse(text);
+          if (setting.samples) setting.samples = false;
+          liveFrameTell(frame, setting);
+        }
+      });
     }
     const text = JSON.stringify(message), last = known.get(message.type);
     if (!always && last && last.text === text && Date.now() - last.at < 30000) return;

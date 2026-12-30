@@ -19,7 +19,7 @@ function slotsForItem(itemName) {
     if (def.type === "shoes") return ["shoes"];
     if (def.type === "gloves") return ["gloves"];
     if (def.type === "weapon") return ["mainhand"];
-    if (def.type === "shield" || def.type === "source" || def.type === "quiver") return ["offhand"];
+    if (def.type === "shield" || def.type === "source" || def.type === "quiver" || def.type === "misc_offhand" || def.type === "tome") return ["offhand"];
     if (def.type === "amulet") return ["amulet"];
     if (def.type === "ring") return ["ring1", "ring2"];
     if (def.type === "belt") return ["belt"];
@@ -88,6 +88,10 @@ function courierEmptyItemAllowed(memberState, item, slot) {
 function smartUpgradeSlot(state, item) {
     var best = null, bestLevel = Infinity;
     slotsForItem(item.name).forEach(function (slot) {
+        if (slot === "mainhand" || slot === "offhand") {
+            var guide = courierPreferredGearForSlot(state, slot);
+            if (guide && !guide.tiers.length) return;
+        }
         var worn = state.equipment && state.equipment[slot];
         if (!worn || worn.name !== item.name || itemLevel(worn) >= itemLevel(item) || itemLevel(worn) >= bestLevel ||
             (worn.stat_type && worn.stat_type !== item.stat_type) || (worn.p && worn.p !== item.p) ||
@@ -239,7 +243,8 @@ function isUpgradeForMember(memberState, itemOrName, itemLvl) {
             if (courierEmptyItemAllowed(memberState, item, slot)) return slot;
             continue;
         }
-        if (equipped.l || equipped.b) continue;
+        if (equipped.l || equipped.b || (equipped.p && equipped.p !== item.p) ||
+            (equipped.stat_type && equipped.stat_type !== item.stat_type)) continue;
         var candidateScore = merchantCourierItemScore(item);
         var equippedScore = merchantCourierItemScore(equipped);
         var sameItemUpgrade = equipped.name === item.name && equipped.stat_type === item.stat_type &&
