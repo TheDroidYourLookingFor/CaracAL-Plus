@@ -267,7 +267,10 @@ function rogueAttack(target) {
 
 /** potions, loot, death */
 function rogueUsePotions() {
-    if (character.rip || rogueRecoveryInFlight.use_hp || rogueRecoveryInFlight.use_mp) return;
+    var t = now();
+    if (character.rip ||
+        (rogueRecoveryInFlight.use_hp && t - rogueRecoveryInFlight.use_hp < 2500) ||
+        (rogueRecoveryInFlight.use_mp && t - rogueRecoveryInFlight.use_mp < 2500)) return;
     var c = ROGUE_CONFIG.combat;
     var hp = ratio(character.hp, character.max_hp);
     var cost = rogueAttackMpCost();
@@ -278,11 +281,19 @@ function rogueUsePotions() {
     else if (mpEmergency) skill = "use_mp";
     else if (hp < c.hpPotionBelow) skill = "use_hp";
     else if (mpLow) skill = "use_mp";
+    else if (hp < 1) skill = "use_hp";
+    else if (character.mp < character.max_mp) skill = "use_mp";
     if (!skill || is_on_cooldown(skill)) return;
-    if (skill === "use_hp" && quantity("hpot0") + quantity("hpot1") <= 0) return;
-    if (skill === "use_mp" && quantity("mpot0") + quantity("mpot1") <= 0) return;
-    rogueRecoveryInFlight[skill] = true;
-    Promise.resolve(use_skill(skill)).catch(rogueNoop).then(function () { rogueRecoveryInFlight[skill] = false; });
+    if (skill === "use_hp" && quantity("hpot0") + quantity("hpot1") <= 0) {
+        if (character.mp < character.max_mp && !is_on_cooldown("use_mp") && quantity("mpot0") + quantity("mpot1") > 0) skill = "use_mp";
+        else return;
+    }
+    if (skill === "use_mp" && quantity("mpot0") + quantity("mpot1") <= 0) {
+        if (hp < 1 && !is_on_cooldown("use_hp") && quantity("hpot0") + quantity("hpot1") > 0) skill = "use_hp";
+        else return;
+    }
+    rogueRecoveryInFlight[skill] = now();
+    Promise.resolve(use_skill(skill)).catch(rogueNoop).then(function () { rogueRecoveryInFlight[skill] = 0; });
 }
 
 /** Number of chests lying on the ground of this server (they disappear when the Rogue changes server). */

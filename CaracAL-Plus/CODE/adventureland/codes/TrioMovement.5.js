@@ -277,13 +277,13 @@ function countTrioRecoveryFailure(name) {
 }
 
 function useTrioRecoverySkill(name, potion) {
-    if (trioRecoveryActionInFlight[name]) return false;
-    trioRecoveryActionInFlight[name] = true;
+    if (trioRecoveryActionInFlight[name] && now() - trioRecoveryActionInFlight[name] < 2500) return false;
+    trioRecoveryActionInFlight[name] = now();
     var request;
     try {
         request = use_skill(name);
     } catch (error) {
-        trioRecoveryActionInFlight[name] = false;
+        trioRecoveryActionInFlight[name] = 0;
         countTrioRecoveryFailure(name);
         return false;
     }
@@ -293,7 +293,7 @@ function useTrioRecoverySkill(name, potion) {
     }).catch(function () {
         countTrioRecoveryFailure(name);
     }).then(function () {
-        trioRecoveryActionInFlight[name] = false;
+        trioRecoveryActionInFlight[name] = 0;
     });
     return true;
 }
@@ -312,12 +312,23 @@ function trioPotionChoice(hpRatio, mpRatio) {
     if (hpRatio < 0.85) return "use_hp";
     if (mpRatio < CONFIG.potionMpBelow) return "use_mp";
     if (hpRatio < CONFIG.potionHpBelow) return "use_hp";
-    return mpRatio < 1 ? "use_mp" : null;
+    if (mpRatio < 1) return "use_mp";
+    return hpRatio < 1 ? "use_hp" : null;
+}
+
+/** Milliseconds until the shared HP/MP potion cooldown expires. */
+function msToNextPotion() {
+    var next = parent && parent.next_skill && (parent.next_skill.use_hp || parent.next_skill.use_mp);
+    var ms = next ? new Date(next).getTime() - Date.now() : 0;
+    return Math.max(0, ms || 0);
 }
 
 /** Called from the fast fight loops too, so the next potion follows as soon as the last one allows it. */
 function drinkPotion() {
-    if (character.rip || trioRecoveryActionInFlight.use_hp || trioRecoveryActionInFlight.use_mp) return false;
+    var t = now();
+    if (character.rip ||
+        (trioRecoveryActionInFlight.use_hp && t - trioRecoveryActionInFlight.use_hp < 2500) ||
+        (trioRecoveryActionInFlight.use_mp && t - trioRecoveryActionInFlight.use_mp < 2500)) return false;
     if (typeof trioEmergencyTownActive === "function" && trioEmergencyTownActive()) return false;
     var hpRatio = ratio(character.hp, character.max_hp), mpRatio = ratio(character.mp, character.max_mp);
     if (hpRatio >= CONFIG.retreatBelow && typeof trioTownCasting === "function" && trioTownCasting()) return false;
@@ -338,7 +349,9 @@ function usePotions() {
     if (typeof useTrioBoosters === "function") useTrioBoosters();
     if (character.rip) return false;
 
-    if (trioRecoveryActionInFlight.use_hp || trioRecoveryActionInFlight.use_mp) return true;
+    var t = now();
+    if ((trioRecoveryActionInFlight.use_hp && t - trioRecoveryActionInFlight.use_hp < 2500) ||
+        (trioRecoveryActionInFlight.use_mp && t - trioRecoveryActionInFlight.use_mp < 2500)) return true;
     return drinkPotion();
 }
 
@@ -711,9 +724,9 @@ function trioEmergencyTownEscape() {
 function trioCombatLoop() {
     trioCombatWakeTimer = null;
     try {
-        var escaping = setupComplete && !scriptPaused && !courierTransferActive && trioEmergencyTownEscape();
+        var escaping = !scriptPaused && !courierTransferActive && trioEmergencyTownEscape();
         if (!escaping) {
-            if (setupComplete && !scriptPaused && !courierTransferActive) drinkPotion();
+            if (!scriptPaused && !courierTransferActive) drinkPotion();
             trioCombatTick();
         }
     }
@@ -728,6 +741,8 @@ function trioCombatLoop() {
         var restLeft = trioCombatRestUntil > timestamp ? Math.min(trioCombatRestUntil - timestamp, 30) : 0;
         var waitUntil = Math.max(msToNextAttack(), restLeft);
         delay = Math.max(15, Math.min(waitUntil, 60));
+    } else if (!character.rip && (character.hp < character.max_hp || character.mp < character.max_mp)) {
+        delay = Math.max(15, Math.min(msToNextPotion(), 100));
     }
     scheduleTrioCombat(delay);
 }
