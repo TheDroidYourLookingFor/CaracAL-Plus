@@ -132,7 +132,7 @@
   const LIVE_UI_DEFAULTS = {
     bar: 16, party: 1, logs: 10, buffSize: 16, sharedBuffs: false, bossBars: true, lowPower: false, oneView: false,
     rotate: true, rotateSeconds: 30, bars: "blade",
-    view3d: { enabled: false, tilt: 40, yaw: 0, zoom: 1.0, lighting: "day", shadows: true, fog: true },
+    view3d: { enabled: false, tilt: 40, yaw: 0, zoom: 1.0, lighting: "day", shadows: true, fog: true, weather: "auto", marker: true },
     text: {
       size: 1, time: 1, icons: true, iconSize: 1, debuffs: true,
       damage: { show: true, size: 1, color: "" }, crit: { show: true, size: 1, color: "" }, hurt: { show: true, size: 1, color: "" }, heal: { show: true, size: 1, color: "" },
@@ -16236,10 +16236,24 @@
         });
         v3Light.append(btn);
       });
+      const weather = operationsMake("div", "clive-lg-seg");
+      for (const id of ["auto", "off", "rain", "snow"]) {
+        const button = operationsMake("button", "clive-range-btn", id[0].toUpperCase() + id.slice(1));
+        button.type = "button";
+        button.classList.toggle("is-active", v3.weather === id);
+        button.addEventListener("click", () => {
+          v3.weather = id;
+          for (const other of weather.children) other.classList.toggle("is-active", other === button);
+          liveUiChanged();
+        });
+        weather.append(button);
+      }
       body.append(
         title("3D View (HD-2D)"),
-        row("Enable 3D world (Three.js)", toggle(v3.enabled, (on) => { v3.enabled = on; }, "Stepped terrain, recessed water, upright 3D props and live sprites from Adventure Land's own assets. Right-drag to orbit, scroll to zoom.")),
+        row("Enable 3D world (Three.js)", toggle(v3.enabled, (on) => { v3.enabled = on; }, "Right-drag or use two fingers to orbit. Scroll or pinch to zoom. Double-click to reset the camera.")),
         row("Lighting", v3Light),
+        row("Weather", weather),
+        row("Focus ring", toggle(v3.marker, (on) => { v3.marker = on; }, "Mark the character followed by the camera.")),
         row("Camera tilt", slider(v3, "tilt", 18, 68, 1, "°")),
         row("Camera angle", slider(v3, "yaw", -180, 180, 5, "°")),
         row("3D zoom", slider(v3, "zoom", 0.4, 2.5, 0.05, "×")),

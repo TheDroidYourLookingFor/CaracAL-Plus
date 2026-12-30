@@ -352,7 +352,7 @@
     }
     applyRemoteEntries(entries);
     initialized = true;
-    for (const [key, value] of Object.entries(missing)) queueSet(key, value);
+    if (!saved) for (const [key, value] of Object.entries(missing)) queueSet(key, value);
     return missing;
   }
 
@@ -366,6 +366,10 @@
         if (!response.ok) throw new Error("HTTP " + response.status);
         const payload = await response.json();
         if (started !== epoch) return;
+        const recovering = Boolean(saved);
+        if (recovering && payload.writer && payload.writer !== saved.write.id && payload.entries) {
+          for (const key of localKeys()) if (PROTECTED_SYNC_KEY.test(key)) knownPiKeys.add(key);
+        }
         restoreWriter(payload);
         if (initialized) {
           adoptPayload(payload, true);
@@ -380,7 +384,7 @@
         }
         adoptPayload(payload, true);
         initialized = true;
-        for (const [key, value] of Object.entries(missing)) queueSet(key, value);
+        if (!recovering) for (const [key, value] of Object.entries(missing)) queueSet(key, value);
       } catch (error) {
         console.debug("Server storage bridge unavailable", error);
       }

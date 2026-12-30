@@ -1,6 +1,4 @@
 const { fork, spawn } = require("node:child_process");
-const { pipeline } = require("node:stream");
-const cloneable = require("cloneable-readable");
 
 function spawn_sink(command, ...args) {
   if (command === "node") {
@@ -14,16 +12,24 @@ function spawn_sink(command, ...args) {
   }
 }
 
+/** A sink shares one stdin between both output streams. Only the last EOF may close it. */
 function redirect_into_process(stdout, stderr, target_proc) {
-  function err_handler(err) {
-    if (err) throw err;
+  if (!target_proc) {
+    stdout.pipe(process.stdout, { end: false });
+    stderr.pipe(process.stderr, { end: false });
+    return;
   }
-  if (target_proc) {
-    pipeline(stdout, target_proc.stdin, err_handler);
-    pipeline(stderr, target_proc.stdin, err_handler);
-  } else {
-    pipeline(stdout, process.stdout, err_handler);
-    pipeline(stderr, process.stderr, err_handler);
+  const input = target_proc.stdin;
+  let open = 2;
+  const finish = () => { if (--open === 0 && !input.destroyed) input.end(); };
+  input.on("error", error => {
+    stdout.unpipe(input);
+    stderr.unpipe(input);
+    if (error.code !== "EPIPE") console.error("Log sink failed", error.message);
+  });
+  for (const stream of [stdout, stderr]) {
+    stream.once("end", finish);
+    stream.pipe(input, { end: false });
   }
 }
 
@@ -39,17 +45,7 @@ function setup_log_pipes(log_sinks, module_path, ...args) {
     log_sink_processes.forEach((sink) => sink?.kill());
     throw error;
   }
-  const stdout_clone = cloneable(runner.stdout);
-  const stderr_clone = cloneable(runner.stderr);
-
-  for (let i = 1; i < log_sink_processes.length; i++) {
-    redirect_into_process(
-      stdout_clone.clone(),
-      stderr_clone.clone(),
-      log_sink_processes[i],
-    );
-  }
-  redirect_into_process(stdout_clone, stderr_clone, log_sink_processes[0]);
+  for (const sink of log_sink_processes) redirect_into_process(runner.stdout, runner.stderr, sink);
   return runner;
 }
 

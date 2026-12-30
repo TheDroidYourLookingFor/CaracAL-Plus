@@ -14,7 +14,7 @@ module.exports = function createSpectatorFeed() {
   let lastFullAt = 0;
   function publish(character, frame) {
     const live = { ...frame, character, sequence: ++sequence };
-    if (!live.stopped && Array.isArray(frame?.entities)) lastFullAt = Number(frame.at) || Date.now();
+    if (!live.stopped && Array.isArray(frame?.entities)) lastFullAt = Math.max(lastFullAt, Number(frame.at) || Date.now());
     if (!live.stopped && !live.entities) live.entities = frames.get(character)?.entities || [];
     if (live.stopped) gears.delete(character);
     if (live.stopped) frames.delete(character);

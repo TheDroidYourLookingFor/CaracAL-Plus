@@ -16,6 +16,8 @@ Merchant Hub and Combat Hub each remember one window size and position per brows
 
 **Live view.** Your characters on the real game map, with health, gear, bags, bank, combat text, and charts for gold, XP, damage and kills.
 
+In Live settings, enable **3D View** to follow the selected character in perspective. Right-drag or drag with two fingers to orbit, use the wheel or pinch to zoom, and double-click to reset. Adjust lighting, shadows and the focus ring there. Auto weather adds snow in winter areas. These effects run in your browser. The standard view remains available if WebGL is unavailable.
+
 ![Combat text over a fight](docs/combat.gif)
 
 **Any team.** Take a Warrior, a Priest and a Ranger, three Mages, or a single character. They hunt together, pick targets by XP and gold, take Daisy's monster hunts, fight world bosses and run the Cave of Many Dreams.

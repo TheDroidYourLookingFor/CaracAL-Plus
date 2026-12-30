@@ -556,7 +556,15 @@ function selectSmartPlot(from, to, options, G, report) {
   if (Array.isArray(maps) && validCorridor(maps, from, to, G)) {
     const restricted = corridorSettings(opts, maps, G);
     let aligned = plotWithWaypoint(from, to, restricted, G, speed);
-    if (opts.routeDoor) aligned = matchExit(aligned, opts.routeDoor, from, to, restricted, G) || aligned;
+    if (opts.routeDoor && aligned) {
+      const shared = matchExit(aligned, opts.routeDoor, from, to, restricted, G);
+      if (shared) aligned = shared;
+      else if (report) {
+        report.group = false;
+        report.regroup = true;
+        report.reason = "no common exit";
+      }
+    }
     if (aligned && !maps.some((m, i) => i >= 2 && maps[i - 2] === m)) {
       applyMeta(aligned, to, opts, report, meta);
       return aligned;
@@ -876,8 +884,18 @@ function teamPlot(from, to, options, G, speed, direct, report) {
 /** Reach the shared exit through a collision-checked approach without inventing transport actions. */
 function matchExit(plot, door, from, to, settings, G, force = false) {
   const exit = plot?.find(step => step.transport);
-  if (!exit || (!force && (exit.s || 0) === door[0])) return plot;
+  if (!exit) return plot;
   let [, x, y] = door;
+  const places = G.maps?.[from.map]?.doors?.length && Number.isFinite(x) && Number.isFinite(y)
+    ? exitPlaces(G, from.map, exit.map, door[0]) : [];
+  const requested = places.length > 1 && places.find(place => gapTo(place, x, y) <= 0);
+  const matches = (steps, transport, start) => {
+    if (!transport || (transport.s || 0) !== door[0]) return false;
+    if (!requested) return true;
+    const approach = steps[steps.indexOf(transport) - 1] || start;
+    return !transport.npc && gapTo(requested, approach.x, approach.y) <= 0;
+  };
+  if (!force && matches(plot, exit, from)) return plot;
   if (!Number.isFinite(x) || !Number.isFinite(y)) {
     const map = G.maps[from.map];
     const gate = map?.doors?.find(d => d[4] === exit.map && (d[5] || 0) === door[0] && !d[7]);
@@ -890,7 +908,7 @@ function matchExit(plot, door, from, to, settings, G, force = false) {
   if (!walk || (walk.length && Math.hypot(walk.at(-1).x - x, walk.at(-1).y - y) > 1)) return null;
   const rest = computeRoute(approach, to, { ...settings, canStep: undefined, useTown: false }, G);
   const shared = rest?.find(step => step.transport);
-  return shared && (shared.s || 0) === door[0] ? walk.concat(rest) : null;
+  return matches(rest, shared, approach) ? walk.concat(rest) : null;
 }
 
 function plotWithWaypoint(from, to, options, G, speed) {

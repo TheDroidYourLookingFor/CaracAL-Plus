@@ -935,11 +935,23 @@ function warriorScareUnwanted(target) {
     var threat = trioVisibleEntities().some(function (entity) {
         if (!entity || entity.type !== "monster" || entity.dead || entity.target !== character.name) return false;
         if (target && entity.id === target.id) return false;
-        if (currentCombatType(entity.mtype)) return false;
+        if (currentCombatType(entity.mtype) || monsterIsImmune(entity)) return false;
         var attack = Number(entity.attack || (G.monsters[entity.mtype] || {}).attack || 0);
         return hurt || !trioMayFight(entity) || attack >= 400;
     });
     return threat && castCombatSkill("scare");
+}
+
+/** Hard Shell grants armor but cuts movement speed for eight seconds. Unknown attack types keep the defensive fallback. */
+function warriorNeedsArmor(target) {
+    function physicalThreat(entity) {
+        if (!entity || entity.dead || entity.target !== character.name) return false;
+        var damage = monsterStat(entity, "damage_type");
+        return !damage || damage === "physical";
+    }
+    return physicalThreat(target) || trioVisibleEntities().some(function (entity) {
+        return entity && entity.type === "monster" && physicalThreat(entity);
+    });
 }
 
 function warriorCombat(target) {
@@ -982,11 +994,8 @@ function warriorCombat(target) {
         if (castRoleCombatSkill("taunt", target)) return;
     }
 
-    var underAttack = target.target === character.name || trioVisibleEntities().some(function (entity) {
-        return entity && entity.type === "monster" && !entity.dead && entity.target === character.name;
-    });
-    if (ratio(character.hp, character.max_hp) < 0.55 && underAttack &&
-        skillReady("hardshell") && character.level >= 60) {
+    if (ratio(character.hp, character.max_hp) < 0.55 && character.level >= 60 &&
+        skillReady("hardshell") && warriorNeedsArmor(target)) {
         if (castRoleCombatSkill("hardshell")) return;
     }
 

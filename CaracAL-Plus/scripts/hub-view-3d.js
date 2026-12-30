@@ -9,7 +9,7 @@
 function installHubView3D() {
   const DEFAULTS = { tilt: 40, yaw: 0, zoom: 1.0, lighting: "day", shadows: true, fog: true };
   const CHUNK = 1024;
-  const CELL = 16;
+  const CELL = 8;
   const WATER_Y = -8;
   const RANGE = 900;
 
@@ -39,6 +39,16 @@ function installHubView3D() {
   let orbitYaw = 0;
   let orbitTilt = 0;
   let wheelZoom = 1;
+  let distanceZoom = 1;
+  let lastFrame = 0;
+  let originalVisibility = "";
+  let retry = 0;
+  let failed = false;
+  let frameNumber = 0;
+  let groundRing = null;
+  let weather = null;
+  let weatherKind = "";
+  const props = [];
   let sourceTex = new WeakMap();
   const ownedTextures = new Set();
   const spritePool = [];
@@ -59,6 +69,8 @@ function installHubView3D() {
       lighting,
       shadows: o.shadows !== false,
       fog: o.fog !== false,
+      weather: ["auto", "snow", "rain", "off"].includes(o.weather) ? o.weather : "auto",
+      marker: o.marker !== false,
     };
   }
 
@@ -79,7 +91,7 @@ function installHubView3D() {
     if (!scene || !THREE) return;
     const p = LIGHT_PRESETS[options.lighting] || LIGHT_PRESETS.day;
     scene.background = new THREE.Color(p.sky);
-    scene.fog = options.fog ? new THREE.FogExp2(p.fog, 0.00055) : null;
+    scene.fog = options.fog ? new THREE.FogExp2(p.fog, 0.00078) : null;
     if (renderer) renderer.toneMappingExposure = p.exposure;
     if (sun) {
       sun.color.setHex(p.sun);
@@ -95,7 +107,7 @@ function installHubView3D() {
       waterUniforms.uShallow.value.set(...p.waterShallow);
       waterUniforms.uDeep.value.set(...p.waterDeep);
       waterUniforms.uFogColor.value.setHex(p.fog);
-      waterUniforms.uFogDensity.value = options.fog ? 0.00055 : 0;
+      waterUniforms.uFogDensity.value = options.fog ? 0.00078 : 0;
     }
   }
 
@@ -103,6 +115,7 @@ function installHubView3D() {
     if (renderer && scene) return true;
     const view = window.renderer?.view;
     if (!view || !view.parentNode || !THREE) return false;
+    originalVisibility = view.style.visibility;
     renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.shadowMap.enabled = true;
@@ -110,7 +123,9 @@ function installHubView3D() {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.domElement.id = "pi-hub-view-3d";
+    renderer.domElement.addEventListener("webglcontextlost", fallback, { once: true });
     renderer.domElement.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;image-rendering:pixelated;";
+    renderer.domElement.style.visibility = "hidden";
     view.parentNode.insertBefore(renderer.domElement, view.nextSibling);
 
     scene = new THREE.Scene();
@@ -134,12 +149,18 @@ function installHubView3D() {
     entityGroup = new THREE.Group();
     scene.add(mapGroup);
     scene.add(entityGroup);
+    groundRing = new THREE.Mesh(new THREE.RingGeometry(12, 13.4, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffde70, transparent: true, opacity: 0.86, depthWrite: false, toneMapped: false }));
+    groundRing.rotation.x = -Math.PI / 2;
+    scene.add(groundRing);
     applyLighting();
     return true;
   }
 
   function clearGroup(group) {
     if (!group) return;
+    props.length = 0;
+    waterUniforms?.uTex.value?.dispose();
     while (group.children.length) {
       const child = group.children.pop();
       if (child.geometry) child.geometry.dispose();
@@ -151,8 +172,18 @@ function installHubView3D() {
   }
 
   function teardown() {
+    if (retry) clearTimeout(retry);
+    retry = 0;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
-    if (window.renderer?.view) window.renderer.view.style.visibility = "";
+    if (renderer && window.renderer?.view) window.renderer.view.style.visibility = originalVisibility;
+    sun?.shadow.dispose();
+    groundRing?.geometry.dispose();
+    groundRing?.material.dispose();
+    groundRing = null;
+    weather?.geometry.dispose();
+    weather?.material.dispose();
+    weather = null;
+    weatherKind = "";
     clearGroup(mapGroup);
     for (const item of spritePool) {
       item.mesh.geometry?.dispose?.();
@@ -160,24 +191,34 @@ function installHubView3D() {
     }
     spritePool.length = 0;
     spriteUsed = 0;
-    for (const tex of ownedTextures) {
-      try { tex.dispose(); } catch (_) {}
+    for (const entry of ownedTextures) {
+      entry.tex.dispose();
     }
     ownedTextures.clear();
     sourceTex = new WeakMap();
     if (renderer) {
       renderer.domElement.remove();
+      renderer.domElement.removeEventListener("webglcontextlost", fallback);
       renderer.dispose();
+      renderer.forceContextLoss();
     }
     renderer = scene = camera = sun = hemi = mapGroup = entityGroup = waterMesh = waterUniforms = null;
     builtMap = "";
     drag = null;
+    lastFrame = 0;
+  }
+
+  function fallback(error) {
+    failed = true;
+    teardown();
+    console.warn("3D unavailable, restored game view", error?.message || error?.type);
   }
 
   function watchedEntity() {
+    const selected = focus && window.entities?.[focus];
+    if (selected && !selected._destroyed && !selected.dead) return selected;
     if (window.character && !window.character._destroyed) return window.character;
     if (window.observing && !window.observing._destroyed) return window.observing;
-    if (focus && window.entities?.[focus]) return window.entities[focus];
     return null;
   }
 
@@ -219,7 +260,7 @@ function installHubView3D() {
       uShallow: { value: new THREE.Vector3(...p.waterShallow) },
       uDeep: { value: new THREE.Vector3(...p.waterDeep) },
       uFogColor: { value: new THREE.Color(p.fog) },
-      uFogDensity: { value: options.fog ? 0.00055 : 0 },
+      uFogDensity: { value: options.fog ? 0.00078 : 0 },
     };
     return new THREE.ShaderMaterial({
       uniforms: waterUniforms,
@@ -258,6 +299,7 @@ function installHubView3D() {
           float fogFactor = 1.0 - exp(-pow(vDist * uFogDensity, 2.0));
           col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
           gl_FragColor = vec4(col, 1.0);
+          #include <colorspace_fragment>
         }
       `,
     });
@@ -397,8 +439,8 @@ function installHubView3D() {
       const normals = [];
       const pushFace = (x1, z1, x2, z2, nx, nz) => {
         positions.push(
-          x1, 0, z1, x2, 0, z2, x2, WATER_Y, z2,
-          x1, 0, z1, x2, WATER_Y, z2, x1, WATER_Y, z1,
+          x1, 0, z1, x2, WATER_Y, z2, x2, 0, z2,
+          x1, 0, z1, x1, WATER_Y, z1, x2, WATER_Y, z2,
         );
         for (let i = 0; i < 6; i++) normals.push(nx, 0, nz);
       };
@@ -464,14 +506,7 @@ function installHubView3D() {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mapGroup.add(mesh);
-      if (ph >= 40 && pw >= 32) {
-        const cross = new THREE.Mesh(plane, mat);
-        cross.position.copy(mesh.position);
-        cross.rotation.y = Math.PI / 2;
-        cross.castShadow = true;
-        cross.receiveShadow = true;
-        mapGroup.add(cross);
-      }
+      props.push(mesh);
     }
   }
 
@@ -493,15 +528,16 @@ function installHubView3D() {
       tex.generateMipmaps = false;
       tex.flipY = true;
       tex.needsUpdate = true;
-      ownedTextures.add(tex);
-      entry = { tex, w, h, dirty };
+      entry = { tex, w, h, dirty, src, last: frameNumber };
+      ownedTextures.add(entry);
       sourceTex.set(src, entry);
-    } else if (entry.dirty !== dirty) {
+    } else if (entry.dirty !== dirty || entry.w !== w || entry.h !== h) {
       entry.tex.needsUpdate = true;
       entry.w = w;
       entry.h = h;
       entry.dirty = dirty;
     }
+    entry.last = frameNumber;
     return entry;
   }
 
@@ -545,12 +581,18 @@ function installHubView3D() {
           const slot = acquireBillboard();
           const m = slot.mesh;
           const mat = m.material;
-          if (mat.map !== info.tex) { mat.map = info.tex; mat.needsUpdate = true; }
+          if (!mat.map) mat.needsUpdate = true;
+          mat.map = info.tex;
           const tint = typeof node.tint === "number" ? node.tint : 0xffffff;
           mat.color.setHex(tint);
           mat.opacity = a;
-          mat.emissive.setHex(isText ? tint : 0x000000);
-          mat.emissiveIntensity = isText ? 0.65 : 0;
+          mat.emissive.setHex(0x000000);
+          if (mat.emissiveMap !== (isText ? info.tex : null)) {
+            if (Boolean(mat.emissiveMap) !== isText) mat.needsUpdate = true;
+            mat.emissiveMap = isText ? info.tex : null;
+          }
+          if (isText) mat.emissive.setHex(tint);
+          mat.emissiveIntensity = isText ? 0.8 : 0;
           m.castShadow = options.shadows && !isText && depth <= 1;
           m.renderOrder = isText ? 10 : 1;
 
@@ -567,7 +609,8 @@ function installHubView3D() {
 
           const rx = Math.cos(yawRad), rz = -Math.sin(yawRad);
           m.scale.set(w, h, 1);
-          m.position.set(wx + rx * cx, liftY - cy, wz + rz * cx + depth * 0.08);
+          const toward = -cy * Math.sin(pitchTilt) + depth * 0.08;
+          m.position.set(wx + rx * cx - rz * toward, liftY - cy * Math.cos(pitchTilt), wz + rz * cx + rx * toward);
           m.rotation.set(pitchTilt, yawRad, 0, "YXZ");
         }
       }
@@ -579,7 +622,58 @@ function installHubView3D() {
     }
   }
 
+  function updateWeather(mapName, time, x, z) {
+    const kind = options.weather === "auto" ? (/winter|snow|ice/.test(mapName) ? "snow" : "off") : options.weather;
+    if (kind !== weatherKind) {
+      if (weather) {
+        scene.remove(weather);
+        weather.geometry.dispose();
+        weather.material.dispose();
+        weather = null;
+      }
+      weatherKind = kind;
+      if (kind === "off") return;
+      const rain = kind === "rain";
+      const positions = new Float32Array(650 * (rain ? 6 : 3));
+      for (let i = 0; i < positions.length; i += rain ? 6 : 3) {
+        positions[i] = Math.random() * 1000;
+        positions[i + 1] = Math.random() * 380;
+        positions[i + 2] = Math.random() * 1000;
+        if (rain) {
+          positions[i + 3] = positions[i] - 2;
+          positions[i + 4] = positions[i + 1] + 12;
+          positions[i + 5] = positions[i + 2];
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const material = { transparent: true, depthWrite: false, opacity: rain ? 0.36 : 0.85, color: rain ? 0xc2e1ff : 0xf0faff };
+      weather = rain ? new THREE.LineSegments(geo, new THREE.LineBasicMaterial(material)) :
+        new THREE.Points(geo, new THREE.PointsMaterial({ ...material, size: 2.4 }));
+      weather.frustumCulled = false;
+      scene.add(weather);
+    }
+    if (!weather) return;
+    const attr = weather.geometry.attributes.position;
+    const dt = Math.min(60, time - (lastFrame || time)) / 1000;
+    const rain = kind === "rain";
+    for (let i = 0; i < attr.count; i += rain ? 2 : 1) {
+      const px = attr.getX(i) + dt * (rain ? 65 : 12 + Math.sin(i + time / 800) * 14);
+      const py = (attr.getY(i) + 380 - dt * (rain ? 390 : 42)) % 380;
+      const pz = attr.getZ(i);
+      const wx = px - 1000 * Math.floor((px - x + 500) / 1000);
+      const wz = pz - 1000 * Math.floor((pz - z + 500) / 1000);
+      attr.setXYZ(i, wx, py, wz);
+      if (rain) attr.setXYZ(i + 1, wx - 2, py + 12, wz);
+    }
+    attr.needsUpdate = true;
+  }
+
   function renderFrame(timeMs) {
+    try { drawFrame(timeMs); } catch (error) { fallback(error); }
+  }
+
+  function drawFrame(timeMs) {
     raf = 0;
     if (!enabled || window.__piViewPaused || document.hidden) return;
     raf = requestAnimationFrame(renderFrame);
@@ -588,16 +682,21 @@ function installHubView3D() {
     const view = window.renderer.view;
     const w = Math.max(1, Math.round(view.clientWidth || window.innerWidth || 800));
     const h = Math.max(1, Math.round(view.clientHeight || window.innerHeight || 600));
-    if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio()) ||
-        renderer.domElement.height !== Math.round(h * renderer.getPixelRatio())) {
+    if (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio()) ||
+        renderer.domElement.height !== Math.floor(h * renderer.getPixelRatio())) {
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     }
-    if (view.style.visibility !== "hidden") view.style.visibility = "hidden";
-
     const mapName = String(window.current_map || "");
-    if (mapName && mapName !== builtMap && window.G?.geometry?.[mapName] && window.tile_textures?.[mapName]) {
+    if (mapName !== builtMap || !builtMap) {
+      const geo = window.G?.geometry?.[mapName];
+      const tiles = window.tile_textures?.[mapName];
+      if (!mapName || !geo || !tiles || !tiles.some(t => t?.[0]?.baseTexture?.source)) {
+        view.style.visibility = originalVisibility;
+        renderer.domElement.style.visibility = "hidden";
+        return;
+      }
       buildMap3D(mapName);
     }
 
@@ -613,17 +712,34 @@ function installHubView3D() {
     const zoom = clamp(options.zoom * wheelZoom, 0.4, 2.5, DEFAULTS.zoom);
     const tiltRad = tiltDeg * Math.PI / 180;
     const yawRad = yawDeg * Math.PI / 180;
-    const dist = 290 / zoom;
+    distanceZoom += (zoom - distanceZoom) * (lastFrame ? 1 - Math.exp(-Math.max(0, timeMs - lastFrame) / 85) : 1);
+    const dist = 475 / distanceZoom;
     const horiz = Math.cos(tiltRad) * dist;
 
     camera.position.set(camX + Math.sin(yawRad) * horiz, Math.sin(tiltRad) * dist, camZ + Math.cos(yawRad) * horiz);
     camera.lookAt(camX, 16, camZ);
+    groundRing.visible = options.marker && !!pos;
+    groundRing.position.set(camX, 0.8, camZ);
+    updateWeather(mapName, timeMs, camX, camZ);
+    lastFrame = timeMs;
+    const forwardX = Math.sin(yawRad), forwardZ = Math.cos(yawRad);
+    for (const prop of props) {
+      const dx = prop.position.x - camX, dz = prop.position.z - camZ;
+      const along = dx * forwardX + dz * forwardZ;
+      const across = dx * forwardZ - dz * forwardX;
+      const { width, height } = prop.geometry.parameters;
+      const blocks = along > 0 && along < horiz && Math.abs(across) < width / 2 + 8 &&
+        height > along * (camera.position.y - 16) / horiz + 6;
+      prop.visible = !blocks;
+      if (!blocks) prop.rotation.y = yawRad;
+    }
 
     sun.position.set(camX + 260, 420, camZ + 220);
     sun.target.position.set(camX, 0, camZ);
     sun.target.updateMatrixWorld();
 
     spriteUsed = 0;
+    frameNumber++;
     const pitchTilt = -Math.max(0, (tiltRad - 0.52) * 0.35);
     const seen = new Set();
     const addNode = (node, liftY, isText) => {
@@ -635,6 +751,8 @@ function installHubView3D() {
     };
 
     if (window.character) addNode(window.character, 0, false);
+    for (const npc of window.map_npcs || []) addNode(npc, 0, false);
+    for (const obj of Object.values(window.animatables || {})) addNode(obj, 0, false);
     for (const ent of Object.values(window.entities || {})) addNode(ent, 0, false);
     for (const chest of Object.values(window.chests || {})) addNode(chest, 0, false);
     for (const anim of Object.values(window.map_animations || {})) addNode(anim, 0, false);
@@ -649,19 +767,43 @@ function installHubView3D() {
     }
 
     for (let i = spriteUsed; i < spritePool.length; i++) spritePool[i].mesh.visible = false;
+    if (frameNumber % 120 === 0) {
+      for (const entry of ownedTextures) {
+        if (entry.last > frameNumber - 120) continue;
+        entry.tex.dispose();
+        sourceTex.delete(entry.src);
+        ownedTextures.delete(entry);
+      }
+      while (spritePool.length > spriteUsed + 48) {
+        const { mesh } = spritePool.pop();
+        entityGroup.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+    }
     renderer.render(scene, camera);
+    if (view.style.visibility !== "hidden") {
+      view.style.visibility = "hidden";
+    }
+    renderer.domElement.style.visibility = "visible";
   }
 
   function syncLoop() {
-    if (!enabled || window.__piViewPaused || document.hidden) {
+    if (!enabled || failed || window.__piViewPaused || document.hidden) {
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      lastFrame = 0;
       return;
     }
     if (!THREE) {
-      void loadThree().then(() => { if (enabled) syncLoop(); }).catch(() => {});
+      void loadThree().then(() => { if (enabled) syncLoop(); }).catch(fallback);
       return;
     }
-    if (!renderer && !initScene()) return;
+    try {
+      if (!renderer && !initScene()) {
+        if (!retry) retry = setTimeout(() => { retry = 0; syncLoop(); }, 200);
+        return;
+      }
+    } catch (error) { fallback(error); return; }
     if (!raf) raf = requestAnimationFrame(renderFrame);
   }
 
@@ -675,11 +817,31 @@ function installHubView3D() {
     orbitTilt = clamp(drag.tilt + (e.clientY - drag.y) * 0.25, -25, 30, 0);
   });
   window.addEventListener("mouseup", () => { drag = null; });
-  window.addEventListener("contextmenu", (e) => { if (enabled && drag) e.preventDefault(); });
+  window.addEventListener("contextmenu", (e) => { if (enabled && renderer) e.preventDefault(); });
   window.addEventListener("wheel", (e) => {
-    if (!enabled) return;
-    wheelZoom = clamp(wheelZoom * (e.deltaY > 0 ? 0.92 : 1.08), 0.4, 2.5, 1);
-  }, { passive: true });
+    if (!enabled || !renderer || e.ctrlKey) return;
+    e.preventDefault();
+    wheelZoom = clamp(wheelZoom * Math.exp(-Math.sign(e.deltaY) * 0.1), 0.4 / options.zoom, 2.5 / options.zoom, 1);
+  }, { passive: false });
+
+  let pinch = null;
+  function gesture(e) {
+    if (!enabled || !renderer || e.touches.length !== 2) { pinch = null; return; }
+    e.preventDefault();
+    const [a, b] = e.touches;
+    const x = (a.clientX + b.clientX) / 2, y = (a.clientY + b.clientY) / 2;
+    const span = Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+    if (pinch) {
+      orbitYaw -= (x - pinch.x) * 0.35;
+      orbitTilt = clamp(orbitTilt + (y - pinch.y) * 0.25, 18 - options.tilt, 68 - options.tilt, 0);
+      wheelZoom = clamp(wheelZoom * span / pinch.span, 0.4 / options.zoom, 2.5 / options.zoom, 1);
+    }
+    pinch = { x, y, span };
+  }
+  for (const event of ["touchstart", "touchmove", "touchend", "touchcancel"]) window.addEventListener(event, gesture, { passive: false });
+  window.addEventListener("dblclick", () => {
+    if (enabled) { orbitYaw = orbitTilt = 0; wheelZoom = 1; }
+  });
 
   window.__piView3DActivity = syncLoop;
   document.addEventListener("visibilitychange", syncLoop);
@@ -687,18 +849,22 @@ function installHubView3D() {
   window.addEventListener("message", (event) => {
     if (event.source !== window.parent || !event.data || event.data.type !== "caracal-3d-view") return;
     focus = String(event.data.focus || "");
-    options = readOptions(event.data.options);
-    orbitYaw = 0;
-    orbitTilt = 0;
-    wheelZoom = 1;
+    const incoming = readOptions(event.data.options);
+    if (options.yaw !== incoming.yaw) orbitYaw = 0;
+    if (options.tilt !== incoming.tilt) orbitTilt = 0;
+    if (options.zoom !== incoming.zoom) wheelZoom = 1;
+    const changedLight = incoming.lighting !== options.lighting || incoming.shadows !== options.shadows || incoming.fog !== options.fog;
+    options = incoming;
     const next = Boolean(event.data.enabled);
     if (!next) {
       enabled = false;
+      failed = false;
+      pinch = null;
       teardown();
       return;
     }
     enabled = true;
-    applyLighting();
+    if (changedLight) applyLighting();
     syncLoop();
   });
 }

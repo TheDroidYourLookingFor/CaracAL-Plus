@@ -1049,7 +1049,7 @@
         if (!response.ok || payload.source !== "realm") return false;
         const stamp = Number(payload.observedAt || payload.updatedAt) || 0;
         if (wantTrends) {
-          if (stamp < merchantMarketTrendsAt || (rev && merchantMarketTrendsRev !== rev)) return false;
+          if (stamp < merchantMarketTrendsAt || (rev && merchantMarketTrendsRev !== rev)) return true;
           if (payload.trendsDelta && payload.trendsDelta.base === merchantMarketTrendsRev) {
             applyMarketTrendsDelta(payload.trendsDelta);
             merchantMarketTrendsRev = String(payload.trendsDelta.revision || payload.trendsRevision || merchantMarketTrendsRev);
@@ -1064,6 +1064,7 @@
             if (isObject(merchantMarketTrends)) delete merchantMarketTrends._index;
           }
           applyMarketFreshness(payload.freshness, stamp);
+          if (stamp < merchantMarketStandsAt) return true;
           const prevStands = Array.isArray(merchantMarketState?.playerStands) ? merchantMarketState.playerStands : [];
           merchantMarketState = {
             ...(isObject(merchantMarketState) ? merchantMarketState : {}),
@@ -1075,6 +1076,7 @@
             visibleStandCount: Number(payload.visibleStandCount ?? prevStands.length),
           };
         } else {
+          if (stamp < merchantMarketStandsAt || (payload.unchanged && rev && merchantMarketStandsRev !== rev)) return true;
           if (payload.unchanged) {
             if (payload.standsRevision) merchantMarketStandsRev = String(payload.standsRevision);
             if (stamp) merchantMarketStandsAt = stamp;
@@ -4437,7 +4439,7 @@
     panel._marketView = marketViewKey();
   }
   function marketViewKey() {
-    return merchantMarketState?.source === "realm" ? [merchantMarketStandsRev || merchantMarketStandsAt, merchantMarketTrendsRev || merchantMarketTrendsAt, merchantMarketState.playerStands?.length || 0, ...Array.from(merchantMarketState.nearby?.keys?.() || [])].join("|") : "";
+    return merchantMarketState?.source === "realm" ? [merchantMarketStandsRev || merchantMarketStandsAt, merchantMarketTrendsRev, merchantMarketTrendsAt, merchantMarketState.playerStands?.length || 0, ...Array.from(merchantMarketState.nearby?.keys?.() || [])].join("|") : "";
   }
   function renderMerchantMarket(content, panel, options = {}) {
     if (merchantMarketState?.source === "realm") return renderRealmMarket(content, panel, options);

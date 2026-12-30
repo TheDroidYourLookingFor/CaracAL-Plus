@@ -135,22 +135,14 @@ function allPendingCompounds(ignoreFunding) {
             if (items.length < 3) continue;
             if (!goalsChecked && allEquipmentGoalsMet(rule.name, rule.maxLevel)) break;
             goalsChecked = true;
-            if (merchantProductionJobAllowed("compound",
-                [character.items[items[0]], character.items[items[1]], character.items[items[2]]], rule, ignoreFunding)) {
-                var first = character.items[items[0]];
-                var scrollName = productionScrollFor("compound", [first, character.items[items[1]], character.items[items[2]]], rule);
-
-                var matching = matchingCraftGroups(items);
-                while (matching.length) {
-                    var indexes = matching.shift();
-                    var ingredients = indexes.map(function (i) { return character.items[i]; });
-                    if (MERCHANT_CONFIG.production.smartUpgrades && ingredients.some(reservedForReturn)) continue;
-                    var plan = craftRuleFor("compound", ingredients, rule);
-                    if (!merchantProductionJobAllowed("compound", ingredients, plan, ignoreFunding)) continue;
-                    scrollName = productionScrollFor("compound", ingredients, plan);
-                    if (craftRejection("compound", ingredients, plan.offering, plan.minChance === undefined ? 1 : plan.minChance, scrollName)) continue;
-                    jobs.push({ rule: plan, level: lvl, indexes: indexes, fingerprint: craftPropertyKey(ingredients[0]) });
-                }
+            for (var indexes of matchingCraftGroups(items)) {
+                var ingredients = indexes.map(function (i) { return character.items[i]; });
+                if (MERCHANT_CONFIG.production.smartUpgrades && ingredients.some(reservedForReturn)) continue;
+                var plan = craftRuleFor("compound", ingredients, rule);
+                if (!merchantProductionJobAllowed("compound", ingredients, plan, ignoreFunding)) continue;
+                var scrollName = productionScrollFor("compound", ingredients, plan);
+                if (craftRejection("compound", ingredients, plan.offering, plan.minChance === undefined ? 1 : plan.minChance, scrollName)) continue;
+                jobs.push({ rule: plan, level: lvl, indexes: indexes, fingerprint: craftPropertyKey(ingredients[0]) });
             }
         }
     }
