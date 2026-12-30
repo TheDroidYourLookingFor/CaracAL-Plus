@@ -12,10 +12,19 @@ function gearItem(item, slot, G) {
 }
 
 /** Returns a function that gives the worn items and the bag when they changed since its last call, and nothing otherwise. */
-function gearWatch() {
+function gearWatch(changes, now = Date.now) {
+  let due = 0, owner;
   let last = "";
   return (character, G) => {
     if (!Array.isArray(character?.items) || !character.slots) return undefined;
+    if (changes) {
+      const time = now();
+      if (owner === character && !changes.gear && time < due) return;
+      if (owner !== character) last = "";
+      owner = character;
+      changes.gear = false;
+      due = time + 1000;
+    }
     const key = JSON.stringify([character.items, WORN.map((slot) => character.slots[slot] || null)]);
     if (key === last) return undefined;
     last = key;
@@ -26,13 +35,15 @@ function gearWatch() {
   };
 }
 
-/** Returns a function that gives the bank when something in it changed. It looks four times a second while he is in it, and once more when he has left. */
-function bankWatch(now = Date.now) {
+/** Returns a function that gives the bank when something in it changed. It reconciles periodically while inside, and once more when he has left. */
+function bankWatch(now = Date.now, changes) {
   let last = "", at = 0, held = null;
   return (character, G) => {
     const inside = character?.bank, bank = inside || held;
+    const entering = inside && !held;
     held = inside || null;
-    if (!bank || typeof bank !== "object" || inside && now() - at < 250) return undefined;
+    if (!bank || typeof bank !== "object" || inside && !entering && now() - at < (changes && !changes.bank ? 1000 : 250)) return undefined;
+    if (changes) changes.bank = false;
     at = now();
     const key = JSON.stringify(bank);
     if (key === last) return undefined;

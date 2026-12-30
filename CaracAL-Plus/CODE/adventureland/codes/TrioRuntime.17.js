@@ -306,7 +306,7 @@ function mainLoop() {
     }
 
     if (typeof movementBroomEquipNeeded === "function" && movementBroomEquipNeeded()) {
-        startAction("Equip movement broom", equipMovementBroom);
+        startAction("Equip movement broom", wearMovementBroom);
         return;
     }
     var smartEquip = !craftReconciliationPaused && smartMerchantUpgrade();

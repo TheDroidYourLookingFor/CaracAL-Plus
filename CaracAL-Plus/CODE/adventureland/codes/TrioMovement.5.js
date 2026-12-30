@@ -596,10 +596,19 @@ function trioCombatTick() {
 var trioEmergencyTownUntil = 0;
 var trioEmergencyTownRetryAt = 0;
 var trioEmergencyTownBoss = "";
+var trioEmergencyTownAttempt = 0;
+var trioEmergencyTownConfirmed = false;
 
 /** True while an emergency boss Town escape is channeling or was just requested. */
 function trioEmergencyTownActive() {
-    return now() < trioEmergencyTownUntil || Boolean(trioEmergencyTownUntil && character.c && character.c.town);
+    if (!trioEmergencyTownUntil) return false;
+    if (character.c && character.c.town) {
+        trioEmergencyTownConfirmed = true;
+        return true;
+    }
+    if (!trioEmergencyTownConfirmed && now() < trioEmergencyTownUntil) return true;
+    trioEmergencyTownUntil = 0;
+    return false;
 }
 
 /** True when the character is already near the current map's Town spawn point. */
@@ -666,8 +675,8 @@ function trioEmergencyTownEscape() {
         trioEmergencyTownBoss = "";
         return false;
     }
-    if (trioEmergencyTownUntil && character.c && character.c.town) {
-        trioCombatPlan = null;
+    if (trioEmergencyTownActive()) {
+        if (trioEmergencyTownConfirmed) trioCombatPlan = null;
         set_message("Emergency Town (" + (trioEmergencyTownBoss || "boss") + ")");
         return true;
     }
@@ -697,26 +706,29 @@ function trioEmergencyTownEscape() {
         }
         return false;
     }
-    if ((character.targets || 0) > 5) return false;
-    trioCombatPlan = null;
+    if ((character.targets || 0) > 5 || now() < trioEmergencyTownRetryAt || (character.c && character.c.town)) return false;
     trioEmergencyTownBoss = boss.mtype;
     if (smart.moving || travelPromise) cancelSmartTravel();
     if (typeof is_moving === "function" && is_moving(character) && typeof stop === "function") stop("move");
-    if (!(character.c && character.c.town) && now() >= trioEmergencyTownRetryAt) {
-        trioEmergencyTownUntil = now() + 4200;
-        trioEmergencyTownRetryAt = now() + 1200;
-        trioActivity("survival", "Emergency Town: escaping " + boss.mtype + " at " + Math.round(hpRatio * 100) + "% HP.", "warning");
-        try {
-            var townReq = use_skill("town");
-            if (townReq && typeof townReq.catch === "function") {
-                townReq.catch(function () {
-                    if (!(character.c && character.c.town)) trioEmergencyTownUntil = 0;
-                });
-            }
-        } catch (_) {
-            trioEmergencyTownUntil = 0;
+    var attempt = ++trioEmergencyTownAttempt;
+    trioEmergencyTownConfirmed = false;
+    trioEmergencyTownUntil = now() + 600;
+    trioEmergencyTownRetryAt = now() + 1200;
+    try {
+        var completion = typeof town === "function";
+        var townReq = completion ? town() : use_skill("town");
+        if (townReq && typeof townReq.then === "function") {
+            townReq.then(function () {
+                if (attempt === trioEmergencyTownAttempt && completion) trioEmergencyTownUntil = 0;
+            }, function () {
+                if (attempt === trioEmergencyTownAttempt) trioEmergencyTownUntil = 0;
+            });
         }
+    } catch (_) {
+        trioEmergencyTownUntil = 0;
+        return false;
     }
+    trioActivity("survival", "Emergency Town: escaping " + boss.mtype + " at " + Math.round(hpRatio * 100) + "% HP.", "warning");
     set_message("Emergency Town (" + boss.mtype + ")");
     return true;
 }

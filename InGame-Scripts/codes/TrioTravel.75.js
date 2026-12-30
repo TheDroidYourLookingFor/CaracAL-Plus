@@ -663,8 +663,11 @@ function trioWaitForTown(step, flags, time) {
     return together && time < ready + 200;
 }
 
+var trioRouteWait = null;
+
 /** Pause only at a leg boundary, with a fixed deadline even if a teammate stops responding. */
 function trioWaitAtTurn(step, flags) {
+    trioRouteWait = null;
     if (!step || character.targets || character.cave || character.rip ||
         typeof teamState === "undefined" || typeof TEAM === "undefined" || TEAM.length < 2 ||
         (typeof trioNeverWaits === "function" && trioNeverWaits())) return false;
@@ -712,7 +715,7 @@ function trioWaitAtTurn(step, flags) {
             step = flags.waitStep = smart.plot[0];
         }
     }
-    if (time >= flags.waitUntil) return false;
+    if (time >= flags.waitUntil && !crossing) return false;
     for (var name of TEAM) {
         var state = teamState[name];
         if (name === character.name || !state || state.rip || state.hp === 0 || state.scriptPaused ||
@@ -733,7 +736,15 @@ function trioWaitAtTurn(step, flags) {
         }
         var mate = trioVisiblePlayer(name) || state;
         var gap = Math.hypot(mate.x - character.x, mate.y - character.y);
+        if (crossing && !mate.rip && state.setupComplete !== false && (mate.targets ?? state.targets) > 5 &&
+            !/^zone_/.test(character.map) && !(typeof G !== "undefined" && G.maps?.[character.map]?.generated)) {
+            flags.trioDoorHoldAt = time;
+            trioRouteWait = { at: time, reason: "Waiting for " + name + " (" + (mate.targets ?? state.targets) + " attackers), retrying" };
+            return true;
+        }
+        if (time >= flags.waitUntil) continue;
         if (crossing && gap > 110 && Number.isFinite(gap) && !mate.rip && state.setupComplete !== false) {
+            trioRouteWait = { at: time, reason: "Waiting for " + name + " (" + Math.round(gap) + " away), retrying" };
             flags.trioDoorHoldAt = time;
             return true;
         }

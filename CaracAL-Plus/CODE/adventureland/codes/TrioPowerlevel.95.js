@@ -83,14 +83,30 @@ function trioPowerlevelAllowsAttack(target) {
 /** Finds a safe spawn point for the given monster type across non-instance maps. */
 function trioPowerlevelSpawnFor(mtype) {
     if (!mtype || typeof G === "undefined" || !G.maps) return null;
+    var lookup = trioPowerlevelSpawnFor;
+    if (lookup.maps !== G.maps || lookup.version !== G.version || lookup.instance !== character.in) {
+        lookup.byType = Object.create(null);
+        for (var name in G.maps) {
+            var packs = G.maps[name] && G.maps[name].monsters;
+            if (!Array.isArray(packs)) continue;
+            for (var j = 0; j < packs.length; j++) {
+                if (!packs[j]) continue;
+                var key = packs[j].type;
+                (lookup.byType[key] || (lookup.byType[key] = [])).push(name, j);
+            }
+        }
+        lookup.maps = G.maps;
+        lookup.version = G.version;
+        lookup.instance = character.in;
+    }
+    var candidates = lookup.byType[mtype];
+    if (!candidates) return null;
     var best = null;
     var bestScore = -Infinity;
-    for (var mapName in G.maps) {
-        if (TRIO_POWERLEVEL_SKIP_MAPS[mapName]) continue;
-        var map = G.maps[mapName];
-        if (!map || map.ignore || map.instance || !Array.isArray(map.monsters)) continue;
-        for (var i = 0; i < map.monsters.length; i++) {
-            var pack = map.monsters[i];
+    for (var i = 0; i < candidates.length; i += 2) {
+            var mapName = candidates[i], map = G.maps[mapName];
+            if (TRIO_POWERLEVEL_SKIP_MAPS[mapName] || !map || map.ignore || map.instance || !map.monsters) continue;
+            var pack = map.monsters[candidates[i + 1]];
             if (!pack || pack.type !== mtype || pack.count === 0) continue;
             var x, y;
             if (Array.isArray(pack.boundary) && pack.boundary.length >= 4) {
@@ -109,9 +125,15 @@ function trioPowerlevelSpawnFor(mtype) {
                 bestScore = score;
                 best = { map: mapName, x: x, y: y };
             }
-        }
     }
     return best;
+}
+
+var trioPowerlevelRoute = null;
+
+function trioPowerlevelStopRoute() {
+    if (trioPowerlevelRoute && trioPowerlevelRoute.request === travelPromise) cancelSmartTravel();
+    trioPowerlevelRoute = null;
 }
 
 /** Disables powerlevel mode automatically once all trainees reach stopAtLevel. */
@@ -127,6 +149,7 @@ function trioPowerlevelCheckGoal(cfg) {
         known++;
     }
     if (!known) return false;
+    trioPowerlevelStopRoute();
     var next = Object.assign({}, cfg, { enabled: false, updatedAt: now() });
     if (typeof alStorageWrite === "function") alStorageWrite(trioPowerlevelStorageKey(), next);
     trioPowerlevelCached = next;
@@ -160,6 +183,7 @@ function trioPowerlevelPickMonster(mtype) {
 function trioPowerlevelFightMob(mtype, prefix, isPrimary) {
     var mobName = (G.monsters && G.monsters[mtype] && G.monsters[mtype].name) || mtype;
     var target = trioPowerlevelPickMonster(mtype);
+    if (trioPowerlevelRoute && (target || trioPowerlevelRoute.type !== mtype || trioPowerlevelRoute.request !== travelPromise)) trioPowerlevelStopRoute();
     if (isPrimary && typeof leaderTargetId !== "undefined") {
         var prev = leaderTargetId;
         leaderTargetId = target ? target.id : null;
@@ -175,9 +199,14 @@ function trioPowerlevelFightMob(mtype, prefix, isPrimary) {
     if (!target) {
         if (role === "priest" && typeof priestCombat === "function") priestCombat(null, true);
         var spawn = trioPowerlevelSpawnFor(mtype);
+        if (trioPowerlevelRoute && (!spawn || spawn.map !== trioPowerlevelRoute.map ||
+            spawn.x !== trioPowerlevelRoute.x || spawn.y !== trioPowerlevelRoute.y)) trioPowerlevelStopRoute();
         set_message(prefix + ": Moving to " + mobName);
         if (spawn && (character.map !== spawn.map || distance(character, spawn) > 140)) {
-            if (typeof startSmartTravel === "function") startSmartTravel(spawn);
+            if (typeof startSmartTravel === "function" && (typeof travelPromise === "undefined" || !travelPromise) &&
+                startSmartTravel(spawn) && typeof travelPromise !== "undefined" && travelPromise) {
+                trioPowerlevelRoute = { type: mtype, map: spawn.map, x: spawn.x, y: spawn.y, request: travelPromise };
+            }
         }
         return true;
     }

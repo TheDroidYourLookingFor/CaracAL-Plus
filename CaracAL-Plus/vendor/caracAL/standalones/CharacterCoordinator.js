@@ -2112,10 +2112,11 @@ function install_monitor_wrapper(
     });
     res.flushHeaders?.();
     if (view === null) return spectatorFeed.subscribe(res, wanted);
-    if (!packed) return spectatorFeed.subscribeSlim(res, view, 1000);
+    const delta = req.query.gearDelta === "1";
+    if (!packed) return spectatorFeed.subscribeSlim(res, view, 1000, delta);
     const zip = zlib.createGzip({ level: 1 });
     zip.pipe(res);
-    const leave = spectatorFeed.subscribeSlim(zip, view, 1000);
+    const leave = spectatorFeed.subscribeSlim(zip, view, 1000, delta, true);
     res.once("close", () => { leave(); zip.destroy(); });
   });
   const sprite_resources = {
@@ -2783,7 +2784,7 @@ function read_trio_map_details(map_id) {
       ...resource_snapshot(),
       health: {
         gpsBuild: GPS_BUILD,
-        spectator: { viewers: spectator.viewers, waiting: spectator.pendingViewers, lastFullAt: spectator.lastFullAt, lastFullAgeMs: spectator.lastFullAgeMs },
+        spectator: { traffic: spectatorFeed.traffic(), viewers: spectator.viewers, waiting: spectator.pendingViewers, lastFullAt: spectator.lastFullAt, lastFullAgeMs: spectator.lastFullAgeMs },
         craft,
         drops,
       },

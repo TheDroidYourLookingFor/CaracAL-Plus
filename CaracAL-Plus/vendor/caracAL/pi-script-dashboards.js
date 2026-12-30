@@ -7196,6 +7196,18 @@
     const val = entry(MERCHANT_NAME + ".MerchantDeliver.lastResult")?.value;
     return isObject(val) ? val : null;
   }
+  /** Keep the selected copy stable across dashboard snapshots and live inventory records. */
+  function merchantDeliveryIdentity(item) {
+    const meta = item.metadata || {};
+    return {
+      stat_type: item.stat_type ?? meta.stat_type ?? null,
+      p: item.p ?? item.property ?? meta.p ?? null,
+      rid: item.rid ?? meta.rid ?? null,
+      data: item.data ?? meta.data ?? null,
+      ps: item.ps ?? meta.ps ?? null,
+      locked: Boolean(item.l || item.locked || item.b || item.bound || item.acl || meta.acl),
+    };
+  }
   function merchantDeliverLoadSourceItems(source) {
     const out = [];
     if (source === "inventory") {
@@ -7203,14 +7215,14 @@
       slots.forEach((item, idx) => {
         if (!item || !item.name) return;
         out.push({
-          key: `inv:${idx}:${item.name}:${item.level || 0}`,
+          key: `inv:${idx}:${item.name}:${item.level || 0}:${JSON.stringify([item.q, item.quantity, merchantDeliveryIdentity(item)])}`,
           source: "inventory",
           tab: "bag",
           slot: idx,
           name: item.name,
           level: Number(item.level || 0),
           q: Math.max(1, Number(item.q || 1)),
-          locked: Boolean(item.l),
+          ...merchantDeliveryIdentity(item),
         });
       });
     } else {
@@ -7222,14 +7234,14 @@
           bankTabSlots(tab).forEach((item, slotIdx) => {
             if (!item || !item.name) return;
             out.push({
-              key: `bank:${tabName}:${slotIdx}:${item.name}:${item.level || 0}`,
+              key: `bank:${tabName}:${slotIdx}:${item.name}:${item.level || 0}:${JSON.stringify([item.q, item.quantity, merchantDeliveryIdentity(item)])}`,
               source: "bank",
               tab: tabName,
               slot: slotIdx,
               name: item.name,
               level: Number(item.level || 0),
               q: Math.max(1, Number(item.q || 1)),
-              locked: Boolean(item.l),
+              ...merchantDeliveryIdentity(item),
             });
           });
         });
@@ -7238,14 +7250,14 @@
           saved[tabName].forEach((item, slotIdx) => {
             if (!item || !item.name) return;
             out.push({
-              key: `bank:${tabName}:${slotIdx}:${item.name}:${item.level || 0}`,
+              key: `bank:${tabName}:${slotIdx}:${item.name}:${item.level || 0}:${JSON.stringify([item.q, item.quantity, merchantDeliveryIdentity(item)])}`,
               source: "bank",
               tab: tabName,
               slot: slotIdx,
               name: item.name,
               level: Number(item.level || 0),
               q: Math.max(1, Number(item.q || 1)),
-              locked: Boolean(item.l),
+              ...merchantDeliveryIdentity(item),
             });
           });
         });
@@ -7273,6 +7285,7 @@
       targetChar: merchantDeliverState.targetChar,
       source: merchantDeliverState.source,
       items: merchantDeliverState.selectedItems.map((it) => ({
+        ...merchantDeliveryIdentity(it),
         name: it.name,
         level: it.level,
         q: it.q,
@@ -7836,9 +7849,10 @@
           merchantUpgradeSmallIcon(merchantItemMeta(it.name)?.skin || it.name, 26),
           make("span", { style: { display: "flex", flexDirection: "column", minWidth: "0", flex: "1" } },
             make("span", { text: (it.level ? `+${it.level} ` : "") + merchantLootItemLabel(it.name), style: { fontSize: "11px", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }),
-            make("span", { text: `${it.q > 1 ? "×" + it.q + " · " : ""}${it.tab}${it.locked ? " · locked" : ""}`, style: { fontSize: "9px", color: "var(--gx-dim)" } }),
+            make("span", { text: `${it.q > 1 ? "×" + it.q + " · " : ""}${it.tab} #${it.slot} ${[it.p, it.stat_type].filter(Boolean).join(" ")}${it.locked ? " · locked" : ""}`, style: { fontSize: "9px", color: "var(--gx-dim)" } }),
           ),
           make("span", { text: checked ? "✓" : "", style: { color: "#ffd98a", fontWeight: "800", fontSize: "12px", width: "12px" } }));
+          card.disabled = it.locked;
           card.addEventListener("click", () => {
             if (merchantDeliverState.selectedKeys.has(it.key)) {
               merchantDeliverState.selectedKeys.delete(it.key);

@@ -305,6 +305,7 @@ function trioGoldSwaps() {
     var swaps = {};
     character.items.forEach(function (item, num) {
         if (!item || TRIO_GOLD_ITEMS.indexOf(item.name) === -1 || !G.items[item.name]) return;
+        if (!trioGoldUsable(item)) return;
         var slot = G.items[item.name].type, gain = trioGoldOf(item) - trioGoldOf(character.slots[slot]);
         if (character.slots[slot] && gain >= 5 && !(swaps[slot] && swaps[slot].gain >= gain)) swaps[slot] = { num: num, slot: slot, gain: gain, worn: character.slots[slot] };
     });
@@ -312,15 +313,33 @@ function trioGoldSwaps() {
 }
 
 /** Gold bonus with which this member opens a chest. */
-function trioGoldBonus() {
-    return trioGoldSwaps().reduce(function (sum, swap) { return sum + swap.gain / 100; }, character.goldm || 1);
+function trioGoldBonus(swaps) {
+    return (swaps || trioGoldSwaps()).reduce(function (sum, swap) { return sum + swap.gain / 100; }, character.goldm || 1);
+}
+
+function trioGoldUsable(item) {
+    var def = G.items[item.name];
+    return !!def && (!def.class || def.class.indexOf(character.ctype) !== -1) && !(def.level > character.level) && !item.b;
+}
+
+function trioGoldMatches(item, piece) {
+    return !!item && item.name === piece.name && (item.level || 0) === piece.level &&
+        (item.p || "") === piece.p && (item.stat_type || "") === piece.stat_type &&
+        (piece.rid == null || piece.rid === item.rid);
 }
 
 /** One of each gold piece stays with the fighter who has it, and while a gold piece is worn, the best combat piece for that slot stays in the bag too. */
 function trioKeepsGoldPiece(item) {
     if (!item || !G.items[item.name]) return false;
+    if (trioGoldReturn && trioGoldReturn.pieces.some(function (piece) { return trioGoldMatches(item, piece); })) return true;
     if (TRIO_GOLD_ITEMS.indexOf(item.name) !== -1) {
-        return character.items.find(function (other) { return other && other.name === item.name; }) === item;
+        var keeper = null;
+        for (var n = 0; n < character.items.length; n++) {
+            var candidate = character.items[n];
+            if (!candidate || candidate.name !== item.name || !trioGoldUsable(candidate)) continue;
+            if (!keeper || trioGoldOf(candidate) > trioGoldOf(keeper)) keeper = candidate;
+        }
+        return keeper === item;
     }
     var slot = G.items[item.name].type;
     var worn = slot && character.slots && character.slots[slot];
@@ -344,15 +363,23 @@ function trioLoot() {
     if (character.cave || !ids.length && !trioGoldReturn) { trioChests = {}; return loot(); }
     if (trioGoldReturn && time - trioGoldReturn.at > 800) {
         var stuck = trioGoldReturn.pieces.filter(function (piece) {
-            var worn = character.slots[piece.slot], back = character.items.findIndex(function (item) {
-                return item && item.name === piece.name && (item.level || 0) === piece.level && (item.p || "") === piece.p;
-            });
-            if (!worn || TRIO_GOLD_ITEMS.indexOf(worn.name) === -1 || back < 0) return false;
-            Promise.resolve(equip(back, piece.slot)).catch(function () {});
+            var worn = character.slots[piece.slot], back = -1;
+            if (trioGoldMatches(worn, piece)) return false;
+            for (var i = 0; i < character.items.length; i++) {
+                if (!trioGoldMatches(character.items[i], piece)) continue;
+                if (back !== -1) { back = -2; break; }
+                back = i;
+            }
+            if (back >= 0 && (!worn || TRIO_GOLD_ITEMS.indexOf(worn.name) !== -1)) {
+                try { Promise.resolve(equip(back, piece.slot)).catch(function () {}); } catch (_) {}
+            } else if (!piece.warned) {
+                piece.warned = true;
+                trioActivity("equipment", "Holding " + piece.name + " for " + piece.slot + " recovery: " +
+                    (back === -2 ? "multiple matches" : back === -1 ? "original missing" : "slot changed"), "warning");
+            }
             return true;
         });
-        if (stuck.length) { trioGoldReturn.at = time; return; }
-        trioGoldReturn = null;
+        trioGoldReturn = stuck.length ? { at: time, pieces: stuck } : null;
     }
     Object.keys(trioChests).forEach(function (id) { if (!parent.chests[id]) delete trioChests[id]; });
     var oldest = 0, near = [], open = [];
@@ -365,23 +392,25 @@ function trioLoot() {
         oldest = Math.max(oldest, age);
     });
     if (near.length) {
-        var mine = trioGoldBonus(), better = !!character.party && freshTeamStates().some(function (state) {
+        var swaps = trioGoldSwaps();
+        var mine = trioGoldBonus(swaps), better = !!character.party && freshTeamStates().some(function (state) {
             var mate = state.name !== character.name && trioVisiblePlayer(state.name);
             return mate && !mate.rip && isCurrentPartyMember(mate) && distance(character, mate) < 250 && (state.goldBonus > mine || state.goldBonus === mine && state.name < character.name);
         });
-        var swaps = trioGoldSwaps(), busy = courierTransferActive || courierEquipmentActive || typeof warriorGearBusy !== "undefined" && warriorGearBusy;
+        var busy = courierTransferActive || courierEquipmentActive || typeof warriorGearBusy !== "undefined" && warriorGearBusy;
         if (better) {
             if (oldest > 4500) open = open.concat(near);
         } else if (!swaps.length || busy && oldest > 6000 || trioGoldReturn && oldest > 6000) open = open.concat(near);
         else if (!busy && !trioGoldReturn && oldest > 2000 && (!trioCombatPlan || msToNextAttack() >= swaps.length * 240 + 60 || oldest > 4500)) {
             var again = [];
+            trioGoldReturn = { at: time, pieces: swaps.map(function (swap) {
+                return { slot: swap.slot, name: swap.worn.name, level: swap.worn.level || 0, p: swap.worn.p || "",
+                    stat_type: swap.worn.stat_type || "", rid: swap.worn.rid };
+            }) };
             swaps.forEach(function (swap) { again.push(equip(swap.num, swap.slot)); });
             near.concat(open).slice(0, 30).forEach(function (id) { trioChests[id].tried = time; again.push(parent.open_chest(id)); });
             swaps.forEach(function (swap) { again.push(equip(swap.num, swap.slot)); });
             again.forEach(function (request) { if (request && request.catch) request.catch(function () {}); });
-            trioGoldReturn = { at: time, pieces: swaps.map(function (swap) {
-                return { slot: swap.slot, name: swap.worn.name, level: swap.worn.level || 0, p: swap.worn.p || "" };
-            }) };
             return;
         }
     }

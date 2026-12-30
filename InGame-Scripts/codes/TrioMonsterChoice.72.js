@@ -697,13 +697,22 @@ function chooseBestAutoStartingMonster(states) {
 
 function isTrioListedBossType(monsterType) {
     if (typeof TRIO_BOSS_TIERS === "undefined") return false;
-    for (var i = 0; i < TRIO_BOSS_TIERS.length; i++) {
-        for (var j = 0; j < TRIO_BOSS_TIERS[i].bosses.length; j++) {
-            var boss = TRIO_BOSS_TIERS[i].bosses[j];
-            if ((boss.types || [boss.type]).indexOf(monsterType) !== -1) return true;
+    var lookup = isTrioListedBossType;
+    if (lookup.tiers !== TRIO_BOSS_TIERS || lookup.count !== TRIO_BOSS_TIERS.length) {
+        var types = new Set();
+        for (var i = 0; i < TRIO_BOSS_TIERS.length; i++) {
+            var bosses = TRIO_BOSS_TIERS[i].bosses;
+            for (var j = 0; j < bosses.length; j++) {
+                var boss = bosses[j];
+                if (boss.types) for (var k = 0; k < boss.types.length; k++) types.add(boss.types[k]);
+                else types.add(boss.type);
+            }
         }
+        lookup.types = types;
+        lookup.tiers = TRIO_BOSS_TIERS;
+        lookup.count = TRIO_BOSS_TIERS.length;
     }
-    return false;
+    return lookup.types.has(monsterType);
 }
 
 function trioNearbyMonster(monsterType) {

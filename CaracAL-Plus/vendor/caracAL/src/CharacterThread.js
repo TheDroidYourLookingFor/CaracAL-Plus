@@ -823,37 +823,54 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
           const summary = [], refused = [];
           const cannotWear = (target, it) => {
             const def = typeof G !== "undefined" && G.items && G.items[it.name];
-            const ctype = target === character.name ? character.ctype : (readCharState(target) || {}).ctype;
+            const state = target === character.name ? { ctype: character.ctype, level: character.level, equipment: character.slots } : readCharState(target);
+            const ctype = state?.ctype;
             const cls = def && G.classes && G.classes[ctype];
-            if (!cls || !it.targetSlot) return null;
+            if (!it.targetSlot) return null;
+            if (typeof courierItemFitsSlot === "function" && !courierItemFitsSlot(it, state, it.targetSlot)) return target + " cannot wear " + (def?.name || it.name) + " in " + it.targetSlot;
+            if (!cls) return typeof G === "undefined" ? null : "cannot verify class or item";
             const type = def.wtype || def.type, hand = String(it.targetSlot);
             const fits = hand === "mainhand" ? (cls.mainhand || {})[type] || (cls.doublehand || {})[type] :
-              hand === "offhand" ? (cls.offhand || {})[type] || (cls.mainhand || {})[type] : true;
+              hand === "offhand" ? (cls.offhand || {})[type] : hand.replace(/[12]$/, "") === def.type;
             if (fits && !(Array.isArray(def.class) && !def.class.includes(ctype))) return null;
             return target + " (" + ctype + ") cannot wear " + (def.name || it.name) + ", so it stays with the Merchant";
           };
-          const sameItem = (x, it) => x && x.name === it.name && Number(x.level || 0) === Number(it.level || 0);
-          const delivered = new Set();
+          const { matches, label, check, unique, wear } = (${manualGear})();
+          const consumed = new Set(), claims = new Map(), recorded = new Set();
+          const history = (target, it, outcome, fail = false) => {
+            recorded.add(it);
+            const text = target + " " + label(it) + " from " + (it.origin || it.tab + "#" + it.slot) +
+              (claims.has(it) ? " via bag#" + claims.get(it) : "") + " to " + (it.targetSlot || "inventory") + ": " + outcome;
+            if (fail) refused.push(text);
+            logStep(text);
+            try { if (typeof merchantActivity === "function") merchantActivity("courier", text, fail ? "warn" : "info"); } catch (_) {}
+          };
+          const finishHistory = reason => queue.forEach(batch => batch.items.forEach(it => {
+            if (it && !recorded.has(it)) history(batch.targetChar, it, reason, true);
+          }));
           const saveRest = () => {
-            const rest = queue.map((b) => Object.assign({}, b, { items: (b.items || []).filter((it) => !delivered.has(it)) })).filter((b) => b.items.length);
-            try {
-              window.localStorage.setItem(window.character.name + ".MerchantDeliver.queueRequest", JSON.stringify(Object.assign({}, payload, { queue: rest })));
-            } catch (_) {}
+            const savedKey = window.character.name + ".MerchantDeliver.queueRequest";
+            const saved = JSON.parse(window.localStorage.getItem(savedKey) || "null");
+            if (saved && saved.id !== payload.id) throw new Error("delivery replaced");
+            const rest = queue.map((b) => Object.assign({}, b, { items: (b.items || []).filter((it) => !consumed.has(it)) })).filter((b) => b.items.length);
+            window.localStorage.setItem(savedKey, JSON.stringify(Object.assign({}, payload, { queue: rest })));
           };
           try {
+            const claimed = new Set(), toFetch = new Set();
             const wearable = queue.map((batch) => Object.assign({}, batch, { items: (batch.items || []).filter((it) => {
-              const reason = it && it.name ? cannotWear(String(batch.targetChar || ""), it) : null;
-              if (reason) { refused.push(reason); logStep(reason); }
-              return !reason;
+              if (!it || !it.name) return false;
+              const target = batch.targetChar, key = (it.source === "inventory" ? "bag" : it.tab) + "#" + it.slot;
+              const reason = cannotWear(target, it) ||
+                (!Number.isInteger(it.slot) || it.slot < 0 || !Object.hasOwn(it, "locked") ? "reselect item in dashboard" :
+                  it.locked ? "protected" : claimed.has(key) ? "slot already claimed" :
+                  it.source === "bank" && /^items[0-9]+$/.test(it.tab) ? null :
+                  it.source === "inventory" && matches(character.items[it.slot], it) ? null : "source changed");
+              if (reason) { history(target, it, reason, true); return false; }
+              claimed.add(key);
+              if (it.source === "bank") toFetch.add(it);
+              else claims.set(it, it.slot);
+              return true;
             }) })).filter((batch) => batch.items.length);
-            const inBag = new Set();
-            const claim = (it) => {
-              const slot = (character.items || []).findIndex((x, i) => !inBag.has(i) && sameItem(x, it));
-              if (slot !== -1) inBag.add(slot);
-              return slot !== -1;
-            };
-            const toFetch = new Set();
-            wearable.forEach((b) => (b.items || []).forEach((it) => { if (it && it.source === "bank" && it.name && !claim(it)) toFetch.add(it); }));
             const needsBank = toFetch.size > 0;
             if (needsBank) {
               const bankData = () => {
@@ -904,68 +921,52 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
                     await smart_move(targetFloor);
                   }
                   const b = (await waitForBank(it.tab)) || {};
-                  const packs = Object.keys(b).filter((k) => k.startsWith("items") && Array.isArray(b[k]));
-                  let found = null;
-                  const preferred = it.tab && packs.includes(it.tab) ? [it.tab, ...packs.filter((p) => p !== it.tab)] : packs;
-                  for (const pack of preferred) {
-                    const arr = b[pack] || [];
-                    const idx = arr.findIndex((x) => sameItem(x, it));
-                    if (idx !== -1) { found = { pack, index: idx }; break; }
+                  if (character.map !== targetFloor || !matches(b[it.tab]?.[it.slot], it)) {
+                    history(batch.targetChar, it, "bank slot changed", true);
+                    continue;
                   }
-                  if (found) {
-                    const floor = bankFloorOf(found.pack);
-                    if (character.map !== floor) {
-                      await ensureStandClosed();
-                      logStep("Moving to " + floor + " for " + found.pack + "...");
-                      await smart_move(floor);
-                      await waitForBank(found.pack);
-                    }
-                    logStep("Withdrawing " + it.name + (it.level ? " +" + it.level : "") + " from " + found.pack + " slot " + found.index);
-                    try {
-                      await bank_retrieve(found.pack, found.index);
-                    } catch (error) {
-                      logStep("Could not withdraw " + it.name + ": " + (error && (error.reason || error.message) || error));
-                    }
+                  const before = character.items.map(Boolean);
+                  try {
+                    check(await bank_retrieve(it.tab, it.slot));
                     await sleepMs(450);
-                  } else {
-                    logStep("Missing in bank (" + character.map + ", tabs: " + packs.join(",") + "): " + it.name + (it.level ? " +" + it.level : "") + (it.tab ? " (" + it.tab + ")" : ""));
+                    const idx = unique(it, before);
+                    claims.set(it, idx);
+                    it.origin = it.tab + "#" + it.slot;
+                    Object.assign(it, { source: "inventory", tab: "bag", slot: idx });
+                  } catch (error) {
+                    history(batch.targetChar, it, error.reason || error.message || error, true);
                   }
+                  saveRest();
                 }
               }
             }
             for (const batch of wearable) {
               const target = String(batch.targetChar || "");
               if (!target || !Array.isArray(batch.items) || !batch.items.length) continue;
-              const availableItems = batch.items.filter((it) => it && it.name && (character.items || []).some((x) => x && x.name === it.name && Number(x.level || 0) === Number(it.level || 0)));
+              const availableItems = batch.items.filter(it => claims.has(it));
               if (!availableItems.length) {
-                logStep("Skipping " + target + " — none of the queued items are in bag");
                 summary.push({ target, sent: 0, skipped: true });
                 continue;
               }
               if (target === character.name) {
                 let equippedCount = 0;
                 let keptCount = 0;
-                for (const it of batch.items) {
-                  if (!it || !it.name) continue;
-                  const slot = (character.items || []).findIndex((x) => x && x.name === it.name && Number(x.level || 0) === Number(it.level || 0));
-                  if (slot === -1) {
-                    logStep("Not in bag for " + target + ": " + it.name + (it.level ? " +" + it.level : ""));
-                    continue;
-                  }
-                  if (it.targetSlot) {
-                    logStep("Equipping " + it.name + (it.level ? " +" + it.level : "") + " into " + it.targetSlot);
-                    try {
-                      await equip(slot, String(it.targetSlot));
-                      equippedCount += 1;
-                    } catch (error) {
-                      logStep("Could not equip " + it.name + " on " + target + ": " + (error && (error.reason || error.message) || error));
-                      continue;
+                for (const it of availableItems) {
+                  const slot = claims.get(it);
+                  try {
+                    if (!matches(character.items[slot], it)) throw new Error("bag changed");
+                    if (it.targetSlot) {
+                      const { prev } = await wear(slot, it);
+                      equippedCount++;
+                      history(target, it, "equipped" + (prev ? ", displaced " + label(prev) : ""));
+                    } else {
+                      keptCount++;
+                      history(target, it, "kept");
                     }
-                    await sleepMs(350);
-                  } else {
-                    keptCount += 1;
+                    consumed.add(it);
+                  } catch (error) {
+                    history(target, it, error.reason || error.message || error, true);
                   }
-                  delivered.add(it);
                   saveRest();
                 }
                 summary.push({ target, sent: equippedCount + keptCount, equippedRequested: equippedCount });
@@ -995,26 +996,22 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
               }
               let sentCount = 0;
               const equipItems = [];
-              for (const it of batch.items) {
-                if (!it || !it.name) continue;
-                const slot = (character.items || []).findIndex((x) => x && x.name === it.name && Number(x.level || 0) === Number(it.level || 0));
-                if (slot === -1) {
-                  logStep("Not in bag for " + target + ": " + it.name + (it.level ? " +" + it.level : ""));
-                  continue;
-                }
-                const qty = Math.max(1, Math.min(Number(it.q || 1), Number((character.items[slot] && character.items[slot].q) || 1)));
-                logStep("Sending " + it.name + (it.level ? " +" + it.level : "") + " to " + target);
+              for (const it of availableItems) {
+                const slot = claims.get(it);
                 try {
-                  await send_item(target, slot, qty);
+                  const reason = cannotWear(target, it);
+                  if (reason || !matches(character.items[slot], it)) throw new Error(reason || "bag changed");
+                  check(await send_item(target, slot, Number(it.q || 1)));
+                  await sleepMs(350);
+                  if (matches(character.items[slot], it)) throw new Error("send unconfirmed");
+                  sentCount++;
+                  consumed.add(it);
+                  if (it.targetSlot) equipItems.push(it);
+                  else history(target, it, "sent");
                 } catch (error) {
-                  logStep("Could not send " + it.name + " to " + target + ": " + (error && (error.reason || error.message) || error));
-                  continue;
+                  history(target, it, error.reason || error.message || error, true);
                 }
-                sentCount += 1;
-                delivered.add(it);
                 saveRest();
-                if (it.targetSlot) equipItems.push({ name: it.name, level: Number(it.level || 0), targetSlot: String(it.targetSlot) });
-                await sleepMs(350);
               }
               if (equipItems.length) {
                 const reqId = (payload.id || "deliver") + ":" + target + ":" + Date.now();
@@ -1025,24 +1022,31 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
                     id: reqId,
                     merchant: character.name,
                     requestedAt: Date.now(),
-                    items: equipItems,
+                    manual: true, items: equipItems,
                   }));
                 } catch (_) {}
                 logStep("Waiting for " + target + " to equip " + equipItems.length + " item(s) and return replaced gear...");
-                const deadline = Date.now() + 8000;
+                let response;
+                const deadline = Date.now() + 8000 + equipItems.length * 800;
                 while (Date.now() < deadline) {
                   try {
                     const ackRaw = window.localStorage.getItem(ackKey);
                     if (ackRaw) {
                       const ack = JSON.parse(ackRaw);
-                      if (ack && ack.id === reqId) break;
+                      if (ack && ack.id === reqId) { response = ack.results; break; }
                     }
                   } catch (_) {}
                   await sleepMs(350);
                 }
+                equipItems.forEach((it, i) => {
+                  const result = response?.[i];
+                  const ok = result?.ok && result.slot === it.targetSlot && result.name === it.name;
+                  history(target, it, ok ? "equipped from #" + result.index + (result.displaced ? ", displaced " + result.displaced + (result.returnedPrev ? " returned" : result.reason ? " return failed: " + result.reason : " kept") : "") : result?.reason || "sent, equip unconfirmed", !ok || Boolean(result?.reason));
+                });
               }
               summary.push({ target, sent: sentCount, equippedRequested: equipItems.length });
             }
+            finishHistory("not reached");
             logStep("Finished gear delivery (" + summary.map((s) => s.target + ": " + s.sent).join(", ") + ")");
             try {
               window.localStorage.setItem(window.character.name + ".MerchantDeliver.lastResult", JSON.stringify({
@@ -1055,6 +1059,7 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
             } catch (_) {}
           } catch (err) {
             const msg = err && err.message ? err.message : String(err);
+            finishHistory(msg);
             logStep("Failed: " + msg);
             try {
               window.localStorage.setItem(window.character.name + ".MerchantDeliver.lastResult", JSON.stringify({
@@ -1096,6 +1101,7 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
   try {
     vm.runInContext(`(function() {
       if (globalThis.__piDeliverEquipTimer) return;
+      const gear = (${manualGear})();
       let busy = false;
       let lastId = null;
       const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1117,6 +1123,28 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
             if (!it || !it.name || !it.targetSlot) continue;
             const targetSlot = String(it.targetSlot);
             const wantLevel = Number(it.level || 0);
+            if (req.manual || !String(req.id).startsWith("stat:")) {
+              const result = { name: it.name, slot: targetSlot, ok: false };
+              results.push(result);
+              try {
+                if (!req.manual || !req.requestedAt || Date.now() - req.requestedAt > 30000) throw new Error("expired request");
+                const idx = gear.unique(it);
+                result.index = idx;
+                const { prev, before } = await gear.wear(idx, it);
+                result.ok = true;
+                if (prev) result.displaced = gear.label(prev);
+                if (prev && req.merchant && !(typeof trioKeepsSpare === "function" && trioKeepsSpare(prev))) {
+                  const prevIdx = gear.unique(prev, before);
+                  gear.check(await send_item(req.merchant, prevIdx, 1));
+                  await sleepMs(300);
+                  if (gear.matches(character.items[prevIdx], prev)) throw new Error("return unconfirmed");
+                  result.returnedPrev = true;
+                }
+              } catch (error) {
+                result.reason = String(error.reason || error.message || error);
+              }
+              continue;
+            }
             if (it.take) {
               const mine = (x) => x && x.name === it.name && Number(x.level || 0) === wantLevel;
               try {
@@ -1171,7 +1199,7 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
           try {
             req.handledAt = Date.now();
             window.localStorage.setItem(reqKey, JSON.stringify(req));
-            window.localStorage.setItem(ackKey, JSON.stringify({ id: req.id, ok: true, completedAt: Date.now(), results }));
+            window.localStorage.setItem(ackKey, JSON.stringify({ id: req.id, ok: results.every(result => result.ok && !result.reason), completedAt: Date.now(), results }));
           } catch (_) {}
         } finally {
           busy = false;
@@ -1273,7 +1301,8 @@ function reportPathfinding(sample, runner, start = {}) {
     }
     if (Array.isArray(counters.history)) paths.history = counters.history.slice(0,3).map(h => ({ at: Number(h.at),
       from: String(h.from).slice(0,40), map: String(h.map).slice(0,40), reason: String(h.reason).slice(0,60) }));
-    if (runner.packHold?.since && !runner.packHold.cleared) paths.hold = "Regrouping outside " + String(runner.selectedMonster || "pack").slice(0,32);
+    if (runner.trioRouteWait && Date.now() - runner.trioRouteWait.at < 2000) paths.hold = runner.trioRouteWait.reason;
+    else if (runner.packHold?.since && !runner.packHold.cleared) paths.hold = "Regrouping outside " + String(runner.selectedMonster || "pack").slice(0,32);
     sample.paths = paths;
   } catch (_) {}
 }
@@ -1555,14 +1584,15 @@ async function make_game(proc_args, reusedVisit = false) {
     let nearbyAt = 0, nearbyMap = "";
     const latency = require("./character-latency").characterLatency(frameInterval, performance.now());
     let nextTimersAt = 0;
-    const gearChange = require("./live-gear").gearWatch();
+    const changes = { gear: true, bank: true };
+    const gearChange = require("./live-gear").gearWatch(changes);
     const { pickNearby } = require("./nearby-pick");
     const { goldEvent } = require("./GoldLedger");
     const ledgerWatch = require("./ledger-watch")(game_context, (kind, data) => { if (process.connected !== false) process.send({ type: "pi_ledger", kind, data }, () => {}); });
     let bossShare;
     const chestsSeen = require("./chest-watch")();
     const telemetry = require("./telemetry-capture")(game_context);
-    const bankChange = require("./live-gear").bankWatch();
+    const bankChange = require("./live-gear").bankWatch(Date.now, changes);
     const records = require("./character-records")(game_context);
     game_context.caracalNative.hurry = records.hurry;
     let telemetryAt = 0;
@@ -1590,6 +1620,11 @@ async function make_game(proc_args, reusedVisit = false) {
       if (spectatorSocketBound || !game_context.socket || typeof game_context.socket.on !== "function") return;
       spectatorSocketBound = true;
       game_context.socket.on("disconnect", latency.reset);
+      game_context.socket.on("start", () => { changes.gear = changes.bank = true; });
+      game_context.socket.on("player", data => {
+        if (data?.items || data?.slots) changes.gear = true;
+        if (data?.bank || data?.user) changes.bank = true;
+      });
       game_context.socket.on("drop", (data) => chestsSeen.drop(data));
       for (const [kind, count] of [["hit", telemetry.hit], ["drop", telemetry.drop], ["kill_credit", telemetry.kill], ["chest_opened", telemetry.chest]]) {
         game_context.socket.on(kind, (data) => { try { count(data); } catch (_) {} });
@@ -1788,3 +1823,34 @@ if (process.env.NODE_COMPILE_CACHE) require("node:module").flushCompileCache?.()
 process.send({
   type: "process_ready",
 });
+
+/** Shared by the sender and recipient in their respective game contexts. */
+function manualGear() {
+  const protectedItem = x => !x || x.l || x.locked || x.b || x.bound || x.acl;
+  const signature = x => JSON.stringify([x.name, Number(x.level || 0), Number(x.q || 1), x.stat_type, x.p, x.rid, x.data, x.ps]);
+  const matches = (x, it) => !protectedItem(x) && !protectedItem(it) && signature(x) === signature(it);
+  const label = x => [x.name + "+" + (x.level || 0), x.stat_type, x.p, x.rid, x.ps && JSON.stringify(x.ps), x.data && JSON.stringify(x.data)].filter(Boolean).join(" ");
+  const check = result => {
+    if (result === false || result?.failure || result?.ok === false || result?.success === false || result?.failed || result?.error || result?.reason)
+      throw new Error(String(result?.reason || result?.error || "operation refused"));
+  };
+  const unique = (it, before = []) => {
+    const slots = [];
+    character.items.forEach((x, i) => { if (!before[i] && matches(x, it)) slots.push(i); });
+    if (slots.length !== 1) throw new Error("expected one unlocked copy, found " + slots.length);
+    return slots[0];
+  };
+  const wear = async (idx, it) => {
+    const slot = it.targetSlot;
+    if (!matches(character.items[idx], it)) throw new Error("bag slot changed");
+    const prev = character.slots[slot];
+    if (prev && (protectedItem(prev) || matches(prev, it))) throw new Error("protected or identical item equipped");
+    const before = character.items.map(Boolean);
+    before[idx] = false;
+    check(await equip(idx, slot));
+    await new Promise(resolve => setTimeout(resolve, 350));
+    if (!matches(character.slots[slot], it)) throw new Error("equip unconfirmed");
+    return { prev, before };
+  };
+  return { matches, label, check, unique, wear };
+}

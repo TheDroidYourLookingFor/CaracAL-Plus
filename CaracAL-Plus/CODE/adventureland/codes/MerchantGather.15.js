@@ -523,6 +523,14 @@ function movementOffhandEquipped() {
 function movementOffhandIndex() {
     var wanted = movementOffhandName();
     if (!wanted) return -1;
+    var main = character.slots && character.slots.mainhand;
+    var mainDef = main && G.items && G.items[main.name];
+    var merchantClass = G.classes && G.classes.merchant;
+    var def = G.items && G.items[wanted];
+    if (!def || !merchantClass || !merchantClass.offhand || isGatheringToolItem(main) ||
+        !Object.prototype.hasOwnProperty.call(merchantClass.offhand, def.wtype || def.type) ||
+        (def.class && def.class.indexOf("merchant") < 0) || def.level > character.level ||
+        (mainDef && Object.prototype.hasOwnProperty.call(merchantClass.doublehand || {}, mainDef.wtype || mainDef.type))) return -1;
     var best = -1;
     character.items.forEach(function (item, index) {
         if (item && item.name === wanted && (best === -1 || itemLevel(item) > itemLevel(character.items[best]))) best = index;
@@ -533,11 +541,6 @@ function movementOffhandIndex() {
 /** Equips the configured movement offhand when the main hand is not holding a two-handed tool. */
 async function wearMovementOffhand() {
     if (character.rip || mrt.gatheringActive || gatheringChannel() || movementOffhandEquipped()) return;
-    if (isGatheringToolItem(character.slots && character.slots.mainhand)) return;
-    var main = character.slots && character.slots.mainhand;
-    var mainDef = main && G.items && G.items[main.name];
-    var merchantClass = G.classes && G.classes.merchant;
-    if (mainDef && merchantClass && merchantClass.doublehand && merchantClass.doublehand[mainDef.wtype]) return;
     var index = movementOffhandIndex();
     if (index === -1) return;
     try {
@@ -571,12 +574,9 @@ async function wearMovementBroom() {
 }
 
 function movementBroomEquipNeeded() {
-    if (mrt.gatheringActive || gatheringChannel()) return false;
-    var needsBroom = !movementBroomEquipped() && movementBroomIndex() !== -1;
-    var needsOffhand = !movementOffhandEquipped() && movementOffhandIndex() !== -1 &&
-        !isGatheringToolItem(character.slots && character.slots.mainhand);
-    if (!needsBroom && !needsOffhand) return false;
-    return now() - (mrt.lastMovementBroomAttemptAt || 0) >= 5000;
+    if (character.rip || mrt.gatheringActive || gatheringChannel() || now() - (mrt.lastMovementBroomAttemptAt || 0) < 5000) return false;
+    return (!movementBroomEquipped() && movementBroomIndex() !== -1) ||
+        (!movementOffhandEquipped() && movementOffhandIndex() !== -1);
 }
 
 async function equipMovementBroom() {

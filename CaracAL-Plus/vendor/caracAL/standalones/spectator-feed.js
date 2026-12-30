@@ -6,6 +6,8 @@ module.exports = function createSpectatorFeed() {
   const clients = new Set();
   const pendingViewers = new Set();
   const gears = new Map();
+  const active = new Set();
+  let revision = 0;
   const wardrobes = new Set();
   const encode = frame => "data: " + JSON.stringify(frame) + "\n\n";
   const compact = new WeakMap();
@@ -15,6 +17,7 @@ module.exports = function createSpectatorFeed() {
   function publish(character, frame) {
     const live = { ...frame, character, sequence: ++sequence };
     if (!live.stopped && Array.isArray(frame?.entities)) lastFullAt = Math.max(lastFullAt, Number(frame.at) || Date.now());
+    live.nearbyAt = Array.isArray(frame.entities) ? frame.at : frames.get(character)?.nearbyAt;
     if (!live.stopped && !live.entities) live.entities = frames.get(character)?.entities || [];
     if (live.stopped) gears.delete(character);
     if (live.stopped) frames.delete(character);
@@ -27,8 +30,25 @@ module.exports = function createSpectatorFeed() {
 
   /** What a character wears and carries goes out the moment it changes, to the pages that show that character. */
   function wear(character, gear) {
-    gears.set(character, "data: " + JSON.stringify({ character, gear }) + "\n\n");
-    for (const show of wardrobes) show(character);
+    const old = gears.get(character), next = { gear, revision: ++revision };
+    gears.set(character, next);
+    let diff;
+    const patch = () => {
+      if (diff) return diff;
+      const before = old?.gear?.inventory?.slots, after = gear?.inventory?.slots;
+      if (!before || !after || before.length !== after.length) return null;
+      const slots = [], equipment = {};
+      for (let i = 0; i < after.length; i++) {
+        if (JSON.stringify(before[i]) !== JSON.stringify(after[i])) slots.push([i, after[i]]);
+      }
+      for (const [key, item] of Object.entries(gear.equipment || {})) {
+        if (JSON.stringify(old.gear.equipment?.[key]) !== JSON.stringify(item)) equipment[key] = item;
+      }
+      const { used, free } = gear.inventory;
+      return diff = { count: slots.length + Object.keys(equipment).length,
+        text: encode({ character, gearPatch: { from: old.revision, to: next.revision, slots, equipment, used, free } }) };
+    };
+    for (const show of wardrobes) show(character, old?.revision, patch);
   }
 
   /**
@@ -39,12 +59,16 @@ module.exports = function createSpectatorFeed() {
     if (frame.stopped) return frame;
     const round = (thing) => ({ ...thing, x: Math.round(thing.x), y: Math.round(thing.y),
       goingX: undefined, goingY: undefined, moving: undefined });
-    return { at: frame.at, character: frame.character, sequence: frame.sequence, self: round(frame.self || {}),
+    return { at: frame.at, nearbyAt: frame.character === view ? frame.nearbyAt : undefined, character: frame.character, sequence: frame.sequence, self: round(frame.self || {}),
       entities: frame.character === view ? (frame.entities || []).map(round) : undefined,
       chests: frame.character === view ? frame.chests : undefined, xp: frame.character === view ? frame.xp : undefined };
   }
 
-  function subscribeSlim(res, view, every) {
+  function subscribeSlim(res, view, every, delta = false, gzip = false) {
+    const meter = { view, gzip, bytes: 0, full: 0, slots: 0, skipped: 0 };
+    active.add(meter);
+    const count = data => { meter.bytes += data.length; };
+    if (gzip) res.on("data", count);
     const sentAt = new Map();
     const waiting = new Map();
     const dirty = new Map();
@@ -56,6 +80,7 @@ module.exports = function createSpectatorFeed() {
       if (closed) return;
       try {
         blocked = !res.write(text);
+        if (!gzip) meter.bytes += Buffer.byteLength(text);
         if (blocked && !closed) pendingViewers.add(send);
         res.flush?.(Z_SYNC_FLUSH);
       } catch { close(); }
@@ -79,7 +104,8 @@ module.exports = function createSpectatorFeed() {
         if (blocked) return dirty.set(name, { stop: frame, live: false });
         return write(encode(frame));
       }
-      if (waiting.has(name)) return;
+      if (waiting.has(name)) { meter.skipped++; return; }
+      if (blocked && dirty.get(name)?.live) meter.skipped++;
       const wait = (sentAt.get(name) || 0) + every - Date.now();
       if (wait <= 0) return put(name);
       const later = setTimeout(() => { waiting.delete(name); put(name); }, wait);
@@ -87,10 +113,22 @@ module.exports = function createSpectatorFeed() {
       waiting.set(name, later);
     };
     let gearWaits = false;
-    const show = (name) => {
+    let sentRevision = 0;
+    const show = (name, base, patch) => {
       if (name !== view || !gears.has(name)) return;
+      if (blocked && gearWaits) meter.skipped++;
       gearWaits = blocked;
-      if (!blocked) write(gears.get(name));
+      if (blocked) return;
+      const next = gears.get(name);
+      const change = delta && base === sentRevision && patch?.();
+      sentRevision = next.revision;
+      if (change) {
+        meter.slots += change.count;
+        write(change.text);
+      } else {
+        meter.full++;
+        write(encode({ character: name, gear: next.gear, gearRevision: delta ? sentRevision : undefined }));
+      }
     };
     const drain = () => {
       blocked = false;
@@ -111,6 +149,8 @@ module.exports = function createSpectatorFeed() {
     };
     function close() {
       closed = true;
+      active.delete(meter);
+      if (gzip) res.off("data", count);
       wardrobes.delete(show);
       pendingViewers.delete(send);
       dirty.clear();
@@ -187,5 +227,5 @@ module.exports = function createSpectatorFeed() {
       lastFullAgeMs: lastFullAt ? Math.max(0, Date.now() - lastFullAt) : null,
     };
   }
-  return { frames, publish, wear, subscribe, subscribeSlim, stats };
+  return { frames, publish, wear, subscribe, subscribeSlim, stats, traffic: () => Array.from(active, row => ({ ...row })) };
 };

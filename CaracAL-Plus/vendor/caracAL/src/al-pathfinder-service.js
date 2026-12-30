@@ -770,6 +770,11 @@ function teamPlot(from, to, options, G, speed, direct, report) {
       doorSeconds: options.doorSeconds,
       npcSeconds: options.npcSeconds,
     };
+    if (peer.targets > 5 && targetsBlocked(peer, settings, G)) {
+      if (report) Object.assign(report, { group: false, regroup: true, reason: String(peer.name || "peer").slice(0, 18) + " blocked: " + peer.targets + " targets" });
+      if (from.map !== to.map) return direct;
+      return fastestIndependentPlot(from, to, { ...options, routeMaps: [from.map], canLeave: false, useTown: false, peers: undefined }, G, speed);
+    }
     const plot = fastestIndependentPlot(peer, to, settings, G, peer.speed);
     if (!plot) {
       if (report) { report.group = false; report.regroup = true; report.reason = "no common exit"; }

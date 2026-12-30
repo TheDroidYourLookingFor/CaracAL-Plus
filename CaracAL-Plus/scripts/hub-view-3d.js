@@ -197,7 +197,7 @@ function installHubView3D() {
     spritePool.length = 0;
     spriteUsed = 0;
     for (const entry of ownedTextures) {
-      entry.tex.dispose();
+      releaseSource(entry);
     }
     ownedTextures.clear();
     for (const tex of plateTextures.values()) tex.dispose();
@@ -679,7 +679,7 @@ function installHubView3D() {
               for (let x = x0; x < x1; x += 16) ch.ctx.drawImage(patch, x - cx * CHUNK, y - cy * CHUNK);
             }
             ch.ctx.restore();
-            ch.touched = true;
+            touchChunk(ch, x0 - cx * CHUNK, y0 - cy * CHUNK, x1 - x0, y1 - y0);
           }
         }
       }
@@ -797,6 +797,13 @@ function installHubView3D() {
     return { lift, group, fillFootprints, finish };
   }
 
+  function touchChunk(ch, x, y, w, h) {
+    ch.left = Math.min(ch.left, x);
+    ch.top = Math.min(ch.top, y);
+    ch.right = Math.max(ch.right, x + w);
+    ch.bottom = Math.max(ch.bottom, y + h);
+  }
+
   function buildMap3D(mapName) {
     clearGroup(mapGroup);
     waterMesh = null;
@@ -834,7 +841,8 @@ function installHubView3D() {
             for (let x = 0; x < CHUNK; x += tw) drawTileToCtx(ctx, mapName, geo.default, x, y);
           }
         }
-        ch = { cx, cy, canvas: c, ctx, touched: !hasWaterDefault };
+        ch = { cx, cy, canvas: c, ctx, left: CHUNK, top: CHUNK, right: 0, bottom: 0 };
+        if (!hasWaterDefault) touchChunk(ch, 0, 0, CHUNK, CHUNK);
         chunks.set(k, ch);
       }
       return ch;
@@ -872,7 +880,7 @@ function installHubView3D() {
           if (water) {
             ch.ctx.clearRect(lx, ly, tw, th);
           } else if (drawTileToCtx(ch.ctx, mapName, idx, lx, ly)) {
-            ch.touched = true;
+            touchChunk(ch, lx, ly, tw, th);
           }
         }
       }
@@ -911,17 +919,30 @@ function installHubView3D() {
     indoor = isIndoorMap;
     applyLighting();
     for (const ch of chunks.values()) {
-      if (!ch.touched) continue;
+      if (ch.right <= ch.left || ch.bottom <= ch.top) continue;
+      const left = Math.max(0, Math.floor((ch.left - 2) / 16) * 16);
+      const top = Math.max(0, Math.floor((ch.top - 2) / 16) * 16);
+      const width = Math.min(CHUNK, Math.ceil((ch.right + 2) / 16) * 16) - left;
+      const height = Math.min(CHUNK, Math.ceil((ch.bottom + 2) / 16) * 16) - top;
+      if (width < CHUNK || height < CHUNK) {
+        const cropped = document.createElement("canvas");
+        cropped.width = width;
+        cropped.height = height;
+        cropped.getContext("2d").drawImage(ch.canvas, -left, -top);
+        ch.canvas.width = 0;
+        ch.canvas = cropped;
+        ch.ctx = null;
+      }
       const tex = new THREE.CanvasTexture(ch.canvas);
       tex.magFilter = THREE.NearestFilter;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
       const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.1, roughness: 0.92, metalness: 0.0 });
-      const g = new THREE.PlaneGeometry(CHUNK, CHUNK);
+      const g = new THREE.PlaneGeometry(width, height);
       g.rotateX(-Math.PI / 2);
       const mesh = new THREE.Mesh(g, mat);
-      mesh.position.set(ch.cx * CHUNK + CHUNK / 2, 0, ch.cy * CHUNK + CHUNK / 2);
+      mesh.position.set(ch.cx * CHUNK + left + width / 2, 0, ch.cy * CHUNK + top + height / 2);
       mesh.receiveShadow = true;
       mapGroup.add(mesh);
     }
@@ -1079,6 +1100,11 @@ function installHubView3D() {
     scenery.finish();
   }
 
+  function releaseSource(entry) {
+    if (entry.onUpdate) entry.base.off("update", entry.onUpdate);
+    entry.tex.dispose();
+  }
+
   function getThreeTexture(base) {
     const src = base?.source;
     if (!src) return null;
@@ -1098,6 +1124,11 @@ function installHubView3D() {
       tex.flipY = true;
       tex.needsUpdate = true;
       entry = { tex, w, h, dirty, src, last: frameNumber };
+      if (!isImg && base.dirtyId == null && typeof base.on === "function" && typeof base.off === "function") {
+        entry.base = base;
+        entry.onUpdate = () => { tex.needsUpdate = true; };
+        base.on("update", entry.onUpdate);
+      }
       ownedTextures.add(entry);
       sourceTex.set(src, entry);
     } else if (entry.dirty !== dirty || entry.w !== w || entry.h !== h) {
@@ -1453,7 +1484,7 @@ function installHubView3D() {
     if (frameNumber % 120 === 0) {
       for (const entry of ownedTextures) {
         if (entry.last > frameNumber - 120) continue;
-        entry.tex.dispose();
+        releaseSource(entry);
         sourceTex.delete(entry.src);
         ownedTextures.delete(entry);
       }

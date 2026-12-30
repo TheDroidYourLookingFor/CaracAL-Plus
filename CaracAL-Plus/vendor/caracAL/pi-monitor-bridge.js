@@ -167,7 +167,7 @@
    * The slanted HP and MP bars of one party member as an SVG text. The top edge climbs to the right, the bottom is level, the MP bar is fused underneath
    * and level and XP stand on the map beside it. It has the outline of the classic bars: 320 by 34 pixels, 256 wide when the member is not selected.
    */
-  function partyBarsSvg({ id, style, role, hp, mp, xp, level, hpText, mpText, selected, low, dead, manual, trail, trailAge }) {
+  function partyBarsSvg({ id, style, role, hp, mp, xp, level, hpText, mpText, selected, low, dead, manual, trail, trailAge }, patch) {
     const wide = selected ? 319 : 255, mpEnd = selected ? 207 : 165, gilded = style === "gilded", glass = style === "glass", crest = style === "crest", cells = style === "cells", blade = style === "blade";
     const n = (value) => Math.round(value * 100) / 100, top = (x) => 8.6 - 7.4 * x / wide, seam = () => 18.8, bottom = (x) => 27.6 + 5.4 * Math.min(1, x / mpEnd), lean = (x, y, base) => x + (base - y) * 0.36, poly = (points, attributes) => `<path d="M${points.map(([x, y]) => n(x) + " " + n(y)).join("L")}Z" ${attributes}/>`;
     const clamp = (value) => Math.max(0, Math.min(1, value)), start = gilded ? 16 : blade ? 8 : crest ? 3 : 4, parts = [];
@@ -180,17 +180,29 @@
       const width = (to - from) / count, tone = `url(#${id}-${kind})`;
       for (let i = 0; i < count; i++) {
         const a = from + i * width + gap / 2, b = from + (i + 1) * width - gap / 2, full = clamp(value * count - i), box = piece(a, b, high, deep, inset);
+        const late = kind === "h" && trail > value ? clamp(trail * count - i) : 0;
+        const state = full + ":" + (late > full ? late : 0);
+        const segment = patch?.querySelector(`[data-pb="${kind}${i}"]`);
+        if (segment && segment.dataset.fill === state) continue;
+        const first = parts.length;
+        if (!patch) parts.push(`<g data-pb="${kind}${i}" data-fill="${state}">`);
         parts.push(poly(box, cells || gilded ? `fill="#1b2026" stroke="#3a424c" stroke-width=".8"` : `fill="${glass ? "#0f172acc" : "#20262e"}"`));
         if (kind === "h" && trail > value) { const late = clamp(trail * count - i); if (late > full) parts.push(poly(piece(a + (b - a) * full, a + (b - a) * late, high, deep, inset), `class="pb-trail" style="animation-delay:-${Math.round(trailAge)}ms"`)); }
-        if (!full) continue;
+        if (full) {
         const live = piece(a, a + (b - a) * full, high, deep, inset);
         parts.push(poly(live, `fill="${tone}"`));
         const mid = (x) => high(x) + (deep(x) - high(x)) * (gilded ? 0.38 : 0.42);
         parts.push(poly(piece(a, a + (b - a) * full, high, mid, inset), `fill="#fff" opacity="${gilded ? 0.34 : glass ? 0.2 : 0.17}"`));
         if (gilded) parts.push(poly(piece(a, a + (b - a) * full, (x) => high(x) + (deep(x) - high(x)) * 0.72, deep, inset), `fill="#000" opacity=".26"`));
+        }
+        if (segment) {
+          segment.innerHTML = parts.splice(first).join("");
+          segment.dataset.fill = state;
+        } else parts.push("</g>");
       }
     };
     const left = -53;
+    if (!patch) {
     const outline = [
       ...(crest ? [[-43, -7], [5, -9], [1, top(1)]] : gilded ? [[11, top(11)]] : [[blade ? 5 : 2.5, top(3)]]),
       [wide, top(wide)], [wide - 6, seam(wide)],
@@ -204,9 +216,18 @@
     if (crest) parts.push(poly([[-40, -4.6], [1.6, -6.4], [-8, 34.6], [left + 3, 34.6]], `fill="url(#${id}-p)"`), poly([[-42, -5.6], [-38, -5.8], [left + 5.5, 35.6], [left + 1.5, 35.6]], `fill="var(--unit)"`));
     if (blade) parts.push(poly([[5.2, top(3) + 1], [8.2, top(3) + .9], [5, bottom(0) - 1], [2, bottom(0) - 1]], `fill="var(--unit)"`));
     if (glass) parts.push(`<rect x="-5" y="${n(top(0) + 1)}" width="3" height="${n(bottom(0) - top(0) - 1)}" rx="1.5" fill="${selected ? "var(--clive-accent)" : "var(--unit)"}" class="pb-spine"/>`);
+    }
     const hpEnd = wide - 6, mpStop = mpEnd - 3;
     bar("h", hp, 10, start, hpEnd, (x) => top(x) + 1.3, (x) => seam(x) - .3, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
     bar("m", mp, cells ? 5 : gilded ? 7 : glass ? 1 : 5, start - (blade ? 2 : 1), mpStop, (x) => seam(x) + .6, (x) => bottom(x) - 1.3, cells ? 2.6 : gilded ? 2 : 1.4, cells ? .9 : .4);
+    if (patch) {
+      if (selected) {
+        const labels = patch.querySelectorAll(".pb-num");
+        if (labels[0] && labels[0].textContent !== hpText) labels[0].textContent = hpText;
+        if (labels[1] && labels[1].textContent !== mpText) labels[1].textContent = mpText;
+      }
+      return;
+    }
     if (gilded) parts.push(`<g transform="translate(7 ${n((top(0) + bottom(0)) / 2 + .5)}) scale(.86)"><path d="M0-15 15 0 0 15-15 0Z" fill="#07090b"/><path d="M0-13 13 0 0 13-13 0Z" fill="url(#${id}-g)"/><path d="M0-10 10 0 0 10-10 0Z" fill="#1a1512"/><path d="M0-10 10 0 0 10-10 0Z" fill="var(--unit)" opacity=".42"/><path d="${PARTY_BAR_SIGNS[role] || PARTY_BAR_SIGNS.warrior}" fill="#ffe6a8" fill-rule="evenodd" transform="scale(.82)"/></g>`);
     const text = (x, y, value, size, attributes = "") => `<text x="${n(x)}" y="${n(y)}" font-size="${size}" ${attributes}>${String(value).replace(/[<&]/g, "")}</text>`;
     parts.push(`<text class="pb-level" x="${mpEnd + 9}" y="29"><tspan class="pb-lv">Lv.${level}</tspan><tspan dx="4">${(xp * 100).toFixed(1)}%</tspan></text>`);
@@ -11546,18 +11567,24 @@
   let opsSpectatorCtxRef = { canvas: null, selected: null, snapshots: [] };
 
   /** Patches a party card's HP/MP bars in place when a real-time spectator frame arrives. */
-  function opsUpdateLivePartyVitals(name, self) {
+  function opsUpdateLivePartyVitals(name, self, at, peer = false) {
     if (!name || !self || !(Number(self.maxHp) > 0)) return;
     const card = document.querySelector(`.clive-party-card[data-party-char="${CSS.escape(name)}"]`);
     if (!card) return;
-    const dead = Boolean(self.rip);
+    if (at < card._partyAt || (peer && at === card._partyAt)) return;
+    card._partyAt = at;
+    const dead = Boolean(self.rip || self.dead);
+    if (!dead && self.hp == null) return;
     const maxHp = Number(self.maxHp);
     const hpVal = dead ? 0 : Math.max(0, Number(self.hp) || 0);
     const hpPct = dead ? 0 : Math.max(0, Math.min(100, hpVal * 100 / maxHp));
-    const hasMp = Number(self.maxMp) > 0;
+    const hasMp = self.mp != null && Number(self.maxMp) > 0;
     const maxMp = hasMp ? Number(self.maxMp) : 0;
     const mpVal = hasMp ? Math.max(0, Number(self.mp) || 0) : 0;
     const mpPct = hasMp ? Math.max(0, Math.min(100, mpVal * 100 / maxMp)) : null;
+    const state = [hpVal, maxHp, dead, hasMp ? mpVal : card.dataset.partyMpText, maxMp].join("/");
+    if (card._partyState === state) return;
+    card._partyState = state;
     const hpText = `${operationsFormatInteger(hpVal)}/${operationsFormatInteger(maxHp)}`;
     const mpText = hasMp ? `${operationsFormatInteger(mpVal)}/${operationsFormatInteger(maxMp)}` : "";
     const low = !dead && hpPct < 30;
@@ -11565,19 +11592,23 @@
       card.dataset.partyMp = String(mpPct);
       card.dataset.partyMpText = mpText.replace(/\s+/g, "");
     }
+    const restyle = card.classList.contains("is-dead") !== dead || card.classList.contains("is-low-hp") !== low;
     card.classList.toggle("is-dead", dead);
     card.classList.toggle("is-low-hp", low);
     const bars = card.querySelector(".clive-member-bars");
     if (bars && partyBarStyle()) {
+      const selected = card.classList.contains("is-selected");
+      const canPatch = !restyle && Boolean(bars.querySelector('[data-pb="h0"]')) && (!selected || bars.querySelectorAll(".pb-num").length >= 2);
       const mpShare = mpPct !== null ? mpPct / 100 : Math.max(0, Math.min(1, Number(card.dataset.partyMp || 0) / 100));
-      bars.innerHTML = partyBarsSvg({
+      const markup = partyBarsSvg({
         id: `pb${card.dataset.partyIdx || "0"}`, style: partyBarStyle(), role: card.dataset.partyRole || "",
         hp: dead ? 0 : hpPct / 100, mp: mpShare, xp: Math.max(0, Math.min(1, Number(card.dataset.partyXp || 0) / 100)),
         level: opsParseNum(self.level || card.dataset.partyLevel, 0),
         hpText: hpText.replace(/\s+/g, ""), mpText: mpText ? mpText.replace(/\s+/g, "") : (card.dataset.partyMpText || ""),
-        selected: card.classList.contains("is-selected"), low, dead, manual: card.classList.contains("is-manual"),
+        selected, low, dead, manual: card.classList.contains("is-manual"),
         ...partyBarTrail(name, dead ? 0 : hpPct / 100),
-      });
+      }, canPatch ? bars : null);
+      if (markup) bars.innerHTML = markup;
       return;
     }
     const hpFill = card.querySelector(".clive-skew-fill.hp");
@@ -11595,7 +11626,19 @@
   function opsSpectatorIngest(msg) {
     const key = msg?.character || msg?.self?.name;
     if (!key) return;
-    if (msg.gear) return operationsLiveGearShow(key, msg.gear);
+    if (msg.gear) return operationsLiveGearShow(key, { ...msg.gear, revision: msg.gearRevision });
+    if (msg.gearPatch) {
+      const gear = operationsLiveGear.get(key), patch = msg.gearPatch;
+      if (key !== opsSpectatorView) return;
+      if (!gear || gear.revision !== patch.from) {
+        opsSpectatorDisconnect();
+        return opsSpectatorEnsureStream(key);
+      }
+      const slots = gear.inventory.slots.slice();
+      for (const [index, value] of patch.slots) slots[index] = value;
+      return operationsLiveGearShow(key, { revision: patch.to, equipment: { ...gear.equipment, ...patch.equipment },
+        inventory: { ...gear.inventory, slots, used: patch.used, free: patch.free } });
+    }
     const prev = opsSpectatorFrames.get(key);
     if (prev && msg.sequence <= prev.sequence) return;
     if (msg.stopped) {
@@ -11610,15 +11653,13 @@
     }
     msg._receivedAt = performance.now();
     opsSpectatorFrames.set(key, msg);
-    if (!prev?.self || prev.self.hp !== msg.self.hp || prev.self.maxHp !== msg.self.maxHp ||
-        prev.self.mp !== msg.self.mp || prev.self.maxMp !== msg.self.maxMp || prev.self.rip !== msg.self.rip) {
-      opsUpdateLivePartyVitals(key, msg.self);
-    }
-    if (Array.isArray(msg.entities)) {
+    opsUpdateLivePartyVitals(key, msg.self, msg.at);
+    if (Array.isArray(msg.entities) && msg.nearbyAt > 0 && msg.nearbyAt <= msg.at &&
+        msg.at - msg.nearbyAt <= 1000 && msg.nearbyAt !== prev?.nearbyAt) {
       for (const e of msg.entities) {
-        if (e && e.type === "character" && e.name && e.name !== key && Number(e.maxHp) > 0) {
+        if (e?.kind === "player" && !e.npc && e.name && e.name !== key && Number(e.maxHp) > 0) {
           const ownFrame = opsSpectatorFrames.get(e.name);
-          if (!ownFrame || msg._receivedAt - ownFrame._receivedAt > 400) opsUpdateLivePartyVitals(e.name, e);
+          if (!ownFrame || msg.nearbyAt > ownFrame.at) opsUpdateLivePartyVitals(e.name, e, msg.nearbyAt, true);
         }
       }
     }
@@ -12579,7 +12620,7 @@
     operationsLiveGear.clear();
     try {
       opsSpectatorSource?.close();
-      const source = new EventSource(`/pi-monitor/spectator/stream?view=${encodeURIComponent(view || "")}`);
+      const source = new EventSource(`/pi-monitor/spectator/stream?view=${encodeURIComponent(view || "")}&gearDelta=1`);
       opsSpectatorSource = source;
       let opened = changedView;
       source.onopen = () => { if (source === opsSpectatorSource && !opened) opsSpectatorReset(); opened = false; };
@@ -19598,6 +19639,8 @@
       for (const [label, value, color] of [
         ["GPS build", h.gpsBuild || "unavailable", h.gpsBuild ? "#4ade80" : "#fbb03b"],
         ["Spectator snapshot", age(spec.lastFullAgeMs), spec.lastFullAgeMs != null && spec.lastFullAgeMs > 15000 ? "#fbb03b" : "#5fb0f5"],
+        ...(spec.traffic || []).map(t => [t.view || "Party", Math.round(t.bytes / 1024) + (t.gzip ? " KiB gzip" : " KiB raw") +
+          " / " + t.full + " full snapshots / " + t.slots + " slot changes / " + t.skipped + " coalesced", "#5fb0f5"]),
         ["Waiting viewers", String(spec.waiting || 0) + " / " + String(spec.viewers || 0), (spec.waiting || 0) > 0 ? "#fbb03b" : "#4ade80"],
         ["Pending craft", craft.pendingReason || "none", craft.pendingReason ? "#fbb03b" : "#4ade80"],
         ["Last upgrade", craftEntry(craft.lastSuccess?.upgrade), "#5fb0f5"],
