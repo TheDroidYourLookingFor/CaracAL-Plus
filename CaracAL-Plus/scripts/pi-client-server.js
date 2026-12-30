@@ -568,6 +568,20 @@ function installHubFollow() {
         return window.piStill(name, sprite) ? undefined : effect.apply(this, arguments);
       };
     }
+    const handle = window.handle_entities;
+    if (typeof handle === "function") window.handle_entities = function (data, args) {
+      if (!window.character && args?.new_map && data && (Array.isArray(data.players) || Array.isArray(data.monsters))) {
+        const live = new Set();
+        for (const p of data.players || []) if (p && p.id != null) live.add(String(p.id));
+        for (const m of data.monsters || []) if (m && m.id != null) live.add(String(m.id));
+        for (const [id, ent] of Object.entries(window.entities || {})) {
+          if (!ent || ent.dead || id.startsWith("DEAD") || live.has(String(id))) continue;
+          if (typeof window.on_disappear === "function") window.on_disappear({ id, reason: "stale" });
+          else ent.dead = "vision";
+        }
+      }
+      return handle.apply(this, arguments);
+    };
     if (window.piViewerFiles?.["/js/game.js"]) return;
     const place = window.position_map;
     window.position_map = function () {
