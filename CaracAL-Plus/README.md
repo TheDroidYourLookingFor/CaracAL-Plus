@@ -20,6 +20,8 @@ In Live settings, enable **3D View** to follow the selected character in perspec
 
 ![Combat text over a fight](docs/combat.gif)
 
+The 3D viewer estimates slopes, shorelines and interior walls from the game's 2D tiles. Elevation is visual only. Movement, combat range and pathfinding still use the original map.
+
 **Any team.** Take a Warrior, a Priest and a Ranger, three Mages, or a single character. They hunt together, pick targets by XP and gold, take Daisy's monster hunts, fight world bosses and run the Cave of Many Dreams.
 
 ![Choosing the team in the setup](docs/team.gif)

@@ -10,7 +10,9 @@ function installHubView3D() {
   const DEFAULTS = { tilt: 40, yaw: 0, zoom: 1.0, lighting: "day", shadows: true, fog: true };
   const CHUNK = 1024;
   const CELL = 8;
-  const WATER_Y = -8;
+  const WATER_Y = -15;
+  const STEP = 32;
+  let terrain = null;
   const RANGE = 900;
 
   const LIGHT_PRESETS = {
@@ -90,8 +92,9 @@ function installHubView3D() {
   function applyLighting() {
     if (!scene || !THREE) return;
     const p = LIGHT_PRESETS[options.lighting] || LIGHT_PRESETS.day;
-    scene.background = new THREE.Color(p.sky);
-    scene.fog = options.fog ? new THREE.FogExp2(p.fog, 0.00078) : null;
+    const interior = terrain?.indoor;
+    scene.background = new THREE.Color(interior ? 0x15141e : p.sky);
+    scene.fog = options.fog ? new THREE.FogExp2(interior ? 0x15141e : p.fog, 0.00078) : null;
     if (renderer) renderer.toneMappingExposure = p.exposure;
     if (sun) {
       sun.color.setHex(p.sun);
@@ -172,6 +175,7 @@ function installHubView3D() {
   }
 
   function teardown() {
+    terrain = null;
     window.__pi3DReady = false;
     if (retry) clearTimeout(retry);
     retry = 0;
@@ -327,6 +331,47 @@ function installHubView3D() {
     return t;
   }
 
+  /** Use the footprint of painted tiles to raise inland slopes and recess the floors of enclosed maps. */
+  function buildRelief(geo, water, stamp) {
+    const x0 = Math.floor(geo.min_x / STEP) - 2, z0 = Math.floor(geo.min_y / STEP) - 2;
+    const w = Math.ceil(geo.max_x / STEP) - x0 + 3, h = Math.ceil(geo.max_y / STEP) - z0 + 3;
+    if (!(w > 2 && h > 2 && w * h <= 500000)) return null;
+    const heights = new Float32Array(w * h);
+    const indoor = /^(inside|dungeon)/.test(geo.tiles?.[geo.default]?.[0] || "");
+    for (let z = 1; z < h - 1; z++) for (let x = 1; x < w - 1; x++) {
+      const painted = stamp(x + x0, z + z0);
+      if (painted !== indoor) heights[z * w + x] = indoor ? 2 : 7;
+    }
+    for (let i = w + 1; i < heights.length - w - 1; i++) {
+      if (heights[i]) heights[i] = Math.min(heights[i], heights[i - 1] + 1, heights[i - w] + 1,
+        heights[i - w - 1] + 1.414, heights[i - w + 1] + 1.414);
+    }
+    for (let i = heights.length - w - 2; i > w; i--) {
+      if (heights[i]) heights[i] = Math.min(heights[i], heights[i + 1] + 1, heights[i + w] + 1,
+        heights[i + w + 1] + 1.414, heights[i + w - 1] + 1.414);
+    }
+    const surface = new Float32Array(w * h);
+    for (let z = 1; z < h - 1; z++) for (let x = 1; x < w - 1; x++) {
+      const i = z * w + x;
+      const d = (4 * heights[i] + heights[i - w] + heights[i + w] + heights[i - 1] + heights[i + 1]) / 8;
+      surface[i] = indoor ? d * 19 : d * (water ? 10 : 8) *
+        (1 + 0.24 * Math.sin((x + x0) / 4) * Math.cos((z + z0) / 5));
+    }
+    return { x0, z0, w, h, surface, indoor };
+  }
+
+  /** Interpolate on the same diagonal as Three's PlaneGeometry, including negative map coordinates. */
+  function groundAt(x, z) {
+    if (!terrain) return 0;
+    const { x0, z0, w, h, surface } = terrain;
+    const u = x / STEP - x0, v = z / STEP - z0;
+    if (!(u >= 0 && v >= 0 && u < w - 1 && v < h - 1)) return 0;
+    const col = Math.floor(u), row = Math.floor(v), i = row * w + col;
+    const a = u - col, b = v - row;
+    return a + b <= 1 ? surface[i] * (1 - a - b) + surface[i + 1] * a + surface[i + w] * b :
+      surface[i + w + 1] * (a + b - 1) + surface[i + 1] * (1 - b) + surface[i + w] * (1 - a);
+  }
+
   function buildMap3D(mapName) {
     clearGroup(mapGroup);
     waterMesh = null;
@@ -342,6 +387,7 @@ function installHubView3D() {
 
     const chunks = new Map();
     const landCells = new Set();
+    const painted = new Set();
     const stride = 1048576;
     const cellKey = (cx, cy) => cy * stride + cx + stride / 2;
 
@@ -381,7 +427,14 @@ function installHubView3D() {
           }
         }
       }
-      if (hasWaterDefault) {
+      if (!hasWaterDefault) {
+        for (let z = Math.ceil(wy / STEP); z * STEP < wy + th; z++) {
+          for (let x = Math.ceil(wx / STEP); x * STEP < wx + tw; x++) {
+            if (water) painted.delete(cellKey(x, z));
+            else painted.add(cellKey(x, z));
+          }
+        }
+      } else {
         const g0x = Math.floor(wx / CELL), g1x = Math.floor((wx + tw - 1) / CELL);
         const g0y = Math.floor(wy / CELL), g1y = Math.floor((wy + th - 1) / CELL);
         for (let gy = g0y; gy <= g1y; gy++) {
@@ -401,7 +454,7 @@ function installHubView3D() {
       const tw = def[3] || 16, th = def[4] || tw;
       const water = isWaterTile(geo, idx);
       if (water && waterIdx < 0) waterIdx = idx;
-      const x1 = pl[1], y1 = pl[2], x2 = pl[3] !== undefined ? pl[3] : x1, y2 = pl[4] !== undefined ? pl[4] : y1;
+      const x1 = pl[1], y1 = pl[2], x2 = pl[3] ?? x1, y2 = pl[4] ?? y1;
       for (let x = x1; x <= x2; x += tw) {
         for (let y = y1; y <= y2; y += th) {
           drawStamp(idx, x, y, tw, th, water);
@@ -410,8 +463,8 @@ function installHubView3D() {
     }
 
     if (waterIdx >= 0) {
-      const waterW = Math.max(6000, (maxX - minX) + 3200);
-      const waterH = Math.max(6000, (maxY - minY) + 3200);
+      const waterW = maxX - minX + 24000;
+      const waterH = maxY - minY + 24000;
       const wTex = buildWaterTileTexture(mapName, waterIdx);
       const wMat = makeWaterShader(wTex);
       const wGeo = new THREE.PlaneGeometry(waterW, waterH);
@@ -421,6 +474,9 @@ function installHubView3D() {
       mapGroup.add(waterMesh);
     }
 
+    terrain = buildRelief(geo, hasWaterDefault, (x, z) => hasWaterDefault ?
+      landCells.has(cellKey(x * STEP / CELL, z * STEP / CELL)) : painted.has(cellKey(x, z)));
+    applyLighting();
     for (const ch of chunks.values()) {
       if (!ch.touched) continue;
       const tex = new THREE.CanvasTexture(ch.canvas);
@@ -429,8 +485,16 @@ function installHubView3D() {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
       const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.1, roughness: 0.92, metalness: 0.0 });
-      const g = new THREE.PlaneGeometry(CHUNK, CHUNK);
+      const divisions = CHUNK / STEP;
+      const g = new THREE.PlaneGeometry(CHUNK, CHUNK, divisions, divisions);
       g.rotateX(-Math.PI / 2);
+      const vertices = g.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        const x = ch.cx * CHUNK + i % (divisions + 1) * STEP;
+        const z = ch.cy * CHUNK + Math.floor(i / (divisions + 1)) * STEP;
+        vertices.setY(i, groundAt(x, z));
+      }
+      g.computeVertexNormals();
       const mesh = new THREE.Mesh(g, mat);
       mesh.position.set(ch.cx * CHUNK + CHUNK / 2, 0, ch.cy * CHUNK + CHUNK / 2);
       mesh.receiveShadow = true;
@@ -441,9 +505,10 @@ function installHubView3D() {
       const positions = [];
       const normals = [];
       const pushFace = (x1, z1, x2, z2, nx, nz) => {
+        const a = groundAt(x1, z1), b = groundAt(x2, z2);
         positions.push(
-          x1, 0, z1, x2, WATER_Y, z2, x2, 0, z2,
-          x1, 0, z1, x1, WATER_Y, z1, x2, WATER_Y, z2,
+          x1, a, z1, x2, WATER_Y, z2, x2, b, z2,
+          x1, a, z1, x1, WATER_Y, z1, x2, WATER_Y, z2,
         );
         for (let i = 0; i < 6; i++) normals.push(nx, 0, nz);
       };
@@ -473,15 +538,15 @@ function installHubView3D() {
         const def = geo.tiles?.[tile[0]];
         if (!def) continue;
         const tw = def[3] || 16, th = def[4] || tw;
-        const x2 = tile[3] !== undefined ? tile[3] : tile[1];
-        const y2 = tile[4] !== undefined ? tile[4] : tile[2];
+        const x2 = tile[3] ?? tile[1];
+        const y2 = tile[4] ?? tile[2];
         if (tile[1] < gx0) gx0 = tile[1];
         if (tile[2] < gy0) gy0 = tile[2];
         if (x2 + tw > gx1) gx1 = x2 + tw;
         if (y2 + th > gy1) gy1 = y2 + th;
       }
       const pw = Math.ceil(gx1 - gx0), ph = Math.ceil(gy1 - gy0);
-      if (!(pw > 0 && ph > 0 && pw <= 512 && ph <= 512)) continue;
+      if (!(pw > 0 && ph > 0 && pw <= 4096 && ph <= 1024 && pw * ph <= 524288)) continue;
       const c = document.createElement("canvas");
       c.width = pw;
       c.height = ph;
@@ -491,8 +556,8 @@ function installHubView3D() {
         const def = geo.tiles?.[tile[0]];
         if (!def) continue;
         const tw = def[3] || 16, th = def[4] || tw;
-        const x2 = tile[3] !== undefined ? tile[3] : tile[1];
-        const y2 = tile[4] !== undefined ? tile[4] : tile[2];
+        const x2 = tile[3] ?? tile[1];
+        const y2 = tile[4] ?? tile[2];
         for (let x = tile[1]; x <= x2; x += tw) {
           for (let y = tile[2]; y <= y2; y += th) drawTileToCtx(ctx, mapName, tile[0], x - gx0, y - gy0);
         }
@@ -503,9 +568,23 @@ function installHubView3D() {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.generateMipmaps = false;
       const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.2, side: THREE.DoubleSide, roughness: 0.88, metalness: 0 });
-      const plane = new THREE.PlaneGeometry(pw, ph);
+      const wall = pw >= 128 && pw >= ph * 3;
+      const segments = wall ? Math.ceil(pw / STEP) : 1;
+      const plane = new THREE.PlaneGeometry(pw, ph, segments, 1);
       const mesh = new THREE.Mesh(plane, mat);
-      mesh.position.set(gx0 + pw / 2, ph / 2, gy1);
+      const base = gy1 - (Number(grp[0][5]) || 0);
+      const floor = groundAt(gx0 + pw / 2, base);
+      mesh.position.set(gx0 + pw / 2, ph / 2 + floor, base);
+      if (wall) {
+        const vertices = plane.attributes.position;
+        for (let i = 0; i <= segments; i++) {
+          const delta = groundAt(gx0 + pw * i / segments, base) - floor;
+          vertices.setY(i, ph / 2 + delta);
+          vertices.setY(i + segments + 1, -ph / 2 + delta);
+        }
+        plane.computeVertexNormals();
+        mesh.fixedWall = true;
+      }
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mapGroup.add(mesh);
@@ -724,10 +803,18 @@ function installHubView3D() {
     const dist = 475 / distanceZoom;
     const horiz = Math.cos(tiltRad) * dist;
 
-    camera.position.set(camX + Math.sin(yawRad) * horiz, Math.sin(tiltRad) * dist, camZ + Math.cos(yawRad) * horiz);
-    camera.lookAt(camX, 16, camZ);
+    const ground = groundAt(camX, camZ);
+    camera.position.set(camX + Math.sin(yawRad) * horiz, ground + Math.sin(tiltRad) * dist, camZ + Math.cos(yawRad) * horiz);
+    camera.lookAt(camX, ground + 16, camZ);
     groundRing.visible = options.marker && !!pos;
-    groundRing.position.set(camX, 0.8, camZ);
+    groundRing.position.set(camX, ground + 0.8, camZ);
+    if (groundRing.visible) {
+      const rim = groundRing.geometry.attributes.position;
+      for (let i = 0; i < rim.count; i++) {
+        rim.setZ(i, groundAt(camX + rim.getX(i), camZ - rim.getY(i)) - ground);
+      }
+      rim.needsUpdate = true;
+    }
     updateWeather(mapName, timeMs, camX, camZ);
     lastFrame = timeMs;
     const forwardX = Math.sin(yawRad), forwardZ = Math.cos(yawRad);
@@ -737,9 +824,9 @@ function installHubView3D() {
       const across = dx * forwardZ - dz * forwardX;
       const { width, height } = prop.geometry.parameters;
       const blocks = along > 0 && along < horiz && Math.abs(across) < width / 2 + 8 &&
-        height > along * (camera.position.y - 16) / horiz + 6;
+        prop.position.y + height / 2 > ground + along * (camera.position.y - ground - 16) / horiz + 6;
       prop.visible = !blocks;
-      if (!blocks) prop.rotation.y = yawRad;
+      if (!blocks && !prop.fixedWall) prop.rotation.y = yawRad;
     }
 
     sun.position.set(camX + 260, 420, camZ + 220);
@@ -755,7 +842,7 @@ function installHubView3D() {
       seen.add(node);
       const p = entityPos(node);
       if (!p || Math.hypot(p.x - camX, p.y - camZ) > RANGE) return;
-      placeSprites(node, p.x, p.y, liftY, yawRad, pitchTilt, 0, 0, 1, 1, 1, 0, isText);
+      placeSprites(node, p.x, p.y, liftY + groundAt(p.x, p.y), yawRad, pitchTilt, 0, 0, 1, 1, 1, 0, isText);
     };
 
     if (window.character) addNode(window.character, 0, false);
