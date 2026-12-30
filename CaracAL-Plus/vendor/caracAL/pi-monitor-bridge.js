@@ -16571,9 +16571,9 @@
       line(unit.ctype || unit.mtype || "Level", unit.level ? "Lv. " + unit.level : "");
       if (unit.maxHp) line("HP", unit.hp + " / " + unit.maxHp);
       if (unit.maxMp) line("MP", unit.mp + " / " + unit.maxMp);
-      for (const key of ["attack","armor","resistance","range","frequency","speed"]) {
+      for (const [key, label] of [["attack","Attack"],["armor","Armor"],["resistance","Resistance"],["range","Range"],["frequency","Attack speed"],["speed","Speed"]]) {
         const value = unit[key] ?? def[key];
-        if (Number.isFinite(value)) line(key[0].toUpperCase() + key.slice(1), +value.toFixed(2));
+        if (Number.isFinite(value)) line(label, +value.toFixed(2));
       }
       line("Damage", def.damage_type);
       line("Target", unit.target);

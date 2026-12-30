@@ -38,7 +38,7 @@ module.exports = function createSpectatorFeed() {
   function slim(frame, view) {
     if (frame.stopped) return frame;
     const round = (thing) => ({ ...thing, x: Math.round(thing.x), y: Math.round(thing.y),
-      goingX: undefined, goingY: undefined, moving: undefined, speed: undefined });
+      goingX: undefined, goingY: undefined, moving: undefined });
     return { at: frame.at, character: frame.character, sequence: frame.sequence, self: round(frame.self || {}),
       entities: frame.character === view ? (frame.entities || []).map(round) : undefined,
       chests: frame.character === view ? frame.chests : undefined, xp: frame.character === view ? frame.xp : undefined };
