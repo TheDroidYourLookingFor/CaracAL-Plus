@@ -2009,7 +2009,8 @@ async function handler(req, res) {
     return proxyRemote(req, res, parsed.pathname + parsed.search, true, true, true);
   }
   if (parsed.pathname.startsWith("/api/")) {
-    return proxyRemote(req, res, parsed.pathname + parsed.search);
+    const preferAuth = /^\/api\/(?:pull_chat|pull_chats|send_message|servers_and_characters)$/.test(parsed.pathname);
+    return proxyRemote(req, res, parsed.pathname + parsed.search, false, preferAuth);
   }
   if (parsed.pathname.startsWith("/json_api/")) {
     return proxyRemote(req, res, parsed.pathname + parsed.search);

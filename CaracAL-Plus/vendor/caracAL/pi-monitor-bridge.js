@@ -19447,7 +19447,11 @@
     };
 
     const frame = document.createElement("iframe");
-    const chatUrl = () => piClientUrl("/_alhub/hub?pi_chat=1");
+    const chatUrl = () => {
+      const u = new URL(piClientUrl("/_alhub/hub"));
+      u.searchParams.set("pi_chat", "1");
+      return u.toString();
+    };
     frame.src = chatUrl();
     frame.title = "Adventure Land World Chat";
     Object.assign(frame.style, {
