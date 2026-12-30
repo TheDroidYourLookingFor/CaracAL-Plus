@@ -11545,6 +11545,53 @@
   let opsSpectatorRafId = 0;
   let opsSpectatorCtxRef = { canvas: null, selected: null, snapshots: [] };
 
+  /** Patches a party card's HP/MP bars in place when a real-time spectator frame arrives. */
+  function opsUpdateLivePartyVitals(name, self) {
+    if (!name || !self || !(Number(self.maxHp) > 0)) return;
+    const card = document.querySelector(`.clive-party-card[data-party-char="${CSS.escape(name)}"]`);
+    if (!card) return;
+    const dead = Boolean(self.rip);
+    const maxHp = Number(self.maxHp);
+    const hpVal = dead ? 0 : Math.max(0, Number(self.hp) || 0);
+    const hpPct = dead ? 0 : Math.max(0, Math.min(100, hpVal * 100 / maxHp));
+    const hasMp = Number(self.maxMp) > 0;
+    const maxMp = hasMp ? Number(self.maxMp) : 0;
+    const mpVal = hasMp ? Math.max(0, Number(self.mp) || 0) : 0;
+    const mpPct = hasMp ? Math.max(0, Math.min(100, mpVal * 100 / maxMp)) : null;
+    const hpText = `${operationsFormatInteger(hpVal)}/${operationsFormatInteger(maxHp)}`;
+    const mpText = hasMp ? `${operationsFormatInteger(mpVal)}/${operationsFormatInteger(maxMp)}` : "";
+    const low = !dead && hpPct < 30;
+    if (hasMp) {
+      card.dataset.partyMp = String(mpPct);
+      card.dataset.partyMpText = mpText.replace(/\s+/g, "");
+    }
+    card.classList.toggle("is-dead", dead);
+    card.classList.toggle("is-low-hp", low);
+    const bars = card.querySelector(".clive-member-bars");
+    if (bars && partyBarStyle()) {
+      const mpShare = mpPct !== null ? mpPct / 100 : Math.max(0, Math.min(1, Number(card.dataset.partyMp || 0) / 100));
+      bars.innerHTML = partyBarsSvg({
+        id: `pb${card.dataset.partyIdx || "0"}`, style: partyBarStyle(), role: card.dataset.partyRole || "",
+        hp: dead ? 0 : hpPct / 100, mp: mpShare, xp: Math.max(0, Math.min(1, Number(card.dataset.partyXp || 0) / 100)),
+        level: opsParseNum(self.level || card.dataset.partyLevel, 0),
+        hpText: hpText.replace(/\s+/g, ""), mpText: mpText ? mpText.replace(/\s+/g, "") : (card.dataset.partyMpText || ""),
+        selected: card.classList.contains("is-selected"), low, dead, manual: card.classList.contains("is-manual"),
+        ...partyBarTrail(name, dead ? 0 : hpPct / 100),
+      });
+      return;
+    }
+    const hpFill = card.querySelector(".clive-skew-fill.hp");
+    if (hpFill) hpFill.style.width = `${hpPct}%`;
+    const hpTxt = card.querySelector("[data-hp-text]");
+    if (hpTxt) hpTxt.textContent = hpText.replace(/[\s,]+/g, "");
+    if (hasMp) {
+      const mpFill = card.querySelector(".clive-skew-fill.mp");
+      if (mpFill) mpFill.style.width = `${mpPct}%`;
+      const mpTxt = card.querySelector("[data-mp-text]");
+      if (mpTxt) mpTxt.textContent = mpText.replace(/[\s,]+/g, "");
+    }
+  }
+
   function opsSpectatorIngest(msg) {
     const key = msg?.character || msg?.self?.name;
     if (!key) return;
@@ -11563,6 +11610,18 @@
     }
     msg._receivedAt = performance.now();
     opsSpectatorFrames.set(key, msg);
+    if (!prev?.self || prev.self.hp !== msg.self.hp || prev.self.maxHp !== msg.self.maxHp ||
+        prev.self.mp !== msg.self.mp || prev.self.maxMp !== msg.self.maxMp || prev.self.rip !== msg.self.rip) {
+      opsUpdateLivePartyVitals(key, msg.self);
+    }
+    if (Array.isArray(msg.entities)) {
+      for (const e of msg.entities) {
+        if (e && e.type === "character" && e.name && e.name !== key && Number(e.maxHp) > 0) {
+          const ownFrame = opsSpectatorFrames.get(e.name);
+          if (!ownFrame || msg._receivedAt - ownFrame._receivedAt > 400) opsUpdateLivePartyVitals(e.name, e);
+        }
+      }
+    }
     if (msg.chests || prev?.chests || msg.xp) {
       const view = document.querySelector(`.clive-hub-frame.is-active[data-hub-char="${CSS.escape(key)}"]`);
       try { view?.contentWindow?.postMessage({ type: "caracal-chests", character: key, map: msg.self.map, chests: msg.chests || [], xp: msg.xp }, new URL(view.src).origin); } catch (_) {}
@@ -16658,12 +16717,14 @@
     return !state.switching ? "logging in\u2026" : state.ponty === "run" ? "Ponty Run on " + place : state.ponty === "home" ? "Ponty Run done, back to " + place : "switching to " + place + "\u2026";
   }
 
-  /** A character without the dashboard script, such as a storage character, gets health, mana and level from the picture of the map. */
+  /** Applies real-time health, mana, level and alive status from the live spectator frame onto a character's card snapshot. */
   function liveFromFrame(snap, self) {
-    if (!self || Number(snap.healthProgress?.percent) > 0 || !(self.maxHp > 0)) return snap;
+    if (!self || !(self.maxHp > 0)) return snap;
     const share = (value, most) => ({ percent: most > 0 ? Math.max(0, Math.min(100, value * 100 / most)) : 0 }), pair = (value, most) => `${operationsFormatInteger(value)}/${operationsFormatInteger(most)}`;
-    return { ...snap, role: self.ctype || snap.role, level: self.level ? String(self.level) : snap.level, alive: self.rip ? "No" : "Yes", health: pair(self.hp, self.maxHp), mana: pair(self.mp, self.maxMp),
-      healthProgress: share(self.hp, self.maxHp), manaProgress: share(self.mp, self.maxMp), server: String(snap.server || "").replace(/^Americas/, "US").replace(/^Europas?/, "EU").replace(/^Eastlands?/, "ASIA") };
+    const hasMp = Number(self.maxMp) > 0;
+    return { ...snap, role: self.ctype || snap.role, level: self.level ? String(self.level) : snap.level, alive: self.rip ? "No" : "Yes", health: pair(self.hp, self.maxHp), healthProgress: share(self.hp, self.maxHp),
+      ...(hasMp ? { mana: pair(self.mp, self.maxMp), manaProgress: share(self.mp, self.maxMp) } : {}),
+      server: String(snap.server || "").replace(/^Americas/, "US").replace(/^Europas?/, "EU").replace(/^Eastlands?/, "ASIA") };
   }
 
   /** One line in the place of a card while somebody logs in or changes the server. */
@@ -16818,6 +16879,13 @@
       const manual = liveClients.has(snap.name);
       const card = operationsMake("button", `clive-party-card${isSel ? " is-selected" : ""}${snap.alive === "No" ? " is-dead" : ""}${manual ? " is-manual" : ""}`);
       card.type = "button";
+      card.dataset.partyChar = snap.name;
+      card.dataset.partyRole = String(snap.role || "").toLowerCase();
+      card.dataset.partyLevel = String(opsParseNum(snap.level, 0));
+      card.dataset.partyXp = String(opsParseNum(snap.xpProgress?.percent, 0));
+      card.dataset.partyMp = String(opsParseNum(snap.manaProgress?.percent, 0));
+      card.dataset.partyMpText = String(snap.mana || "").replace(/\s+/g, "");
+      card.dataset.partyIdx = String(partyList.children.length);
       card.style.setProperty("--unit", mooColors[String(snap.role).toLowerCase()] || "#eee");
       const top = operationsMake("div", "clive-pcard-top");
       top.appendChild(opsLiveAvatarNode(snap, { scale: 2.35, width: 46, height: 66, j: 2 }, "clive-pcard-avatar"));
@@ -16852,11 +16920,15 @@
       const hpBar = operationsMake("div", "clive-skew-bar hp");
       const hpFill = operationsMake("div", "clive-skew-fill hp");
       hpFill.style.width = `${opsParseNum(snap.healthProgress?.percent, 0)}%`;
-      hpBar.append(barTrack(hpFill), ...(isSel ? [operationsMake("span", "clive-skew-text", compactHp)] : []));
+      const hpTxt = isSel ? operationsMake("span", "clive-skew-text", compactHp) : null;
+      if (hpTxt) hpTxt.dataset.hpText = "1";
+      hpBar.append(barTrack(hpFill), ...(hpTxt ? [hpTxt] : []));
       const mpBar = operationsMake("div", "clive-skew-bar mp");
       const mpFill = operationsMake("div", "clive-skew-fill mp");
       mpFill.style.width = `${opsParseNum(snap.manaProgress?.percent, 0)}%`;
-      mpBar.append(barTrack(mpFill), ...(isSel ? [operationsMake("span", "clive-skew-text", compactMp)] : []));
+      const mpTxt = isSel ? operationsMake("span", "clive-skew-text", compactMp) : null;
+      if (mpTxt) mpTxt.dataset.mpText = "1";
+      mpBar.append(barTrack(mpFill), ...(mpTxt ? [mpTxt] : []));
       const meta = operationsMake("div", "clive-pcard-meta");
       meta.append(
         operationsMake("span", "", `Lv.${snap.level}`),
