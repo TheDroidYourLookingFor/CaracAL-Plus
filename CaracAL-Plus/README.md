@@ -84,6 +84,7 @@ When Lone Wolf switches to a team for an event, fighters wait for the other acti
 One merchant and up to three fighters play at a time, the limit of the game. Any mix works: a merchant with three Mages, a Warrior and a Priest, or a single character without a merchant.
 
 - A Warrior leads and takes the hits. Without one, the first fighter of the list chooses the targets.
+- Warrior settings leave **Send equal-level spare weapons to Merchant** off by default. Enable it only if you want the courier to collect extra matching copies beyond the weapons needed for your loadouts.
 - A Priest heals everybody. Teams without one hunt weaker monsters in Auto mode.
 - Without a merchant, each fighter buys potions and sells junk himself.
 - The daily cave needs three fighters.

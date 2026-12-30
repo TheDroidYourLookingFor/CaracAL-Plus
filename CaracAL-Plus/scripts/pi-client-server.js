@@ -663,7 +663,16 @@ function installHubActiveGate() {
     window.renderer.render = function () {
       if (!active) return;
       const started = performance.now();
-      const result = render.apply(this, arguments);
+      const root = arguments[0];
+      let result;
+      if (!wakeReady && window.__pi3DReady && window.__pi3DReady === window.current_map &&
+          !arguments[1] && root && root === window.stage && root._tempDisplayObjectParent &&
+          typeof root.updateTransform === "function") {
+        if (root.isStage) root.updateStage();
+        const parent = root.parent;
+        root.parent = root._tempDisplayObjectParent;
+        try { root.updateTransform(); } finally { root.parent = parent; }
+      } else result = render.apply(this, arguments);
       drawing += performance.now() - started;
       if (wakeReady) {
         wakeMs = Math.round(performance.now() - wakeAt);

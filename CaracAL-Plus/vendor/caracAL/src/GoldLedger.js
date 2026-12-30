@@ -31,6 +31,21 @@ function vendorCategory(name, G, sold, job) {
   return JOBS[job] || (sold ? group + " Sold" : group);
 }
 
+/** The server reports the output item, which can differ from the recipe key. Avoid guessing when aliases disagree. */
+function craftingFee(recipes, name) {
+  if (!recipes || !name) return;
+  const direct = recipes[name];
+  if (direct && (!direct.output || direct.output.name === name)) return direct.cost;
+  let fee;
+  for (const key in recipes) {
+    const recipe = recipes[key];
+    if (recipe?.output?.name !== name) continue;
+    if (fee !== undefined && fee !== recipe.cost) return;
+    fee = recipe.cost;
+  }
+  return fee;
+}
+
 /** Turns one message of the game server into a movement of gold, or null. `partner` is the other player, if there is one. */
 function goldEvent(kind, data, game) {
   const { character, G } = game;
@@ -62,7 +77,7 @@ function goldEvent(kind, data, game) {
   if (response === "gold_received") return entry(true, data.name ? "From Players" : "Alchemy", data.gold, null, { partner: data.name });
   if (response === "gold_sent") return entry(false, "Sent to Players", data.gold, null, { partner: data.name });
   if (response === "mail_item_taken") return entry(true, "Mail", data.gold);
-  if (response === "craft") return entry(false, JOBS[job] || "Crafting Fees", G?.craft?.[data.name]?.cost, { name: data.name });
+  if (response === "craft" && !data.failed) return entry(false, JOBS[job] || "Crafting Fees", craftingFee(G?.craft, data.name), { name: data.name });
   if (response === "dismantle") return entry(false, "Dismantling Fees", G?.dismantle?.[data.name]?.cost, { name: data.name });
   if (response === "scrollsmith_success") return entry(false, "Scrollsmith", data.gold);
   if (response === "bank_new_pack") return entry(false, "Bank Space", data.gold);

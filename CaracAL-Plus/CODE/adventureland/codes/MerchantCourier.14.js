@@ -553,20 +553,78 @@ function preparePendingCraftForPickup(request) {
     set(SAFE_CRAFT_KEY, safeCraftState);
 }
 
-/** What this fighter wears now where a better piece is about to go: he takes it off when he puts the new one on. */
-function courierOldPieces(name) {
-    var request = readCourierRequest(name), worn = request && request.equipment || {};
-    return mrt.courierReturnQueue.filter(function (entry) {
-        return entry.member === name && entry.slot !== "travelBroom" && worn[entry.slot] && courierReturnReady(entry, request);
-    }).length;
+var courierActiveHandoff = null;
+
+/** A successful send is not proof that the recipient equipped the piece. Keep only signatures for this visit. */
+function courierRecordSent(handoff, state, item, slot) {
+    var label = item.name + " +" + itemLevel(item) + (item.stat_type ? " " + item.stat_type : "") + (item.p ? " " + item.p : "");
+    merchantActivity("courier", "Sent " + label + " to " + handoff.name + ".", "info");
+    if (slot === "travelBroom") return;
+    var slots = slotsForItem(item.name);
+    slots.forEach(function (key) {
+        if (!(key in handoff.before)) handoff.before[key] = courierItemSignature(state.equipment[key]);
+    });
+    handoff.sent.push({ label: label, signature: courierItemSignature(item), slots: slots });
 }
 
-/** Stays with the fighter until he has changed and handed the old pieces over, 12 seconds at most. True when all of them came. */
-async function courierAwaitOldPieces(name, expected, owner) {
-    var before = courierReceivedStacks[name] || 0;
+/** Match return events by sender and inventory contents. A potion or some loot cannot acknowledge a swap. */
+function courierReceiveGear(data) {
+    var h = courierActiveHandoff;
+    if (!h || h.name !== data.from || h.received.length >= h.sent.length) return;
+    var item = character.items[data.num];
+    if (!item || item.name !== (data.item || data.name)) return;
+    var signature = courierItemSignature(item);
+    if (Object.values(h.before).includes(signature) || h.sent.some(function (entry) { return entry.signature === signature; })) {
+        h.received.push(signature);
+    }
+}
+
+/** Match each changed slot once, even if two identical rings arrived before the next equipment snapshot. */
+function courierCheckGear(h) {
+    var state = readCourierRequest(h.name), equipment = state && state.equipment;
+    for (var sent of h.sent) {
+        if (!sent.slot && equipment) {
+            var slot = sent.slots.find(function (key) {
+                return !h.used[key] && h.before[key] !== sent.signature && courierItemSignature(equipment[key]) === sent.signature;
+            });
+            if (slot) {
+                h.used[slot] = true;
+                sent.slot = slot;
+                merchantActivity("courier", h.name + " equipped " + sent.label + " in " + slot + ".", "success");
+            }
+        }
+        if (!sent.slot || sent.collected || !h.before[sent.slot]) continue;
+        var index = h.received.indexOf(h.before[sent.slot]);
+        if (index < 0) continue;
+        var old = JSON.parse(h.received.splice(index, 1)[0]);
+        sent.collected = true;
+        merchantActivity("courier", "Collected displaced " + old[0] + " +" + old[1] + " from " + h.name + " (" + sent.slot + ").", "success");
+    }
+    return h.sent.every(function (piece) { return piece.slot && (!h.before[piece.slot] || piece.collected); });
+}
+
+/** Flag a returned delivery without preventing a future copy from filling a different slot. */
+function courierFinishGear(h) {
+    if (courierActiveHandoff === h) courierActiveHandoff = null;
+    if (!h.sent.length || courierCheckGear(h)) return;
+    for (var sent of h.sent) {
+        if (sent.slot) continue;
+        var index = h.received.indexOf(sent.signature);
+        if (index < 0) continue;
+        h.received.splice(index, 1);
+        var message = h.name + " returned " + sent.label + " without a confirmed equip.";
+        var repeated = merchantActivityEntries.some(function (entry) {
+            return entry.at >= now() - 600000 && entry.message.endsWith(message);
+        });
+        merchantActivity("courier", (repeated ? "Repeated return: " : "") + message, "warning");
+    }
+}
+
+/** Stays with the fighter until he has changed and handed the old pieces over, 12 seconds at most. */
+async function courierAwaitOldPieces(name, owner, handoff) {
     for (var until = now() + 12000; now() < until && freeSlots() > 1;) {
         merchantOperationCheckpoint(owner);
-        if ((courierReceivedStacks[name] || 0) - before >= expected) return true;
+        if (courierCheckGear(handoff)) return true;
         if (!merchantCourierPlayerInRange(name)) {
             var request = readCourierRequest(name);
             if (!request) return false;
@@ -576,7 +634,7 @@ async function courierAwaitOldPieces(name, expected, owner) {
         setMerchantStep("Waiting for the old gear of " + name);
         await merchantOperationAwait(sleep(500), owner);
     }
-    return (courierReceivedStacks[name] || 0) - before >= expected;
+    return courierCheckGear(handoff);
 }
 
 async function serviceCourierMember(request, operationOwner) {
@@ -719,26 +777,23 @@ async function serviceCourierMember(request, operationOwner) {
     }
     publishCourierState("delivering", name, { hpSent: hpSent, mpSent: mpSent });
 
-    var returnedItems = 0, oldPieces = courierOldPieces(name);
+    var returnedItems = 0;
     merchantOperationCheckpoint(operationOwner);
     publishCourierState("delivering", name, { hpSent: hpSent, mpSent: mpSent });
     var returnStateBefore = merchantCourierHandoffState();
-    try { returnedItems = await merchantOperationAwait(deliverReturnItems(name), operationOwner);
-    merchantOperationCheckpoint(operationOwner); }
-    catch (error) {
+    var handoff = { name: name, before: {}, used: {}, sent: [], received: [] };
+    courierActiveHandoff = handoff;
+    try {
+        returnedItems = await merchantOperationAwait(deliverReturnItems(name, handoff), operationOwner);
+        merchantOperationCheckpoint(operationOwner);
+        if (handoff.sent.length && !await courierAwaitOldPieces(name, operationOwner, handoff) &&
+            Object.values(handoff.before).some(Boolean)) remainingPickupCount = Math.max(1, remainingPickupCount);
+    } catch (error) {
         merchantOperationCheckpoint(operationOwner);
         if (error && error.merchantInterrupted) throw error;
-        logError("Equipment return to " + name, error);
-    }
-    merchantOperationCheckpoint(operationOwner);
-    if (returnedItems && oldPieces) {
-        try {
-            if (!await courierAwaitOldPieces(name, Math.min(oldPieces, returnedItems), operationOwner)) remainingPickupCount = Math.max(1, remainingPickupCount);
-        } catch (error) {
-            merchantOperationCheckpoint(operationOwner);
-            if (error && error.merchantInterrupted) throw error;
-            logError("Old gear of " + name, error, "courier");
-        }
+        logError("Equipment handoff to " + name, error, "courier");
+    } finally {
+        courierFinishGear(handoff);
     }
     mrt.courierPendingPickups[name] = remainingPickupCount > 0;
     var pickedUp = Math.max(0, (courierReceivedStacks[name] || 0) - receivedBefore);

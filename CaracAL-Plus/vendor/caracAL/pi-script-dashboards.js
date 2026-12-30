@@ -438,6 +438,7 @@
       { key: "swapStomp", label: "Swap to Basher for Stomp", classes: ["warrior"], type: "boolean" },
       { key: "swapStompHp", label: "Stomp below party HP (%)", classes: ["warrior"], min: 1, max: 100, factor: 0.01 },
       { key: "swapSugar", label: "Swap for Sugar Rush", classes: ["warrior"], type: "boolean" },
+      { key: "sendEqualSpareWeapons", label: "Send equal-level spare weapons to Merchant", classes: ["warrior"], type: "boolean" },
     ]},
     { title: "Combat", fields: [
       { key: "kiteEnabled", label: "Enable kiting", classes: ["mage","priest","ranger"], type: "boolean" },
@@ -518,6 +519,7 @@
     swapStomp: true,
     swapStompHp: 0.4,
     swapSugar: false,
+    sendEqualSpareWeapons: false,
     kiteEnabled: false,
     kiteRadius: 0.4,
     useCleave: true,

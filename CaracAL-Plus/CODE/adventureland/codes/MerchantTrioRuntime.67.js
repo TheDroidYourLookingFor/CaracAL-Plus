@@ -846,6 +846,7 @@ merchantOn("item_received", function (data) {
     if (!data || MERCHANT_TEAM.indexOf(data.from) === -1) return;
     courierReceivedStacks[data.from] = (courierReceivedStacks[data.from] || 0) + 1;
     mrt.sessionPickupStacks++;
+    if (typeof courierReceiveGear === "function") courierReceiveGear(data);
 });
 
 merchantOn("cm", function (msg) {

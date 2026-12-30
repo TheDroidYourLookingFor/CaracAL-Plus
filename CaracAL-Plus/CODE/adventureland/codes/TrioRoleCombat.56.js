@@ -604,12 +604,15 @@ function warriorTwoHanded(item) {
     return !!item && Object.prototype.hasOwnProperty.call(G.classes.warrior.doublehand || {}, warriorWeaponType(item));
 }
 
+function warriorUsableWeapon(item) {
+    var def = item && G.items[item.name];
+    return def && !item.buying && !item.b && !item.q && (!def.level || character.level >= def.level) &&
+        (!def.class || def.class.includes("warrior"));
+}
+
 function warriorWeapons() {
-    return [character.slots.mainhand, character.slots.offhand].concat(character.items).filter(function (item) {
-        var def = item && G.items[item.name];
-        return def && !item.buying && !item.b && !item.q && (!def.level || character.level >= def.level) &&
-            (!def.class || def.class.includes("warrior"));
-    }).sort(function (a, b) { return itemLevel(b) - itemLevel(a); });
+    return [character.slots.mainhand, character.slots.offhand].concat(character.items).filter(warriorUsableWeapon)
+        .sort(function (a, b) { return itemLevel(b) - itemLevel(a); });
 }
 
 /** Attack of a weapon with shiny bonus and nonlinear +7..+12 upgrade weights, using the game calculator when available. */
@@ -1505,18 +1508,49 @@ function mageStaffs() {
     return best;
 }
 
-/** Whether the Warrior's sets need this very weapon: of each kind the strongest ones, as many as one set holds. A weaker extra copy may go. */
+/** Keep the best usable copies for either set. On ties the loadout prefers worn hands, then bag order. */
 function warriorSetWeapon(item) {
-    var wanted = Math.max.apply(null, [[CONFIG.farmMain, CONFIG.farmOff], [CONFIG.bossMain, CONFIG.bossOff]].map(function (set) {
-        return set.filter(function (name) { return name === item.name; }).length;
-    }));
-    if (CONFIG.swapSugar && ["candycanesword", "ololipop"].includes(item.name)) wanted = 2;
+    var name = item.name;
+    var farm = Number(CONFIG.farmMain === name) + Number(CONFIG.farmOff === name);
+    var boss = Number(CONFIG.bossMain === name) + Number(CONFIG.bossOff === name);
+    var wanted = Math.max(farm, boss);
+    if (CONFIG.swapSugar && (name === "candycanesword" || name === "ololipop")) wanted = 2;
     if (!wanted) return false;
+    if (item.l || item.p || item.stat_type || warriorGearBusy || !warriorUsableWeapon(item)) return true;
     var slots = character.slots || {};
-    var better = [slots.mainhand, slots.offhand].concat(character.items || []).filter(function (other) {
-        return other && other !== item && other.name === item.name && itemLevel(other) > itemLevel(item);
-    }).length;
-    return better < wanted;
+    if (item === slots.mainhand || item === slots.offhand) return true;
+    var original = warriorGearState?.original, reserved = null;
+    if (!original && wanted === 1 && (slots.mainhand?.name === name || slots.offhand?.name === name)) original = warriorCurrent();
+    if (original && wanted === 1) {
+        if (original[0]?.name === name && ((farm && CONFIG.farmMain === "original") || (boss && CONFIG.bossMain === "original"))) reserved = original[0];
+        if (original[1]?.name === name && ((farm && CONFIG.farmOff === "original") || (boss && CONFIG.bossOff === "original")) &&
+            (!reserved || original[1].level > reserved.level)) reserved = original[1];
+    }
+    var bag = character.items || [], level = itemLevel(item), earlier = CONFIG.warriorSwap && CONFIG.sendEqualSpareWeapons === true;
+    for (var i = -2; i < bag.length; i++) {
+        var other = i === -2 ? slots.mainhand : i === -1 ? slots.offhand : bag[i];
+        if (other === item) { earlier = false; continue; }
+        if (!other || other.name !== name || !warriorUsableWeapon(other)) continue;
+        if (reserved && warriorMatches(other, reserved)) { reserved = null; continue; }
+        var otherLevel = itemLevel(other);
+        if ((otherLevel > level || (earlier && otherLevel === level)) && --wanted === 0) return false;
+    }
+    return true;
+}
+
+/** A recovery pair without unique IDs needs only its first matching copies, in the same order used for equipping. */
+function warriorRecoveryWeapon(item, pair) {
+    if (!pair) return false;
+    var first = warriorMatches(item, pair[0]), second = warriorMatches(item, pair[1]);
+    var wanted = Number(first) + Number(second);
+    if (!wanted) return false;
+    if (!CONFIG.warriorSwap || CONFIG.sendEqualSpareWeapons !== true || item.l || item.b || item.stat_type || item.p || item.rid || warriorGearBusy) return true;
+    for (var i = -2; i < character.items.length; i++) {
+        var other = i === -2 ? character.slots.mainhand : i === -1 ? character.slots.offhand : character.items[i];
+        if (other === item) break;
+        if (other && warriorUsableWeapon(other) && ((first && warriorMatches(other, pair[0])) || (second && warriorMatches(other, pair[1]))) && --wanted === 0) return false;
+    }
+    return true;
 }
 
 /** The Rogue keeps two good weapons of each kind he can use: Quick Stab needs daggers, Quick Punch fists, and stars throw. What he finds of the simple ones still goes to the Merchant. */
@@ -1535,7 +1569,7 @@ function trioKeepsSpare(item) {
     if (role === "rogue" && rogueSpareWeapon(item)) return true;
     if (role === "warrior" && item && (CONFIG.warriorSwap || warriorGearState)) {
         if (warriorSetWeapon(item)) return true;
-        if (warriorGearState && warriorGearState.original.concat(warriorGearState.restore || []).some(function (spec) { return warriorMatches(item, spec); })) return true;
+        if (warriorGearState && (warriorRecoveryWeapon(item, warriorGearState.original) || warriorRecoveryWeapon(item, warriorGearState.restore))) return true;
         var type = warriorWeaponType(item);
         var swaps = CONFIG.swapCleave && ["axe", "scythe"].includes(type) ? ["axe", "scythe"] : CONFIG.swapStomp && type === "basher" ? ["basher"] : null;
         if (swaps && (item === warriorBestWeapon(swaps) || warriorGearBusy)) return true;

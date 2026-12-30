@@ -172,6 +172,7 @@ function installHubView3D() {
   }
 
   function teardown() {
+    window.__pi3DReady = false;
     if (retry) clearTimeout(retry);
     retry = 0;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
@@ -341,7 +342,8 @@ function installHubView3D() {
 
     const chunks = new Map();
     const landCells = new Set();
-    const cellKey = (cx, cy) => cx + "," + cy;
+    const stride = 1048576;
+    const cellKey = (cx, cy) => cy * stride + cx + stride / 2;
 
     const getChunk = (cx, cy) => {
       const k = cx + "," + cy;
@@ -369,7 +371,8 @@ function installHubView3D() {
       const c0y = Math.floor(wy / CHUNK), c1y = Math.floor((wy + th - 1) / CHUNK);
       for (let cy = c0y; cy <= c1y; cy++) {
         for (let cx = c0x; cx <= c1x; cx++) {
-          const ch = getChunk(cx, cy);
+          const ch = water && hasWaterDefault ? chunks.get(cx + "," + cy) : getChunk(cx, cy);
+          if (!ch) continue;
           const lx = wx - cx * CHUNK, ly = wy - cy * CHUNK;
           if (water) {
             ch.ctx.clearRect(lx, ly, tw, th);
@@ -445,7 +448,7 @@ function installHubView3D() {
         for (let i = 0; i < 6; i++) normals.push(nx, 0, nz);
       };
       for (const ck of landCells) {
-        const [gx, gy] = ck.split(",").map(Number);
+        const gy = Math.floor(ck / stride), gx = ck - gy * stride - stride / 2;
         const x0 = gx * CELL, x1 = x0 + CELL, z0 = gy * CELL, z1 = z0 + CELL;
         if (!landCells.has(cellKey(gx, gy + 1))) pushFace(x0, z1, x1, z1, 0, 1);
         if (!landCells.has(cellKey(gx, gy - 1))) pushFace(x1, z0, x0, z0, 0, -1);
@@ -566,6 +569,7 @@ function installHubView3D() {
     const ly = depth === 0 ? 0 : oy + (node.y || 0) * sy;
     const lsx = (depth === 0 ? 1 : sx) * (node.scale?.x ?? 1);
     const lsy = (depth === 0 ? 1 : sy) * (node.scale?.y ?? 1);
+    if (typeof node.updateText === "function") node.updateText(true);
     const t = node.texture;
     if (t && t.baseTexture?.source && t.frame && t.frame.width > 0 && t.frame.height > 0) {
       const info = getThreeTexture(t.baseTexture);
@@ -677,7 +681,10 @@ function installHubView3D() {
     raf = 0;
     if (!enabled || window.__piViewPaused || document.hidden) return;
     raf = requestAnimationFrame(renderFrame);
-    if (!window.renderer || !window.map || !renderer || !scene) return;
+    if (!window.renderer || !window.map || !renderer || !scene) {
+      window.__pi3DReady = false;
+      return;
+    }
 
     const view = window.renderer.view;
     const w = Math.max(1, Math.round(view.clientWidth || window.innerWidth || 800));
@@ -690,6 +697,7 @@ function installHubView3D() {
     }
     const mapName = String(window.current_map || "");
     if (mapName !== builtMap || !builtMap) {
+      window.__pi3DReady = false;
       const geo = window.G?.geometry?.[mapName];
       const tiles = window.tile_textures?.[mapName];
       if (!mapName || !geo || !tiles || !tiles.some(t => t?.[0]?.baseTexture?.source)) {
@@ -782,6 +790,7 @@ function installHubView3D() {
       }
     }
     renderer.render(scene, camera);
+    window.__pi3DReady = mapName;
     if (view.style.visibility !== "hidden") {
       view.style.visibility = "hidden";
     }
@@ -790,6 +799,7 @@ function installHubView3D() {
 
   function syncLoop() {
     if (!enabled || failed || window.__piViewPaused || document.hidden) {
+      window.__pi3DReady = false;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       lastFrame = 0;
       return;

@@ -571,7 +571,7 @@ function courierReturnReady(entry, request) {
     return !entry.noSpace || !!(c && (c.freeSlots > 0 || c.pickupCount > 0));
 }
 
-async function deliverReturnItems(memberName) {
+async function deliverReturnItems(memberName, handoff) {
     if (safeCraftPreviewActive) return 0;
     setMerchantStep("Returning improved equipment to " + memberName);
     reconcileReturnQueue();
@@ -606,7 +606,8 @@ async function deliverReturnItems(memberName) {
             mrt.courierReturnQueue = mrt.courierReturnQueue.filter(function (q) { return q !== entry; });
             persistReturnQueue();
             delivered++;
-            game_log("Returned " + item.name + " +" + itemLevel(item) + " to " + memberName + ".", "#00FF7F");
+            game_log("Sent " + item.name + " +" + itemLevel(item) + " to " + memberName + ".", "#00FF7F");
+            if (handoff) courierRecordSent(handoff, state, item, slot);
         } catch (error) {
             entry.retryAt = now() + MERCHANT_CONFIG.courier.tripCooldownMs;
             logError("Return delivery to " + memberName, error);
@@ -614,7 +615,6 @@ async function deliverReturnItems(memberName) {
         }
     }
     persistReturnQueue();
-    if (delivered) merchantActivity("courier", "Returned " + delivered + " item(s) to " + memberName + ".", "success");
     return delivered;
 }
 
