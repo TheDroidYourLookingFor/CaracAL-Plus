@@ -1248,6 +1248,35 @@ function reportPathfinding(sample, runner, start = {}) {
   } catch (_) {}
 }
 
+/**
+ * Suppresses spurious empty-queue deferred warnings for game_response places
+ * that the upstream Adventure Land client resolves via socket listeners
+ * (secondhands, town, and request_id-correlated interaction/mainframe calls)
+ * instead of push_deferred().
+ */
+function installDeferredResponseGuards(game_context) {
+  const ignoreEmpty = (name, data) => {
+    const pending = game_context.deferreds && game_context.deferreds[name];
+    if (pending && pending.length > 0) return false;
+    if (name === "secondhands" || name === "town") return true;
+    return !!(data && data.request_id && (name === "interaction" || name === "mainframe"));
+  };
+  const resolveDeferred = game_context.resolve_deferred;
+  if (typeof resolveDeferred === "function") {
+    game_context.resolve_deferred = function (name, data) {
+      if (ignoreEmpty(name, data)) return;
+      return resolveDeferred(name, data);
+    };
+  }
+  const rejectDeferred = game_context.reject_deferred;
+  if (typeof rejectDeferred === "function") {
+    game_context.reject_deferred = function (name, data) {
+      if (ignoreEmpty(name, data)) return;
+      return rejectDeferred(name, data);
+    };
+  }
+}
+
 async function make_game(proc_args, reusedVisit = false) {
   const game_sources = game_files
     .get_game_files()
@@ -1281,14 +1310,7 @@ async function make_game(proc_args, reusedVisit = false) {
   game_context.server_addr = realm_address;
   game_context.server_port = proc_args.realm_port;
   await ev_files(game_sources, game_context);
-  const resolveDeferred = game_context.resolve_deferred;
-  if (typeof resolveDeferred === "function") {
-    game_context.resolve_deferred = function (name, data) {
-      const pending = game_context.deferreds && game_context.deferreds[name];
-      if (name === "secondhands" && (!pending || pending.length === 0)) return;
-      return resolveDeferred(name, data);
-    };
-  }
+  installDeferredResponseGuards(game_context);
   game_context.VERSION = "" + game_context.G.version;
   game_context.server_address = realm_address;
   game_context.server_path = proc_args.realm_path || "/socket.io/";
