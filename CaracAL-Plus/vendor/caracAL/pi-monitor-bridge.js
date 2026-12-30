@@ -15477,7 +15477,7 @@
   setInterval(() => { void alertsTick(); }, 5000);
 
   const WINDOW_GROUPS = [
-    { title: "⚔️ Combat Hub", hub: true, tabs: [["trio-hunt", "Hunt"], ["trio-powerlevel", "Powerlevel"], ["trio-combat", "Combat & XP"], ["trio-dungeons", "Cave & Crypt"], ["trio-ai", "Party AI"], ["trio-options", "Session Options"], ["trio-log", "Activity"]] },
+    { title: "⚔️ Combat Hub", hub: true, tabs: [["trio-hunt", "Hunt"], ["trio-combat", "Combat & XP"], ["trio-dungeons", "Cave & Crypt"], ["trio-ai", "Party AI"], ["trio-options", "Session Options"], ["trio-log", "Activity"]] },
     { title: "🏪 Merchant Hub", hub: true, tabs: [["merchant-orders", "Orders"], ["merchant-loot", "Loot"], ["merchant-upgrade", "Upgrades"], ["merchant-ponty", "Ponty"], ["merchant-craft", "Craft"], ["merchant-route", "Patrol"], ["merchant-deliver", "Deliver"], ["merchant-config", "Settings"]] },
     { title: "📚 Compendium", tabs: [["bestiary", "Bestiary"], ["catalog", "Catalog"], ["drop-calculator", "Drops"], ["skills", "Skills"]] },
     { title: "🛡️ Gear", tabs: [["trio-gear", "Equipped"], ["gear-tiers", "Gear Tiers"]] },
@@ -18037,7 +18037,7 @@
 
       const LIVE_HIDDEN_DASHBOARD_IDS = new Set([
         "gear-tiers", "trio-log", "trio-inventory", "trio-runtime", "trio-graphs", "trio-stats", "trio-hunt-menu", "merchant-log", "merchant-server",
-        "trio-bosses", "trio-timeline", "trio-map", "trio-gear", "trio-combat", "trio-powerlevel",
+        "trio-bosses", "trio-timeline", "trio-map", "trio-gear", "trio-combat",
       ]);
       const addDashboardGroup = (heading, groupKey) => {
         const items = INGAME_SCRIPT_DASHBOARDS.filter((d) => d.group === groupKey && !LIVE_HIDDEN_DASHBOARD_IDS.has(d.id));
