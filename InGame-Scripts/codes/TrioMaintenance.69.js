@@ -316,9 +316,22 @@ function trioGoldBonus() {
     return trioGoldSwaps().reduce(function (sum, swap) { return sum + swap.gain / 100; }, character.goldm || 1);
 }
 
-/** One of each gold piece stays with the fighter who has it. */
+/** One of each gold piece stays with the fighter who has it, and while a gold piece is worn, the best combat piece for that slot stays in the bag too. */
 function trioKeepsGoldPiece(item) {
-    return !!item && TRIO_GOLD_ITEMS.indexOf(item.name) !== -1 && character.items.find(function (other) { return other && other.name === item.name; }) === item;
+    if (!item || !G.items[item.name]) return false;
+    if (TRIO_GOLD_ITEMS.indexOf(item.name) !== -1) {
+        return character.items.find(function (other) { return other && other.name === item.name; }) === item;
+    }
+    var slot = G.items[item.name].type;
+    var worn = slot && character.slots && character.slots[slot];
+    if (!worn || TRIO_GOLD_ITEMS.indexOf(worn.name) === -1) return false;
+    var best = null;
+    for (var i = 0; i < character.items.length; i++) {
+        var other = character.items[i];
+        if (!other || TRIO_GOLD_ITEMS.indexOf(other.name) !== -1 || !G.items[other.name] || G.items[other.name].type !== slot) continue;
+        if (!best || (other.level || 0) > (best.level || 0)) best = other;
+    }
+    return best === item;
 }
 
 /**

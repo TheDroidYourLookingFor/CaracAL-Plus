@@ -823,13 +823,14 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
           const summary = [], refused = [];
           const cannotWear = (target, it) => {
             const def = typeof G !== "undefined" && G.items && G.items[it.name];
-            const cls = def && G.classes && G.classes[(readCharState(target) || {}).ctype];
+            const ctype = target === character.name ? character.ctype : (readCharState(target) || {}).ctype;
+            const cls = def && G.classes && G.classes[ctype];
             if (!cls || !it.targetSlot) return null;
             const type = def.wtype || def.type, hand = String(it.targetSlot);
             const fits = hand === "mainhand" ? (cls.mainhand || {})[type] || (cls.doublehand || {})[type] :
               hand === "offhand" ? (cls.offhand || {})[type] || (cls.mainhand || {})[type] : true;
-            if (fits && !(Array.isArray(def.class) && !def.class.includes(readCharState(target).ctype))) return null;
-            return target + " (" + readCharState(target).ctype + ") cannot wear " + (def.name || it.name) + ", so it stays with the Merchant";
+            if (fits && !(Array.isArray(def.class) && !def.class.includes(ctype))) return null;
+            return target + " (" + ctype + ") cannot wear " + (def.name || it.name) + ", so it stays with the Merchant";
           };
           const sameItem = (x, it) => x && x.name === it.name && Number(x.level || 0) === Number(it.level || 0);
           const delivered = new Set();
@@ -939,6 +940,35 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
               if (!availableItems.length) {
                 logStep("Skipping " + target + " — none of the queued items are in bag");
                 summary.push({ target, sent: 0, skipped: true });
+                continue;
+              }
+              if (target === character.name) {
+                let equippedCount = 0;
+                let keptCount = 0;
+                for (const it of batch.items) {
+                  if (!it || !it.name) continue;
+                  const slot = (character.items || []).findIndex((x) => x && x.name === it.name && Number(x.level || 0) === Number(it.level || 0));
+                  if (slot === -1) {
+                    logStep("Not in bag for " + target + ": " + it.name + (it.level ? " +" + it.level : ""));
+                    continue;
+                  }
+                  if (it.targetSlot) {
+                    logStep("Equipping " + it.name + (it.level ? " +" + it.level : "") + " into " + it.targetSlot);
+                    try {
+                      await equip(slot, String(it.targetSlot));
+                      equippedCount += 1;
+                    } catch (error) {
+                      logStep("Could not equip " + it.name + " on " + target + ": " + (error && (error.reason || error.message) || error));
+                      continue;
+                    }
+                    await sleepMs(350);
+                  } else {
+                    keptCount += 1;
+                  }
+                  delivered.add(it);
+                  saveRest();
+                }
+                summary.push({ target, sent: equippedCount + keptCount, equippedRequested: equippedCount });
                 continue;
               }
               let live = typeof get_player === "function" ? get_player(target) : null;

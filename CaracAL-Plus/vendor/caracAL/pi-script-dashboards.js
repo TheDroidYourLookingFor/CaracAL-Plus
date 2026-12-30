@@ -7869,7 +7869,7 @@
         make("div", { class: "pi-sub", text: `Click a character to assign the ${merchantDeliverState.selectedItems.length} selected item(s).` }),
       );
       const grid = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "10px", marginTop: "12px" } });
-      TEAM.filter((m) => m.name !== MERCHANT_NAME).forEach((member) => {
+      TEAM.forEach((member) => {
         const mState = stateFor(member.name) || {};
         const cState = characterStateFor(member.name) || {};
         const lvl = cState.level || mState.level || "?";
