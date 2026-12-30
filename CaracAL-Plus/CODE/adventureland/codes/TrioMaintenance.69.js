@@ -359,8 +359,8 @@ function trioLoot() {
         var swaps = trioGoldSwaps(), busy = courierTransferActive || courierEquipmentActive || typeof warriorGearBusy !== "undefined" && warriorGearBusy;
         if (better) {
             if (oldest > 4500) open = open.concat(near);
-        } else if (!swaps.length || busy || oldest > 6000) open = open.concat(near);
-        else if (!trioGoldReturn && oldest > 2000 && (!trioCombatPlan || msToNextAttack() >= swaps.length * 240 + 60)) {
+        } else if (!swaps.length || busy && oldest > 6000 || trioGoldReturn && oldest > 6000) open = open.concat(near);
+        else if (!busy && !trioGoldReturn && oldest > 2000 && (!trioCombatPlan || msToNextAttack() >= swaps.length * 240 + 60 || oldest > 4500)) {
             var again = [];
             swaps.forEach(function (swap) { again.push(equip(swap.num, swap.slot)); });
             near.concat(open).slice(0, 30).forEach(function (id) { trioChests[id].tried = time; again.push(parent.open_chest(id)); });
