@@ -309,7 +309,7 @@ function trioPotionChoice(hpRatio, mpRatio) {
     if (hpRatio >= CONFIG.retreatBelow + 0.15 && character.mp < 2 * (character.mp_cost || 0)) return "use_mp";
     if (hpRatio < 0.50) return "use_hp";
     if (mpRatio < 0.20) return "use_mp";
-    if (hpRatio < 0.70) return "use_hp";
+    if (hpRatio < 0.85) return "use_hp";
     if (mpRatio < CONFIG.potionMpBelow) return "use_mp";
     if (hpRatio < CONFIG.potionHpBelow) return "use_hp";
     return mpRatio < 1 ? "use_mp" : null;
@@ -569,8 +569,8 @@ function trioCombatTick() {
         }
     }
     var swing = !closingLongRange && msToNextAttack() <= 0 && now() >= trioCombatRestUntil && !Object.prototype.hasOwnProperty.call(pendingCombatActions, "attack");
-    var supportReady = hold && role === "priest" && (swing || (now() >= trioSkillRestUntil &&
-        typeof CONFIG !== "undefined" && skillReady("partyheal", CONFIG.priestHealingReserveMp)));
+    var supportReady = role === "priest" && (hold && swing || (now() >= trioSkillRestUntil &&
+        typeof CONFIG !== "undefined" && skillReady("partyheal", 0)));
     if (!swing && !supportReady && !(target && !hold && trioSkillWaiting(target))) return;
     var before = pendingCombatActionCount;
     if (closingLongRange) rangerClosingCast(target);

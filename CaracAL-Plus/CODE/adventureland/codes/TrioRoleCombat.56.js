@@ -2056,17 +2056,25 @@ function priestTriage(target, supportOnly) {
     var warrior = liveTrioMemberEntity(CONFIG.leader);
     var needsLivingHeal = !!(patient && ratio(patient.hp, patient.max_hp) < CONFIG.healBelow);
 
+    var lowestRatio = patient ? ratio(patient.hp, patient.max_hp) : 1;
+    var urgent = lowestRatio < 0.65;
     var partyDeficit = 0;
     cachedTeammates.forEach(function (teammate) {
         partyDeficit += Math.max(0, 1 - ratio(teammate.hp, teammate.max_hp));
     });
-    if (countInjuredTeammates(CONFIG.healBelow, cachedTeammates) >= 2 &&
-        partyDeficit >= CONFIG.priestPartyHealMinAggregateDeficit &&
-        now() - lastPriestPartyHealAt >= CONFIG.priestPartyHealMinIntervalMs &&
-        skillReady("partyheal", CONFIG.priestHealingReserveMp)) {
-        if (castRoleCombatSkill("partyheal", null, CONFIG.priestHealingReserveMp)) {
+    var partyHealInterval = urgent ? Math.min(CONFIG.priestPartyHealMinIntervalMs, 350) :
+        Math.min(CONFIG.priestPartyHealMinIntervalMs, 800);
+    var partyHealReserve = urgent ? 0 : Math.min(CONFIG.priestHealingReserveMp, 150);
+    var wantsPartyHeal = (countInjuredTeammates(CONFIG.healBelow, cachedTeammates) >= 2 &&
+        partyDeficit >= CONFIG.priestPartyHealMinAggregateDeficit) ||
+        (urgent && countInjuredTeammates(0.85, cachedTeammates) >= 1);
+    var castPartyHeal = false;
+    if (wantsPartyHeal &&
+        now() - lastPriestPartyHealAt >= partyHealInterval &&
+        skillReady("partyheal", partyHealReserve)) {
+        if (castRoleCombatSkill("partyheal", null, partyHealReserve)) {
             lastPriestPartyHealAt = now();
-            return true;
+            castPartyHeal = true;
         }
     }
 
@@ -2074,11 +2082,13 @@ function priestTriage(target, supportOnly) {
         if (can_heal(patient)) {
             if (healWithoutInspecting(patient, target)) return true;
         }
+        if (castPartyHeal) return true;
         if (!supportOnly && !is_in_range(patient, "heal") && !trioPatientTravels(patient)) {
             moveToward(patient, Math.max(40, character.range * 0.75), true);
             return true;
         }
     }
+    if (castPartyHeal) return true;
 
     if (CONFIG.allowPriestAbsorb && warrior && !warrior.rip &&
         ratio(character.hp, character.max_hp) > 0.80 &&
