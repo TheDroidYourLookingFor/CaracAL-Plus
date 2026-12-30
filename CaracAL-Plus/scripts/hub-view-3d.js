@@ -495,18 +495,29 @@ function installHubView3D() {
     const caves = new Set(["outside:512:224", "outside:512:88", "outside:480:88", "winter:496:96", "winter:512:256", "doors:128:128"]);
     const trees = new Set([
       "outside:752:16", "outside:744:16", "outside:752:80", "outside:744:80",
-      "outside:848:80", "outside:848:88", "outside:848:112", "outside:848:120", "outside:848:152",
+      "outside:544:432", "outside:552:432", "outside:608:432", "outside:616:432", "outside:672:448", "outside:704:448",
+      "outside:848:80", "outside:848:88", "outside:848:104", "outside:848:112", "outside:848:120", "outside:848:152",
       "outside:800:608", "outside:768:608", "outside:864:640", "outside:832:640", "outside:832:592",
       "winter:64:512", "winter:64:448", "winter:64:456", "winter:16:512", "winter:16:560", "winter:288:496", "winter:416:496",
       "winter:112:480", "winter:144:400", "winter:176:400", "winter:208:400", "winter:240:400", "winter:240:432", "winter:240:440",
       "winter:144:464", "winter:192:464", "winter:240:464",
-      "custom2:216:304", "custom2:176:304",
+      "jungle:240:80", "jungle:160:64", "jungle:16:304", "jungle:48:304",
+      "beach:112:80", "beach:192:48",
+      "custom2:112:384", "custom2:144:384", "custom2:208:384",
+      "new:352:80", "new:400:80", "new:288:48", "new:160:256", "fort:80:544",
+      "dungeon:224:352", "dungeon:240:352", "dungeon:208:320", "dungeon:816:168", "dungeon:848:200", "dungeon:64:128",
     ]);
     const crosses = new Set([
       "winter:192:352", "winter:144:352", "winter:152:352", "winter:288:352", "winter:416:352",
       "outside:680:312", "outside:608:320", "outside:624:320",
+      "custom2:168:304", "custom2:176:304", "custom2:216:304",
     ]);
-    const statues = new Set(["dungeon:720:128", "dungeon:752:304", "outside:688:144"]);
+    const statues = new Set([
+      "dungeon:720:128", "dungeon:752:304", "outside:688:144",
+      "dungeon:16:304", "dungeon:16:312", "dungeon:400:256", "dungeon:400:272", "dungeon:416:288", "dungeon:800:200",
+      "dark:208:272", "dark:256:272", "fort:544:112", "fort:528:112",
+      "inside:144:488", "inside:304:480", "inside:528:144", "inside:528:208",
+    ]);
     const isCanopyTile = (t) => t && t[0] === "outside" && t[1] >= 752 && t[1] <= 880 && t[2] >= 192 && t[2] <= 288 && (t[3] || 16) === 16 && (t[4] || 16) === 16;
     const keys = geo.tiles.map(t => t && t.slice(0, 3).join(":"));
     const buildings = [], models = new Map(), placed = new Set(), bushCells = new Map();
@@ -729,8 +740,11 @@ function installHubView3D() {
     const minY = Number(geo.min_y) || -1600, maxY = Number(geo.max_y) || 1600;
     const hasWaterDefault = geo.default !== undefined && isWaterTile(geo, geo.default);
 
+    const defaultSet = geo.tiles?.[geo.default]?.[0] || "";
+    const isIndoorMap = mapName !== "mforest" && (/^(inside|dungeon|dark|biocaves|fort)$/.test(defaultSet) || /^winter_(cave|cove|instance)$/.test(mapName));
     const chunks = new Map();
     const landCells = new Set();
+    const roomCells = new Set();
     const scenery = collectScenery(geo, mapName);
     const stride = 1048576;
     const cellKey = (cx, cy) => cy * stride + cx + stride / 2;
@@ -757,14 +771,22 @@ function installHubView3D() {
     };
 
     const markLand = (wx, wy, tw, th, water) => {
-      if (!hasWaterDefault) return;
-      const g0x = Math.floor(wx / CELL), g1x = Math.floor((wx + tw - 1) / CELL);
-      const g0y = Math.floor(wy / CELL), g1y = Math.floor((wy + th - 1) / CELL);
-      for (let gy = g0y; gy <= g1y; gy++) {
-        for (let gx = g0x; gx <= g1x; gx++) {
-          const ck = cellKey(gx, gy);
-          if (water) landCells.delete(ck);
-          else landCells.add(ck);
+      if (hasWaterDefault) {
+        const g0x = Math.floor(wx / CELL), g1x = Math.floor((wx + tw - 1) / CELL);
+        const g0y = Math.floor(wy / CELL), g1y = Math.floor((wy + th - 1) / CELL);
+        for (let gy = g0y; gy <= g1y; gy++) {
+          for (let gx = g0x; gx <= g1x; gx++) {
+            const ck = cellKey(gx, gy);
+            if (water) landCells.delete(ck);
+            else landCells.add(ck);
+          }
+        }
+      }
+      if (isIndoorMap && !water) {
+        const r0x = Math.floor(wx / 16), r1x = Math.floor((wx + tw - 1) / 16);
+        const r0y = Math.floor(wy / 16), r1y = Math.floor((wy + th - 1) / 16);
+        for (let gy = r0y; gy <= r1y; gy++) {
+          for (let gx = r0x; gx <= r1x; gx++) roomCells.add(cellKey(gx, gy));
         }
       }
     };
@@ -816,7 +838,7 @@ function installHubView3D() {
       mapGroup.add(waterMesh);
     }
 
-    indoor = /^(inside|dungeon)/.test(geo.tiles?.[geo.default]?.[0] || "");
+    indoor = isIndoorMap;
     applyLighting();
     for (const ch of chunks.values()) {
       if (!ch.touched) continue;
@@ -861,6 +883,80 @@ function installHubView3D() {
         const bankMesh = new THREE.Mesh(bankGeo, bankMat);
         bankMesh.receiveShadow = true;
         mapGroup.add(bankMesh);
+      }
+    }
+
+    if (isIndoorMap && roomCells.size) {
+      const wallH = defaultSet === "inside" || defaultSet === "fort" ? 40 : 48;
+      const styles = {
+        inside: ["#5a4636", "#463528", "#6d5642"], fort: ["#524d47", "#3f3b36", "#645e57"],
+        winter: ["#4b6278", "#394d60", "#5f7a94"], dark: ["#211f33", "#161524", "#2e2b47"],
+        biocaves: ["#2d3f37", "#202e28", "#3b5247"], dungeon: ["#3a3642", "#2b2833", "#494454"],
+      };
+      const [base, mortar, hi] = styles[defaultSet] || styles.dungeon;
+      const wc = document.createElement("canvas");
+      wc.width = 32;
+      wc.height = 32;
+      const wctx = wc.getContext("2d");
+      wctx.fillStyle = base;
+      wctx.fillRect(0, 0, 32, 32);
+      wctx.fillStyle = mortar;
+      for (let y = 0; y < 32; y += 8) {
+        wctx.fillRect(0, y, 32, 1);
+        const off = (y / 8) % 2 ? 8 : 0;
+        for (let x = off; x < 32; x += 16) wctx.fillRect(x, y, 1, 8);
+      }
+      wctx.fillStyle = hi;
+      for (let y = 1; y < 32; y += 8) wctx.fillRect(0, y, 32, 1);
+      wctx.fillStyle = "rgba(0,0,0,0.28)";
+      wctx.fillRect(0, 26, 32, 6);
+      const wallTex = new THREE.CanvasTexture(wc);
+      wallTex.magFilter = THREE.NearestFilter;
+      wallTex.minFilter = THREE.NearestFilter;
+      wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+      wallTex.colorSpace = THREE.SRGBColorSpace;
+      wallTex.generateMipmaps = false;
+
+      const smooth = new Set(roomCells);
+      for (const ck of roomCells) {
+        const gy = Math.floor(ck / stride), gx = ck - gy * stride - stride / 2;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nk = cellKey(gx + dx, gy + dy);
+          if (smooth.has(nk)) continue;
+          let adj = 0;
+          for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (roomCells.has(cellKey(gx + dx + ax, gy + dy + ay))) adj++;
+          if (adj >= 3) smooth.add(nk);
+        }
+      }
+
+      const positions = [], normals = [], uvs = [];
+      const pushWall = (x1, z1, x2, z2, nx, nz) => {
+        positions.push(
+          x1, 0, z1, x2, 0, z2, x2, wallH, z2,
+          x1, 0, z1, x2, wallH, z2, x1, wallH, z1,
+        );
+        uvs.push(0, 0, 0.5, 0, 0.5, wallH / 32, 0, 0, 0.5, wallH / 32, 0, wallH / 32);
+        for (let i = 0; i < 6; i++) normals.push(nx, 0, nz);
+      };
+      for (const ck of smooth) {
+        const gy = Math.floor(ck / stride), gx = ck - gy * stride - stride / 2;
+        const x0 = gx * 16, x1 = x0 + 16, z0 = gy * 16, z1 = z0 + 16;
+        const n = !smooth.has(cellKey(gx, gy - 1)), s = !smooth.has(cellKey(gx, gy + 1));
+        const w = !smooth.has(cellKey(gx - 1, gy)), e = !smooth.has(cellKey(gx + 1, gy));
+        if (n && (!smooth.has(cellKey(gx - 1, gy - 1)) || !smooth.has(cellKey(gx + 1, gy - 1)))) pushWall(x0, z0, x1, z0, 0, 1);
+        if (s && (!smooth.has(cellKey(gx - 1, gy + 1)) || !smooth.has(cellKey(gx + 1, gy + 1)))) pushWall(x1, z1, x0, z1, 0, -1);
+        if (w && (!smooth.has(cellKey(gx - 1, gy - 1)) || !smooth.has(cellKey(gx - 1, gy + 1)))) pushWall(x0, z1, x0, z0, 1, 0);
+        if (e && (!smooth.has(cellKey(gx + 1, gy - 1)) || !smooth.has(cellKey(gx + 1, gy + 1)))) pushWall(x1, z0, x1, z1, -1, 0);
+      }
+      if (positions.length) {
+        const wallGeo = new THREE.BufferGeometry();
+        wallGeo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        wallGeo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+        wallGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.94, metalness: 0, side: THREE.FrontSide });
+        const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+        wallMesh.receiveShadow = true;
+        mapGroup.add(wallMesh);
       }
     }
 
