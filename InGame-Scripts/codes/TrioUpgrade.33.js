@@ -151,10 +151,25 @@ function trioUpgradeWorthATrip(item) {
     return locate_item(scrollName) >= 0 || price > 0 && character.gold - price >= CONFIG.maintenanceGoldReserve;
 }
 
+var trioUpgradeTripTarget = null;
+var trioUpgradeTripLease = null;
+
 /** No trip during or shortly before a boss, in a cave, an event or another mode. */
-function trioUpgradeTripAllowed() {
-    return !bossInterruptState && !trioGrinchTrip() && !trioGrinchSoon(180000) && !trioCaveUnderway() && !character.cave && !trioInArena() && !trioInGooBrawl() &&
+function trioUpgradeTripAllowed(ahead) {
+    return !bossInterruptState && !trioGrinchTrip() && !trioGrinchSoon(ahead || 180000) && !trioCaveUnderway() && !character.cave && !trioInArena() && !trioInGooBrawl() &&
         !(typeof trioGroupActive === "function" && trioGroupActive());
+}
+
+/** Asked after every wait of a trip: everything that let him set out still holds, and the piece is still what he needs. */
+function trioUpgradeGoesOn(target) {
+    if (autoTargetGoal !== "upgrade" || scriptPaused || character.rip || safeCraftState.pending || !trioMaintenanceLeaseOwned(trioUpgradeTripLease) || !trioUpgradeTripAllowed(60000) || characterIsUnderAttack()) return false;
+    var wanted = trioGearUpgradeTarget({ name: character.name, ctype: character.ctype, level: character.level, equipment: equippedGearSnapshot() });
+    return !!wanted && wanted.name === target.name && wanted.slot === target.slot;
+}
+
+/** Called in every round while he is in town: ends the walk as soon as the trip has lost its reason. */
+function trioUpgradeTripWatch() {
+    if (trioUpgradeTripTarget && (smart.moving || travelPromise) && !trioUpgradeGoesOn(trioUpgradeTripTarget)) cancelSmartTravel();
 }
 
 /** Asked between two fights: goes to town with a piece that is not at its target yet, upgrades it as far as the chance allows and comes back. True when he has set out. */
@@ -171,20 +186,25 @@ function trioUpgradeTripStep() {
 async function trioUpgradeTrip(target) {
     var token = acquireTrioMaintenanceLease(), done = 0;
     if (!token) return;
-    trioGearUpgradeBusy = true;
-    publishOwnState();
-    set_message("Upgrading " + G.items[target.name].name);
     try {
+        trioGearUpgradeBusy = true;
+        trioUpgradeTripTarget = target;
+        trioUpgradeTripLease = token;
+        publishOwnState();
+        set_message("Upgrading " + G.items[target.name].name);
         for (var turns = 0; turns < 12; turns++) {
             var index = trioUpgradeInventoryIndex(target);
-            if (index < 0 || itemLevel(character.items[index]) >= target.level || !trioUpgradeWorthATrip(character.items[index]) || !trioUpgradeTripAllowed()) break;
+            if (index < 0 || itemLevel(character.items[index]) >= target.level || !trioUpgradeWorthATrip(character.items[index]) || !trioUpgradeGoesOn(target)) break;
             if (await trioUpgradeInventoryItem(target, index) !== true) break;
             done++;
         }
     } finally {
         trioUpgradeTripAt = now() + TRIO_UPGRADE_TRIP_GAP_MS;
         trioGearUpgradeRetryAt = 0;
-        trioGearUpgradeBusy = false;
+        if (trioUpgradeTripLease === token) {
+            trioGearUpgradeBusy = false;
+            trioUpgradeTripTarget = trioUpgradeTripLease = null;
+        }
         releaseTrioMaintenanceLease(token);
         publishOwnState();
     }
@@ -198,23 +218,23 @@ async function trioUpgradeInventoryItem(target, initialIndex) {
     var identity = craftPropertyKey(initial);
     var scrollName = scrollForUpgrade(initial);
     if (!scrollName || !G.items[scrollName]) return false;
+    function held() {
+        return character.items.findIndex(function (item) {
+            return item && !item.l && !item.b && !item.p && item.name === target.name && craftPropertyKey(item) === identity && itemLevel(item) === itemLevel(initial);
+        });
+    }
     var scrollIndex = locate_item(scrollName);
     if (scrollIndex < 0) {
         var price = Number(G.items[scrollName].g) || 0;
         if (!price || character.gold - price < CONFIG.maintenanceGoldReserve) return false;
         await alGoToNpc("scrolls");
-        if (scriptPaused || character.rip || safeCraftState.pending ||
-            character.gold - price < CONFIG.maintenanceGoldReserve) return false;
-        await buy(scrollName, 1);
+        if (!trioUpgradeGoesOn(target) || held() < 0 || character.gold - price < CONFIG.maintenanceGoldReserve) return false;
+        if (locate_item(scrollName) < 0) await buy(scrollName, 1);
     }
     await alGoToNpc("newupgrade");
-    if (scriptPaused || character.rip || safeCraftState.pending) return false;
-    var index = character.items.findIndex(function (item) {
-        return item && !item.l && !item.b && item.name === target.name &&
-            craftPropertyKey(item) === identity && itemLevel(item) < target.level;
-    });
+    var index = held();
     scrollIndex = locate_item(scrollName);
-    if (index < 0 || scrollIndex < 0) return false;
+    if (!trioUpgradeGoesOn(target) || index < 0 || scrollIndex < 0 || scrollForUpgrade(character.items[index]) !== scrollName) return false;
     var intent = captureCraftIntent("upgrade", [index], scrollIndex);
     if (!intent) return false;
     safeCraftPreviewActive = true;
@@ -229,6 +249,7 @@ async function trioUpgradeInventoryItem(target, initialIndex) {
             }
             return "skipped";
         }
+        if (!trioUpgradeGoesOn(target) || held() !== index || locate_item(scrollName) !== scrollIndex) return false;
         var result = await submitSafeCraft(intent, function () { return upgrade(index, scrollIndex); });
         if (result.deferred) return false;
         if (result.success) {

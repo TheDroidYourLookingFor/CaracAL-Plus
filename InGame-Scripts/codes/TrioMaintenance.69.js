@@ -294,6 +294,11 @@ function vitalityElixirRestockNeeded(count) {
 var TRIO_GOLD_ITEMS = ["handofmidas", "nightmarketsash", "mimicgrin"];
 var trioChests = {};
 var trioGoldReturn = null;
+var TRIO_GOLD_TRIES = 10;
+var TRIO_GOLD_SAVED_MS = 10 * 60 * 1000;
+var TRIO_GOLD_SAVED_KEY = alStorageKey(character.name, "Trio", "goldReturn");
+var trioGoldSaved = null;
+var trioGoldResumed = false;
 
 function trioGoldOf(item) {
     var definition = item && G.items[item.name];
@@ -353,27 +358,60 @@ function trioKeepsGoldPiece(item) {
     return best === item;
 }
 
+function trioGoldPieceIndex(piece) {
+    return character.items.findIndex(function (item) { return trioGoldMatches(item, piece); });
+}
+
+/** Keeps the usual gear in mind over a restart in the moment of a chest. Written when it changes, else every five minutes at most. */
+function trioGoldRemember(pieces) {
+    var print = JSON.stringify(pieces), time = now();
+    if (trioGoldSaved && trioGoldSaved.print === print && time - trioGoldSaved.at < TRIO_GOLD_SAVED_MS / 2) return;
+    trioGoldSaved = { print: print, at: time };
+    set(TRIO_GOLD_SAVED_KEY, { at: time, pieces: pieces });
+}
+
+/** After a start: gold pieces that were only put on for a chest shortly before come off again. */
+function trioGoldResume() {
+    trioGoldResumed = true;
+    var saved = get(TRIO_GOLD_SAVED_KEY);
+    if (!saved || !Array.isArray(saved.pieces) || now() - saved.at > TRIO_GOLD_SAVED_MS) return;
+    var pieces = saved.pieces.filter(function (piece) {
+        var worn = character.slots[piece.slot];
+        return (!worn || TRIO_GOLD_ITEMS.indexOf(worn.name) !== -1) && !trioGoldMatches(worn, piece) && trioGoldPieceIndex(piece) >= 0;
+    });
+    if (pieces.length) trioGoldReturn = { at: 0, pieces: pieces };
+}
+
 /**
  * Puts the usual gear back on after a chest until it is really worn again, also when no chests are opened and in caves. Other gear put on by hand
- * meanwhile stays. A piece that is not in the bag gets three seconds to turn up.
+ * meanwhile stays. A piece that is not in the bag gets three seconds to turn up. A refusal is tried again after longer and longer pauses, ten times in all.
  */
 function trioGoldBack() {
     var time = now();
-    if (!trioGoldReturn || time - trioGoldReturn.at <= 800) return;
+    if (!trioGoldResumed) trioGoldResume();
+    if (!trioGoldReturn || time - trioGoldReturn.at <= 800 || character.rip) return;
     var stuck = trioGoldReturn.pieces.filter(function (piece) {
-        var worn = character.slots[piece.slot], back = -1;
-        if (!worn || trioGoldMatches(worn, piece) || TRIO_GOLD_ITEMS.indexOf(worn.name) === -1) return false;
-        for (var i = 0; i < character.items.length; i++) {
-            if (trioGoldMatches(character.items[i], piece)) { back = i; break; }
+        var worn = character.slots[piece.slot], back = trioGoldPieceIndex(piece);
+        if (trioGoldMatches(worn, piece) || worn && TRIO_GOLD_ITEMS.indexOf(worn.name) === -1) return false;
+        if (back < 0) {
+            if (time - (piece.missingAt = piece.missingAt || time) < 3000) return true;
+            trioActivity("equipment", piece.name + " for " + piece.slot + " is no longer in the bag, so " + (worn ? "the gold piece stays on." : "the slot stays empty."), "warning");
+            return false;
         }
-        if (back >= 0) {
-            try { Promise.resolve(equip(back, piece.slot)).catch(function () {}); } catch (_) {}
-        } else if (!(time - (piece.missingAt = piece.missingAt || time) < 3000)) {
-            trioActivity("equipment", piece.name + " for " + piece.slot + " is no longer in the bag, so the gold piece stays on.", "warning");
+        piece.missingAt = 0;
+        if (time < (piece.nextAt || 0)) return true;
+        if (piece.tries >= TRIO_GOLD_TRIES) {
+            trioActivity("equipment", piece.name + " could not be put back on " + piece.slot + ": " + (piece.reason || "no answer") + ".", "error");
+            return false;
         }
-        return back >= 0 || time - piece.missingAt < 3000;
+        piece.tries = (piece.tries || 0) + 1;
+        piece.nextAt = time + Math.min(30000, 800 * Math.pow(2, piece.tries - 1));
+        if (piece.tries === 3) trioActivity("equipment", "Still trying to put " + piece.name + " back on " + piece.slot + (piece.reason ? ": " + piece.reason : "") + ".", "warning");
+        var refused = function (error) { piece.reason = error && (error.reason || error.response || error.message) || "refused"; };
+        try { Promise.resolve(equip(back, piece.slot)).then(function (result) { if (result && (result.failed || result.success === false)) refused(result); }, refused); } catch (error) { refused(error); }
+        return true;
     });
-    trioGoldReturn = stuck.length ? { at: time, pieces: stuck } : null;
+    trioGoldReturn = stuck.length ? { at: trioGoldReturn.at, pieces: stuck } : null;
 }
 
 /**
@@ -410,6 +448,7 @@ function trioLoot() {
                 return { slot: swap.slot, name: swap.worn.name, level: swap.worn.level || 0, p: swap.worn.p || "",
                     stat_type: swap.worn.stat_type || "", rid: swap.worn.rid };
             }) };
+            trioGoldRemember(trioGoldReturn.pieces);
             swaps.forEach(function (swap) { again.push(equip(swap.num, swap.slot)); });
             near.concat(open).slice(0, 30).forEach(function (id) { trioChests[id].tried = time; again.push(parent.open_chest(id)); });
             swaps.forEach(function (swap) { again.push(equip(swap.num, swap.slot)); });
@@ -753,6 +792,16 @@ function trioMaintenanceLeaseOwned(token) {
     return !!(current && current.active && current.token === token);
 }
 
+/** Town work that got stuck on an answer that never came would keep him standing for good. After four minutes he goes on without it. */
+function trioMaintenanceWatch() {
+    var lease = parent[TRIO_MAINTENANCE_LEASE_KEY];
+    if (!maintenanceActive || lease && lease.active && now() - lease.startedAt < 240000) return false;
+    game_log("Town maintenance took too long and was given up.", "orange");
+    releaseTrioMaintenanceLease(lease ? lease.token : trioMaintenanceRunToken);
+    if (typeof trioGearUpgradeBusy !== "undefined") trioGearUpgradeBusy = false;
+    return true;
+}
+
 async function runRecurringMaintenance() {
     var current = parent[TRIO_MAINTENANCE_LEASE_KEY];
     if (maintenanceActive && (!current || !current.active ||
@@ -763,12 +812,12 @@ async function runRecurringMaintenance() {
     var leaseToken = acquireTrioMaintenanceLease();
     if (!leaseToken) return;
 
-    nextMaintenanceAttemptAt = now() + MAINTENANCE_RETRY_BACKOFF_MS;
-    sessionTownTrips++;
-    publishOwnState();
-    set_message("Town maintenance");
-
     try {
+        nextMaintenanceAttemptAt = now() + MAINTENANCE_RETRY_BACKOFF_MS;
+        sessionTownTrips++;
+        publishOwnState();
+        set_message("Town maintenance");
+
         if (!scriptPaused && maintenanceActivityIsClear()) {
             try {
                 if (await stock_up()) game_log("Restocked HP and MP potions.", "green");

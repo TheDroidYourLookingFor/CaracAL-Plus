@@ -709,27 +709,22 @@ function trioEmergencyTownEscape() {
         return true;
     }
     if ((character.targets || 0) > 5 || now() < trioEmergencyTownRetryAt || (character.c && character.c.town)) return false;
-    var boss = trioNearbyDangerousBoss();
-    if (!boss) {
-        if (now() >= trioEmergencyTownUntil) {
-            trioEmergencyTownUntil = 0;
-            trioEmergencyTownBoss = "";
-        }
-        return false;
-    }
     var hpRatio = ratio(character.hp, character.max_hp);
-    var healer = typeof isTeammate === "function" && isTeammate(CONFIG.healer) ? trioVisiblePlayer(CONFIG.healer) : null;
-    var healerReach = ((typeof G !== "undefined" && G.skills && G.skills.heal && G.skills.heal.range) ||
-        (healer && healer.range) || 260) + 60;
-    var healerMissing = role !== "priest" && (!healer || healer.rip || distance(character, healer) > healerReach);
+    var healerAway = null;
+    function healerMissing() {
+        if (healerAway !== null) return healerAway;
+        var healer = typeof isTeammate === "function" && isTeammate(CONFIG.healer) ? trioVisiblePlayer(CONFIG.healer) : null;
+        var reach = ((typeof G !== "undefined" && G.skills && G.skills.heal && G.skills.heal.range) || (healer && healer.range) || 260) + 60;
+        return healerAway = role !== "priest" && (!healer || healer.rip || distance(character, healer) > reach);
+    }
     var lowThreshold = role === "priest" ? 0.50 : Math.max(0.45, (CONFIG.retreatBelow || 0.22) + 0.15);
     var grouped = typeof trioGroupActive === "function" && trioGroupActive();
-    boss = trioNearbyDangerousBoss(function (enemy) {
+    var boss = trioNearbyDangerousBoss(function (enemy) {
         var burst = trioBossBurstDamage(enemy), onMe = enemy.target === character.name;
         if (character.hp > burst * 5) return false;
         if (grouped) return hpRatio <= 0.3;
         return hpRatio <= lowThreshold || (onMe && character.hp <= burst * 1.5) ||
-            (healerMissing && hpRatio <= 0.65) || (onMe && role !== "warrior" && hpRatio <= 0.70);
+            (hpRatio <= 0.65 && healerMissing()) || (onMe && role !== "warrior" && hpRatio <= 0.70);
     });
     if (!boss) {
         if (now() >= trioEmergencyTownUntil) {
@@ -972,7 +967,8 @@ function mainLoop() {
         return;
     }
 
-    if (maintenanceActive) {
+    if (maintenanceActive && !trioMaintenanceWatch()) {
+        if (typeof trioUpgradeTripWatch === "function") trioUpgradeTripWatch();
         set_message("Town maintenance");
         return;
     }

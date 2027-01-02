@@ -12519,7 +12519,8 @@
   }
 
   /** One line for each kind of boss that fell more than once: fights, our average and best share, the last time. */
-  function ledgerBossKinds(bosses, ours) {
+  function ledgerBossKinds(bosses, ours, totals) {
+    if (totals) return totals.kinds.filter((kind) => kind.fights > 1);
     const kinds = new Map();
     for (const boss of bosses) {
       const kind = kinds.get(boss.mob) || { mob: boss.mob, fights: 0, sum: 0, best: 0, last: 0 }, share = ours(boss);
@@ -12555,14 +12556,14 @@
 
   /** Who earned what of the bosses, and what the deaths cost. */
   function ledgerBossPage(body, ledger, deaths) {
-    const bosses = ledger?.bosses || [], cards = operationsMake("div", "clive-lg-kpis"), layout = operationsMake("div", `clive-lg-boss-layout${deaths.length ? "" : " is-wide"}`), when = (at) => new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+    const bosses = ledger?.bosses || [], totals = ledger?.bossTotals, count = totals ? totals.count : bosses.length, cards = operationsMake("div", "clive-lg-kpis"), layout = operationsMake("div", `clive-lg-boss-layout${deaths.length ? "" : " is-wide"}`), when = (at) => new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
     const ours = (boss) => boss.shares.filter((row) => boss.own.includes(row.name)).reduce((sum, row) => sum + row.share, 0), percent = (share) => share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`, exactPct = (share) => share < 0.001 ? "<0.1%" : `${(share * 100).toFixed(1)}%`, lost = (field) => deaths.reduce((sum, death) => sum + (Number(death[field]) || 0), 0);
-    cards.append(ledgerCard("Bosses", operationsFormatInteger(bosses.length), "", ""), ledgerCard("Our share", bosses.length ? percent(bosses.reduce((sum, boss) => sum + ours(boss), 0) / bosses.length) : "—", "in", "Average of the reward"),
+    cards.append(ledgerCard("Bosses", operationsFormatInteger(count), "", count > bosses.length ? `The newest ${bosses.length} are listed` : totals?.cut ? `Kept since ${when(totals.from)}` : ""), ledgerCard("Our share", count ? percent(totals ? totals.share : bosses.reduce((sum, boss) => sum + ours(boss), 0) / count) : "—", "in", "Average of the reward"),
       ledgerCard("Deaths", operationsFormatInteger(deaths.length), deaths.length ? "out" : "", deaths.some((death) => death.tome) ? `${deaths.filter((death) => death.tome).length} with a Tome of Protection` : ""), ledgerCard("Lost by dying", lost("xp") ? `-${operationsFormatCompact(lost("xp"))} XP` : "—", lost("xp") ? "out" : "", lost("gold") ? `-${operationsFormatCompact(lost("gold"))} gold` : ""));
     const fights = operationsMake("div", "clive-lg-card"), falls = operationsMake("div", "clive-lg-card"), title = operationsMake("div", "clive-section-label", "Boss shares — click any fight to expand full damage & share breakdown");
     title.title = "By the server's rule: damage/points to the power of 0.65. Only players in sight at the kill are known.";
     fights.append(title);
-    ledgerBossKinds(bosses, ours).forEach((kind) => fights.append(ledgerSummaryRow(`${ledgerMonster(kind.mob)} × ${kind.fights}`, `best ${percent(kind.best)} · last ${when(kind.last)}`, `${percent(kind.share)} on average`, "in")));
+    ledgerBossKinds(bosses, ours, totals).forEach((kind) => fights.append(ledgerSummaryRow(`${ledgerMonster(kind.mob)} × ${kind.fights}`, `best ${percent(kind.best)} · last ${when(kind.last)}`, `${percent(kind.share)} on average`, "in")));
     if (!bosses.length) fights.append(operationsMake("div", "clive-pcard-ping", ledger ? "No boss fell in this range since shares are recorded." : "Reading the ledger..."));
     for (const boss of bosses) {
       const key = `boss|${boss.at}|${boss.mob}|${boss.server || ""}`, open = ledgerUi.items.has(key);
@@ -13223,6 +13224,7 @@
       operationsFetchJsonDeadline(`${OPERATIONS_STATS_ENDPOINT}?ledger=${since}&after=none`, { cache: "no-store", credentials: "same-origin" }).then(({ response, payload }) => {
         if (!response.ok) return;
         kept.bosses = payload.bosses || payload.ledger?.bosses || [];
+        kept.totals = payload.bossTotals || null;
         operationsRequestLiveRender();
       }).catch(() => {});
     }
@@ -13243,7 +13245,8 @@
       const rows = paint([...players].map(([name, sum]) => ({ name, own: own.has(name), value: 100 * sum / bosses.length })).sort((a, b) => b.value - a.value));
       const series = rows.filter((row) => row.own).map((row) => ({ name: row.name, color: row.color, joined: true,
         points: bosses.map(({ at, shares }) => ({ time: at, value: 100 * (shares.find((share) => share.name === row.name)?.share || 0) })).reverse() }));
-      return { rows: rows.slice(0, 30), series, label: `Our share ${percent(ours(rows))} · average of ${bosses.length} boss${bosses.length === 1 ? "" : "es"}`, text: percent };
+      const totals = bossRecords[range].totals, more = totals && totals.count > bosses.length;
+      return { rows: rows.slice(0, 30), series, label: more ? `Our share ${percent(100 * totals.share)} · average of ${totals.count} bosses, the newest ${bosses.length} are drawn` : `Our share ${percent(ours(rows))} · average of ${bosses.length} boss${bosses.length === 1 ? "" : "es"}`, text: percent };
     }
     let players = [...liveBoss.players.values()], heading = Date.now() - liveBoss.at < 6000 ? boss(liveBoss.mob) : `Last: ${boss(liveBoss.mob)}`;
     if (!players.length) {
@@ -15677,7 +15680,7 @@
     const read = (key) => operationsStoredObject(entries, key), team = [...(window.CARACAL_TEAM?.members || []), MERCHANT_NAME], states = {}, deaths = [], places = [];
     for (const name of team) {
       const log = operationsStoredValue(entries[`${name}.FarmMetrics.deaths`]);
-      if (Array.isArray(log)) deaths.push(...log.slice(-20).map(({ at }) => ({ at, name })));
+      if (Array.isArray(log)) deaths.push(...log.slice(0, 40).map(({ at }) => ({ at, name })));
       if (idle(name)) continue;
       const state = name === MERCHANT_NAME ? read(`${name}.CaracAL.Dashboard.v2`) : read(`${name}.Trio.state`);
       if (name !== MERCHANT_NAME && state?.serverRegion && now - Number(state.updatedAt) < 120000) places.push(state.serverRegion + state.serverId);
@@ -15701,8 +15704,10 @@
       if (state.offline && !old.offline) out.push(["offline", `${name} has not reported for two minutes`]);
       if (state.low && !old.low) out.push(["potions", `${name} has less than 100 potions left`]);
     }
-    const lastDeath = Math.max(0, ...(before.deaths || []).map((death) => death.at));
-    for (const death of after.deaths || []) if (death.at > lastDeath && before.states[death.name]?.logged) out.push(["death", `${death.name} died`]);
+    const known = new Map(), died = new Map();
+    for (const death of before.deaths || []) known.set(death.name, Math.max(known.get(death.name) || 0, death.at));
+    for (const death of after.deaths || []) if (before.states[death.name]?.logged && death.at > (known.get(death.name) || 0)) died.set(death.name, (died.get(death.name) || 0) + 1);
+    for (const [name, times] of died) out.push(["death", times > 1 ? `${name} died ${times} times` : `${name} died`]);
     const newest = Math.max(0, ...before.drops.map((event) => event.at)), lastHunt = Math.max(0, ...before.hunts.map((hunt) => hunt.at));
     for (const event of after.drops) if (event.at > newest) out.push(["drop", `${event.characterName} found ${event.quantity > 1 ? event.quantity + " × " : ""}${itemName(event.item)}`]);
     for (const hunt of after.hunts) if (hunt.at > lastHunt) out.push(["hunt", `Hunt ${hunt.outcome === "completed" ? "done" : "lost"}: ${hunt.count} × ${monsterName(hunt.type)}`]);

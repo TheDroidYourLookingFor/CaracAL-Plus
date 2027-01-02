@@ -829,6 +829,12 @@ async function courierFetchVitalityElixirs(requests, operationOwner) {
     return taken;
 }
 
+/** Asked right before a sale, after every walk and wait: nothing and nobody keeps this very piece now. */
+function merchantSaleStillRight(item) {
+    return !!item && !item.l && !item.b && !merchantNeverSellItem(item) && !isPendingCraftItem(item) && !safeCraftPreviewActive && !reservedForReturn(item) &&
+        !(typeof courierRequestedGearItem === "function" && courierRequestedGearItem(item));
+}
+
 function safeToVendorForCourier(item) {
 
     if (!item || item.l || item.b || isProtectedMerchantItem(item)) return false;
@@ -856,7 +862,7 @@ async function sellCourierJunk() {
     for (var i = slots.length - 1; i >= 0; i--) {
         var slot = slots[i];
         if (!safeToVendorForCourier(character.items[slot])) continue;
-        if (merchantNeverSellItem(character.items[slot])) continue;
+        if (!merchantSaleStillRight(character.items[slot])) continue;
         try {
             var courierSellQty = merchantLootSellQuantity(character.items[slot]);
             var courierSellVal = computedItemValue(character.items[slot]) * courierSellQty;
@@ -929,6 +935,10 @@ function needsOverflowCleanup() {
     return freeSlots() <= cfg.triggerAtFreeSlots;
 }
 
+/**
+ * Sells what the rules give away when the bag is full. What lies in a slot can change on the way to the vendor, so every piece has to be surplus by a look taken right
+ * before its sale, and of a stack only what is over a limit goes.
+ */
 async function doOverflowCleanup(targetSlots, maxSales) {
     var operationOwner = merchantOperationOwner();
     merchantOperationCheckpoint(operationOwner);
@@ -964,12 +974,10 @@ async function doOverflowCleanup(targetSlots, maxSales) {
         var it = character.items[slot];
         if (!it) { _overflowDirty = true; continue; }
 
-        if (merchantNeverSellItem(it)) { _overflowDirty = true; continue; }
-        if (!merchantLootPolicyAllowsSell(it)) { _overflowDirty = true; continue; }
-        if (isProtectedMerchantItem(it, true)) { _overflowDirty = true; continue; }
+        var qty = Math.min(it.q || 1, merchantLootSellQuantity(it));
         attempted[slot + ":" + courierItemSignature(it)] = true;
+        if (!(qty > 0) || _computeOverflowCandidates().indexOf(slot) === -1 || !merchantSaleStillRight(it) || !merchantLootPolicyAllowsSell(it)) { _overflowDirty = true; continue; }
         try {
-            var qty = it.q || 1;
             var value = computedItemValue(it) * qty;
             merchantOperationCheckpoint(operationOwner);
             var result = await merchantOperationAwait(sell(slot, qty), operationOwner);
@@ -1057,8 +1065,9 @@ async function doExplicitSell(inPlace) {
             }
         }
         var it = slot === -1 ? null : character.items[slot];
-        if (!it) continue;
-        var qty = merchantLootSellQuantity(it);
+        if (!it || !merchantSaleStillRight(it)) continue;
+        var qty = Math.min(it.q || 1, merchantLootSellQuantity(it));
+        if (!(qty > 0)) continue;
         var value = computedItemValue(it) * qty;
         try {
             merchantOperationCheckpoint(operationOwner);

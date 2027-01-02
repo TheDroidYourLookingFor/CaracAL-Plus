@@ -183,6 +183,22 @@ function createGoldLedger(file, { saveEvery = 300000, clock = Date.now } = {}) {
     changed();
   }
 
+  /** Counts and shares of every boss kept since a time, also of those that are not listed one by one. `cut` is true once older ones had to go. */
+  function bossTotals(since) {
+    const kinds = new Map(), totals = { count: 0, share: 0, from: bosses[0]?.at || null, cut: bosses.length >= BOSSES, kinds: [] };
+    for (const row of bosses) {
+      if (row.at < since) continue;
+      const share = bossShares(row.players).reduce((sum, { name, share: part }) => sum + (row.own.includes(name) ? part : 0), 0);
+      const kind = kinds.get(row.mob) || { mob: row.mob, fights: 0, sum: 0, best: 0, last: 0 };
+      kinds.set(row.mob, Object.assign(kind, { fights: kind.fights + 1, sum: kind.sum + share, best: Math.max(kind.best, share), last: Math.max(kind.last, row.at) }));
+      totals.count += 1;
+      totals.share += share;
+    }
+    if (totals.count) totals.share /= totals.count;
+    totals.kinds = [...kinds.values()].map(({ sum, ...kind }) => ({ ...kind, share: sum / kind.fights })).sort((a, b) => b.fights - a.fights);
+    return totals;
+  }
+
   /** What was turned in since a time, and what came out, the most used first. */
   function exchanges(since) {
     const found = new Map();
@@ -268,7 +284,7 @@ function createGoldLedger(file, { saveEvery = 300000, clock = Date.now } = {}) {
       else own.net += row.income ? row.gold : -row.gold;
     }
     return { recordedFrom: rows[0]?.at || null, revision, precision: SLICE, estimated: found.some((row) => row.estimated), incomplete: !!unread, count: found.length, jobs: Object.values(JOBS), ...sum, flow: flow(found, since),
-      exchangesFrom: prizes[0]?.at || null, exchanges: exchanges(since), bosses: bosses.filter((row) => row.at >= since).slice(-100).reverse().map(({ players, ...row }) => ({ ...row, shares: bossShares(players) })), rows: Number.isNaN(after) ? [] : (after === undefined ? found : rows.filter((row) => row.last >= since && row.last >= after)).sort((a, b) => b.last - a.last).slice(0, after === undefined ? limit : LIMIT) };
+      exchangesFrom: prizes[0]?.at || null, exchanges: exchanges(since), bossTotals: bossTotals(since), bosses: bosses.filter((row) => row.at >= since).slice(-100).reverse().map(({ players, ...row }) => ({ ...row, shares: bossShares(players) })), rows: Number.isNaN(after) ? [] : (after === undefined ? found : rows.filter((row) => row.last >= since && row.last >= after)).sort((a, b) => b.last - a.last).slice(0, after === undefined ? limit : LIMIT) };
   }
 
   return { add, boss, exchanged, outdated, read, refine, save };
