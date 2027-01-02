@@ -82,7 +82,7 @@ function trioGroupOwns(name) {
  */
 function trioGroupMayHit(target) {
     if (Array.isArray(target)) return target.length > 0 && target.every(trioGroupMayHit);
-    return !!target && target.type === "monster" && !target.dead && target.visible !== false && trioGroupOwns(target.target);
+    return !!target && target.type === "monster" && !target.dead && !target.rip && !(target.hp <= 0) && target.visible !== false && trioGroupOwns(target.target);
 }
 
 /** The monsters that the group is fighting here. */

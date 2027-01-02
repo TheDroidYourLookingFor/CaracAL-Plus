@@ -1225,12 +1225,14 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
           if (Date.now() > until) throw new Error("busy upgrading, try again");
           await new Promise((resolve) => setTimeout(resolve, 15));
         }
+        const wanted = req.item || {};
+        const same = (x) => x && x.name === wanted.name && Number(x.level || 0) === Number(wanted.level || 0) &&
+          (wanted.p === undefined || (x.p || "") === wanted.p) && (wanted.stat === undefined || (x.stat_type || "") === wanted.stat);
         if (req.off) {
           if (!character.slots[req.slot]) throw new Error("Nothing is worn there");
+          if (req.item && !same(character.slots[req.slot])) throw new Error("Another item is worn there now. Check it and try again");
           return unequip(req.slot);
         }
-        const wanted = req.item || {};
-        const same = (x) => x && x.name === wanted.name && Number(x.level || 0) === Number(wanted.level || 0);
         if (!Number.isInteger(wanted.bag) || wanted.bag < 0 || wanted.bag >= character.items.length) throw new Error("Unknown bag slot");
         const index = same(character.items[wanted.bag]) ? wanted.bag : moving ? -1 : character.items.findIndex(same);
         if (moving && index === req.to) throw new Error("Choose another slot");

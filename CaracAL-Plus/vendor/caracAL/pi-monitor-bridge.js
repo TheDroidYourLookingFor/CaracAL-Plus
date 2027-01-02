@@ -10464,8 +10464,8 @@
   /** The change that dropping the dragged item on this slot asks for, or null. */
   function liveGearChange(drag, target) {
     if (!target || target.cell._owner?.name !== drag.owner) return null;
-    const item = { bag: drag.index, name: drag.item.name, level: Number(drag.item.level) || 0 };
-    if (drag.place === "gear") return target.place === "bag" ? { slot: LIVE_GEAR_SLOTS[drag.index], off: true } : null;
+    const item = { bag: drag.index, name: drag.item.name, level: Number(drag.item.level) || 0, p: drag.item.p ?? drag.item.metadata?.p, stat: drag.item.stat_type ?? drag.item.metadata?.stat_type };
+    if (drag.place === "gear") return target.place === "bag" ? { slot: LIVE_GEAR_SLOTS[drag.index], off: true, item } : null;
     if (target.place === "bag") return target.index === drag.index ? null : { item, to: target.index };
     return liveGearSlotsFor(drag.item).includes(LIVE_GEAR_SLOTS[target.index]) ? { item, slot: LIVE_GEAR_SLOTS[target.index] } : null;
   }
