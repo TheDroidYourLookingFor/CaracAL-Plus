@@ -391,7 +391,7 @@
     { id: "trio-mage-options", label: "Mage Options", shortLabel: "Mage", icon: "🔮", group: "Trio" },
     { id: "trio-hunt", label: "Trio Hunt", shortLabel: "Hunt", icon: "🎯", group: "Trio" },
     { id: "trio-powerlevel", label: "Powerlevel", shortLabel: "Powerlevel", icon: "⚡", group: "Trio" },
-    { id: "trio-group-hunt", label: "Group Hunt", shortLabel: "Group", icon: "🤝", group: "Trio" },
+    { id: "trio-group-hunt", label: "Group Hunt", shortLabel: "Group Hunt", icon: "🤝", group: "Trio" },
     { id: "trio-hunt-menu", label: "Hunt Menu", shortLabel: "Targets", icon: "🐉", group: "Trio" },
     { id: "trio-log", label: "Trio Activity Log", shortLabel: "Activity", icon: "📜", group: "Trio" },
     { id: "trio-inventory", label: "Trio Inventory", shortLabel: "Inventory", icon: "🎒", group: "Trio" },
