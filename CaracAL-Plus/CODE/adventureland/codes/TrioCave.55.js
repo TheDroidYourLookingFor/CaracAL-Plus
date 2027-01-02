@@ -69,7 +69,7 @@ function caveNotNow() {
     if (!CONFIG.dailyCave) return "switched off";
     if (trioGrinchTrip()) return "the Trio is away for the Grinch";
     if (trioGrinchSoon(45 * 60000)) return "a Grinch is due within 45 minutes";
-    if (typeof cave_info !== "function" || TEAM.length !== 3) return "needs exactly three members";
+    if (typeof cave_info !== "function" || TEAM.length < 2 || TEAM.length > 3) return "needs two or three members";
     if (!setupComplete || scriptPaused || maintenanceActive || character.rip) return "Warrior is busy";
     if (bossInterruptState || (character.s && character.s.hopsickness) || parent.S && (parent.S.abtesting || parent.S.goobrawl)) return "event running";
     if (caveClashesWithRaid()) return "nightly bosses are due";
@@ -80,7 +80,7 @@ function caveNotNow() {
         return state.readyForParty && !state.rip && state.serverRegion === server.region && state.serverId === server.id &&
             state.hpPotionCount >= 100 && state.mpPotionCount >= 100;
     });
-    return states.length === 3 ? null : "not everyone is ready with 100 potions";
+    return states.length === TEAM.length ? null : "not everyone is ready with 100 potions";
 }
 
 function publishCaveRun(phase, forMs) {
@@ -192,11 +192,11 @@ function walkToDorr() {
 
 function cavePartyComplete() {
     var names = parent.party_list || [];
-    return names.length === 3 && TEAM.every(function (name) { return names.indexOf(name) !== -1; });
+    return names.length === TEAM.length && TEAM.every(function (name) { return names.indexOf(name) !== -1; });
 }
 
 var caveKickedAt = 0;
-/** Dorr only takes a party of three, so whoever else is still in it at the door is put out. */
+/** The whole party goes in and Dorr takes three at most, so whoever else is still in it at the door is put out. */
 function caveSendsOutsidersAway() {
     if (now() - caveKickedAt < 5000 || typeof kick_party_member !== "function") return;
     caveKickedAt = now();
@@ -710,7 +710,9 @@ function buyInCaveShop(objective) {
     var cave = character.cave;
     var shop = cave.choice && cave.choice.shop;
     var seen = caveRun.shops[objective.id] = caveRun.shops[objective.id] || { since: now(), tries: 0 };
-    if (seen.done || now() - seen.since > 20000) return true;
+    if (seen.price && cave.gold >= seen.price) Object.assign(seen, { price: 0, since: now() });
+    if (seen.done) return true;
+    if (now() - seen.since > 20000) return seen.done = true;
     if (!shop || shop.room !== objective.id) {
         if (now() - caveRun.talkAt > 2000) {
             caveRun.talkAt = now();
@@ -718,7 +720,8 @@ function buyInCaveShop(objective) {
         }
         return false;
     }
-    if (shop.sold || CAVE_SHOP_SKIP[shop.name] || cave.gold < shop.price || seen.tries >= 3) return seen.done = true;
+    if (shop.sold || CAVE_SHOP_SKIP[shop.name] || seen.tries >= 3) return seen.done = true;
+    if (cave.gold < shop.price) { seen.price = shop.price; return true; }
     if (now() - caveRun.buyAt > 3000) {
         caveRun.buyAt = now();
         seen.tries++;
@@ -804,14 +807,29 @@ function caveNothingLeft(extras, stairs) {
     return null;
 }
 
+/** The dealer of a floor, and the two encounters that turn into one when they are over. */
+function caveIsShop(objective) {
+    if (/:shop$/.test(objective.id)) return true;
+    var dreams = objective.done && G.events && G.events.dreams;
+    return !!dreams && (dreams.encounters || []).some(function (encounter) { return encounter.kind === "merchant" && encounter.name === objective.name; });
+}
+
+/** A shop is worth the way while nothing is known against it. One that was too dear is visited again when the gold is there and the floor still gets done in time. */
+function caveShopWanted(objective, timeLeft, needed) {
+    var seen = caveRun.shops[objective.id], cave = character.cave;
+    if (seen && seen.done) return false;
+    if (!seen || !seen.price) return distance(character, objective) < 900;
+    if (cave.gold < seen.price) return false;
+    return timeLeft - needed - 2 * caveWayLength(objective) / Math.max(30, character.speed) * 1000 > CAVE_FLOOR_ENDS_AT_MS[cave.floor] + 30000;
+}
+
 function nextCaveGoal() {
     var cave = character.cave, timeLeft = caveTimeLeft();
     var todo = (cave.objectives || []).filter(function (objective) {
         return objective.floor === cave.floor && !objective.done && !(caveRun.skipped[objective.id] > now());
     });
     var shops = (cave.objectives || []).filter(function (objective) {
-        return objective.floor === cave.floor && /:shop$/.test(objective.id) &&
-            !(caveRun.shops[objective.id] && caveRun.shops[objective.id].done) && distance(character, objective) < 900;
+        return objective.floor === cave.floor && caveIsShop(objective);
     });
     var doors = cave.doors || [];
     var down = doors.filter(function (door) { return door.down; })[0];
@@ -822,7 +840,11 @@ function nextCaveGoal() {
     }).filter(function (objective) { return !/:shop$/.test(objective.id) && objective.kind !== "citizen"; });
     var required = todo.filter(function (objective) { return objective.required; });
     var extras = todo.filter(function (objective) { return !objective.required; });
-    if (shops.length && cave.gold >= 2000 && timeLeft > 30000) return { type: "shop", spot: shops[0], id: shops[0].id };
+    if (cave.gold >= 2000 && timeLeft > 30000) {
+        var needed = shops.length && caveTimeNeeded(required, down);
+        var shop = shops.filter(function (objective) { return caveShopWanted(objective, timeLeft, needed); })[0];
+        if (shop) return { type: "shop", spot: shop, id: shop.id };
+    }
     var onExtra = extras.some(function (objective) { return objective.id === caveRun.goalId; });
     var timeForExtras = timeLeft - caveTimeNeeded(required, down) + (onExtra ? 30000 : 0) >
         CAVE_FLOOR_ENDS_AT_MS[cave.floor] + (cave.floor === 2 ? 40000 : 0);
@@ -914,14 +936,15 @@ function caveLead(engaged) {
     }
     if (goal.type === "shop") {
         caveSay("shop");
-        if (caveWalk(goal.spot, 90) && buyInCaveShop(goal.spot)) caveRun.shops[goal.id].done = true;
+        if (caveWalk(goal.spot, 90) && buyInCaveShop(goal.spot)) caveRun.shops[goal.id].done = !caveRun.shops[goal.id].price;
         return;
     }
     if (goal.type === "search") { caveSay("looking around"); caveWalk(goal.spot, 100); return; }
     if (goal.type === "chest") { caveSay("chests"); caveWalk(goal.spot, 150); return; }
 
     caveSay(goal.spot.name || goal.id);
-    if (!caveRun.arrivedAt[goal.id] && now() - caveRun.goalSince > 90000) {
+    var walking = cavePath && now() - cavePath.movedAt < 1500 && now() - caveRun.goalSince < 300000;
+    if (!caveRun.arrivedAt[goal.id] && !walking && now() - caveRun.goalSince > 90000) {
         caveRun.skipped[goal.id] = now() + 90000;
         caveLog("Could not reach " + (goal.spot.name || goal.id) + "; going on.", "warning");
         return;
