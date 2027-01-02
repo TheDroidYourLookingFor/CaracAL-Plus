@@ -568,7 +568,8 @@ function holidayJobAllowed(job) {
     var config = MERCHANT_CONFIG.holidayExchange;
     return !!(config && exchangeAllowed(job.name) && !character.rip && holidayItems()[job.name] === job.npc && G.items[job.name] && G.items[job.name].e === job.cost &&
         freeSlots() > MERCHANT_CONFIG.bank.minimumFreeSlots && !(character.q && character.q.exchange) &&
-        (job.arrivedAt && now() - job.arrivedAt < 180000 || !mrt.forceCourier && !courierTripNeeded()) && !threatNearby() && !(typeof merchantSnowFightDue === "function" && merchantSnowFightDue()));
+        (job.arrivedAt && now() - job.arrivedAt < 180000 || !mrt.forceCourier && !courierTripNeeded()) && !threatNearby() && !(typeof merchantSnowFightDue === "function" && merchantSnowFightDue()) &&
+        !(typeof bossBagsDue === "function" && bossBagsDue()));
 }
 
 function holidayExchangeSlot(job) {

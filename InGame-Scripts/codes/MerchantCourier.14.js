@@ -1104,6 +1104,7 @@ function bossBagsNext() {
 /**
  * What a boss drops goes to the Lost and Found when nobody has room for it. So the Merchant empties every bag before the fight, however little is in
  * them, and again every three minutes while they fill up. Nobody meets him at a raid boss: there he collects during the fight (merchantFightPickup).
+ * Asked in every round of the main loop, also while he works: long jobs end when a courier trip is ordered.
  */
 function bossBagsRun() {
     if (!mrt.forceCourier) bossBags.forced = false;
@@ -1139,7 +1140,6 @@ function ensureCourierServer() {
         !warrior.serverRegion || !warrior.serverId) return false;
     if (server.region === warrior.serverRegion && server.id === warrior.serverId) {
         grinchCourierRun();
-        bossBagsRun();
         return false;
     }
     if (now() - mrt.lastServerJoinAt < 15000) return true;
