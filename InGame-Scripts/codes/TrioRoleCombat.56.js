@@ -670,8 +670,8 @@ var warriorMissingSince = 0;
 
 /**
  * A weapon that was worn before the swaps can be upgraded, given a stat or replaced meanwhile, and then the saved one is never found again. After three
- * minutes, in which the Merchant may have it, its place is taken by another copy of it or else by what is in that hand. An empty hand never counts: he may
- * still bring the weapon back. True when something changed.
+ * minutes, in which the Merchant may have it, its place is taken by another copy of it or else by what is in that hand. An empty hand does not count, he may
+ * still bring the weapon back; only an off-hand that is gone for 20 minutes is given up. True when something changed.
  */
 function warriorAdoptsChanged(pieces) {
     if (!pieces) return false;
@@ -689,7 +689,12 @@ function warriorAdoptsChanged(pieces) {
     missing.forEach(function (hand) {
         var index = pool.findIndex(function (item) { return item.name === pieces[hand].name; });
         var copy = index >= 0 ? pool.splice(index, 1)[0] : character.slots[warriorHands[hand]];
-        if (!copy) return;
+        if (!copy) {
+            if (!hand || missing[0] === 0 || now() - warriorMissingSince < 1200000) return;
+            pieces[hand] = null;
+            changed = true;
+            return;
+        }
         pieces[hand] = warriorItem(copy);
         changed = true;
     });
@@ -1007,7 +1012,7 @@ function warriorCombat(target) {
     }
 
     var warriorState = freshWarriorState();
-    if (warriorState && warriorState.targetId && target && target.id !== warriorState.targetId) {
+    if (warriorState && warriorState.targetId && target && target.id !== warriorState.targetId && !(typeof trioPowerlevelOwn === "function" && trioPowerlevelOwn(target))) {
         setPrivateCombatTarget(null);
         return;
     }
@@ -1517,7 +1522,7 @@ function followerCombat(target, strike) {
         return;
     }
 
-    if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks()) {
+    if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks() && !(typeof trioPowerlevelOwn === "function" && trioPowerlevelOwn(personalThreat))) {
         if (personalThreat !== target && is_in_range(target) && trioWarriorHolds(target)) strike(target);
         moveToward(warrior, typeof trioFollowerAnchorDistance === "function" ?
             trioFollowerAnchorDistance() : Math.max(20, warrior.range), true);
@@ -2275,7 +2280,7 @@ function rogueTrioCombat(target) {
     }
 
     var personalThreat = nearestConfiguredThreatTargeting(character.name);
-    if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks()) {
+    if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks() && !(typeof trioPowerlevelOwn === "function" && trioPowerlevelOwn(personalThreat))) {
         if (personalThreat !== target && distance(character, target) <= rogueAttackReach() && is_in_range(target) && trioWarriorHolds(target) &&
             !rogueDamage(target)) trioBasicStrike(target);
         moveToward(warrior, Math.max(20, warrior.range));

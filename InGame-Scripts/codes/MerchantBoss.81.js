@@ -239,10 +239,8 @@ function merchantSnowFightDue() {
  * Merchant would throw nothing, empty no bags and follow the Trio to the next server too late.
  */
 function merchantBossOn() {
-    var boss = merchantSnowBoss();
-    if (boss && (boss === "grinch" || holidayExchangeStock("snowball") >= 5)) return true;
-    var next = typeof TRIO_GRINCH_NEXT_KEY !== "undefined" && get(TRIO_GRINCH_NEXT_KEY);
-    return !!next && now() - next.seen < 300000 && next.at - now() < 120000;
+    var boss = merchantSnowBoss(), next = typeof TRIO_GRINCH_NEXT_KEY !== "undefined" && get(TRIO_GRINCH_NEXT_KEY), hunted = !!next && now() - next.seen < 300000;
+    return !!boss && (boss === "grinch" && hunted || holidayExchangeStock("snowball") >= 5) || hunted && next.at - now() < 120000;
 }
 
 /** The Frost Staff for the snowballs stays with the Merchant: it is no material for upgrades and never goes to the bank. */

@@ -80,6 +80,12 @@ function trioPowerlevelAllowsAttack(target) {
     return false;
 }
 
+/** Whether this fighter is the one the others follow in Powerlevel mode, who need not be the leader of the Trio. */
+function trioPowerlevelCarries() {
+    var cfg = trioPowerlevelConfig();
+    return trioPowerlevelRole(cfg) === "leveler" && trioPowerlevelPrimaryLeveler(cfg) === character.name;
+}
+
 /** Whether Powerlevel mode has this fighter kill this kind, whatever the team hunts otherwise. */
 function trioPowerlevelHunts(type) {
     var cfg = trioPowerlevelConfig(), plRole = trioPowerlevelRole(cfg);
@@ -288,6 +294,7 @@ function trioPowerlevelTick() {
     var cfg = trioPowerlevelConfig();
     var plRole = trioPowerlevelRole(cfg);
     if (!plRole) return false;
+    if (typeof freshTeamStates === "function") freshTeamStates();
     if (trioPowerlevelCheckGoal(cfg)) return false;
     if (is_transporting(character) || (character.c && character.c.town) || (typeof smart !== "undefined" && smart.moving && smart.town)) {
         set_message("Powerlevel: Traveling");

@@ -2994,7 +2994,13 @@ function read_trio_map_details(map_id) {
 
 (async () => {
   const cfg = require("../config");
-  const pi_monitor_settings = finishSwap(read_pi_monitor_settings());
+  const pi_monitor_settings = read_pi_monitor_settings(), half_swap = pi_monitor_settings.lone_wolf?.swapping;
+  finishSwap(pi_monitor_settings);
+  if (half_swap?.team?.length) {
+    process.env.TEAM_TRIO = half_swap.team.join(",");
+    try { require("../../../scripts/setup-core").save({ TEAM_TRIO: process.env.TEAM_TRIO }, { managed: !process.env.CARACAL_LAUNCHER }); }
+    catch (error) { console.error(`Could not save the team after an interrupted swap: ${error.message}`); }
+  }
   apply_pi_monitor_settings(cfg, pi_monitor_settings);
   const storage_mode = resolve_storage_mode(cfg);
   const configured_storage_paths = storage_paths(storage_mode);
@@ -3919,7 +3925,8 @@ function read_trio_map_details(map_id) {
     lone_wolf_change = true;
     try {
       const fighters = playing_fighters(), coming = event ? { kind: event, since: Date.now(), realm: wolf.event?.realm || (character_manage[merchant] || block).realm, ...(place && { place }) } : null;
-      wolf.swapping = { event: coming, crew: event ? [...wolf_crew(wolf)] : [wolf.name], others: fighters };
+      wolf.swapping = { event: coming, crew: event ? [...wolf_crew(wolf)] : [wolf.name], others: fighters, merchant, team: event ? [...wolf.members] : [wolf.name],
+        realm: home || (event ? null : wolf.event.realm), ...(!event && members.length > 1 && { members }) };
       write_pi_monitor_settings(pi_monitor_settings);
       for (const name of fighters) await stop_character(name);
       if (event) {

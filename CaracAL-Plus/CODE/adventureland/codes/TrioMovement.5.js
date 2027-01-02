@@ -421,7 +421,7 @@ function handleTrioDeath() {
 }
 
 function publishMovingWarriorTarget(targetChanged, target) {
-    if (!trioLeads) return;
+    if (!trioLeads && !(typeof trioPowerlevelCarries === "function" && trioPowerlevelCarries())) return;
     if (!targetChanged && (!target || now() - trioWarriorTargetPublishedAt <
         TRIO_WARRIOR_TARGET_PUBLISH_MS)) return;
     trioWarriorTargetPublishedAt = now();

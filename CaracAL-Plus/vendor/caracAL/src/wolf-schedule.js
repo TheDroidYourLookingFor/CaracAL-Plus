@@ -267,6 +267,8 @@ function finishSwap(settings) {
   if (!Array.isArray(half.crew) || !half.crew.length) return settings;
   if (half.event) wolf.event = half.event;
   else delete wolf.event;
+  if (half.members?.length) wolf.members = half.members;
+  for (const name of half.realm ? [half.merchant, ...half.crew] : []) if (settings.characters[name]) settings.characters[name].realm = half.realm;
   for (const name of new Set([...wolf.members, ...half.others || [], ...half.crew])) {
     const saved = settings.characters[name], plays = half.crew.includes(name);
     if (saved) Object.assign(saved, { enabled: plays, stopped: !plays }, plays && { paused: false });
