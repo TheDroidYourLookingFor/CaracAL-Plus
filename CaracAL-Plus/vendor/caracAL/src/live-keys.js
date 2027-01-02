@@ -17,7 +17,7 @@ function isServerKey(key) {
 
 /** Read by the dashboards alone; the characters need no copy. */
 function isDashboardOnlyKey(key) {
-  return key === "CaracAL.MarketTrends.v1" || isServerKey(key);
+  return key === "CaracAL.MarketTrends.v1" || /\.MerchantCourier\.receipts$/.test(key) || isServerKey(key);
 }
 
 /** What a character gets at his start: nothing that only the dashboards read, and the long history of upgrades only for the one it belongs to. */
@@ -38,4 +38,12 @@ function storageReaders(message, sender, blocks) {
   return Object.entries(blocks).filter(([name]) => !own || name !== sender).map(([, block]) => block);
 }
 
-module.exports = { isLiveKey, isServerKey, isDashboardOnlyKey, isStartKey, storageReaders };
+/** A stored change as the characters get it: without what only the dashboards read. Null when nothing is left. */
+function forCharacters(message) {
+  if (message?.ident !== "ls" || message.op !== "set" && message.op !== "del") return message;
+  const keys = Array.isArray(message.data) ? message.data : Object.keys(message.data || {}), wanted = keys.filter((key) => !isDashboardOnlyKey(key));
+  if (wanted.length === keys.length) return message;
+  return wanted.length ? { ...message, data: Array.isArray(message.data) ? wanted : Object.fromEntries(wanted.map((key) => [key, message.data[key]])) } : null;
+}
+
+module.exports = { forCharacters, isLiveKey, isServerKey, isDashboardOnlyKey, isStartKey, storageReaders };

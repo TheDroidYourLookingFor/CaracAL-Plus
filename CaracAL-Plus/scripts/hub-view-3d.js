@@ -18,14 +18,15 @@ function installHubView3D() {
   let renderer = null, scene = null, camera = null, sun = null, hemi = null, ambient = null;
   let world = null, sky = null, post = null, weather = null, mood = null, gfx = null, mist = [], entityGroup = null, groundRing = null;
   let mirrorCamera = null, mirror = null, mirrorAt = 0;
-  let builtMap = "", builtGeo = null, building = "", broken = "";
+  let builtMap = "", builtGeo = null, building = "", broken = null, buildNumber = 0;
   let raf = 0, retry = 0, drag = null, pinch = null;
   let orbitYaw = 0, orbitTilt = 0, wheelZoom = 1, distanceZoom = 1, groundY = 0;
   let lastFrame = 0, clock = 0, shadowAt = 0, shadowRadius = 0, frameNumber = 0;
   let originalVisibility = "";
   let sourceTex = new WeakMap();
   const ownedTextures = new Set(), plateTextures = new Map(), spritePool = [];
-  let spriteUsed = 0;
+  let spriteUsed = 0, spriteShown = 0;
+  const facing = new Float64Array(4);
 
   function clamp(v, lo, hi, fallback) {
     const n = Number(v);
@@ -243,7 +244,7 @@ function installHubView3D() {
       slot.mesh.geometry.dispose();
       slot.mesh.material.dispose();
     }
-    spritePool.length = spriteUsed = 0;
+    spritePool.length = spriteUsed = spriteShown = 0;
     for (const entry of ownedTextures) releaseSource(entry);
     ownedTextures.clear();
     for (const tex of plateTextures.values()) tex.dispose();
@@ -261,7 +262,9 @@ function installHubView3D() {
     }
     renderer = scene = camera = mirrorCamera = sun = hemi = ambient = world = sky = post = weather = mood = gfx = entityGroup = groundRing = builtGeo = null;
     mist = [];
-    builtMap = building = broken = "";
+    builtMap = building = "";
+    broken = null;
+    buildNumber++;
     drag = pinch = null;
     lastFrame = shadowRadius = 0;
   }
@@ -272,9 +275,12 @@ function installHubView3D() {
     console.warn("3D unavailable, restored game view", error?.message || error?.type);
   }
 
-  /** Builds a map over several frames while the flat view stays on. A generated floor can come back under its name with other walls. */
+  /**
+   * Builds a map over several frames while the flat view stays on. A generated floor can come back under its name with other walls. Nothing is built before
+   * every tile sheet is there. One that does not load is asked for again after five seconds, three times; then the map stays flat.
+   */
   async function buildWorld(name) {
-    const geo = window.G.geometry[name], own = world;
+    const geo = window.G.geometry[name], own = world, number = ++buildNumber, tries = broken?.name === name && broken.geo === geo ? broken.tries : 0;
     building = name;
     try {
       const map = worldMap(name);
@@ -283,21 +289,29 @@ function installHubView3D() {
       if (world.hasCached(name)) world.activateCached(name, mood);
       else {
         lendTilesets(map);
+        await world.loadTilesets(map.tilesets);
+        if (own !== world || number !== buildNumber) return;
+        const missing = Object.keys(map.tilesets).filter((sheet) => !world.tilesetCache.has(sheet));
+        if (missing.length) throw new Error("Tiles not loaded: " + missing.join(", "));
+        if (window.G.geometry[name] !== geo) return;
         if (await world.build(map, mood) === false || own !== world) return;
         const cached = world.mapCache.get(name);
         if (cached) cached.source = geo;
       }
       builtMap = name;
       builtGeo = geo;
+      broken = null;
       mirrorAt = shadowAt = 0;
       groundY = world.getHeightAt(camera.userData.aim?.x || 0, camera.userData.aim?.z || 0);
     } catch (error) {
-      if (own !== world) return;
-      broken = name;
+      if (own !== world || number !== buildNumber) return;
+      broken = { name, geo, tries: tries + 1, until: tries < 3 ? Date.now() + 5000 : Infinity };
       world.clear();
+      builtMap = "";
+      builtGeo = null;
       console.warn("This map cannot be shown in 3D", name, error?.message || error);
     } finally {
-      if (own === world && building === name) building = "";
+      if (own === world && number === buildNumber) building = "";
     }
   }
 
@@ -362,7 +376,10 @@ function installHubView3D() {
     let slot = spritePool[spriteUsed];
     if (slot && slot.plain !== plain) {
       const other = spritePool.findIndex((entry, i) => i > spriteUsed && entry.plain === plain);
-      if (other > 0) [spritePool[spriteUsed], spritePool[other]] = [spritePool[other], slot];
+      if (other > 0) {
+        [spritePool[spriteUsed], spritePool[other]] = [spritePool[other], slot];
+        spriteShown = Math.max(spriteShown, other + 1);
+      }
       slot = other > 0 ? spritePool[spriteUsed] : null;
     }
     if (!slot) {
@@ -375,6 +392,7 @@ function installHubView3D() {
       entityGroup.add(mesh);
       slot = { mesh, plain, uvAttr: geo.attributes.uv };
       spritePool.splice(spriteUsed, 0, slot);
+      spriteShown++;
     }
     spriteUsed++;
     slot.mesh.visible = true;
@@ -434,7 +452,7 @@ function installHubView3D() {
     const lsx = (depth === 0 ? 1 : sx) * (node.scale?.x ?? 1);
     const lsy = (depth === 0 ? 1 : sy) * (node.scale?.y ?? 1);
     if (typeof node.updateText === "function") node.updateText(true);
-    const rx = Math.cos(yawRad), rz = -Math.sin(yawRad);
+    const rx = facing[0], rz = facing[1], rise = facing[2], lean = facing[3];
 
     if (node.__piPlate) {
       const pw = node.__piPlate.w * 2 + 4, ph = 14;
@@ -449,8 +467,8 @@ function installHubView3D() {
       m.renderOrder = 2000 + layer;
       setBillboardUV(slot.uvAttr, 0, 1, 1, 0);
       m.scale.set(pw, ph, 1);
-      const toward = -ly * Math.sin(pitchTilt) + layer * 0.16;
-      m.position.set(wx + rx * lx - rz * toward, liftY - ly * Math.cos(pitchTilt), wz + rz * lx + rx * toward);
+      const toward = -ly * lean + layer * 0.16;
+      m.position.set(wx + rx * lx - rz * toward, liftY - ly * rise, wz + rz * lx + rx * toward);
       m.rotation.set(pitchTilt, yawRad, 0, "YXZ");
     }
 
@@ -502,8 +520,8 @@ function installHubView3D() {
           setBillboardUV(slot.uvAttr, ua, ub, vTop, vBot);
 
           m.scale.set(w, h, 1);
-          const toward = -cy * Math.sin(pitchTilt) + layer * 0.16;
-          m.position.set(wx + rx * cx - rz * toward, liftY - cy * Math.cos(pitchTilt), wz + rz * cx + rx * toward);
+          const toward = -cy * lean + layer * 0.16;
+          m.position.set(wx + rx * cx - rz * toward, liftY - cy * rise, wz + rz * cx + rx * toward);
           m.rotation.set(pitchTilt, yawRad, 0, "YXZ");
         }
       }
@@ -620,7 +638,8 @@ function installHubView3D() {
     const mapName = String(window.current_map || "");
     if (mapName !== builtMap || builtGeo !== window.G?.geometry?.[mapName]) {
       showFlat();
-      if (broken !== mapName && building !== mapName && mapIsThere(mapName)) void buildWorld(mapName);
+      const waits = broken?.name === mapName && broken.geo === window.G?.geometry?.[mapName] && Date.now() < broken.until;
+      if (!waits && building !== mapName && mapIsThere(mapName)) void buildWorld(mapName);
       return;
     }
 
@@ -664,10 +683,13 @@ function installHubView3D() {
     const camFwdX = Math.sin(yawRad), camFwdZ = Math.cos(yawRad);
     const camRightX = Math.cos(yawRad), camRightZ = -Math.sin(yawRad);
     const dirVec = [[0, 1], [-1, 0], [1, 0], [0, -1]];
-    const seen = new Set();
+    facing[0] = camRightX;
+    facing[1] = camRightZ;
+    facing[2] = Math.cos(pitchTilt);
+    facing[3] = Math.sin(pitchTilt);
     const addNode = (node, liftY, isText) => {
-      if (!node || node._destroyed || node.visible === false || seen.has(node)) return;
-      seen.add(node);
+      if (!node || node._destroyed || node.visible === false || node.__piPlacedAt === frameNumber) return;
+      node.__piPlacedAt = frameNumber;
       const p = entityPos(node);
       if (!p || Math.hypot(p.x - camX, p.y - camZ) > RANGE) return;
       let wx = p.x, wz = p.y, dirShift = 0;
@@ -709,13 +731,13 @@ function installHubView3D() {
 
     if (window.character) addNode(window.character, 0, false);
     for (const npc of window.map_npcs || []) addNode(npc, 0, false);
-    for (const obj of Object.values(window.animatables || {})) addNode(obj, 0, false);
-    for (const ent of Object.values(window.entities || {})) addNode(ent, 0, false);
-    for (const chest of Object.values(window.chests || {})) addNode(chest, 0, false);
-    for (const anim of Object.values(window.map_animations || {})) addNode(anim, 0, false);
-    for (const proj of Object.values(window.projectiles || {})) addNode(proj, 14, true);
+    for (const id in window.animatables) addNode(window.animatables[id], 0, false);
+    for (const id in window.entities) addNode(window.entities[id], 0, false);
+    for (const id in window.chests) addNode(window.chests[id], 0, false);
+    for (const id in window.map_animations) addNode(window.map_animations[id], 0, false);
+    for (const id in window.projectiles) addNode(window.projectiles[id], 14, true);
     for (const child of window.map.children || []) {
-      if (!child || seen.has(child) || child._destroyed || child.visible === false) continue;
+      if (!child || child.__piPlacedAt === frameNumber || child._destroyed || child.visible === false) continue;
       if (window.text_layer && (child.parentGroup === window.text_layer || child.displayGroup === window.text_layer)) {
         addNode(child, 26, true);
       } else if (window.animation_layer && (child.parentGroup === window.animation_layer || child.displayGroup === window.animation_layer)) {
@@ -723,7 +745,8 @@ function installHubView3D() {
       }
     }
 
-    for (let i = spriteUsed; i < spritePool.length; i++) spritePool[i].mesh.visible = false;
+    for (let i = spriteUsed; i < Math.min(spriteShown, spritePool.length); i++) spritePool[i].mesh.visible = false;
+    spriteShown = spriteUsed;
     if (frameNumber % 120 === 0) {
       for (const entry of ownedTextures) {
         if (entry.last > frameNumber - 120) continue;

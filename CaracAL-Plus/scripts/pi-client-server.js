@@ -798,7 +798,7 @@ function installHubActiveGate() {
     const recent = gaps.slice(0, Math.min(samples, gaps.length)).sort();
     const percentile = (p) => recent[Math.ceil(recent.length * p) - 1] ?? null;
     window.parent.postMessage({ type: "caracal-hub-diagnostics", wakeMs,
-      visibleBytes, hiddenBytes, p95Ms: percentile(.95), medianMs: percentile(.5) }, "*");
+      visibleBytes, hiddenBytes, p95Ms: percentile(.95), medianMs: percentile(.5), health: window.__piHubHealth }, "*");
   }
   function startDiagnostics() {
     countedAt = shownAt = diagnosticsAt = performance.now();
@@ -1502,19 +1502,42 @@ function injectView3D(html, remotePath) {
   return html.replace(/<\/head>/i, (tag) => `<script id="pi-view-3d">(${installHubView3D.toString()})();</script>` + tag);
 }
 
-/** The game page never reconnects by itself: a Hub view that lost its connection loads itself again. */
+/**
+ * The game page never reconnects by itself: a Hub view that lost its connection loads itself again. Each view counts its own tries, and only a minute of
+ * unbroken connection clears them. Nothing is loaded while the page is not on screen; after that, or after the computer slept, the connection gets ten
+ * seconds to come back. A view in the background waits half a minute, so that a short break does not make it load again and again.
+ */
 function recoverHubView() {
-  let waits = 0;
-  try { waits = Number(sessionStorage.getItem("pi-hub-reloads")) || 0; } catch (_) {}
-  const started = Date.now();
-  let lostAt = 0;
+  const key = "pi-hub-reloads:" + location.pathname + location.search;
+  let saved = {};
+  try { saved = JSON.parse(sessionStorage.getItem(key)) || {}; } catch (_) {}
+  let waits = Number(saved.waits) || 0, lostAt = 0, wellSince = 0, graceUntil = 0, last = Date.now(), broke = false, rested = false;
+  const health = window.__piHubHealth = { reloads: waits, reason: String(saved.reason || ""), reconnects: 0, parkedMs: 0 };
   setInterval(() => {
-    const alive = window.socket && window.socket.connected;
-    if (alive && Date.now() - started > 60000) waits = 0;
-    lostAt = alive ? 0 : lostAt || Date.now();
-    const patience = Math.min(60000, (window.first_welcome || waits ? 3000 : 30000) * 2 ** Math.min(waits, 5));
-    if (!lostAt || Date.now() - lostAt < patience) return;
-    try { sessionStorage.setItem("pi-hub-reloads", String(waits + 1)); } catch (_) {}
+    const now = Date.now(), gap = now - last, resting = Boolean(window.document?.hidden), parked = resting || Boolean(window.__piViewPaused);
+    last = now;
+    if (parked) health.parkedMs += gap;
+    if (resting) { rested = true; lostAt = 0; return; }
+    if (rested || gap > 5000) { graceUntil = now + 10000; lostAt = 0; }
+    rested = false;
+    if (window.socket?.connected) {
+      if (broke) health.reconnects++;
+      broke = false;
+      lostAt = 0;
+      wellSince ||= now;
+      if (waits && now - wellSince >= 60000) {
+        waits = 0;
+        try { sessionStorage.removeItem(key); } catch (_) {}
+      }
+      return;
+    }
+    if (wellSince) broke = true;
+    wellSince = 0;
+    if (now < graceUntil) return;
+    lostAt ||= now;
+    const patience = Math.max(parked ? 30000 : 0, Math.min(60000, (window.first_welcome || waits ? 3000 : 30000) * 2 ** Math.min(waits, 5)));
+    if (now - lostAt < patience) return;
+    try { sessionStorage.setItem(key, JSON.stringify({ waits: waits + 1, reason: broke ? "connection lost" : "never connected" })); } catch (_) {}
     location.reload();
   }, 1000);
 }
@@ -1678,7 +1701,7 @@ async function proxyRemote(
   res.end(req.method === "HEAD" ? undefined : responseBody);
 }
 
-const joinSpectator = require("./spectator-relay")(WebSocket, redactKnownSecrets);
+const joinSpectator = require("./spectator-relay")(WebSocket, redactKnownSecrets, Date.now, { mapsOnWake: process.env.PI_SLEEPING_VIEWS === "maps-on-wake" });
 
 function handleGameWebSocketUpgrade(req, socket, head) {
   const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);

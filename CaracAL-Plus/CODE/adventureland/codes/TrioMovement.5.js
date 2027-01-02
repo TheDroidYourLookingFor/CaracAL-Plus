@@ -620,19 +620,21 @@ function trioAtMapSpawn() {
     return Math.hypot(character.x - spawn[0], character.y - spawn[1]) <= 180;
 }
 
-/** The hardest single blow of a boss after this character's armor and resistance. */
+/** The hardest single blow of a boss after this character's armor and resistance, less what the boss pierces, which the server takes off twice. NaN when nothing is known of him. */
 function trioBossBurstDamage(boss) {
     var def = typeof G !== "undefined" && G.monsters && boss && G.monsters[boss.mtype];
     var kind = boss && boss.damage_type || def && def.damage_type;
     var armor = Number(character.armor) || 0, resistance = Number(character.resistance) || 0;
+    var physical = armor - 2 * (Number(boss && boss.apiercing || def && def.apiercing) || 0), magical = resistance - 2 * (Number(boss && boss.rpiercing || def && def.rpiercing) || 0);
     var through = function (defense) { return typeof defenseMultiplier === "function" ? defenseMultiplier(defense) : 1; };
+    if (!def && !(boss && boss.attack >= 0)) return NaN;
     var base = Math.max(Number(boss && boss.attack) || 0, Number(def && def.attack) || 0);
-    var best = base * through(kind === "pure" ? 0 : kind === "magical" ? resistance : kind === "physical" ? armor : Math.min(armor, resistance));
+    var best = base * through(kind === "pure" ? 0 : kind === "magical" ? magical : kind === "physical" ? physical : Math.min(physical, magical));
     var abilities = (def && def.abilities) || (boss && boss.abilities);
     if (abilities && typeof abilities === "object") {
         Object.keys(abilities).forEach(function (key) {
             var ability = abilities[key];
-            if (ability && Number(ability.damage) > 0) best = Math.max(best, Number(ability.damage) * through(Math.min(armor, resistance)));
+            if (ability && Number(ability.damage) > 0) best = Math.max(best, Number(ability.damage) * through(Math.min(physical, magical)));
         });
     }
     return best;

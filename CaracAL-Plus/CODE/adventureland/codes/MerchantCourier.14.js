@@ -23,45 +23,66 @@ function lootChests() {
     loot();
 }
 
-/**
- * A resolved send promise is only the server command acknowledgement. The
- * client inventory/bank snapshot is the durable acknowledgement used by the
- * exchange and inventory flows: stack quantities can change without changing
- * freeSlots(). Stand transitions are separate movement/idle state and must not
- * count as proof that an inventory handoff settled.
- */
-function merchantCourierHandoffState() {
-    var items = Array.isArray(character.items) ? character.items.map(function (item) {
-        if (!item) return null;
-        return [item.name, item.q || 1, item.level || 0, item.p || null, !!item.l, !!item.b];
-    }) : [];
-    var bank = character.bank || null;
-    try {
-        return JSON.stringify({
-            gold: Number(character.gold) || 0,
-            items: items,
-            bank: bank
-        });
-    } catch (_) {
-        return JSON.stringify({ gold: Number(character.gold) || 0, items: items });
-    }
+var COURIER_RECEIPTS = 30;
+var courierReceipts = null;
+
+/** Notes what became of a transfer, for the Deliver window. The last thirty are kept and saved with the next one that has an end. */
+function courierReceipt(status, receiver, what, quantity, asked, slot, reason) {
+    var key = alStorageKey(character.name, "MerchantCourier", "receipts");
+    if (!courierReceipts) courierReceipts = (get(key) || []).slice(0, COURIER_RECEIPTS);
+    courierReceipts.unshift({ at: now(), to: receiver, what: what, q: quantity, asked: asked, slot: slot, status: status, reason: reason ? String(reason).slice(0, 80) : undefined });
+    courierReceipts.length = Math.min(courierReceipts.length, COURIER_RECEIPTS);
+    set(key, courierReceipts);
 }
 
-async function merchantCourierWaitForHandoffAck(before, label, operationOwner) {
-    operationOwner = operationOwner || merchantOperationOwner();
-    merchantOperationCheckpoint(operationOwner);
-    var waitMs = Math.max(2000, Math.min(10000,
-        Number(MERCHANT_CONFIG.courier.pickupWaitMs) || 5000));
-    var deadline = now() + waitMs;
-    while (now() < deadline) {
-        merchantOperationCheckpoint(operationOwner);
-        if (merchantCourierHandoffState() !== before) return true;
-        await merchantOperationAwait(sleep(250), operationOwner);
-        merchantOperationCheckpoint(operationOwner);
+/** How much of exactly this item he carries: the same name, level, stat, title and jar. */
+function courierCarried(signature, data) {
+    return character.items.reduce(function (sum, item) {
+        return sum + (item && courierItemSignature(item) === signature && (item.data || null) === data ? item.q || 1 : 0);
+    }, 0);
+}
+
+/**
+ * Sends one stack and says how much really left. The server's answer counts when it names this receiver, this item and an amount. Without such an answer
+ * (lost, late, or one that belongs to an earlier order) only the missing pieces in his own bag count: loot, a deposit or a potion he drinks is no proof.
+ * Null means nobody can say. Then nothing is sent again in this visit: what the receiver reports next decides.
+ */
+async function courierSend(receiver, slot, quantity, label, owner) {
+    var item = character.items[slot], signature = courierItemSignature(item), data = item.data || null, before = courierCarried(signature, data);
+    var wait = Math.max(2000, Math.min(10000, Number(MERCHANT_CONFIG.courier.pickupWaitMs) || 5000)), until = now() + wait, answer, failure, answered = false;
+    var what = item.name + (itemLevel(item) ? " +" + itemLevel(item) : "");
+    Promise.resolve(send_item(receiver, slot, quantity)).then(function (result) { answered = true; answer = result; }, function (error) { answered = true; failure = error || new Error("refused"); });
+    while (!answered && now() < until) {
+        await merchantOperationAwait(sleep(40), owner);
+        if (before - courierCarried(signature, data) >= quantity) break;
     }
-    merchantOperationCheckpoint(operationOwner);
-    merchantActivity("courier", label + " acknowledged by the command, but inventory/bank state did not change; keeping it pending.", "warning");
-    return false;
+    if (!failure) {
+        try { merchantRequireSuccess(answer, label); } catch (error) { failure = error; }
+    }
+    if (failure) {
+        courierReceipt("refused", receiver, what, 0, quantity, slot, errMsg(failure.response || failure));
+        throw failure;
+    }
+    var named = answer && answer.response === "item_sent" && answer.name === receiver && answer.item === item.name ? Number(answer.q) : 0;
+    while (!(named > 0) && before - courierCarried(signature, data) < quantity && now() < until) await merchantOperationAwait(sleep(100), owner);
+    var sent = named > 0 ? Math.min(named, quantity) : Math.min(quantity, Math.max(0, before - courierCarried(signature, data)));
+    if (!(named > 0) && sent < quantity) {
+        courierReceipt("uncertain", receiver, what, sent, quantity, slot, "no answer that names this transfer");
+        merchantActivity("courier", label + ": nobody confirmed it, so it stays open until " + receiver + " reports his bag.", "warning");
+        return null;
+    }
+    courierReceipt(sent < quantity ? "partial" : "confirmed", receiver, what, sent, quantity, slot);
+    return sent;
+}
+
+/** Sends gold. True when the server names the receiver, or when that much gold is gone. */
+async function courierSendGold(receiver, gold, owner) {
+    var before = character.gold, until = now() + 5000;
+    var answer = await merchantAwait("Gold transfer to " + receiver, Promise.race([send_gold(receiver, gold), sleep(5000)]), owner);
+    var sure = !!(answer && answer.response === "gold_sent" && answer.name === receiver);
+    while (!sure && !(sure = before - character.gold >= gold) && now() < until) await merchantOperationAwait(sleep(100), owner);
+    courierReceipt(sure ? "confirmed" : "uncertain", receiver, "gold", sure ? gold : 0, gold, null);
+    return sure;
 }
 
 async function deliverSupply(request) {
@@ -89,11 +110,7 @@ async function deliverSupply(request) {
             throw new Error(receiver + " not in range for gold transfer");
         }
         merchantOperationCheckpoint(operationOwner);
-        var goldBefore = merchantCourierHandoffState();
-        await merchantAwait("Gold transfer to " + receiver, send_gold(receiver, gold), operationOwner);
-        merchantOperationCheckpoint(operationOwner);
-        if (!await merchantOperationAwait(merchantCourierWaitForHandoffAck(goldBefore, "Gold transfer to " + receiver, operationOwner), operationOwner)) { merchantOperationCheckpoint(operationOwner); return; }
-        merchantOperationCheckpoint(operationOwner);
+        if (!await courierSendGold(receiver, gold, operationOwner)) return;
         merchantActivity("supplies", "Sent " + gold.toLocaleString() + " gold to " + receiver + ".", "success");
         return;
     }
@@ -147,15 +164,10 @@ async function deliverSupply(request) {
         var stackQty = Math.min(remaining, itemQty(stack));
         if (stackQty <= 0) continue;
         merchantOperationCheckpoint(operationOwner);
-        var itemBefore = merchantCourierHandoffState();
-        await merchantAwait("Item transfer of " + request.item + " to " + receiver,
-            send_item(receiver, idx, stackQty), operationOwner);
-        merchantOperationCheckpoint(operationOwner);
-        if (!await merchantOperationAwait(merchantCourierWaitForHandoffAck(itemBefore,
-            "Item transfer of " + request.item + " to " + receiver, operationOwner), operationOwner)) { merchantOperationCheckpoint(operationOwner); break; }
-        merchantOperationCheckpoint(operationOwner);
-        sentQty += stackQty;
-        remaining -= stackQty;
+        var sent = await courierSend(receiver, idx, stackQty, "Item transfer of " + request.item + " to " + receiver, operationOwner);
+        if (sent === null) break;
+        sentQty += sent;
+        remaining -= sent;
     }
     merchantOperationCheckpoint(operationOwner);
     if (!sentQty) throw new Error("No " + request.item + " available above merchant reserve");
@@ -342,19 +354,12 @@ async function sendCourierItem(receiver, itemName, amount, personalReserve, oper
         var sendQuantity = Math.min(stack, amount - delivered);
         if (!sendQuantity) break;
         merchantOperationCheckpoint(operationOwner);
-        var itemBefore = merchantCourierHandoffState();
-        var result = await merchantAwait("Courier " + itemName + " transfer",
-            send_item(receiver, slot, sendQuantity), operationOwner);
-        merchantOperationCheckpoint(operationOwner);
-        if (!await merchantOperationAwait(merchantCourierWaitForHandoffAck(itemBefore,
-            "Courier " + itemName + " transfer", operationOwner), operationOwner)) {
-            merchantOperationCheckpoint(operationOwner);
+        var sent = await courierSend(receiver, slot, sendQuantity, "Courier " + itemName + " transfer", operationOwner);
+        if (sent === null) {
             handoffUnverified = true;
             break;
         }
-        merchantOperationCheckpoint(operationOwner);
-        var actual = result && Number(result.q);
-        delivered += actual > 0 && actual <= sendQuantity ? actual : sendQuantity;
+        delivered += sent;
     }
     merchantOperationCheckpoint(operationOwner);
     return handoffUnverified ? null : delivered;
@@ -668,7 +673,6 @@ async function serviceCourierMember(request, operationOwner) {
     var receivedBefore = courierReceivedStacks[name] || 0;
     preparePendingCraftForPickup(latest);
     publishCourierState("servicing", name);
-    var pickupStateBefore = merchantCourierHandoffState();
     var deadline = now() + MERCHANT_CONFIG.courier.pickupWaitMs;
     var serviceLimit = deadline + character.items.length * 2000;
     var lastReceived = courierReceivedStacks[name] || 0;
@@ -780,7 +784,6 @@ async function serviceCourierMember(request, operationOwner) {
     var returnedItems = 0;
     merchantOperationCheckpoint(operationOwner);
     publishCourierState("delivering", name, { hpSent: hpSent, mpSent: mpSent });
-    var returnStateBefore = merchantCourierHandoffState();
     var handoff = { name: name, before: {}, used: {}, sent: [], received: [] };
     courierActiveHandoff = handoff;
     try {
@@ -799,19 +802,12 @@ async function serviceCourierMember(request, operationOwner) {
     var pickedUp = Math.max(0, (courierReceivedStacks[name] || 0) - receivedBefore);
 
     merchantOperationCheckpoint(operationOwner);
-    var pickupAcknowledged = initialPickupCount === 0 ||
-        (pickedUp > 0 && await merchantOperationAwait(merchantCourierWaitForHandoffAck(
-            pickupStateBefore, "Pickup from " + name, operationOwner), operationOwner));
-    merchantOperationCheckpoint(operationOwner);
-    var returnAcknowledged = !returnedItems || await merchantOperationAwait(merchantCourierWaitForHandoffAck(
-        returnStateBefore, "Equipment return to " + name, operationOwner), operationOwner);
-    merchantOperationCheckpoint(operationOwner);
+    var pickupAcknowledged = initialPickupCount === 0 || pickedUp > 0;
     var outboundAcknowledged = hpSent !== null && mpSent !== null && elixirSent !== null && premiumSent !== null && gearSent !== null;
-    var stateVerified = outboundAcknowledged && pickupAcknowledged && returnAcknowledged;
+    var stateVerified = outboundAcknowledged && pickupAcknowledged && !handoff.uncertain;
     var verifiedTransfers = (hpSent > 0 ? hpSent : 0) + (mpSent > 0 ? mpSent : 0) +
         (elixirSent > 0 ? elixirSent : 0) + (premiumSent > 0 ? premiumSent : 0) + (gearSent > 0 ? gearSent : 0) +
-        (pickupAcknowledged ? pickedUp : 0) +
-        (returnAcknowledged ? returnedItems : 0);
+        pickedUp + returnedItems;
     if (!stateVerified || remainingPickupCount > 0) {
         mrt.courierPendingPickups[name] = true;
         if (!stateVerified) merchantActivity("courier", "One or more handoffs with " + name +

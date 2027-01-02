@@ -19,7 +19,7 @@ function mapName(packet) {
 }
 
 /** Both the public lobby and server-resolved character views are read-only. */
-module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
+module.exports = function spectatorRelay(WebSocket, redact, now = Date.now, { mapsOnWake = false } = {}) {
   const feeds = new Map();
   const rooms = new Set();
   function join(url, client) {
@@ -386,7 +386,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now) {
       }
       const nextMap = !binary ? mapName(packet) : "";
       for (const viewer of viewers) {
-        if (nextMap && asleep.has(viewer) && asleep.get(viewer) !== nextMap) asleep.set(viewer, nextMap);
+        if (!mapsOnWake && nextMap && asleep.has(viewer) && asleep.get(viewer) !== nextMap) asleep.set(viewer, nextMap);
         else if (!protocol && !ready.has(viewer)) continue;
         if (viewer.readyState === WebSocket.OPEN) {
           if ((nextMap || (!binary && packet.startsWith('42["welcome"'))) && !sendFloor(viewer)) continue;

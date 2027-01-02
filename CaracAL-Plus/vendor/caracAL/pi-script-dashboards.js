@@ -7526,6 +7526,21 @@
     fill();
     update();
   }
+  const RECEIPT_LOOK = { confirmed: ["✓", "Confirmed", "var(--gx-lime)"], partial: ["◐", "Partly sent", "#ffb84d"], uncertain: ["?", "Not confirmed", "#ffb84d"], refused: ["✕", "Refused", "#ff8a8a"] };
+  /** What became of the Merchant's last transfers to the team. */
+  function merchantReceiptList(saved) {
+    const list = make("div", { style: { flex: "1 1 auto", minHeight: "0", overflowY: "auto", padding: "10px 14px", fontSize: "13px" } }), rows = Array.isArray(saved) ? saved : [];
+    if (!rows.length) list.append(make("div", { style: { color: "var(--gx-dim)" }, text: "No transfer yet since this list was added." }));
+    for (const row of rows) {
+      const [icon, label, color] = RECEIPT_LOOK[row.status] || RECEIPT_LOOK.uncertain, [name, level] = String(row.what).split(" +");
+      list.append(make("div", { style: { display: "grid", gridTemplateColumns: "20px minmax(0,1fr) auto", gap: "8px", padding: "6px 0", borderBottom: "1px solid var(--gx-edge)" } },
+        make("strong", { style: { color }, text: icon }),
+        make("span", {}, make("b", { text: formatNumber(row.asked) + " × " + (name === "gold" ? "gold" : merchantLootItemLabel(name)) + (level ? " +" + level : "") }), " to " + row.to + (Number.isInteger(row.slot) ? ", from slot " + (row.slot + 1) : "") + " · ",
+          make("span", { style: { color }, text: label + (row.status === "partial" ? ": " + formatNumber(row.q) : "") + (row.reason ? " (" + String(row.reason).replaceAll("_", " ") + ")" : "") })),
+        make("time", { style: { color: "var(--gx-dim)" }, text: new Date(row.at).toLocaleTimeString() })));
+    }
+    return list;
+  }
   function renderMerchantDeliver(content, panel) {
     if (panel) {
       Object.assign(panel.style, {
@@ -7585,8 +7600,13 @@
     tabBar.append(
       makeTabBtn("wizard", "Deliver"),
       makeTabBtn("queue", `Queue (${pendingCount})`),
+      makeTabBtn("receipts", "Receipts"),
     );
     content.append(tabBar);
+    if (merchantDeliverState.tab === "receipts") {
+      content.append(merchantReceiptList(entry(MERCHANT_NAME + ".MerchantCourier.receipts")?.value));
+      return;
+    }
 
     const body = make("div", {
       class: "pi-body",

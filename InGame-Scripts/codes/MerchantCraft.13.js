@@ -121,7 +121,7 @@ function bankStepUps() {
             planned[name] = Object.assign({}, state, { equipment: Object.assign({}, state.equipment) });
     });
     mrt.courierReturnQueue.forEach(function (entry) {
-        if (planned[entry.member] && character.items[entry.inventoryIndex]) planned[entry.member].equipment[entry.slot] = character.items[entry.inventoryIndex];
+        if (planned[entry.member] && !entry.missingSince && character.items[entry.inventoryIndex]) planned[entry.member].equipment[entry.slot] = character.items[entry.inventoryIndex];
     });
     if (!Object.keys(planned).length) return result;
     Object.keys(bank).forEach(function (pack) {
@@ -512,7 +512,7 @@ function queueReturnDeliveries() {
         if (state) planned[name] = Object.assign({}, state.equipment);
     });
     mrt.courierReturnQueue.forEach(function (entry) {
-        if (planned[entry.member]) planned[entry.member][entry.slot] = character.items[entry.inventoryIndex];
+        if (planned[entry.member] && !entry.missingSince) planned[entry.member][entry.slot] = character.items[entry.inventoryIndex];
     });
 
     for (var i = 0; i < character.items.length; i++) {
@@ -601,8 +601,11 @@ async function deliverReturnItems(memberName, handoff) {
         }
         try {
             merchantCheckpoint();
-            var result = await send_item(memberName, index, item.q || 1);
-            if (result && (result.failed || result.success === false)) throw result;
+            if (await courierSend(memberName, index, item.q || 1, "Return of " + item.name + " to " + memberName) === null) {
+                if (handoff) handoff.uncertain = true;
+                entry.retryAt = now() + MERCHANT_CONFIG.courier.tripCooldownMs;
+                continue;
+            }
             mrt.courierReturnQueue = mrt.courierReturnQueue.filter(function (q) { return q !== entry; });
             persistReturnQueue();
             delivered++;

@@ -400,6 +400,21 @@ function routeSeconds(plot, from, speed, options, G = preparedG) {
   return over > 0 ? seconds + over / speed : seconds;
 }
 
+/** How near to the goal the caller wants to get, and how far from it the chosen route ends. */
+function arrivalOf(plot, to, options) {
+  const end = plot?.at(-1), within = options?.goal === "within" || options?.strictWithin;
+  const asked = within ? Number(options.getWithin) || 0 : options?.exact || options?.goal === "exact" ? 0 : Math.max(20, Number(options?.getWithin) || 0);
+  return { asked, miss: end && end.map === to.map ? Math.hypot(end.x - Number(to.x), end.y - Number(to.y)) : null };
+}
+
+/** The version of the planner that is really loaded. */
+function plannerVersion() {
+  if (plannerVersion.known === undefined) {
+    try { plannerVersion.known = loadPathfinder() ? String(require("alpathfinder/package.json").version) : ""; } catch (_) { plannerVersion.known = ""; }
+  }
+  return plannerVersion.known;
+}
+
 /**
  * The fastest route. Through Cyberland one gets to the middle of the first town without a Town cast, which is only planned for a caller
  * that can send the "leave" command (canLeave), and only taken when it saves time.
@@ -415,6 +430,7 @@ function computeSmartPlot(from, to, options, G) {
     report.maps = plot ? [from.map, ...plot.filter(s => s.transport).map(s => s.map)] : [];
     report.ownSeconds = plot ? routeSeconds(plot, from, Number(options.speed) || 50, options, G) : null;
     report.seconds ??= report.ownSeconds;
+    Object.assign(report, arrivalOf(plot, to, options), { planner: plannerVersion() });
     if (!plot && !report.reason && !lastPrepareError) Object.assign(report, explain(from, to, options, G));
     report.reason ||= !plot ? (lastPrepareError ? "map refresh failed" : "no route") :
       report.partial ? "partial_approach" :
@@ -606,6 +622,7 @@ function selectSmartPlot(from, to, options, G, report) {
 
 function applyMeta(plot, to, options, report, meta) {
   if (!report || !plot?.length) return;
+  report.shortcut = meta.shortcut || "";
   const end = plot.at(-1);
   if (end.map === to.map) {
     const miss = Math.hypot(end.x - Number(to.x), end.y - Number(to.y));
@@ -723,7 +740,8 @@ function planDoorEdges(from, to, edges, options, G) {
 
 /** WASM 0.8.0 may stop after a clear walk when Town is disabled. Probe only door pairs whose lower bound can improve it. */
 function doorShortcut(from, to, options, G, speed, seconds) {
-  const budget = (seconds - 2 * doorSeconds(options)) * speed;
+  const budget = (seconds - 2 * doorSeconds(options)) * speed, note = (text) => { if (options?._meta) options._meta.shortcut = text; };
+  note(budget <= 0 ? "walking is quicker than any two doors" : targetsBlocked(from, options, G) ? "doors are closed while more than five monsters follow" : "");
   if (budget <= 0 || options?.routeMaps || from.map.startsWith("zone_") || targetsBlocked(from, options, G) ||
       (from.in && from.in !== from.map) || (to.in && to.in !== to.map)) return null;
   const map = G.maps[from.map];
@@ -748,6 +766,7 @@ function doorShortcut(from, to, options, G, speed, seconds) {
     const cost = routeSeconds(plot, from, speed, options, G);
     if (cost < seconds) { best = plot; seconds = cost; }
   }
+  note(best ? "taken" : tried ? "the way through two doors is longer" : "no pair of doors is near enough");
   return best;
 }
 

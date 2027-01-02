@@ -600,35 +600,51 @@ function courierItemSignature(item) {
     return item ? JSON.stringify([item.name, itemLevel(item), item.stat_type || null, item.p || null]) : null;
 }
 
+var returnQueueSaved = null;
+
+/** Saves the queue when something in it has changed. */
 function persistReturnQueue() {
+    var text = JSON.stringify(mrt.courierReturnQueue);
+    if (text === returnQueueSaved) return;
+    returnQueueSaved = text;
     set(MERCHANT_RETURN_QUEUE_KEY, mrt.courierReturnQueue);
 }
 
+/** Where the piece of an order lies: at its noted place, else an equal unlocked piece that no other order has noted. -1 when there is none. */
 function resolveReturnItem(entry, used) {
     function matches(index) {
         var item = character.items[index];
         return item && !item.l && !(used && used[index]) && courierItemSignature(item) === entry.signature;
     }
     if (matches(entry.inventoryIndex)) return entry.inventoryIndex;
-    for (var i = 0; i < character.items.length; i++) if (matches(i)) return i;
+    for (var i = 0; i < character.items.length; i++) {
+        if (matches(i) && !mrt.courierReturnQueue.some(function (other) { return other !== entry && other.signature === entry.signature && other.inventoryIndex === i; })) return i;
+    }
     return -1;
 }
 
+/** Finds every piece again. One that is gone for a moment, as while the bag is being updated, keeps its order for ten minutes. */
 function reconcileReturnQueue() {
     if (!mrt.courierReturnQueue.length) return;
-    var used = {}, before = JSON.stringify(mrt.courierReturnQueue);
+    var used = {};
     mrt.courierReturnQueue = mrt.courierReturnQueue.filter(function (entry) {
         if (!entry || !entry.signature || MERCHANT_TEAM.indexOf(entry.member) === -1) return false;
         var delivery = { name: entry.itemName, level: entry.itemLevel };
         if (entry.slot !== "travelBroom" && !merchantEquipmentDeliveryAllowed(delivery) && !smartUpgradeItem(delivery)) return false;
         var index = resolveReturnItem(entry, used);
 
-        if (index < 0) return false;
+        if (index < 0) {
+            entry.missingSince = entry.missingSince || now();
+            if (now() - entry.missingSince < 600000) return true;
+            merchantActivity("courier", "The " + entry.itemName + " +" + entry.itemLevel + " for " + entry.member + " is not in the bag any more, or it is locked: its delivery is off.", "warning");
+            return false;
+        }
+        delete entry.missingSince;
         entry.inventoryIndex = index;
         used[index] = true;
         return true;
     });
-    if (JSON.stringify(mrt.courierReturnQueue) !== before) persistReturnQueue();
+    persistReturnQueue();
 }
 
 function reservedForReturn(item) {

@@ -1218,6 +1218,11 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
       let busy = false;
       const crafting = () => Boolean(character.q && (character.q.upgrade || character.q.compound)) ||
         Boolean(typeof safeCraftState !== "undefined" && safeCraftState && safeCraftState.pending && !safeCraftState.pending.unresolved);
+      const note = (req, outcome, level) => {
+        const item = req.item || {}, what = (item.name || "the item in " + req.slot) + (item.level ? " +" + item.level : "");
+        const where = Number.isInteger(req.to) ? "moved to bag slot " + (req.to + 1) : req.off ? "taken off " + req.slot : "put on as " + req.slot;
+        try { (typeof merchantActivity === "function" ? merchantActivity : trioActivity)("equipment", "From the Character tab: " + what + " " + where + ": " + outcome + ".", level); } catch (_) {}
+      };
       const change = async (req) => {
         const moving = Number.isInteger(req.to);
         if (moving ? req.to < 0 || req.to >= character.items.length : !slots.includes(req.slot)) throw new Error("Unknown slot");
@@ -1250,9 +1255,12 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
           });
           const result = await Promise.race([change(req), timeout]);
           if (result && (result.failed || result.success === false)) throw result;
+          note(req, "confirmed", "success");
           return { applied: true };
         } catch (error) {
-          throw new Error(String(error && (error.reason || error.response || error.message) || "refused").replaceAll("_", " "));
+          const reason = String(error && (error.reason || error.response || error.message) || "refused").replaceAll("_", " ");
+          note(req, /not confirmed/.test(reason) ? "not confirmed" : "refused (" + reason + ")", "warning");
+          throw new Error(reason);
         } finally {
           clearTimeout(timer);
           busy = false;
@@ -1298,6 +1306,7 @@ function reportPathfinding(sample, runner, start = {}) {
     const { route, trips, planned, took } = counters, times = runner.__caracalTravelTimes;
     if (route) paths.route = { to: String(route.to).slice(0, 40), maps: String(route.maps).slice(0, 160), reason: String(route.reason).slice(0, 40), slowest: String(route.slowest).slice(0, 20),
       seconds: seconds(route.seconds), team: seconds(route.team), took: seconds(route.took), x: Math.round(route.x) || 0, y: Math.round(route.y) || 0,
+      asked: seconds(route.asked), miss: seconds(route.miss), ...(route.shortcut && { shortcut: String(route.shortcut).slice(0, 60) }), ...(route.planner && { planner: String(route.planner).slice(0, 20) }),
       ...(route.took != null && { town: seconds(route.town), door: seconds(route.door), wait: seconds(route.wait) }) };
     if (trips > 0) Object.assign(paths, { trips, planned: seconds(planned / trips), took: seconds(took / trips) });
     if (times) Object.assign(paths, { town: usual(times.town), door: usual(times.door) });

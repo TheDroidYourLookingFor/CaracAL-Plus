@@ -8084,6 +8084,15 @@
     return Array.isArray(record?.characters) ? record.characters : [];
   }
 
+  const liveBankSeen = { bank: null, bags: null, tabs: [], text: "", revision: 0 };
+  /** The tabs of the bank and a number that changes with anything in the bank or the storage bags. Worked out when a new record has come in, not at every drawing. */
+  function liveBankState(bank, bags) {
+    const seen = liveBankSeen, source = operationsStoredObject(operationsStorageSnapshot?.entries, MERCHANT_NAME + ".StorageAlt.bags");
+    if (bank === seen.bank && source === seen.bags && seen.revision) return seen;
+    const tabs = bank === seen.bank && seen.revision ? seen.tabs : operationsBankTabs(bank), text = JSON.stringify([tabs.map((tab) => [tab.name, tab.slots]), bags]);
+    return Object.assign(seen, { bank, bags: source, tabs, revision: text === seen.text ? seen.revision : seen.revision + 1, text });
+  }
+
   /** Places a storage character's items into a full slot array so empty bag and stand slots remain visible. */
   function operationsStorageBagSlots(character) {
     const items = Array.isArray(character?.items) ? character.items : [];
@@ -17489,11 +17498,11 @@
         renderOperationsDashboard();
       });
       const bank = operationsBankRecord(snapshots);
-      const bankTabs = operationsBankTabs(bank);
+      const bags = operationsStorageBags();
+      const { tabs: bankTabs, revision: bankRevision } = liveBankState(bank, bags);
       const bankUsed = bankTabs.reduce((sum, t) => sum + (t.used || 0), 0);
       const bankCap = bankTabs.reduce((sum, t) => sum + (t.capacity || 42), 0);
       const bankGoldVal = opsParseNum(bank.gold ?? bank.accountGold ?? operationsAccountGold(snapshots).bankGold, 0);
-      const bags = operationsStorageBags();
       const pills = operationsMake("div", "clive-pills");
       [["all", "All", "Everything"], ["gear", "Gear", "Weapons, armor and jewelry"], ["mats", "Mats", "Materials, scrolls and everything else"], ["potions", "Potions", "Potions and elixirs"], ...(bags.length ? [["alts", "Alts", "The bags of your storage characters"]] : [])].forEach(([id, label, title]) => {
         const pill = operationsMake("button", operationsLiveBankKind === id ? "is-active" : "", label);
@@ -17532,9 +17541,9 @@
         const found = /pot|elixir/.test(type) ? "potions" : known?.upgrade || known?.compound || /^(weapon|shield|source|quiver|misc_offhand|helmet|chest|pants|gloves|shoes|cape|ring|earring|amulet|belt|orb)$/.test(type) ? "gear" : "mats";
         return found === kind;
       };
-      mainBody.dataset.signature = JSON.stringify([q, kind, bags, operationsViewOnly, selected?.name, selected?.equipment, bankUsed, bankCap, bankTabs.map((tab) => [tab.name, tab.slots])]);
+      mainBody._signature = JSON.stringify([q, kind, bankRevision, operationsViewOnly, selected?.name, selected?.equipment]);
       const previousBank = keepRight && sameTab && oldRight.querySelector(".clive-tab-body");
-      const redraw = previousBank?.dataset?.signature !== mainBody.dataset.signature;
+      const redraw = !previousBank || previousBank._signature !== mainBody._signature;
       const matches = (item) => item?.name && ofKind(item) && (!q || item.name.toLowerCase().includes(q) || itemFullName(item, operationsCatalogLabel(item.name, item.name)).toLowerCase().includes(q));
       if (redraw && kind !== "alts") bankTabs.forEach((tab) => {
         const some = q || kind !== "all", filtered = some ? (tab.items || []).filter(matches) : (tab.slots || []);
@@ -18437,9 +18446,9 @@
         if (next.dataset.patched) return;
         const previous = oldRight.querySelector("." + next.className);
         if (next === mainBody && !sameTab) previous.previousElementSibling.replaceWith(next.previousElementSibling);
-        const signature = next.dataset.signature || "";
-        const unchanged = next === mainBody && sameTab && signature && previous.dataset.signature === signature;
-        if (next === mainBody) previous.dataset.signature = signature;
+        const signature = next._signature || "";
+        const unchanged = next === mainBody && sameTab && signature && previous._signature === signature;
+        if (next === mainBody) previous._signature = signature;
         if (unchanged) {
           previous.querySelector(".clive-bank-gold")?.replaceWith(next.querySelector(".clive-bank-gold"));
           return;
@@ -20012,7 +20021,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-207";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-208";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {
@@ -20496,7 +20505,7 @@
   window.addEventListener("message", ({ data, source }) => {
     if (data?.type !== "caracal-hub-diagnostics" || !Array.from(document.querySelectorAll(".clive-hub-frame")).some((frame) => frame.contentWindow === source)) return;
     const whole = (value) => (Number.isFinite(value) ? Math.round(value) : null);
-    characterLatencyPanel.drawing = { at: Date.now(), medianMs: whole(data.medianMs), p95Ms: whole(data.p95Ms), wakeMs: whole(data.wakeMs), visible: whole(data.visibleBytes), hidden: whole(data.hiddenBytes) };
+    characterLatencyPanel.drawing = { at: Date.now(), medianMs: whole(data.medianMs), p95Ms: whole(data.p95Ms), wakeMs: whole(data.wakeMs), visible: whole(data.visibleBytes), hidden: whole(data.hiddenBytes), health: data.health && { parked: whole(data.health.parkedMs), reconnects: whole(data.health.reconnects), reloads: whole(data.health.reloads), reason: String(data.health.reason || "").slice(0, 40) } };
   });
   function characterLatencyPanel() {
     const box = style(document.createElement("section"), {
@@ -20522,6 +20531,8 @@
       if (drawing && Date.now() - drawing.at < 15000) lines.push("Game view: " + (drawing.medianMs > 0 ? "≈" + Math.round(1000 / drawing.medianMs) + " FPS · " : "") + "usually " + drawing.medianMs + " ms between pictures, 95% within " + drawing.p95Ms + " ms" + (drawing.wakeMs == null ? "" : " · " + drawing.wakeMs + " ms to come back after a pause"));
       if (drawing?.visible != null && Date.now() - drawing.at < 15000) lines.push("Selected view · received since load · active " +
         (drawing.visible / 1024).toFixed(1) + " KB · background " + (drawing.hidden / 1024).toFixed(1) + " KB (WebSocket payloads)");
+      const health = drawing && Date.now() - drawing.at < 15000 && drawing.health;
+      if (health) lines.push("Selected view · in the background " + Math.round(health.parked / 60000) + " min · connection came back " + health.reconnects + "× · loaded itself again " + health.reloads + "×" + (health.reloads && health.reason ? " (" + health.reason + ")" : ""));
       traffic.hidden = !lines.length;
       traffic.textContent = "";
       for (const line of lines) traffic.append(Object.assign(document.createElement("div"), { textContent: line }));
@@ -20578,6 +20589,8 @@
           lines.push(...startLines(row));
           if (route) lines.push((route.took == null ? "Now: " : "Last trip: ") + (route.maps || route.to) + " · " + route.reason + " · planned " + time(route.seconds) +
             (route.took == null ? "" : ", took " + time(route.took)) + (route.slowest ? " · slowest is " + route.slowest + " with " + time(route.team) : ""));
+          if (route && route.asked != null) lines.push("Wanted within " + route.asked + " px of the goal, route ends " + (route.miss == null ? "on another map" : route.miss + " px from it") +
+            (route.shortcut ? " · shortcut: " + route.shortcut : "") + (route.planner ? " · ALPathfinder " + route.planner : ""));
           if (route?.took != null && (route.town || route.door || route.wait)) lines.push("Of that: Town " + time(route.town || 0) + " · doors " + time(route.door || 0) + " · waiting for the team " + time(route.wait || 0) + " · walking " + time(Math.max(0, Math.round(10 * (route.took - (route.town || 0) - (route.door || 0) - (route.wait || 0))) / 10)));
           if (p.hold) lines.push(p.hold);
           if (p.crossed) lines.push("Crossed " + p.crossed.from + " → " + p.crossed.map + " in " + time(p.crossed.seconds) + " at " + new Date(p.crossed.at).toLocaleTimeString());

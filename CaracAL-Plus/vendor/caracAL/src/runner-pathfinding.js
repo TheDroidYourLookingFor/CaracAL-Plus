@@ -336,7 +336,7 @@ function createPathGuard() {
       const now = Date.now(), route = {
         to: smart.map, x: smart.x, y: smart.y, maps: report.maps.join(" > "), reason: report.reason, seconds: report.ownSeconds,
         slowest: report.slowest < 0 ? (report.group ? character.name : "") : peers?.[report.slowest]?.name || "",
-        team: !report.group && report.slowest < 0 ? null : report.seconds,
+        team: !report.group && report.slowest < 0 ? null : report.seconds, asked: report.asked, miss: report.miss, shortcut: report.shortcut, planner: report.planner,
       };
       if (!trip || trip.x !== smart.x || trip.y !== smart.y || trip.map !== smart.map || trip.gen !== tripGen) {
         trip = { gen: tripGen, at: now, edge: smart.edge || 0, map: smart.map, x: smart.x, y: smart.y, seconds: report.ownSeconds, route, town: 0, door: 0, wait: 0 };

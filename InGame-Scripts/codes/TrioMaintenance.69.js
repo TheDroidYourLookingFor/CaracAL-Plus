@@ -353,7 +353,10 @@ function trioKeepsGoldPiece(item) {
     return best === item;
 }
 
-/** Puts the usual gear back on after a chest until it is really worn again, also when no chests are opened and in caves. */
+/**
+ * Puts the usual gear back on after a chest until it is really worn again, also when no chests are opened and in caves. Other gear put on by hand
+ * meanwhile stays. A piece that is not in the bag gets three seconds to turn up.
+ */
 function trioGoldBack() {
     var time = now();
     if (!trioGoldReturn || time - trioGoldReturn.at <= 800) return;
@@ -365,11 +368,10 @@ function trioGoldBack() {
         }
         if (back >= 0) {
             try { Promise.resolve(equip(back, piece.slot)).catch(function () {}); } catch (_) {}
-        } else if (!piece.warned) {
-            piece.warned = true;
+        } else if (!(time - (piece.missingAt = piece.missingAt || time) < 3000)) {
             trioActivity("equipment", piece.name + " for " + piece.slot + " is no longer in the bag, so the gold piece stays on.", "warning");
         }
-        return back >= 0;
+        return back >= 0 || time - piece.missingAt < 3000;
     });
     trioGoldReturn = stuck.length ? { at: time, pieces: stuck } : null;
 }

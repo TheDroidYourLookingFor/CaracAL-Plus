@@ -81,7 +81,7 @@ const { log, console, ctype_to_clid } = require("../src/LogUtils");
 const FileStoredKeyValues = require("../src/FileStoredKeyValues");
 const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTrendStorage");
 const { start_market_feed, fetch_merchants, fetch_reported, cart_issues, checked_orders } = require("../src/MarketFeed");
-const { isLiveKey, isServerKey, isStartKey, storageReaders } = require("../src/live-keys");
+const { forCharacters, isLiveKey, isServerKey, isStartKey, storageReaders } = require("../src/live-keys");
 const { readiness, writeReady } = require("../src/ready-file");
 const { chestsCleared } = require("../src/last-chests");
 const { createStorageAlts } = require("../src/storage-alts");
@@ -3110,7 +3110,9 @@ function read_trio_map_details(map_id) {
 
   const login_turn = require("../src/LoginTurn")((proc) => safe_send(proc, { type: "login_turn_grant" }));
 
-  function broadcast_local_storage(message) {
+  function broadcast_local_storage(change) {
+    const message = forCharacters(change);
+    if (!message) return;
     Object.values(character_manage)
       .filter((block) => block && block.instance)
       .forEach((block) => {
@@ -3510,11 +3512,12 @@ function read_trio_map_details(map_id) {
             default:
               break;
           }
-          if (m.op != "init") {
+          const shared = m.op != "init" && forCharacters(outgoing);
+          if (shared) {
             storageReaders(m, char_name, character_manage)
               .filter((x) => x.instance)
               .forEach((block) => {
-                safe_send(block.instance, outgoing);
+                safe_send(block.instance, shared);
               });
           }
           break;

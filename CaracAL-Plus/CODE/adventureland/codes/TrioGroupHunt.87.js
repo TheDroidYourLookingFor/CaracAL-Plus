@@ -61,9 +61,14 @@ function trioGroupIsGuest(cfg) {
     return TEAM.length === 1 || cfg.inParty === character.name;
 }
 
+/** True for somebody on this map and in this copy of it. What is left over from the map before counts for nothing. */
+function trioGroupHere(entity) {
+    return (!entity.map || entity.map === character.map) && (!entity.in || !character.in || entity.in === character.in);
+}
+
 function trioGroupHost() {
     var host = get_player(trioGroupConfig().host);
-    return host && !host.rip ? host : null;
+    return host && !host.rip && trioGroupHere(host) ? host : null;
 }
 
 /** Whether somebody fights on the host's side with the right to the loot: the host, or anybody in the host's party. */
@@ -82,12 +87,25 @@ function trioGroupOwns(name) {
  */
 function trioGroupMayHit(target) {
     if (Array.isArray(target)) return target.length > 0 && target.every(trioGroupMayHit);
-    return !!target && target.type === "monster" && !target.dead && !target.rip && !(target.hp <= 0) && target.visible !== false && trioGroupOwns(target.target);
+    return trioGroupAlive(target) && trioGroupOwns(target.target);
 }
 
-/** The monsters that the group is fighting here. */
-function trioGroupFights() {
-    return trioVisibleEntities().filter(trioGroupMayHit);
+function trioGroupAlive(target) {
+    return !!target && target.type === "monster" && !target.dead && !target.rip && !(target.hp <= 0) && target.visible !== false && !!target.target && trioGroupHere(target);
+}
+
+/** The monster of the group for which `score` gives the highest number, of equal ones the first. Without a score it does not count. Every player is looked up once. */
+function trioGroupPick(score) {
+    var best = null, highest = -Infinity, owns = {}, entities = trioVisibleEntities();
+    for (var i = 0; i < entities.length; i++) {
+        var entity = entities[i];
+        if (!trioGroupAlive(entity)) continue;
+        if (owns[entity.target] === undefined) owns[entity.target] = trioGroupOwns(entity.target);
+        if (!owns[entity.target]) continue;
+        var value = score(entity);
+        if (value > highest) { highest = value; best = entity; }
+    }
+    return best;
 }
 
 /** The host's target. While he heals or has none, the last one goes on, then the cursed one, then the weakest. */
@@ -101,11 +119,9 @@ function trioGroupFocus() {
     var last = trioGroupFocusId && get_entity(trioGroupFocusId);
     if (trioGroupMayHit(last)) return last;
     trioGroupFocusId = null;
-    var fights = trioGroupFights();
-    fights.sort(function (a, b) {
-        return (b.s && b.s.cursed ? 1 : 0) - (a.s && a.s.cursed ? 1 : 0) || a.hp / (a.max_hp || a.hp) - b.hp / (b.max_hp || b.hp);
+    return trioGroupPick(function (entity) {
+        return (entity.s && entity.s.cursed ? 2 : 0) - entity.hp / (entity.max_hp || entity.hp);
     });
-    return fights[0] || null;
 }
 
 /** Everybody of the group who is in sight: the host, his party, the named allies and our own. */
@@ -149,9 +165,10 @@ function trioGroupPriest(target) {
     if (own.length >= 3) trioGroupCast("partyheal", null, 0);
     if (target && !(character.s && character.s.darkblessing && character.s.darkblessing.ms > 800)) trioGroupCast("darkblessing", null, reserve);
     if (target) {
-        var bare = trioGroupFights().filter(function (entity) { return entity.id !== target.id && !(entity.s && entity.s.cursed) && is_in_range(entity, "curse"); })
-            .sort(function (a, b) { return b.hp - a.hp; })[0];
         if (target.s && target.s.cursed || trioGroupBareSince.id !== target.id) trioGroupBareSince = { id: target.id, at: now() };
+        var bare = skillReady("curse", reserve) ? trioGroupPick(function (entity) {
+            return entity.id !== target.id && !(entity.s && entity.s.cursed) && is_in_range(entity, "curse") ? entity.hp : undefined;
+        }) : null;
         if (!bare && now() - trioGroupBareSince.at > 1500 && !monsterIsImmune(target)) bare = target;
         if (bare) trioGroupCast("curse", bare, reserve);
     }
@@ -177,7 +194,7 @@ function trioGroupFight(target) {
         ["quickstab", "quickpunch"].some(function (name) { return G.skills[name] && is_in_range(target, name) && trioGroupCast(name, target, cost); });
         if (mana > 0.5 && is_in_range(target, "mentalburst")) trioGroupCast("mentalburst", target, cost);
     }
-    if (role === "mage" && mana > 0.5) {
+    if (role === "mage" && mana > 0.5 && skillReady("energize", cost)) {
         var friend = trioGroupPeople().filter(function (player) { return player !== character && player.ctype !== "merchant" && !(player.s && player.s.energized) && is_in_range(player, "energize"); })
             .sort(function (a, b) { return (b.attack || 0) * (b.frequency || 1) - (a.attack || 0) * (a.frequency || 1); })[0];
         if (friend) trioGroupCast("energize", friend, cost);
@@ -236,7 +253,7 @@ function trioGroupTick() {
         leaderTargetId = target ? target.id : null;
         if (typeof publishMovingWarriorTarget === "function") publishMovingWarriorTarget(false, target);
     }
-    var chaser = trioVisibleEntities().filter(function (entity) { return entity.type === "monster" && !entity.dead && entity.target === character.name; })[0];
+    var chaser = trioVisibleEntities().find(function (entity) { return entity.type === "monster" && !entity.dead && entity.target === character.name; });
     if (chaser && !trioGroupOwns(character.name)) {
         var orb = character.slots && character.slots.orb;
         if (orb && orb.name === "jacko" && skillReady("scare") && castCombatSkill("scare")) return true;
