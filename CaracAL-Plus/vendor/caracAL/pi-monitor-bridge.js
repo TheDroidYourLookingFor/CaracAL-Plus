@@ -132,7 +132,7 @@
   const LIVE_UI_DEFAULTS = {
     bar: 16, party: 1, logs: 10, buffSize: 16, sharedBuffs: false, bossBars: true, lowPower: false, oneView: false,
     rotate: true, rotateSeconds: 30, bars: "blade",
-    view3d: { enabled: false, tilt: 40, yaw: 0, zoom: 1.0, lighting: "day", shadows: true, fog: true, weather: "auto", marker: true },
+    view3d: { enabled: false, tilt: 40, yaw: 0, zoom: 1.0, lighting: "auto", quality: "auto", shadows: true, fog: true, weather: "auto", marker: true },
     text: {
       size: 1, time: 1, icons: true, iconSize: 1, debuffs: true,
       damage: { show: true, size: 1, color: "" }, crit: { show: true, size: 1, color: "" }, hurt: { show: true, size: 1, color: "" }, heal: { show: true, size: 1, color: "" },
@@ -3410,6 +3410,7 @@
         & .clive-ui-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 8px; scrollbar-width: thin; scrollbar-color: var(--clive-accent) transparent; }
         & .clive-ui-title { margin: 12px 0 4px; color: var(--clive-accent); font-weight: 800; border-bottom: 1px solid rgba(255, 255, 255, .14); }
         & .clive-ui-row { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+        & .clive-ui-note { padding: 4px 0; color: var(--clive-muted); font-size: 11.5px; }
         & .clive-ui-label { flex: 1; min-width: 0; }
         & .clive-ui-group { border-top: 1px solid rgba(255, 255, 255, .08); }
         & .clive-ui-slider { display: flex; align-items: center; gap: 8px; }
@@ -16341,40 +16342,35 @@
         operationsRequestLiveRender();
       }, "Class-colored name bars for your party on the map. Off shows the game's own names.");
       const v3 = liveUi.view3d;
-      const v3Light = operationsMake("div", "clive-lg-seg");
-      [["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]].forEach(([id, label]) => {
-        const btn = operationsMake("button", `clive-range-btn${v3.lighting === id ? " is-active" : ""}`, label);
-        btn.type = "button";
-        btn.addEventListener("click", () => {
-          v3.lighting = id;
-          v3Light.querySelectorAll("button").forEach((b, i) => b.classList.toggle("is-active", ["day", "sunset", "night"][i] === id));
-          liveUiChanged();
-        });
-        v3Light.append(btn);
-      });
-      const weather = operationsMake("div", "clive-lg-seg");
-      for (const id of ["auto", "off", "rain", "snow"]) {
-        const button = operationsMake("button", "clive-range-btn", id[0].toUpperCase() + id.slice(1));
-        button.type = "button";
-        button.classList.toggle("is-active", v3.weather === id);
-        button.addEventListener("click", () => {
-          v3.weather = id;
-          for (const other of weather.children) other.classList.toggle("is-active", other === button);
-          liveUiChanged();
-        });
-        weather.append(button);
-      }
+      const choice = (key, options) => {
+        const box = operationsMake("div", "clive-lg-seg");
+        for (const [id, label, hint] of options) {
+          const button = operationsMake("button", "clive-range-btn", label);
+          button.type = "button";
+          if (hint) button.title = hint;
+          button.classList.toggle("is-active", v3[key] === id);
+          button.addEventListener("click", () => {
+            v3[key] = id;
+            for (const other of box.children) other.classList.toggle("is-active", other === button);
+            liveUiChanged();
+          });
+          box.append(button);
+        }
+        return box;
+      };
       body.append(
-        title("3D View (HD-2D)"),
-        row("Enable 3D world (Three.js)", toggle(v3.enabled, (on) => { v3.enabled = on; }, "Right-drag or use two fingers to orbit. Scroll or pinch to zoom. Double-click to reset the camera.")),
-        row("Lighting", v3Light),
-        row("Weather", weather),
+        title("3D View"),
+        row("Show the world in 3D", toggle(v3.enabled, (on) => { v3.enabled = on; }, "Right-drag or use two fingers to orbit. Scroll or pinch to zoom. Double-click to reset the camera.")),
+        row("Quality", choice("quality", [["auto", "Auto", "Chosen from your graphics card"], ["fast", "Low", "No shadows or effects, for phones and laptops"], ["perf144", "Fast", "Shadows and glow, for high frame rates"], ["balanced", "High", "Adds water reflections, mist and soft corner shadows"], ["ultra", "Ultra", "Everything"]])),
+        row("Lighting", choice("lighting", [["auto", "Auto", "What suits the map"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]])),
+        row("Weather", choice("weather", [["auto", "Auto", "What suits the map"], ["off", "Off"], ["rain", "Rain"], ["snow", "Snow"]])),
         row("Focus ring", toggle(v3.marker, (on) => { v3.marker = on; }, "Mark the character followed by the camera.")),
         row("Camera tilt", slider(v3, "tilt", 18, 68, 1, "°")),
         row("Camera angle", slider(v3, "yaw", -180, 180, 5, "°")),
         row("3D zoom", slider(v3, "zoom", 0.4, 2.5, 0.05, "×")),
-        row("Dynamic shadows", toggle(v3.shadows, (on) => { v3.shadows = on; }, "Soft directional sunlight shadows cast by trees, props and characters")),
-        row("Horizon fog", toggle(v3.fog, (on) => { v3.fog = on; }, "Atmospheric distance fog blending into the sky")),
+        row("Dynamic shadows", toggle(v3.shadows, (on) => { v3.shadows = on; }, "Shadows of houses, trees and characters")),
+        row("Haze and mist", toggle(v3.fog, (on) => { v3.fog = on; }, "Distant places fade into the sky")),
+        operationsMake("div", "clive-ui-note", "World built with the 3D World Explorer by Alenael (MIT License)."),
         title("Map"),
         row("Font nameplates in every theme", plates),
         row("Switch characters when none is pinned", toggle(liveUi.rotate, (on) => { liveUi.rotate = on; operationsRequestLiveRender(); }, "Click a character to pin the view, click again to unpin")),

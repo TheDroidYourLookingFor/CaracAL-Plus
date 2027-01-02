@@ -13,6 +13,7 @@ const { installBattleText } = require("./hub-battle-text");
 const { VIEWER_KEY, useViewerFiles, buildViewerFile } = require("./hub-viewer-files");
 const { installCowModels } = require("./hub-cow-models");
 const { installHubView3D } = require("./hub-view-3d");
+const WORLD_FILES = new Set(["/vendor/three.module.min.mjs", "/vendor/al3d-world.min.mjs"]);
 
 const ROOT = path.resolve(__dirname, "..");
 const { WebSocket, WebSocketServer } = require(path.join(
@@ -282,7 +283,7 @@ function isPublicHubMinimapRequest(req) {
     if (p === "/_alhub/hub" && parsed.searchParams.get("pi_minimap") === "1") return true;
     if (/^\/_alhub\/(js|css|images|img|fonts|sounds|phrases|socket\.io)\//.test(p)) return true;
     if (p.startsWith("/sounds/")) return true;
-    if (p === "/_alhub/data.js" || p === "/_alhub/favicon.ico" || p === "/pi-localstorage-bridge.js" || p === "/fonts/inpin-hongmengti.ttf" || p === "/vendor/three.module.min.mjs") return true;
+    if (p === "/_alhub/data.js" || p === "/_alhub/favicon.ico" || p === "/pi-localstorage-bridge.js" || p === "/fonts/inpin-hongmengti.ttf" || WORLD_FILES.has(p)) return true;
     return false;
   }
   if (referer.includes("pi_minimap=1")) {
@@ -1945,8 +1946,8 @@ async function handler(req, res) {
     res.setHeader("cache-control", "public, max-age=2592000");
     return sendText(res, 200, font, "font/ttf");
   }
-  if (parsed.pathname === "/vendor/three.module.min.mjs") {
-    const lib = await fs.readFile(path.join(ROOT, "vendor/caracAL/vendor/three.module.min.mjs")).catch(() => null);
+  if (WORLD_FILES.has(parsed.pathname)) {
+    const lib = await fs.readFile(path.join(ROOT, "vendor/caracAL", parsed.pathname)).catch(() => null);
     if (!lib) return sendText(res, 404, "Not found");
     res.setHeader("cache-control", "public, max-age=2592000");
     return sendText(res, 200, lib, "application/javascript; charset=utf-8");

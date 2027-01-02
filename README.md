@@ -75,6 +75,7 @@ More: [start options, Docker, rented servers, settings and troubleshooting](Cara
 
 - [caracAL](https://github.com/numbereself/caracAL) by numbereself, MIT licence, in `CaracAL-Plus/vendor/caracAL`.
 - Parts of the Live view follow the caracAL version by MooTheCows, also MIT.
+- The world of the 3D view is built by the [3D World Explorer](https://github.com/Alenael/alenael.github.io) by Alenael, MIT licence, and drawn with [three.js](https://threejs.org), MIT licence, both in `CaracAL-Plus/vendor/caracAL/vendor`.
 - Adventure Land and its graphics belong to its makers. This repository contains none of them apart from the screenshots; the client is downloaded from adventure.land.
 
 ## Contributing
