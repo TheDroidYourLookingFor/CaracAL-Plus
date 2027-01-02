@@ -3640,7 +3640,7 @@ function read_trio_map_details(map_id) {
     };
   }
 
-  const RUNNER_ACTIONS = new Set(["dashboard", "skills", "stand", "market", "bank", "mail", "navigate", "courier", "patrol", "ponty", "server", "anniversary", "deliver"]);
+  const RUNNER_ACTIONS = new Set(["gear", "dashboard", "skills", "stand", "market", "bank", "mail", "navigate", "courier", "patrol", "ponty", "server", "anniversary", "deliver"]);
   const RUNNER_ACTION_TIMEOUT_MS = 5000;
 
   function runner_action(char_name, action, payload = {}) {
@@ -3661,10 +3661,10 @@ function read_trio_map_details(map_id) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         char_block.runner_action_waiters.delete(request_id);
-        const error = new Error("CaracAL did not answer the merchant action in time");
+        const error = new Error(action === "gear" ? "Move not confirmed. Check the inventory before retrying" : "CaracAL did not answer the merchant action in time");
         error.statusCode = 504;
         reject(error);
-      }, RUNNER_ACTION_TIMEOUT_MS);
+      }, action === "gear" ? 12000 : RUNNER_ACTION_TIMEOUT_MS);
       char_block.runner_action_waiters.set(request_id, { resolve, reject, timer });
       safe_send(char_block.instance, {
         type: "runner_action",

@@ -10437,24 +10437,16 @@
     return LIVE_GEAR_TYPES[type] || LIVE_GEAR_SLOTS.filter((slot) => slot === type);
   }
   async function liveGearSend(owner, change, cell) {
-    const id = "gear:" + Date.now() + ":" + Math.floor(Math.random() * 1000000);
     const text = change.off ? "take that off" : (change.slot ? "put on " : "move ") + (window.G?.items?.[change.item.name]?.name || change.item.name);
     cell.classList.add("is-gear-pending");
     try {
-      const saved = await fetch(OPERATIONS_STORAGE_SYNC_ENDPOINT, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ set: { [owner + ".CaracAL.gearRequest"]: JSON.stringify({ id, requestedAt: Date.now(), ...change }) } }) });
-      if (!saved.ok) throw new Error((await saved.json().catch(() => ({}))).error || "The request could not be saved");
-      for (let tries = 0; tries < 20; tries++) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        if (operationsViewOnly) throw new Error("Signed out");
-        const state = await operationsFocusedStorage(owner, id);
-        let ack = null;
-        try { ack = JSON.parse(state.entries?.[owner + ".CaracAL.gearAck"] || "null"); } catch (_) {}
-        if (ack?.id !== id) continue;
-        if (!ack.ok) throw new Error(String(ack.reason).replaceAll("_", " "));
-        return;
-      }
-      throw new Error("no answer from the character");
+      if (operationsViewOnly) throw new Error("Sign in to move items");
+      const response = await fetch("/pi-merchant/" + encodeURIComponent(owner) + "/action", {
+        method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "gear", payload: change })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok || !result.applied) throw new Error(result.error || "Move not confirmed. Check the inventory before retrying");
     } catch (error) {
       showDashboardNotice(`${owner} could not ${text}: ${error?.message || error}.`, true);
     } finally {

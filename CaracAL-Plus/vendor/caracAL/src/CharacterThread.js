@@ -519,6 +519,10 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
   };
 
   function run_runner_action(action, payload) {
+    if (action === "gear") {
+      if (!runner_context.__piChangeGear) throw new Error("Inventory is still loading");
+      return runner_context.__piChangeGear(payload);
+    }
     if (action === "bank" && ["sort", "sortStatus"].includes(payload?.operation)) {
       const bankSort = require("./BankSort");
       return vm.runInContext(`(${bankSort.toString()})(${payload.operation === "sortStatus"})`, runner_context);
@@ -1209,9 +1213,9 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
   } catch (_) {}
   try {
     vm.runInContext(`(function() {
-      if (globalThis.__piGearTimer) return;
+      if (globalThis.__piChangeGear) return;
       const slots = ["earring1", "helmet", "earring2", "amulet", "mainhand", "chest", "offhand", "cape", "ring1", "pants", "ring2", "orb", "belt", "shoes", "gloves", "elixir"];
-      let busy = false, lastId = null;
+      let busy = false;
       const crafting = () => Boolean(character.q && (character.q.upgrade || character.q.compound)) ||
         Boolean(typeof safeCraftState !== "undefined" && safeCraftState && safeCraftState.pending && !safeCraftState.pending.unresolved);
       const change = async (req) => {
@@ -1227,30 +1231,31 @@ async function make_runner(upper, CODE_file, version, is_typescript, storage_mod
         }
         const wanted = req.item || {};
         const same = (x) => x && x.name === wanted.name && Number(x.level || 0) === Number(wanted.level || 0);
-        const index = same(character.items[wanted.bag]) ? wanted.bag : character.items.findIndex(same);
-        if (index === -1) throw new Error("That item is no longer in the bag");
+        if (!Number.isInteger(wanted.bag) || wanted.bag < 0 || wanted.bag >= character.items.length) throw new Error("Unknown bag slot");
+        const index = same(character.items[wanted.bag]) ? wanted.bag : moving ? -1 : character.items.findIndex(same);
+        if (moving && index === req.to) throw new Error("Choose another slot");
+        if (index === -1) throw new Error("The item moved. Check the bag and try again");
         return moving ? swap(index, req.to) : equip(index, req.slot);
       };
-      globalThis.__piGearTimer = setInterval(async () => {
-        if (busy || typeof character === "undefined" || !character || !character.name || typeof equip !== "function") return;
-        let req = null;
-        try { req = JSON.parse(window.localStorage.getItem(character.name + ".CaracAL.gearRequest") || "null"); } catch (_) { return; }
-        if (!req || !req.id || req.id === lastId) return;
-        lastId = req.id;
-        if (!(Date.now() - Number(req.requestedAt) < 30000)) return;
+      globalThis.__piChangeGear = async (req) => {
+        if (busy) throw new Error("Another inventory change is pending");
+        if (!character?.name || !Array.isArray(character.items)) throw new Error("Inventory is still loading");
         busy = true;
-        const ack = { id: req.id, ok: true };
+        let timer;
         try {
-          const result = await change(req);
+          const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error("Move not confirmed. Check the inventory before retrying")), 10500);
+          });
+          const result = await Promise.race([change(req), timeout]);
           if (result && (result.failed || result.success === false)) throw result;
+          return { applied: true };
         } catch (error) {
-          ack.ok = false;
-          ack.reason = String(error && (error.reason || error.response || error.message) || "refused");
+          throw new Error(String(error && (error.reason || error.response || error.message) || "refused").replaceAll("_", " "));
+        } finally {
+          clearTimeout(timer);
+          busy = false;
         }
-        ack.at = Date.now();
-        try { window.localStorage.setItem(character.name + ".CaracAL.gearAck", JSON.stringify(ack)); } catch (_) {}
-        busy = false;
-      }, 300);
+      };
     })()`, runner_context);
   } catch (_) {}
 
