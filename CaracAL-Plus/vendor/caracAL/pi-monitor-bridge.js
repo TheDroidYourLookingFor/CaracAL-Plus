@@ -131,7 +131,7 @@
   const liveBattleTextOn = () => operationsLiveBattleText !== "0";
   const LIVE_UI_KEY = "caracal-live-ui";
   const LIVE_UI_DEFAULTS = {
-    bar: 16, party: 1, logs: 10, buffSize: 16, sharedBuffs: false, bossBars: true, lowPower: false, oneView: false,
+    bar: 16, party: 1, logs: 10, buffSize: 16, sharedBuffs: false, bossBars: true, lowPower: false, oneView: false, awayFps: 60,
     rotate: true, rotateSeconds: 30, bars: "blade",
     view3d: { enabled: false, tilt: 40, yaw: 0, zoom: 1.0, lighting: "auto", quality: "auto", shadows: true, fog: true, weather: "auto", marker: true },
     text: {
@@ -348,13 +348,17 @@
     const frame = document.querySelector(".clive-hub-frame.is-active");
     try { frame?.contentWindow?.postMessage({ type: "caracal-slow-frame", text }, new URL(frame.src).origin); } catch (_) {}
   }
-  /** The views name it in their report when the page is behind another window, where a system may slow it down. */
+  /**
+   * Tells the views whether this window is the one in use. While it is not, they draw fewer frames (liveUi.awayFps, 0 for all of them): a game drawn 165 times a
+   * second on a second screen takes the graphics card that the browser needs for everything else. They name it in their report of slow frames too.
+   */
   function tellPageFocus() {
     document.querySelectorAll(".clive-hub-frame").forEach((frame) => {
-      try { frame.contentWindow?.postMessage({ type: "caracal-page-focus", focused: document.hasFocus() }, new URL(frame.src).origin); } catch (_) {}
+      try { frame.contentWindow?.postMessage({ type: "caracal-page-focus", focused: document.hasFocus(), rate: liveUi.awayFps }, new URL(frame.src).origin); } catch (_) {}
     });
   }
   window.setInterval(() => { if (!document.hidden) tellPageFocus(); }, 2000);
+  window.addEventListener("focus", tellPageFocus);
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
@@ -16539,7 +16543,20 @@
         opsWriteStorage(LIVE_NAMEPLATES_KEY, liveNameplates);
         operationsRequestLiveRender();
       }, "Class-colored name bars for your party on the map. Off shows the game's own names.");
-      const v3 = liveUi.view3d;
+      const v3 = liveUi.view3d, awayRate = operationsMake("div", "clive-lg-seg");
+      for (const [rate, label, hint] of [[60, "60 FPS", "Leaves the graphics card to the other windows"], [30, "30 FPS", "For slow graphics cards"], [0, "All frames", "Draws as fast as your screen, also in the background"]]) {
+        const button = operationsMake("button", "clive-range-btn", label);
+        button.type = "button";
+        button.title = hint;
+        button.classList.toggle("is-active", liveUi.awayFps === rate);
+        button.addEventListener("click", () => {
+          liveUi.awayFps = rate;
+          for (const other of awayRate.children) other.classList.toggle("is-active", other === button);
+          tellPageFocus();
+          liveUiChanged();
+        });
+        awayRate.append(button);
+      }
       const choice = (key, options) => {
         const box = operationsMake("div", "clive-lg-seg");
         for (const [id, label, hint] of options) {
@@ -16580,6 +16597,7 @@
         row("Party buff size", slider(liveUi, "buffSize", 14, 24, 1, "px")),
         row("Combine party buffs", toggle(liveUi.sharedBuffs, on => { liveUi.sharedBuffs = on; operationsRequestLiveRender(); }, "One row for the whole party. Shows the longest remaining duration and lists recipients in the tooltip.")),
         row("Nearby boss health", toggle(liveUi.bossBars, on => { liveUi.bossBars = on; operationsRequestLiveRender(); }, "Health, target and estimated time to defeat based on recent damage")),
+        row("While you use another window", awayRate),
         row("Low power mode", toggle(liveUi.lowPower, on => { liveUi.lowPower = on; }, "Reduce panel effects and refresh dashboard panels less often")),
         row("Keep only the selected view ready", toggle(liveUi.oneView, on => { liveUi.oneView = on; operationsRequestLiveRender(); }, "Saves memory and work on phones and small computers. Another character's view then loads when you select it, instead of being there at once.")),
         row("Log text", slider(liveUi, "logs", 9, 18, 1, "px")),

@@ -630,8 +630,24 @@ function installHubActiveGate() {
       }
     }
   }
+  let slowMs = 0;
+  let slowAt = 0;
+  /** While another window is in use, the frames in between are left out, for everything that draws. */
+  function slowFrame(callback) {
+    const id = --parkedId, entry = { callback };
+    const wait = (time) => {
+      if (!parked.has(id)) return;
+      if (time !== slowAt && time - slowAt < slowMs - 3) { entry.scheduled = nextFrame(wait); return; }
+      parked.delete(id);
+      slowAt = time;
+      run(callback)(time);
+    };
+    parked.set(id, entry);
+    entry.scheduled = nextFrame(wait);
+    return id;
+  }
   window.requestAnimationFrame = (callback) => {
-    if (active) return nextFrame(run(callback));
+    if (active) return slowMs ? slowFrame(callback) : nextFrame(run(callback));
     const id = --parkedId;
     parked.set(id, { callback });
     if (!parkTimer) parkTimer = setTimeout(unpark, asleepOn ? 1000 : 250);
@@ -712,7 +728,7 @@ function installHubActiveGate() {
     patch();
     if (!active) {
       hiddenAt = performance.now();
-      cancelFrame(counter);
+      window.cancelAnimationFrame(counter);
       stopWakeProbe();
       return;
     }
@@ -766,7 +782,15 @@ function installHubActiveGate() {
   let page = "";
   let pageAt = 0;
   window.addEventListener("message", (event) => {
-    if (event.source === window.parent && event.data?.type === "caracal-page-focus") focused = event.data.focused ? "yes" : "no";
+    if (event.source === window.parent && event.data?.type === "caracal-page-focus") {
+      focused = event.data.focused ? "yes" : "no";
+      const wanted = !event.data.focused && event.data.rate > 0 ? 1000 / event.data.rate : 0;
+      if (wanted !== slowMs) {
+        slowMs = wanted;
+        best = 0;
+        quietUntil = performance.now() + 2000;
+      }
+    }
   });
   window.addEventListener("message", (event) => {
     if (event.source !== window.parent || !event.data || event.data.type !== "caracal-slow-frame") return;
@@ -804,7 +828,7 @@ function installHubActiveGate() {
   function startDiagnostics() {
     countedAt = shownAt = diagnosticsAt = performance.now();
     frames = best = busy = drawing = busyAtLast = total = stuck = samples = 0;
-    counter = nextFrame(count);
+    counter = window.requestAnimationFrame(count);
   }
   function count(time) {
     if (!active) return;
@@ -829,7 +853,7 @@ function installHubActiveGate() {
       busy = 0;
       countedAt = time;
     }
-    counter = nextFrame(count);
+    counter = window.requestAnimationFrame(count);
   }
   startDiagnostics();
   updateActive();
