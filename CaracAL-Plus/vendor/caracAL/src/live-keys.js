@@ -20,9 +20,10 @@ function isDashboardOnlyKey(key) {
   return key === "CaracAL.MarketTrends.v1" || /\.MerchantCourier\.receipts$/.test(key) || isServerKey(key);
 }
 
-/** What a character gets at his start: nothing that only the dashboards read, and the long history of upgrades only for the one it belongs to. */
+/** What a character gets at his start: nothing that only the dashboards read except the receipts he goes on writing, and the long history of upgrades only for the one it belongs to. */
 function isStartKey(key, name) {
   const history = /^(?:cstore_)?event_upgrader_(?:stats|runs)_v1_(.+)$/.exec(key);
+  if (key === name + ".MerchantCourier.receipts") return true;
   return !isDashboardOnlyKey(key) && (!history || history[1] === name);
 }
 
