@@ -517,6 +517,7 @@ function trioRaidStack(target) {
 }
 
 function runRoleCombat(target, supportOnly) {
+    if (typeof trioGroupActive === "function" && trioGroupActive()) { trioGroupFight(target); return; }
     if (supportOnly || (typeof trioHoldActive !== "undefined" && trioHoldActive)) {
         if (role === "priest") priestCombat(null, true);
         return;
@@ -700,6 +701,7 @@ function trioEmergencyTownEscape() {
         (burst > 0 && character.hp <= burst * 1.5) ||
         (healerMissing && hpRatio <= 0.65) ||
         (boss.target === character.name && role !== "warrior" && hpRatio <= 0.70);
+    if (typeof trioGroupActive === "function" && trioGroupActive()) danger = hpRatio <= 0.3;
     if (!danger) {
         if (now() >= trioEmergencyTownUntil) {
             trioEmergencyTownUntil = 0;
@@ -831,16 +833,17 @@ function trioAwaitDeparture() {
 function mainLoop() {
     trioCombatPlan = null;
     trioHoldActive = false;
-    if (typeof trioCaveTick === "function" && trioCaveTick()) return;
+    var groupHunt = typeof trioGroupActive === "function" && trioGroupActive();
+    if (!groupHunt && typeof trioCaveTick === "function" && trioCaveTick()) return;
     if (handleTrioDeath()) return;
     applyMerchantDashboardControl();
-    if (typeof applyPendingTrioDeathProtection === "function" &&
+    if (!groupHunt && typeof applyPendingTrioDeathProtection === "function" &&
         applyPendingTrioDeathProtection()) {
         if (!character.rip && !(typeof alIsStopped === "function" && alIsStopped())) usePotions();
         return;
     }
 
-    if (!trioLeads) {
+    if (!trioLeads && !groupHunt) {
         var existingFollowerTarget = typeof get_targeted_monster === "function" ?
             get_targeted_monster() : null;
         if (existingFollowerTarget && !followerTargetMatchesWarrior(existingFollowerTarget)) {
@@ -886,7 +889,7 @@ function mainLoop() {
         ["rendezvous", "delivering", "servicing"].indexOf(activeCourier.phase) !== -1 &&
         activeCourier.currentMember === character.name &&
         activeCourier.serverRegion === server.region && activeCourier.serverId === server.id);
-    if (!courierRouteActive && handleLeaderLossRecovery(leader)) return;
+    if (!courierRouteActive && !groupHunt && handleLeaderLossRecovery(leader)) return;
     if (!courierRouteActive && !ensureWarriorServer()) return;
     if (scriptPaused) {
         set_message("Paused");
@@ -895,10 +898,13 @@ function mainLoop() {
 
     if (trioEmergencyTownEscape()) return;
 
-    if (typeof trioLoot === "function") trioLoot();
-    else loot();
+    if (!groupHunt || trioGroupConfig().loot) {
+        if (typeof trioLoot === "function") trioLoot();
+        else loot();
+    }
     usePotions();
     trioSwiftness();
+    if (groupHunt && trioGroupTick()) return;
     trioGrinchTick();
     if (trioLeads) updateFightObservation();
     if (trioKaneTick(leader)) return;

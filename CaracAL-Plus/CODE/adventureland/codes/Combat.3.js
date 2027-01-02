@@ -53,6 +53,7 @@ var FOLLOWER_HOSTILE_COMBAT_SKILLS = {
 };
 
 function multiTargetSkillsAllowed() {
+    if (typeof trioGroupActive === "function" && trioGroupActive()) return false;
     return CONFIG.allowMultiTargetSkills === true && !(typeof monsterHuntOneAtATime === "function" && monsterHuntOneAtATime()) || !!character.cave || trioInArena() || trioInGooBrawl();
 }
 
@@ -84,6 +85,7 @@ function followerCanAttackWarriorTarget(target) {
 
 /** The Warrior's target, or with multi-target on, also what the party already holds and what dies at once. */
 function followerMayHit(target, name) {
+    if (typeof trioGroupActive === "function" && trioGroupActive()) return trioGroupMayHit(target);
     if (typeof trioPowerlevelAllowsAttack === "function" && trioPowerlevelAllowsAttack(target)) return true;
     if (character.cave || trioInArena() || trioInGooBrawl() || siegeHunt() || target && target === clearingBystander) return true;
     if (Array.isArray(target)) {

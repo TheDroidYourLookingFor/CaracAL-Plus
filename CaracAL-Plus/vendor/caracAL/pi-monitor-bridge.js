@@ -391,6 +391,7 @@
     { id: "trio-mage-options", label: "Mage Options", shortLabel: "Mage", icon: "🔮", group: "Trio" },
     { id: "trio-hunt", label: "Trio Hunt", shortLabel: "Hunt", icon: "🎯", group: "Trio" },
     { id: "trio-powerlevel", label: "Powerlevel", shortLabel: "Powerlevel", icon: "⚡", group: "Trio" },
+    { id: "trio-group-hunt", label: "Group Hunt", shortLabel: "Group", icon: "🤝", group: "Trio" },
     { id: "trio-hunt-menu", label: "Hunt Menu", shortLabel: "Targets", icon: "🐉", group: "Trio" },
     { id: "trio-log", label: "Trio Activity Log", shortLabel: "Activity", icon: "📜", group: "Trio" },
     { id: "trio-inventory", label: "Trio Inventory", shortLabel: "Inventory", icon: "🎒", group: "Trio" },
@@ -15770,7 +15771,7 @@
     const dash = (id, label) => { const known = INGAME_SCRIPT_DASHBOARDS.find((entry) => entry.id === id); return [id, label || known?.shortLabel || id, known?.icon || "▫", null]; };
     const modal = (open) => () => { open(); operationsRequestLiveRender(); };
     return [
-      ["Combat Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-powerlevel", "Powerlevel"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
+      ["Combat Hub", "⚔️", [dash("trio-hunt", "Hunt"), dash("trio-powerlevel", "Powerlevel"), dash("trio-group-hunt", "Group Hunt"), dash("trio-combat", "Combat & XP"), dash("trio-dungeons", "Cave & Crypt"), dash("trio-ai", "Party AI"), dash("trio-options", "Session Options"), dash("trio-gear", "Gear"),
         dash("trio-timeline", "Session & Loot"), dash("trio-warrior-options", "Warrior Options"), dash("trio-priest-options", "Priest Options"), dash("trio-ranger-options", "Ranger Options"), dash("trio-rogue-options", "Rogue Options"),
         dash("trio-mage-options", "Mage Options"), ["lone-wolf", "Lone Wolf Schedule", "🐺", () => window.caracalLoneWolf()], ["team-roles", "Team Roles", "👥", () => window.caracalTeamRoles()], dash("trio-log", "Trio Activity")]],
       ["Merchant Hub", "🏪", [dash("merchant-orders", "Orders"), dash("merchant-loot", "Loot Rules"), dash("merchant-upgrade", "Upgrades"), dash("merchant-ponty", "Ponty"), dash("merchant-craft", "Crafting"), dash("merchant-route", "Patrol"),
@@ -19884,7 +19885,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-203";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-204";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

@@ -558,7 +558,7 @@
   const EDITABLE_DASHBOARDS = new Set([
     "merchant-config", "merchant-settings", "merchant-route", "merchant-loot", "merchant-upgrade",
     "merchant-ponty", "merchant-anniversary", "merchant-deliver", "merchant-craft", "merchant-stand", "trio-options", "trio-warrior-options", "trio-priest-options",
-    "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-log", "trio-runtime", "script-storage", "trio-ai", "trio-xp-planner", "trio-powerlevel",
+    "trio-ranger-options", "trio-rogue-options", "trio-mage-options", "trio-hunt", "trio-log", "trio-runtime", "script-storage", "trio-ai", "trio-xp-planner", "trio-powerlevel", "trio-group-hunt",
   ]);
   const STATIC_DASHBOARDS = new Set(["catalog", "bestiary", "gear-tiers", "alts", "drop-calculator"]);
   let dashboardWindowSequence = 0;
@@ -10862,7 +10862,7 @@
     "merchant-ponty": ["", "Ponty — Auto-Buy & Server Sweep", 830, "min(86vh,780px)"], "merchant-anniversary": ["🎪", "Events", 900, "min(86vh,720px)"],
     "trio-combat": ["⚔️", "Combat & XP", 620], "trio-dungeons": ["", "Cave & Crypt Run", 770], "trio-bosses": ["📡", "Boss Radar & Server Hop", 770, "min(80vh,720px)"], "trio-gear": ["🛡️", "Gear & Loadout", 1060, "min(88vh,860px)"],
     "trio-map": ["🗺️", "World Map", 1060, "min(86vh,720px)"], "trio-ai": ["🧠", "Party AI", 580], "trio-timeline": ["🕒", "Session & Loot", 760, "min(80vh,720px)"],
-    "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600], "trio-powerlevel": ["⚡", "Powerlevel", 660, "min(82vh,760px)"],
+    "trio-loot-feed": ["💎", "Loot Feed", 600, "min(80vh,720px)"], "trio-xp-planner": ["📈", "XP Planner", 700, "min(80vh,720px)"], "trio-quick": ["⚡", "Quick Actions", 600], "trio-powerlevel": ["⚡", "Powerlevel", 660, "min(82vh,760px)"], "trio-group-hunt": ["🤝", "Group Hunt", 660, "min(86vh,800px)"],
   };
   /** Gives a window the look of the new design: its icon and title, a place for pills, and its size. */
   function gxDress(panel, id) {
@@ -11631,10 +11631,64 @@
     content.append(body);
   }
 
+  let groupHuntDraft = null;
+  const groupHuntKey = () => (MERCHANT_NAME && MERCHANT_NAME !== "no-merchant" ? MERCHANT_NAME : LEADER_NAME) + ".Trio.groupHunt";
+  function readGroupHunt() {
+    const saved = entry(groupHuntKey())?.value, src = isObject(saved) ? saved : {}, names = (list) => Array.isArray(list) ? list.map(String).filter(Boolean) : [];
+    return { enabled: src.enabled === true, host: String(src.host || ""), monster: String(src.monster || "pinkgoblin"), inParty: String(src.inParty || ""), members: names(src.members), allies: names(src.allies),
+      events: src.events === true, loot: src.loot !== false, updatedAt: number(src.updatedAt, 0) };
+  }
+  /** A hunt with other players: whom to follow, who of ours comes along and who has the place in their party. */
+  function renderGroupHunt(content, panel) {
+    const saved = readGroupHunt(), team = activeTrioTeam();
+    if (!groupHuntDraft || groupHuntDraft._base !== saved.updatedAt) groupHuntDraft = { ...saved, _base: saved.updatedAt };
+    const cfg = groupHuntDraft, main = gxFrame(content), redraw = () => renderActive(panel);
+    gxSide(panel, saved.enabled ? gxPill("ACTIVE", "green") : gxPill("OFF"));
+    const note = (text) => make("div", { class: "gx-label", text });
+    const field = (value, hint, change) => { const input = make("input", { class: "gx-input", type: "text", value, placeholder: hint, spellcheck: false, style: { width: "100%" } }); input.addEventListener("input", () => change(input.value)); return input; };
+    main.append(make("div", { class: "gx-strip" }, make("b", { text: saved.enabled ? "ACTIVE: " : "OFF: " }), saved.enabled ? `${saved.members.join(", ") || "the whole team"} with ${saved.host} on ${monsterTitle(saved.monster)}` : "Your team hunts by its usual rules."));
+
+    const lead = panelCard("1 \u00b7 Who leads"), options = (Array.isArray(trioGameData.monsters) ? trioGameData.monsters : []).filter((monster) => monster?.type && Number(monster.hp) > 0).sort((a, b) => String(a.name || a.type).localeCompare(String(b.name || b.type))).map((monster) => [monster.type, monster.name || monster.type]);
+    if (!options.some(([type]) => type === cfg.monster)) options.push([cfg.monster, monsterTitle(cfg.monster)]);
+    lead.append(note("Character that holds the monsters. Everybody attacks his target."), field(cfg.host, "Name of the tank", (value) => { cfg.host = value.trim(); }), note("Monster. It only decides where your characters go while the tank is not in sight."), gxSelect(options, cfg.monster, (type) => { cfg.monster = type; }));
+    main.append(lead);
+
+    const who = panelCard("2 \u00b7 Who comes along");
+    team.forEach(({ name, role, ctype, color }) => {
+      const comes = cfg.members.includes(name), row = make("div", { class: "gx-line" }, make("b", { style: { color }, text: name }), make("span", { class: "gx-label", text: role || ctype || "" }), make("span", { class: "gx-grow" }));
+      row.append(gxButton(comes ? "Comes along" : "Stays out", () => { cfg.members = comes ? cfg.members.filter((other) => other !== name) : [...cfg.members, name]; if (comes && cfg.inParty === name) cfg.inParty = ""; redraw(); }, comes ? "small go" : "small"),
+        gxButton("In their party", () => { cfg.inParty = cfg.inParty === name ? "" : name; if (cfg.inParty && !comes) cfg.members = [...cfg.members, name]; redraw(); }, cfg.inParty === name ? "small go" : "small"));
+      who.append(row);
+    });
+    who.append(note("One of yours can have a place in their party. He leaves your party, asks the tank for the place and takes his invitation. The others help from outside: the drops and the experience go to the tank's party."),
+      note("More players of the group, for heals when they are in another party than the tank (names with commas)"), field(cfg.allies.join(", "), "Name, Name", (value) => { cfg.allies = value.split(",").map((name) => name.trim()).filter(Boolean); }));
+    main.append(who);
+
+    const rules = panelCard("3 \u00b7 Rules");
+    rules.append(gxSwitch(!cfg.events, (on) => { cfg.events = !on; redraw(); }, "Stay until you stop it: no events, bosses, hunts or cave runs"), gxSwitch(cfg.loot, (on) => { cfg.loot = on; redraw(); }, "Open the chests of the group"),
+      note("Only monsters that are after the tank or his party are attacked, one at a time. No Taunt, Agitate, Absorb, Cleave, Stomp or volleys. War Cry, Dark Blessing, Hunter's Mark and a curse on a second monster are cast when they are ready. The tank is healed first."));
+    main.append(rules);
+
+    const save = async (enabled) => {
+      if (enabled && !cfg.host) return statusNode(panel, "Enter the name of the tank first.", true);
+      if (enabled && !cfg.members.length) return statusNode(panel, "Choose who comes along first.", true);
+      const { _base, ...plan } = cfg, next = { ...plan, enabled, updatedAt: Date.now() };
+      try {
+        await writeEntries({ [groupHuntKey()]: next });
+        groupHuntDraft = { ...next, _base: next.updatedAt };
+        statusNode(panel, enabled ? "The group hunt is on." : saved.enabled ? "The group hunt is off. Your team goes back to its own hunt." : "Saved.");
+        redraw();
+      } catch (error) { statusNode(panel, error.message || "The group hunt could not be saved.", true); }
+    };
+    const foot = make("div", { class: "gx-foot" }, make("span", { class: "gx-grow" }), gxButton(saved.enabled ? "Stop" : "Save for later", () => void save(false)), gxButton(saved.enabled ? "Save changes" : "Start the group hunt", () => void save(true), "go"));
+    foot.querySelectorAll("button").forEach(loginOnly);
+    content.append(foot);
+  }
+
   const TRIO_PANELS = {
     "trio-combat": ["Combat & XP", 560, renderCombatPanel], "trio-dungeons": ["Cave & Crypt", 640, renderDungeonPanel], "trio-bosses": ["Boss Radar", 640, renderBossPanel], "trio-gear": ["Gear & Loadout", 900, renderGearPanel],
     "trio-map": ["World Map", 900, renderMapPanel], "trio-ai": ["Party AI", 520, renderPartyAiPanel], "trio-timeline": ["Session & Loot", 560, renderTimelinePanel],
-    "trio-loot-feed": ["Loot Feed", 520, renderLootFeed], "trio-xp-planner": ["XP Planner", 640, renderXpPlanner], "trio-quick": ["Quick Actions", 520, renderQuickActions], "trio-powerlevel": ["Powerlevel", 640, renderPowerlevelPanel],
+    "trio-loot-feed": ["Loot Feed", 520, renderLootFeed], "trio-xp-planner": ["XP Planner", 640, renderXpPlanner], "trio-quick": ["Quick Actions", 520, renderQuickActions], "trio-powerlevel": ["Powerlevel", 640, renderPowerlevelPanel], "trio-group-hunt": ["Group Hunt", 640, renderGroupHunt],
   };
 
    /** Draws the window again. Within the same view everything stays scrolled where it is. */

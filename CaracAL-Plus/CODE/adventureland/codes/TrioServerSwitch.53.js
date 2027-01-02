@@ -453,10 +453,13 @@ function handleLeaderLossRecovery(leader) {
 }
 
 function on_party_invite(name) {
+    var group = typeof trioGroupInvited === "function" ? trioGroupInvited(name) : null;
+    if (group !== null) { if (group) accept_party_invite(name); return; }
     if (readyForParty() && name === CONFIG.leader) accept_party_invite(name);
 }
 
 function on_party_request(name) {
+    if (typeof trioGroupActive === "function" && trioGroupActive()) return;
     var state = get(teamStateKey(name));
     if (trioLeads && readyForParty() && isTeammate(name) &&
         state && state.readyForParty) accept_party_request(name);
@@ -476,6 +479,7 @@ function inviteConfiguredMerchant(party, activeCharacters) {
 
 function maintainParty() {
     if (!readyForParty()) return;
+    if (typeof trioGroupParty === "function" && trioGroupParty()) return;
     var activeCharacters = trioActiveCharacters();
 
     if (trioLeads) {
