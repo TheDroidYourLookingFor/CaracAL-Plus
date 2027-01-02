@@ -946,10 +946,44 @@ function priestWarmsUp(target) {
     return true;
 }
 
+var PRIEST_HEAL_POINTS = 1.8;
+
+/**
+ * At a strong shared boss the server counts health that a heal really gives back 1.8 times, for everybody who has hit the boss, strangers too. A Priest helps
+ * and earns far more that way than with an attack of his. Under 120 attack a hundredth of it counts, so the Grinch and the Snowman are left out. True when
+ * the Heal was used instead of an attack. Party Heal has a cooldown of its own.
+ */
+function priestHealsFighters(target) {
+    var definition = G.monsters[target.mtype] || {};
+    if (!definition.cooperative || definition.rescue || definition["1hp"] || !((target.attack || definition.attack || 0) >= 120)) return false;
+    var heals = character.heal || character.attack, partyHeals = trioPartyHealOutput(), gains = 0, patient = null, most = 0;
+    trioVisibleEntities().concat(character).forEach(function (ally) {
+        if (ally !== character && ally.type !== "character" || ally.rip || ally.npc || !ally.s || !ally.s.coop || String(ally.s.coop.id) !== String(target.id)) return;
+        var missing = Math.max(0, ally.max_hp - ally.hp);
+        if (ally === character || character.party && ally.party === character.party) gains += Math.min(missing, partyHeals);
+        if (Math.min(missing, heals) > most && (ally === character || is_in_range(ally, "heal"))) {
+            most = Math.min(missing, heals);
+            patient = ally;
+        }
+    });
+    var cost = character.mp_cost || 0, mana = ratio(character.mp, character.max_mp);
+    if (gains >= 1.5 * partyHeals && mana > 0.45 && now() - lastPriestPartyHealAt >= 800 && skillReady("partyheal", 2 * cost) && castRoleCombatSkill("partyheal", null, 2 * cost)) {
+        lastPriestPartyHealAt = now();
+    }
+    if (!patient || mana < 0.25 || most * PRIEST_HEAL_POINTS <= trioExpectedHit(character, target) * 1.15 || !can_heal(patient)) return false;
+    return !!healWithoutInspecting(patient, target);
+}
+
+/** What Party Heal gives each member at this level. */
+function trioPartyHealOutput() {
+    return (G.skills.partyheal && G.skills.partyheal.levels || [[0, 400]]).reduce(function (output, step) { return character.level >= step[0] ? step[1] : output; }, 400);
+}
+
 function priestDamage(target) {
     if (priestWarmsUp(target)) return;
     var raidBoss = TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1 || (target.attack || 0) >= 800;
     var reserve = priestStrengthens(target, raidBoss);
+    if (priestHealsFighters(target)) return;
     if (raidBoss && visibleTeammates().some(function (mate) { return !mate.rip && ratio(mate.hp, mate.max_hp) < 0.95; })) return;
     if (!(character.mp_cost > 0) || availableCombatMp() >= reserve) trioBasicStrike(target);
 }
