@@ -1128,7 +1128,7 @@ function trioHopTarget() {
 function merchantLeavesWithTrio() {
     mrt.leavesWithTrio = false;
     var hop = trioHopTarget(), rogue = typeof merchantRogueRecord === "function" && merchantRogueRecord().trip;
-    if (!hop || hop.region === server.region && hop.id === server.id || rogue && rogue.away || gatheringChannel()) return false;
+    if (!hop || hop.region === server.region && hop.id === server.id || rogue && rogue.away || gatheringChannel() || typeof lostFoundHolds === "function" && lostFoundHolds()) return false;
     if (!mrt.busy || mrt.action === "Joining trio server" || mrt.action === "Delivering" || !MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer || merchantServerSwitchRequest() ||
         typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive()) return false;
     mrt.leavesWithTrio = true;

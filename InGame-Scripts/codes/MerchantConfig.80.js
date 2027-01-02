@@ -255,6 +255,14 @@ var MERCHANT_CONFIG = {
         homeCheckEveryMs: 60 * 1000
     },
 
+    lostFound: {
+        enabled: false,
+        otherBosses: false,
+        minValue: 1000000,
+        maxPrice: 50000000,
+        snakeOil: true
+    },
+
     donation: {
         enabled: false,
         targetLevel: 60,

@@ -469,6 +469,146 @@ async function merchantPontyRun(run, overlapQuote) {
     return bought;
 }
 
+var LOST_FOUND_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantLostFound", "visits");
+var LOST_FOUND_DONATION = 1000000;
+var LOST_FOUND_SETTLE_MS = 20000;
+var LOST_FOUND_HOLD_MS = 100000;
+var lostFoundState = { live: {}, startedAt: 0, retryAt: 0, donated: false };
+
+function lostFoundVisits() {
+    var saved = alStorageRead(LOST_FOUND_KEY, null);
+    return saved && typeof saved === "object" && saved.servers ? saved.servers : {};
+}
+
+function lostFoundSave(change) {
+    var servers = lostFoundVisits(), label = merchantPontyServerLabel();
+    servers[label] = Object.assign({}, servers[label], change);
+    alStorageWrite(LOST_FOUND_KEY, { version: 1, servers: servers });
+}
+
+/** Notes when a boss dies on this server. What nobody had room for lies in the Lost and Found soon afterwards. */
+function lostFoundWatch() {
+    var config = MERCHANT_CONFIG.lostFound;
+    if (!config || config.enabled !== true || !parent.S) return;
+    (config.otherBosses === true ? MERCHANT_SNOW_BOSSES.concat("snowman") : ["grinch"]).forEach(function (boss) {
+        var live = !!(parent.S[boss] && parent.S[boss].live);
+        if (!live && lostFoundState.live[boss]) lostFoundSave({ died: now(), boss: boss });
+        lostFoundState.live[boss] = live;
+    });
+}
+
+/** True when the Lost and Found here has not been looked through since the last kill, and the Trio's next Grinch leaves the time for it. */
+function lostFoundDue() {
+    var config = MERCHANT_CONFIG.lostFound;
+    if (!config || config.enabled !== true || character.rip || mrt.forceCourier || now() < lostFoundState.retryAt || typeof get_lost_and_found !== "function" || typeof buy_lost_and_found !== "function") return false;
+    var visit = lostFoundVisits()[merchantPontyServerLabel()], next = get(TRIO_GRINCH_NEXT_KEY);
+    if (!visit || !(visit.died > (visit.checked || 0)) || now() - visit.died > 3 * 60 * 60 * 1000) return false;
+    return !merchantSnowBoss() && !threatNearby() && !(next && now() - next.seen < 300000 && next.at - now() < 120000);
+}
+
+/** True for as long as he may stay behind when the Trio changes the server. */
+function lostFoundHolds() {
+    return mrt.action === "Lost and Found" && now() - lostFoundState.startedAt < LOST_FOUND_HOLD_MS;
+}
+
+/** The game's fixed price there: four times the value of the item, twice what Ponty takes. */
+function lostFoundPrice(listing) {
+    return Math.ceil(computedItemValue(listing) * 4 * (listing.q || 1));
+}
+
+/** Splits the list into what is to be bought, what is on the buy list but not bought, and what else is valuable. Uses Ponty's buy list with its limits. */
+function lostFoundPlan(listings) {
+    var config = MERCHANT_CONFIG.lostFound, other = [], listed = [];
+    listings.forEach(function (listing) {
+        var definition = listing && listing.rid && G.items[listing.name];
+        if (!definition || (definition.g || 0) * (listing.q || 1) < config.minValue) return;
+        var entry = { listing: listing, price: lostFoundPrice(listing) };
+        (merchantPontyItemSelected(merchantPontyKey(listing)) || merchantPontyItemSelected(listing.name) ? listed : other).push(entry);
+    });
+    var plan = merchantPontyPlan(listed);
+    plan.wanted = plan.wanted.filter(function (entry) {
+        if (entry.price > 0 && !(config.maxPrice > 0 && entry.price > config.maxPrice)) return true;
+        plan.skipped.push({ listing: entry.listing, price: entry.price, reason: "over the most for one item" });
+        return false;
+    });
+    return { wanted: plan.wanted, skipped: plan.skipped, other: other };
+}
+
+/** Ron shows his list only to somebody who has donated a million gold since logging in on this server. */
+async function lostFoundStock(owner) {
+    try { return (await merchantOperationAwait(get_lost_and_found(), owner)).items; }
+    catch (error) {
+        if (error && error.merchantInterrupted || !/donat/i.test(JSON.stringify(error) + errMsg(error)) || lostFoundState.donated) throw error;
+    }
+    if (character.gold < LOST_FOUND_DONATION) return null;
+    lostFoundState.donated = true;
+    await merchantAwait("Donation", donate_gold(LOST_FOUND_DONATION), owner);
+    merchantActivity("donation", "Donated " + LOST_FOUND_DONATION.toLocaleString() + " gold to see what lies in the Lost and Found.", "info");
+    return (await merchantOperationAwait(get_lost_and_found(), owner)).items;
+}
+
+/** Ron sells nothing to anybody with Hop Sickness. One Snake Oil from the bank cures it. True when he can buy. */
+async function lostFoundCure(owner) {
+    if (!character.s || !character.s.hopsickness) return true;
+    if (MERCHANT_CONFIG.lostFound.snakeOil !== true) return false;
+    var slot = character.items.findIndex(function (item) { return item && item.name === "snakeoil"; });
+    if (slot < 0) return false;
+    await merchantAwait("Snake Oil", consume(slot), owner);
+    for (var until = now() + 3000; character.s.hopsickness && now() < until;) await sleep(150);
+    return !character.s.hopsickness;
+}
+
+function lostFoundNames(entries) {
+    return entries.map(function (entry) {
+        var level = itemLevel(entry.listing);
+        return (entry.listing.q > 1 ? entry.listing.q + "x " : "") + (entry.listing.p ? entry.listing.p + " " : "") + ((G.items[entry.listing.name] || {}).name || entry.listing.name) + (level ? " +" + level : "") +
+            " (" + entry.price.toLocaleString() + " gold" + (entry.reason ? ", " + entry.reason : "") + ")";
+    }).join(", ");
+}
+
+/** Looks through the Lost and Found after a boss and buys what is on the buy list. Gold and a Snake Oil are fetched only when there is something to buy. */
+async function runLostFound() {
+    var owner = merchantOperationOwner(), label = merchantPontyServerLabel(), visit = lostFoundVisits()[label] || {}, dest = find_npc("lostandfound"), bought = [];
+    lostFoundState.startedAt = now();
+    lostFoundState.retryAt = now() + 600000;
+    if (!dest) return;
+    async function wait(job) { var result = await merchantOperationAwait(job, owner); merchantOperationCheckpoint(owner); return result; }
+    setMerchantStep("Going to the Lost and Found");
+    if (character.gold < LOST_FOUND_DONATION && !lostFoundState.donated) await wait(merchantPontyWithdrawGold(LOST_FOUND_DONATION - character.gold, {}));
+    await wait(merchantGoNpc(dest, "lostandfound"));
+    while (now() < visit.died + LOST_FOUND_SETTLE_MS) { merchantOperationCheckpoint(owner); await sleep(250); }
+    setMerchantStep("Looking through the Lost and Found");
+    var listings = await lostFoundStock(owner);
+    if (!Array.isArray(listings)) return merchantActivity("market", "Lost and Found on " + label + " not looked through: no gold for the donation.", "warning");
+    lostFoundSave({ checked: now() });
+    var plan = lostFoundPlan(listings);
+    if (plan.wanted.length) {
+        var needed = plan.wanted.reduce(function (sum, entry) { return sum + entry.price; }, 0), sick = !!(character.s && character.s.hopsickness), away = false;
+        if (sick && MERCHANT_CONFIG.lostFound.snakeOil === true && merchantTotalItemQuantity("snakeoil") < 1 && holidayExchangeStock("snakeoil") > 0) { await wait(merchantFetchBankItems({ snakeoil: 1 }, "banking")); away = true; }
+        if (needed > character.gold) { await wait(merchantPontyWithdrawGold(needed - character.gold, {})); away = true; }
+        if (away) {
+            await wait(merchantGoNpc(dest, "lostandfound"));
+            plan = lostFoundPlan(await lostFoundStock(owner) || []);
+        }
+        if (await lostFoundCure(owner)) {
+            for (var entry of plan.wanted) {
+                merchantOperationCheckpoint(owner);
+                if (entry.price > character.gold || freeSlots() < 1) { plan.skipped.push(Object.assign({ reason: freeSlots() < 1 ? "no room" : "not enough gold" }, entry)); continue; }
+                try {
+                    await merchantAwait("Lost and Found purchase", buy_lost_and_found(entry.listing), owner);
+                    bought.push(entry);
+                    if (!merchantPontyLimit(merchantPontyKey(entry.listing)).always) merchantPontySpentAdd(entry.price);
+                } catch (error) {
+                    if (error && error.merchantInterrupted) throw error;
+                    plan.skipped.push(Object.assign({ reason: errMsg(error) }, entry));
+                }
+            }
+        } else plan.skipped = plan.wanted.map(function (entry) { return Object.assign({ reason: "Hop Sickness, no Snake Oil" }, entry); }).concat(plan.skipped);
+    }
+    merchantActivity("market", "Lost and Found on " + label + ": " + listings.length + " item" + (listings.length === 1 ? "" : "s") + ". " + (bought.length ? "Bought " + lostFoundNames(bought) + "." : "Nothing bought.") +
+        (plan.skipped.length ? " Left: " + lostFoundNames(plan.skipped) + "." : "") + (plan.other.length ? " Also there, not on the buy list: " + lostFoundNames(plan.other.slice(0, 6)) + "." : ""), bought.length ? "success" : plan.skipped.length ? "warning" : "info");
+}
+
 function marketParcelExchangeCandidate() {
     var config = MERCHANT_CONFIG.marketParcel;
     if (!config || config.enabled === false) return null;

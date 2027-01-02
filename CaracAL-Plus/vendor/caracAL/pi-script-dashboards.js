@@ -5803,6 +5803,13 @@
       ...Object.entries({ grinch: "Grinch", rudolph: "Reindeer (Rudolph)", icegolem: "Ice Golem", franky: "Franky", crabxx: "Giga Crab", dragold: "Dragold", mrpumpkin: "Mr. Pumpkin", mrgreen: "Mr. Green" }).map(([id, name], index) => (
         { path: "bossHunt.snowBosses." + id, label: name, type: "boolean", defaultValue: index < 5 })),
     ]},
+    { title: "LOST AND FOUND", tab: "Lost & Found", help: "What a boss drops for players with full bags lies there. After a Grinch the Merchant looks through it before he follows the Trio, but only when the next Grinch is at least two minutes away. He buys what is on Ponty's buy list, within its limits, for twice Ponty's price. Each look costs a donation of 1,000,000 gold, because the game shows the list to donors only. Other valuable pieces are named in the log, not bought.", fields: [
+      { path: "lostFound.enabled", label: "Look there after a Grinch", type: "boolean", defaultValue: false },
+      { path: "lostFound.otherBosses", label: "Also after other bosses", type: "boolean", defaultValue: false },
+      { path: "lostFound.snakeOil", label: "Drink a Snake Oil when Hop Sickness stops a purchase", type: "boolean", defaultValue: true },
+      { path: "lostFound.minValue", label: "Only items worth at least", type: "number", min: 0, max: 100000000000, step: 1000, defaultValue: 1000000 },
+      { path: "lostFound.maxPrice", label: "Most to pay for one item (0 = no limit)", type: "number", min: 0, max: 100000000000, step: 1000, defaultValue: 50000000 },
+    ]},
     { title: "GOLDEN DART GUN", tab: "Dart gun", ledger: "boss", help: "Uses a gun you already carry. Choose bosses below. Each encounter uses its own gold limit or the default when set to 0. With both limits at 0 the merchant stays home. Shots spend gold and can earn loot, not combat XP.", fields: [
       { path: "bossHunt.enabled", label: "Join selected bosses", type: "boolean", defaultValue: false },
       { path: "bossHunt.goldPerBoss", label: "Default gold per encounter", type: "number", min: 0, max: 1000000000, step: 1, defaultValue: 0 },
@@ -8622,7 +8629,7 @@
       try {
         form.querySelectorAll("[data-merchant-path]").forEach((input) => {
           const type = input.dataset.merchantType;
-          if (/^(bossHunt|donation)\./.test(input.dataset.merchantPath) && type === "number" && (!input.value || !input.checkValidity())) {
+          if (/^(bossHunt|donation|lostFound)\./.test(input.dataset.merchantPath) && type === "number" && (!input.value || !input.checkValidity())) {
             throw new Error("Enter a valid value for " + input.dataset.merchantPath);
           }
           const value = type === "boolean" ? input.checked : (type === "number" ? (input.value === "" ? undefined : Number(input.value)) : input.value);

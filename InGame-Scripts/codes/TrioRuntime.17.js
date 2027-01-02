@@ -290,6 +290,7 @@ function mainLoop() {
     if (checkMerchantEmergency() || character.rip) return;
     if (handleMerchantServerSwitch()) return;
     bossBagsRun();
+    if (typeof lostFoundWatch === "function") lostFoundWatch();
     if (typeof merchantLeavesWithTrio === "function" && merchantLeavesWithTrio()) return;
     if (mrt.busy) return;
     if (hasQueue()) {
@@ -356,6 +357,11 @@ function mainLoop() {
     if (typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive()) {
         mrt.forcePonty = false;
         startAction("Ponty server sweep", runMerchantPontyServerCycle);
+        return;
+    }
+
+    if (typeof lostFoundDue === "function" && lostFoundDue()) {
+        startAction("Lost and Found", function () { return runFiniteTask(runLostFound); });
         return;
     }
 
