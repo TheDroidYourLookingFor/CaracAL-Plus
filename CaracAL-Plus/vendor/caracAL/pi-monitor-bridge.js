@@ -14551,7 +14551,7 @@
     let shown = "";
     const fill = () => {
       if (!panel.isConnected) return clearInterval(timer);
-      const events = GUIDES.map((guide) => guide.running()), key = events.join("|");
+      const events = GUIDES.map((guide) => guide.running()), wolf = wolfRecord(), key = events.join("|") + `|${wolf?.name}|${Boolean(wolf?.event)}`;
       if (key === shown && body.childElementCount) return;
       shown = key;
       body.replaceChildren(...GUIDES.map((guide, index) => {
@@ -14566,6 +14566,12 @@
         row.append(make("span", "", guide.icon), text, open);
         return row;
       }));
+      const row = make("div", `clive-guide-row${wolf?.name ? " is-now" : ""}`), text = make("div"), open = make("button", "clive-ui-btn", "Open");
+      open.type = "button";
+      open.addEventListener("click", () => window.caracalLoneWolf(Number(panel.style.zIndex) || 70, "now"));
+      text.append(make("b", "", "Lone Wolf"), make("small", "", wolf?.name ? wolf.event ? `On, the Trio stands in for ${wolf.name}` : `On, ${wolf.name} plays alone` : "Off"), Object.assign(make("label", "", "What it is doing now, who plays and what comes next"), { style: "cursor: default" }));
+      row.append(make("span", "", "🐺"), text, open);
+      body.prepend(row);
     };
     const timer = setInterval(fill, 2000);
     fill();
