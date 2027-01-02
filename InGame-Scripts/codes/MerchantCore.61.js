@@ -486,9 +486,9 @@ function merchantCheckpoint() {
         !(typeof alIsStopped === "function" && alIsStopped())) {
         mrt.cancelRequested = false;
     }
-    if (!character.rip && !mrt.cancelRequested && !mrt.escapePromise &&
+    if (!character.rip && !mrt.cancelRequested && !mrt.escapePromise && !mrt.leavesWithTrio &&
         !(typeof alIsStopped === "function" && alIsStopped())) return;
-    var error = new Error("Merchant job interrupted for survival");
+    var error = new Error(mrt.leavesWithTrio ? "Merchant job broken off to follow the Trio" : "Merchant job interrupted for survival");
     error.merchantInterrupted = true;
     throw error;
 }

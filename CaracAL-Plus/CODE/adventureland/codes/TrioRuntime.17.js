@@ -289,6 +289,7 @@ function mainLoop() {
     if (checkMerchantEmergency() || character.rip) return;
     if (handleMerchantServerSwitch()) return;
     bossBagsRun();
+    if (typeof merchantLeavesWithTrio === "function" && merchantLeavesWithTrio()) return;
     if (mrt.busy) return;
     if (hasQueue()) {
         setMerchantStep((mrt.forceCourier ? "Courier queued — " : "") + "Waiting for the active game operation to finish");

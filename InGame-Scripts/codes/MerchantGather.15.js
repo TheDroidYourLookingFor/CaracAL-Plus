@@ -318,6 +318,21 @@ function findStowedOffhandIndex(stowed) {
     return -1;
 }
 
+var STOWED_OFFHAND_KEY = alStorageKey(character.name, "Merchant", "stowedOffhand");
+
+/** Remembers the piece that makes room for a rod or pickaxe, also over a restart in the middle of fishing. Null once it is worn again or gone. */
+function noteStowedOffhand(piece) {
+    mrt.stowedOffhand = piece;
+    set(STOWED_OFFHAND_KEY, piece ? { name: piece.name, level: piece.level, at: now() } : null);
+}
+
+/** After a start: what was put away up to a day ago and is not back in his hand yet. */
+function recallStowedOffhand() {
+    if (mrt.stowedOffhand !== undefined) return mrt.stowedOffhand;
+    var saved = get(STOWED_OFFHAND_KEY);
+    return mrt.stowedOffhand = saved && saved.name && now() - saved.at < 24 * 3600 * 1000 && !(character.slots && character.slots.offhand) ? saved : null;
+}
+
 /**
  * Rods and pickaxes are two-handed for merchants, so any offhand item makes equip() fail with
  * cant_equip. Move the offhand item to the inventory first and remember it so it can be restored.
@@ -326,12 +341,12 @@ async function stowOffhandForTool() {
     var offhand = character.slots && character.slots.offhand;
     if (!offhand) return true;
     if (freeSlots() < 1) return false;
-    mrt.stowedOffhand = { name: offhand.name, level: itemLevel(offhand) };
+    noteStowedOffhand({ name: offhand.name, level: itemLevel(offhand) });
     merchantCheckpoint();
     setMerchantStep("Stowing " + offhand.name + " so the two-handed gathering tool can be used");
     var result = await Promise.resolve(unequip("offhand"));
     if (result && (result.failed || result.success === false)) {
-        mrt.stowedOffhand = null;
+        noteStowedOffhand(null);
         throw result;
     }
     var deadline = now() + 2000;
@@ -340,7 +355,7 @@ async function stowOffhandForTool() {
         await sleep(50);
     }
     if (character.slots.offhand) {
-        mrt.stowedOffhand = null;
+        noteStowedOffhand(null);
         return false;
     }
     return true;
@@ -351,11 +366,12 @@ async function restoreStowedOffhand() {
     var stowed = mrt.stowedOffhand;
     if (!stowed) return;
     try {
+        mrt.lastMovementBroomAttemptAt = now();
         if (character.rip || gatheringChannel() || threatNearby()) return;
-        if (character.slots.offhand) { mrt.stowedOffhand = null; return; }
+        if (character.slots.offhand) { noteStowedOffhand(null); return; }
         var index = findStowedOffhandIndex(stowed);
         if (index === -1) {
-            mrt.stowedOffhand = null;
+            noteStowedOffhand(null);
             merchantActivity("gathering", "Could not find the stowed " + stowed.name + " to re-equip.", "warning");
             return;
         }
@@ -365,13 +381,13 @@ async function restoreStowedOffhand() {
             while (character.slots.mainhand && now() < toolDeadline) await sleep(50);
             if (character.slots.mainhand) return;
             index = findStowedOffhandIndex(stowed);
-            if (index === -1) { mrt.stowedOffhand = null; return; }
+            if (index === -1) { noteStowedOffhand(null); return; }
         }
         await Promise.resolve(equip(index, "offhand"));
         var offDeadline = now() + 2000;
         while (!character.slots.offhand && now() < offDeadline) await sleep(50);
         if (character.slots.offhand) {
-            mrt.stowedOffhand = null;
+            noteStowedOffhand(null);
             merchantActivity("gathering", "Restored " + stowed.name + " to the offhand slot.", "info");
         }
     } catch (error) {
@@ -577,12 +593,13 @@ async function wearMovementBroom() {
             if (!error || !(error.merchantInterrupted || error.alStopped)) logError("Movement broom", error);
         }
     }
+    if (recallStowedOffhand() && !mrt.gatheringActive) await restoreStowedOffhand();
     await wearMovementOffhand();
 }
 
 function movementBroomEquipNeeded() {
     if (character.rip || mrt.gatheringActive || gatheringChannel() || now() - (mrt.lastMovementBroomAttemptAt || 0) < 5000) return false;
-    return (!movementBroomEquipped() && movementBroomIndex() !== -1) ||
+    return (!movementBroomEquipped() && movementBroomIndex() !== -1) || !!recallStowedOffhand() && !character.slots.offhand ||
         (!movementOffhandEquipped() && movementOffhandIndex() !== -1);
 }
 

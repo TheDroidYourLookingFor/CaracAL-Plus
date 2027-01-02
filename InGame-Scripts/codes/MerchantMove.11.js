@@ -1075,7 +1075,7 @@ function startAction(label, fn, options) {
             if (error) {
                 if (error.alStopped) return;
                 if (error.merchantInterrupted) {
-                    merchantActivity(category, label + " interrupted for survival.", "warning");
+                    merchantActivity(category, label + (mrt.leavesWithTrio ? " broken off: the Trio changes the server." : " interrupted for survival."), mrt.leavesWithTrio ? "info" : "warning");
                 } else {
                     logError(label, error, category);
                 }

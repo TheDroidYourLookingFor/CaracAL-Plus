@@ -1102,6 +1102,23 @@ function grinchCourierRun() {
     merchantActivity("courier", "The Trio is here for the Grinch: emptying their bags.", "info");
 }
 
+/** Where the Trio has just set out to for the Grinch, or home from him. It writes that down as it leaves, seconds before it can report from there. */
+function trioHopTarget() {
+    var trip = trioGrinchTrip();
+    return trip && trip.left && now() - trip.hoppedAt < 120000 && (trip.region !== server.region || trip.id !== server.id) ? trip : null;
+}
+
+/** Ends what he is doing when the Trio leaves the server, so that he hops with it. What the game is just working on is finished first. True while that lasts. */
+function merchantLeavesWithTrio() {
+    mrt.leavesWithTrio = false;
+    if (!mrt.busy || mrt.action === "Joining trio server" || !MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer || merchantServerSwitchRequest() ||
+        typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive() || !trioHopTarget()) return false;
+    mrt.leavesWithTrio = true;
+    setMerchantStep("The Trio changes the server: breaking off");
+    if (smart.moving) Promise.resolve(stop("smart")).catch(function () {});
+    return true;
+}
+
 var bossBags = { boss: null, at: 0, forced: false };
 
 /** The boss the Trio goes to next on this server: up, or due within four minutes. The Grinch has his own rule. */
@@ -1150,7 +1167,7 @@ function ensureCourierServer() {
     if (!MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer) return false;
 
     if (merchantServerSwitchRequest()) return false;
-    var warrior = get(MERCHANT_CONFIG.courier.warriorStateKey);
+    var hop = trioHopTarget(), warrior = hop ? { serverRegion: hop.region, serverId: hop.id, updatedAt: now() } : get(MERCHANT_CONFIG.courier.warriorStateKey);
     if (!warrior || !warrior.updatedAt || now() - warrior.updatedAt > MERCHANT_CONFIG.courier.requestFreshMs ||
         !warrior.serverRegion || !warrior.serverId) return false;
     if (server.region === warrior.serverRegion && server.id === warrior.serverId) {
