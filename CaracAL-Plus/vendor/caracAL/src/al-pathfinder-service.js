@@ -410,7 +410,7 @@ function arrivalOf(plot, to, options) {
 /** The version of the planner that is really loaded. */
 function plannerVersion() {
   if (plannerVersion.known === undefined) {
-    try { plannerVersion.known = loadPathfinder() ? String(require("alpathfinder/package.json").version) : ""; } catch (_) { plannerVersion.known = ""; }
+    try { plannerVersion.known = loadPathfinder() ? String(JSON.parse(require("fs").readFileSync(require("path").join(require("path").dirname(require.resolve("alpathfinder")), "package.json"), "utf8")).version) : ""; } catch (_) { plannerVersion.known = ""; }
   }
   return plannerVersion.known;
 }
