@@ -691,7 +691,7 @@ async function runHolidayExchange() {
 /** At the counter: turns in one kind until nothing is left, the bag is full or the time is over. Returns how many. */
 async function exchangeCarried(job, startedAt) {
     var config = MERCHANT_CONFIG.holidayExchange, label = G.items[job.name].name, done = 0, begunAt = now();
-    while (now() - startedAt < config.maxRunMs) {
+    while (now() - startedAt < config.maxRunMs && !(typeof merchantBossOn === "function" && merchantBossOn())) {
         merchantCheckpoint();
         if (freeSlots() <= MERCHANT_CONFIG.bank.minimumFreeSlots + 1 && merchantShopInReach()) {
             await doExplicitSell(true);

@@ -378,6 +378,7 @@ function mainLoop() {
         startAction("Boss snowballs", runMerchantSnowFight);
         return;
     }
+    var calm = typeof merchantBossOn !== "function" || !merchantBossOn();
 
     if (typeof luckySlotWatch === "function") luckySlotWatch();
     if (typeof storageTripWaiting === "function" && storageTripWaiting()) return;
@@ -386,17 +387,17 @@ function mainLoop() {
         return;
     }
 
-    if (leoCraftNeeded()) {
+    if (calm && leoCraftNeeded()) {
         startAction("Leo crafting", function () { return runFiniteTask(runLeoCraft); });
         return;
     }
 
-    if (typeof standJobsNeeded === "function" && standJobsNeeded()) {
+    if (calm && typeof standJobsNeeded === "function" && standJobsNeeded()) {
         startAction("Merchant stand", function () { return runFiniteTask(runStandJobs); });
         return;
     }
 
-    if (upgradeGoalNeeded()) {
+    if (calm && upgradeGoalNeeded()) {
         startAction("Upgrade goal", function () { return runFiniteTask(runUpgradeGoal); });
         return;
     }
@@ -491,17 +492,17 @@ function mainLoop() {
         return;
     }
 
-    if (merchantBankCraftReady()) {
+    if (calm && merchantBankCraftReady()) {
         startAction("Combining bank items", function () { return runFiniteTask(runBankCrafts); });
         return;
     }
 
-    if (fireDismantleNeeded()) {
+    if (calm && fireDismantleNeeded()) {
         startAction("Dismantling Fire weapons", function () { return runFiniteTask(runFireDismantle); });
         return;
     }
 
-    if (productionGoalsMet() &&
+    if (calm && productionGoalsMet() &&
         now() - mrt.lastProductionCheck >= MERCHANT_CONFIG.production.checkEveryMs) {
         mrt.lastProductionCheck = now();
         if (hasProductionWork()) {
@@ -533,12 +534,12 @@ function mainLoop() {
         return;
     }
 
-    if (rareGiftServiceNeeded()) {
+    if (calm && rareGiftServiceNeeded()) {
         startAction("Rare Gift exchange", function () { return runFiniteTask(runRareGiftServices); });
         return;
     }
 
-    if (marketParcelServiceNeeded()) {
+    if (calm && marketParcelServiceNeeded()) {
         startAction("Market Parcel exchange", function () { return runFiniteTask(runMarketParcelServices); });
         return;
     }
@@ -555,17 +556,17 @@ function mainLoop() {
         return;
     }
 
-    if (holidayExchangeNeeded()) {
+    if (calm && holidayExchangeNeeded()) {
         startAction("Holiday exchange", function () { return runFiniteTask(runHolidayExchange); });
         return;
     }
 
-    if (seasonalServiceNeeded()) {
+    if (calm && seasonalServiceNeeded()) {
         startAction("Seasonal service", function () { return runFiniteTask(runSeasonalServices); });
         return;
     }
 
-    if (anniversaryServiceNeeded()) {
+    if (calm && anniversaryServiceNeeded()) {
 
         startAction("Anniversary service", runAnniversaryServices);
         return;
@@ -586,13 +587,13 @@ function mainLoop() {
         return;
     }
 
-    if (luckyHuntNeeded()) {
+    if (calm && luckyHuntNeeded()) {
         if (luckyHuntLoaded()) startAction("Unloading", function () { return runFiniteTask(luckyHuntUnload); });
         else startAction("Lucky slot search", function () { return runFiniteTask(runLuckyHunt); });
         return;
     }
 
-    if (MERCHANT_CONFIG.gathering.enabled && !mrt.gatheringActive &&
+    if (calm && MERCHANT_CONFIG.gathering.enabled && !mrt.gatheringActive &&
         freeSlots() > MERCHANT_CONFIG.overflow.triggerAtFreeSlots) {
         var skill = gatheringSkill();
         if (skill && gatheringCooldownMs(skill) <= 0 && now() - mrt.lastGatherAttempt > 2000) {
@@ -625,12 +626,12 @@ function mainLoop() {
     }
 
     if (MERCHANT_CONFIG.ponty.enabled &&
-        typeof merchantPontyServerCycleDue === "function" && merchantPontyServerCycleDue()) {
+        calm && typeof merchantPontyServerCycleDue === "function" && merchantPontyServerCycleDue()) {
         startAction("Ponty server sweep", runMerchantPontyServerCycle);
         return;
     }
 
-    if (MERCHANT_CONFIG.ponty.enabled &&
+    if (calm && MERCHANT_CONFIG.ponty.enabled &&
         (typeof merchantPontyPlainCheckDue === "function" ? merchantPontyPlainCheckDue() :
             (typeof merchantPontyCheckDue === "function" ? merchantPontyCheckDue() :
                 now() - mrt.lastPontyCheck >= MERCHANT_CONFIG.ponty.checkEveryMs))) {

@@ -234,6 +234,17 @@ function merchantSnowFightDue() {
     return now() >= state.retryAt && character.hp * 100 >= character.max_hp * 80 && !mrt.forceCourier && !courierTripNeeded() && holidayExchangeStock("snowball") >= 5;
 }
 
+/**
+ * While a boss fight of the Trio is on, or the Grinch comes within two minutes: crafts, exchanges and trips that take long wait until it is over. Otherwise the
+ * Merchant would throw nothing, empty no bags and follow the Trio to the next server too late.
+ */
+function merchantBossOn() {
+    var boss = merchantSnowBoss();
+    if (boss && (boss === "grinch" || holidayExchangeStock("snowball") >= 5)) return true;
+    var next = typeof TRIO_GRINCH_NEXT_KEY !== "undefined" && get(TRIO_GRINCH_NEXT_KEY);
+    return !!next && now() - next.seen < 300000 && next.at - now() < 120000;
+}
+
 /** The Frost Staff for the snowballs stays with the Merchant: it is no material for upgrades and never goes to the bank. */
 function merchantSnowStaff(item) {
     return !!item && item.name === "froststaff" && (MERCHANT_CONFIG.bossHunt || {}).snowballs !== false;
