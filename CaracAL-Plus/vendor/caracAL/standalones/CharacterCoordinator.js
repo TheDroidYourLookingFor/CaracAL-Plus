@@ -81,6 +81,7 @@ const { log, console, ctype_to_clid } = require("../src/LogUtils");
 const FileStoredKeyValues = require("../src/FileStoredKeyValues");
 const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTrendStorage");
 const { start_market_feed, fetch_merchants, fetch_reported, cart_issues, checked_orders } = require("../src/MarketFeed");
+const { readSaved } = require("../src/saved-file");
 const { forCharacters, isLiveKey, isServerKey, isStartKey, storageReaders } = require("../src/live-keys");
 const { readiness, writeReady } = require("../src/ready-file");
 const { chestsCleared } = require("../src/last-chests");
@@ -178,14 +179,12 @@ function normalize_monitor_activity_store(value) {
   };
 }
 
+const is_record = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/** A damaged file is set aside. An error while reading is thrown on, so that an empty history never replaces a good file. */
 async function read_monitor_activity_store() {
   if (pi_monitor_activity_store) return pi_monitor_activity_store;
-  try {
-    const raw = await fs_regular.promises.readFile(PI_MONITOR_ACTIVITY_PATH, "utf8");
-    pi_monitor_activity_store = normalize_monitor_activity_store(JSON.parse(raw));
-  } catch (_) {
-    pi_monitor_activity_store = normalize_monitor_activity_store(null);
-  }
+  pi_monitor_activity_store = normalize_monitor_activity_store(readSaved(PI_MONITOR_ACTIVITY_PATH, is_record));
   return pi_monitor_activity_store;
 }
 
@@ -301,13 +300,8 @@ function normalize_monitor_stats_store(value) {
 
 async function read_monitor_stats_store() {
   if (pi_monitor_stats_store) return pi_monitor_stats_store;
-  try {
-    const raw = await fs_regular.promises.readFile(PI_MONITOR_STATS_PATH, "utf8");
-    const saved = JSON.parse(raw);
-    pi_monitor_stats_store = restoreEarnings(normalize_monitor_stats_store(saved), saved);
-  } catch (_) {
-    pi_monitor_stats_store = normalize_monitor_stats_store(null);
-  }
+  const saved = readSaved(PI_MONITOR_STATS_PATH, is_record);
+  pi_monitor_stats_store = saved ? restoreEarnings(normalize_monitor_stats_store(saved), saved) : normalize_monitor_stats_store(null);
   return pi_monitor_stats_store;
 }
 
@@ -336,6 +330,15 @@ function flush_monitor_stats_store_sync() {
   } catch (_) { }
 }
 process.on("exit", flush_monitor_stats_store_sync);
+
+let message_failed_at = 0;
+
+/** One message that cannot be handled must not end the coordinator and with it every character. */
+function message_failed(name, message, error) {
+  if (Date.now() - message_failed_at < 10000) return;
+  message_failed_at = Date.now();
+  console.error("A message of %s (%s) was not handled: %s", name, String(message?.type).slice(0, 40), error?.stack || error);
+}
 
 /** Only the internal collector calls this, after validating and normalizing the sample. */
 async function append_monitor_stats_sample(safeSample) {
@@ -480,14 +483,11 @@ function normalize_server_latency_store(value) {
 
 async function read_server_latency_store() {
   if (pi_monitor_server_latency_store) return pi_monitor_server_latency_store;
-  try {
-    const raw = await fs_regular.promises.readFile(PI_MONITOR_SERVER_LATENCY_PATH, "utf8");
-    pi_monitor_server_latency_store = normalize_server_latency_store(JSON.parse(raw));
-  } catch (_) {
-    pi_monitor_server_latency_store = normalize_server_latency_store(null);
-  }
+  pi_monitor_server_latency_store = normalize_server_latency_store(readSaved(PI_MONITOR_SERVER_LATENCY_PATH, is_record));
   return pi_monitor_server_latency_store;
 }
+
+let server_latency_saved_at = 0;
 
 async function append_server_latency_samples(samples) {
   const safeSamples = Array.isArray(samples)
@@ -503,11 +503,12 @@ async function append_server_latency_samples(samples) {
         .sort((left, right) => Date.parse(left.at) - Date.parse(right.at))
         .slice(-PI_MONITOR_SERVER_LATENCY_LIMIT);
     });
-    if (safeSamples.length) {
-      store.updatedAt = Date.now();
+    if (safeSamples.length) store.updatedAt = Date.now();
+    if (safeSamples.length && Date.now() - server_latency_saved_at >= 300000) {
+      server_latency_saved_at = Date.now();
       await fs_regular.promises.mkdir(path.dirname(PI_MONITOR_SERVER_LATENCY_PATH), { recursive: true });
       const temporaryPath = `${PI_MONITOR_SERVER_LATENCY_PATH}.${process.pid}.tmp`;
-      await fs_regular.promises.writeFile(temporaryPath, `${JSON.stringify(store, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+      await fs_regular.promises.writeFile(temporaryPath, `${JSON.stringify(store)}\n`, { encoding: "utf8", mode: 0o600 });
       await fs_regular.promises.rename(temporaryPath, PI_MONITOR_SERVER_LATENCY_PATH);
     }
     return store;
@@ -1213,7 +1214,7 @@ function empty_pi_monitor_settings() {
 
 function read_pi_monitor_settings() {
   try {
-    const parsed = JSON.parse(fs_regular.readFileSync(PI_MONITOR_SETTINGS_PATH, "utf8"));
+    const parsed = readSaved(PI_MONITOR_SETTINGS_PATH, is_record);
     return {
       version: 1,
       global: parsed && parsed.global && typeof parsed.global === "object" ? parsed.global : {},
@@ -1548,7 +1549,7 @@ function window_storage_entries(entries, metrics, logs = 7) {
 function lite_storage_entries(entries) {
   const lite = {}, small_trio_metrics = lite_storage_entries.trioMetrics ||= { raw: null, text: null };
   for (const [key, value] of Object.entries(entries)) {
-    if (/(?:\.|^)CaracAL\.Metrics\.v2$|activityLog$|ActivityLog\.entries$|PontyLog\.entries$|watchdogLog$|CaracAL\.MarketTrends\.v1$|Trio\.metrics(?:Data|State)$|FarmMetrics\.|Trio\.warriorState$/.test(key)) continue;
+    if (/(?:\.|^)CaracAL\.Metrics\.v2$|activityLog$|ActivityLog\.entries$|PontyLog\.entries$|watchdogLog$|CaracAL\.MarketTrends\.v1$|Trio\.metrics(?:Data|State)$|FarmMetrics\.(?!deaths$)|Trio\.warriorState$/.test(key)) continue;
     const old = /^(.*CaracAL\.(?:Metrics|TrioMetrics|Loot|Bank|Dashboard))\.v1$/.exec(key);
     if (old && entries[old[1] + ".v2"]) continue;
     if (/(?:\.|^)CaracAL\.TrioMetrics\.v2$/.test(key)) {
@@ -1918,6 +1919,17 @@ function probe_server_latency(server) {
   });
 }
 
+let server_latency_check = { at: 0, answer: null };
+
+/** One measurement serves everybody who has the window open: it is made again after 25 seconds. */
+function shared_server_latency(servers) {
+  if (!server_latency_check.answer || Date.now() - server_latency_check.at > 25000) {
+    const check = server_latency_check = { at: Date.now(), answer: check_server_latency(servers) };
+    check.answer.catch(() => { if (server_latency_check === check) server_latency_check = { at: 0, answer: null }; });
+  }
+  return server_latency_check.answer;
+}
+
 async function check_server_latency(servers) {
   if (!Array.isArray(servers)) throw new Error("Adventure Land server information is not available");
   const checkedAtUtc = new Date().toISOString();
@@ -2255,6 +2267,7 @@ function install_monitor_wrapper(
         res.setHeader("Cache-Control", "no-store");
         return res.json({ ok: true, ...require("../src/MonitorStatsSummary").monitorStatsReport(store, Number(req.query.since)) });
       }
+      if (req.query.summary !== "1" && typeof pi_auth !== "undefined" && !pi_auth.authenticated(req)) return res.status(403).json({ ok: false, error: "Sign in for the whole history" });
       if (req.query.summary === "1") {
         const now = Date.now();
         const monthStart = Number(req.query.monthStart);
@@ -2620,7 +2633,7 @@ function install_monitor_wrapper(
   wrapper.get("/pi-monitor/server-latency", async (req, res) => {
     try {
       const account = get_account_info && get_account_info();
-      return res.json(await check_server_latency(account && account.servers));
+      return res.json(await shared_server_latency(account && account.servers));
     } catch (error) {
       return res.status(503).json({
         ok: false,
@@ -3323,7 +3336,14 @@ function read_trio_map_details(map_id) {
         start_char(char_name);
       }
     });
-    result.on("message", (m) => {
+    result.on("error", (error) => {
+      console.error("The process of %s failed: %s", char_name, error.message);
+      if (result.pid || char_block.instance !== result) return;
+      char_block.instance = null;
+      char_block.connected = false;
+      setTimeout(() => { if (char_block.enabled && !char_block.paused && !char_block.instance) start_char(char_name); }, 10000).unref();
+    });
+    const take_message = (m) => {
       switch (m.type) {
         case "native_character_control_register":
           native_ownership.register(m.generation);
@@ -3379,7 +3399,7 @@ function read_trio_map_details(map_id) {
           if (char_block.instance === result) craft_records.learn(char_name, m.outcome);
           break;
         case "pi_stored":
-          safe_send(result, { type: "pi_stored", id: m.id, ok: typeof m.key === "string" && !!m.mark && String(localStorage.get(m.key) ?? "").includes(m.mark) });
+          safe_send(result, { type: "pi_stored", id: m.id, ok: typeof m.key === "string" && !!m.mark && !localStorage.unsaved?.(m.key) && String(localStorage.get(m.key) ?? "").includes(m.mark) });
           break;
         case "pi_ponty":
           if (char_block.instance === result) farm_records.ponty(char_name, m.entry);
@@ -3538,6 +3558,9 @@ function read_trio_map_details(map_id) {
         default:
           break;
       }
+    };
+    result.on("message", (m) => {
+      try { take_message(m); } catch (error) { message_failed(char_name, m, error); }
     });
     if (bwi_instance.publisher) {
       char_block.monitor = monitoring_util.create_monitor_ui(

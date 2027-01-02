@@ -12518,6 +12518,41 @@
     body.append(cards, ledgerMasonry(entries));
   }
 
+  /** One line for each kind of boss that fell more than once: fights, our average and best share, the last time. */
+  function ledgerBossKinds(bosses, ours) {
+    const kinds = new Map();
+    for (const boss of bosses) {
+      const kind = kinds.get(boss.mob) || { mob: boss.mob, fights: 0, sum: 0, best: 0, last: 0 }, share = ours(boss);
+      kind.fights += 1;
+      kind.sum += share;
+      kind.best = Math.max(kind.best, share);
+      kind.last = Math.max(kind.last, boss.at);
+      kinds.set(boss.mob, kind);
+    }
+    return [...kinds.values()].filter((kind) => kind.fights > 1).map((kind) => ({ ...kind, share: kind.sum / kind.fights })).sort((a, b) => b.fights - a.fights);
+  }
+
+  /** What killed more than once on the same map, the costliest first. */
+  function ledgerDeathCauses(deaths) {
+    const causes = new Map();
+    for (const death of deaths) {
+      const key = `${death.by || ""}|${death.map || ""}`, cause = causes.get(key) || { by: death.by || "", map: death.map || "", count: 0, xp: 0, gold: 0, names: new Set() };
+      cause.count += 1;
+      cause.xp += Number(death.xp) || 0;
+      cause.gold += Number(death.gold) || 0;
+      cause.names.add(death.name);
+      causes.set(key, cause);
+    }
+    return [...causes.values()].filter((cause) => cause.count > 1).sort((a, b) => b.xp - a.xp || b.count - a.count);
+  }
+
+  function ledgerSummaryRow(name, detail, value, tone) {
+    const row = operationsMake("div", "clive-lg-boss"), head = operationsMake("div", "clive-lg-source");
+    head.append(operationsMake("b", "", name), operationsMake("span", "", detail), operationsMake("strong", tone, value));
+    row.append(head);
+    return row;
+  }
+
   /** Who earned what of the bosses, and what the deaths cost. */
   function ledgerBossPage(body, ledger, deaths) {
     const bosses = ledger?.bosses || [], cards = operationsMake("div", "clive-lg-kpis"), layout = operationsMake("div", `clive-lg-boss-layout${deaths.length ? "" : " is-wide"}`), when = (at) => new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -12527,6 +12562,7 @@
     const fights = operationsMake("div", "clive-lg-card"), falls = operationsMake("div", "clive-lg-card"), title = operationsMake("div", "clive-section-label", "Boss shares — click any fight to expand full damage & share breakdown");
     title.title = "By the server's rule: damage/points to the power of 0.65. Only players in sight at the kill are known.";
     fights.append(title);
+    ledgerBossKinds(bosses, ours).forEach((kind) => fights.append(ledgerSummaryRow(`${ledgerMonster(kind.mob)} × ${kind.fights}`, `best ${percent(kind.best)} · last ${when(kind.last)}`, `${percent(kind.share)} on average`, "in")));
     if (!bosses.length) fights.append(operationsMake("div", "clive-pcard-ping", ledger ? "No boss fell in this range since shares are recorded." : "Reading the ledger..."));
     for (const boss of bosses) {
       const key = `boss|${boss.at}|${boss.mob}|${boss.server || ""}`, open = ledgerUi.items.has(key);
@@ -12591,6 +12627,7 @@
     }
     falls.append(operationsMake("div", "clive-section-label", "Deaths"));
     if (!deaths.length) falls.append(operationsMake("div", "clive-pcard-ping", "Nobody died in this range."));
+    ledgerDeathCauses(deaths).forEach((cause) => falls.append(ledgerSummaryRow(`${cause.by ? ledgerMonster(cause.by) : "Killer unknown"} × ${cause.count}`, `${window.G?.maps?.[cause.map]?.name || cause.map || ""} · ${[...cause.names].join(", ")}`, [cause.xp && `-${operationsFormatCompact(cause.xp)} XP`, cause.gold && `-${operationsFormatCompact(cause.gold)} gold`].filter(Boolean).join(" · "), "out")));
     deaths.slice(0, 60).forEach((death) => {
       const row = operationsMake("div", "clive-lg-boss"), head = operationsMake("div", "clive-lg-source"), costs = [death.xp ? `-${operationsFormatCompact(death.xp)} XP` : "", death.gold ? `-${operationsFormatCompact(death.gold)} gold` : ""].filter(Boolean).join(" · ");
       head.append(ledgerFace(death.name, 22), operationsMake("b", "", death.name), operationsMake("span", "", when(death.at)), operationsMake("strong", "out", costs));
@@ -13271,7 +13308,7 @@
       const dRaw = normMetrics?.damage?.[snap.name] ?? rawMetrics?.damage?.[snap.name];
       const dmgVal = dRaw && typeof dRaw === "object"
         ? [dRaw.damage, dRaw.damageReturn, dRaw.reflect].filter((v) => typeof v === "number" && Number.isFinite(v) && v >= 0).reduce((s, v) => s + v, 0)
-        : (typeof dRaw === "number" && Number.isFinite(dRaw) ? dRaw : NaN);
+        : (typeof dRaw === "number" && Number.isFinite(dRaw) ? dRaw : liveReading(snap.name, "damageTotal") ?? NaN);
       if (Number.isFinite(dmgVal) && dmgVal > 0) {
         const known = opsLiveDmgBase.get(snap.name), since = dRaw?.since ?? null;
         if (!known || dmgVal < known.last || since !== known.since) {
@@ -13280,7 +13317,7 @@
         } else known.last = dmgVal;
         liveSample(opsLiveDmgRing, snap.name, liveReading(snap.name, "hp") === null ? null : dmgVal - opsLiveDmgBase.get(snap.name).base, nowMs);
       }
-      const xpVal = Number(normMetrics?.xpGained ?? rawMetrics?.xpGained);
+      const xpVal = Number(normMetrics?.xpGained ?? rawMetrics?.xpGained ?? liveReading(snap.name, "xpTotal") ?? NaN);
       if (Number.isFinite(xpVal) && xpVal > 0) {
         const prev = opsLiveXpPrev.get(snap.name);
         if (!prev || xpVal < prev.total) {
@@ -15665,7 +15702,7 @@
       if (state.low && !old.low) out.push(["potions", `${name} has less than 100 potions left`]);
     }
     const lastDeath = Math.max(0, ...(before.deaths || []).map((death) => death.at));
-    for (const death of after.deaths || []) if (death.at > lastDeath) out.push(["death", `${death.name} died`]);
+    for (const death of after.deaths || []) if (death.at > lastDeath && before.states[death.name]?.logged) out.push(["death", `${death.name} died`]);
     const newest = Math.max(0, ...before.drops.map((event) => event.at)), lastHunt = Math.max(0, ...before.hunts.map((hunt) => hunt.at));
     for (const event of after.drops) if (event.at > newest) out.push(["drop", `${event.characterName} found ${event.quantity > 1 ? event.quantity + " × " : ""}${itemName(event.item)}`]);
     for (const hunt of after.hunts) if (hunt.at > lastHunt) out.push(["hunt", `Hunt ${hunt.outcome === "completed" ? "done" : "lost"}: ${hunt.count} × ${monsterName(hunt.type)}`]);
@@ -15717,6 +15754,7 @@
   async function alertsTick() {
     const settings = alertSettings();
     if (!settings.on) { alertsPrevious = null; return; }
+    if (document.hidden && settings.system && Date.now() - (operationsStorageSnapshot?.receivedAt || 0) > 25000) await refreshOperationsStorage().catch(() => {});
     const entries = operationsStorageSnapshot?.entries;
     if (!entries) return;
     if (settings.rules.boss && Date.now() - alertsBosses.at > 25000) {
@@ -15973,11 +16011,15 @@
     };
     const each = async (action, question) => {
       if (question && !window.confirm(question)) return;
-      for (const { name } of snapshots) {
+      const names = action === "pause" ? snapshots.map((snapshot) => snapshot.name) : [...controlStates.keys()];
+      let done = 0;
+      for (const name of names) {
         const state = controlStates.get(name), off = Boolean(state?.paused || state?.stopped);
-        if (action === "pause" ? !off : Boolean(state?.paused)) await characterControlRequest(name, action).catch((error) => showDashboardNotice(error.message, true));
+        if (action === "pause" ? off : !state?.paused || state.stopped) continue;
+        try { await characterControlRequest(name, action); done++; } catch (error) { showDashboardNotice(error.message, true); }
       }
       await refreshCharacterControls();
+      showDashboardNotice(done ? `${done} character${done === 1 ? "" : "s"} ${action === "pause" ? "paused" : "resumed"}.` : action === "pause" ? "Nobody is running." : "Nobody is paused.");
     };
     return [
       ...[["bank", "Bank now"], ["courier", "Send the courier"], ["ponty", "Ponty sweep"], ["patrol", "Start the luck patrol"]].map(([action, label]) => ({ id: "do-" + action, label, icon: "⚡", space: "Merchant action", run: () => void merchant(action, label) })),
@@ -20021,7 +20063,7 @@
       script.addEventListener("load", finish, { once: true });
       script.addEventListener("error", () => reject(new Error("The script windows could not be loaded")), { once: true });
       if (!existing) {
-        script.src = "/pi-script-dashboards.js?v=caracal-v2-208";
+        script.src = "/pi-script-dashboards.js?v=caracal-v2-209";
         script.dataset.piScriptDashboardHost = "";
         document.head.appendChild(script);
       } else if (window.PiScriptDashboards) {

@@ -11276,6 +11276,13 @@
       pen.setLineDash([]);
       tag((boss ? "☠ " : "") + monsterTitle(pack.type) + (pack.count > 1 ? " ×" + pack.count : ""), x + 3 * unit, y + 3 * unit, current ? "#d4f84a" : boss ? "#c93532" : "rgba(13,16,25,.78)", current ? "#161a08" : "#fff");
     });
+    if (worldMap.layers.deaths) worldMapDeaths(name).forEach((death) => {
+      const [x, y] = project(death.x, death.y);
+      font(15);
+      pen.fillText("💀", x - 9 * unit, y + 5 * unit);
+      font(10);
+      tag(death.name + (death.by ? " · " + monsterTitle(death.by) : "") + " · " + ago(death.at), x + 11 * unit, y - 9 * unit, "rgba(60,12,14,.85)", "#ffd9d6");
+    });
     const here = people.filter((person) => person.map === name);
     if (worldMap.layers.paths) here.forEach((person) => {
       if (person.to?.map !== name) return;
@@ -11303,6 +11310,13 @@
     return safeText(state.currentAction || state.phase || own.action || own.step || (own.selectedMonster ? "Looking for " + monsterTitle(own.selectedMonster) : "Idle"));
   }
   const mapName = (map) => String(map || "").replace(/^[a-z]/, (letter) => letter.toUpperCase());
+  /** Where the own characters died on this map in the last seven days, the last twenty. */
+  function worldMapDeaths(map) {
+    return activeTrioTeam().map((member) => member.name).concat(MERCHANT_NAME).flatMap((name) => {
+      const list = entry(name + ".FarmMetrics.deaths")?.value;
+      return (Array.isArray(list) ? list : []).filter((death) => death?.map === map && Date.now() - death.at < 604800000 && Number.isFinite(death.x) && Number.isFinite(death.y)).map((death) => ({ ...death, name }));
+    }).sort((a, b) => a.at - b.at).slice(-20);
+  }
   function worldMapPeople() {
     return [...activeTrioTeam().map((member) => member.name), MERCHANT_NAME].map((name, index) => {
       const state = characterStateFor(name), spot = entry(name + ".TrioMovement.position")?.value, own = stateFor(name), newest = isObject(spot) && timestamp(spot.updatedAt) > (timestamp(state.updatedAt) || 0) ? spot : { map: state.map ?? own.map, x: state.x ?? own.x, y: state.y ?? own.y };
@@ -11333,7 +11347,7 @@
     const elsewhere = people.filter((one) => one.map !== name);
     content.append(make("div", { class: "gx-top" }, make("div", { class: "wm-chips" }, ...maps.map((map) => button(mapName(map) + (people.some((one) => one.map === map) ? " (" + people.filter((one) => one.map === map).length + ")" : ""), () => goTo(map), map === name ? "on" : "")))),
       make("div", { class: "wm-main" }, make("div", { class: "wm-map" }, canvas,
-        make("div", { class: "wm-float tl" }, button("Follow " + (className(leader.ctype) || "Leader"), () => goTo(""), worldMap.chosen ? "" : "go"), layer("spawns", "Spawns"), layer("paths", "Paths"), layer("bosses", "Bosses")),
+        make("div", { class: "wm-float tl" }, button("Follow " + (className(leader.ctype) || "Leader"), () => goTo(""), worldMap.chosen ? "" : "go"), layer("spawns", "Spawns"), layer("paths", "Paths"), layer("bosses", "Bosses"), layer("deaths", "Deaths")),
         make("div", { class: "wm-float tr" }, button("−", () => worldMapZoom(canvas, 1 / 1.5, null, redraw), "", "Zoom out"), make("b", { text: "100%" }), button("+", () => worldMapZoom(canvas, 1.5, null, redraw), "", "Zoom in"), button("Fit", () => { Object.assign(worldMap, { zoom: 1, center: null, touched: true }); redraw(); }, "", "Show the whole map")),
         make("div", { class: "wm-float bl" }, "Cursor: ", make("b", { text: name }), " · Scroll to zoom · Drag to pan")),
       make("div", { class: "wm-side" }, make("h4", { text: "Party on map (" + here.length + ")" }), ...here.map((one) => person(one, false)), here.length ? null : make("div", { class: "gx-label", text: "Nobody is here." }),

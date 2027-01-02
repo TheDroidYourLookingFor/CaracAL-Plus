@@ -13,6 +13,7 @@ const HOME_LOST_MS = 250;
 const HOME_LOST_TRIES = 12;
 const HOME_DISTANCE = 280;
 const HOME_ANSWER_MS = 15000;
+const LOBBY_LIMIT = 4;
 
 function mapName(packet) {
   return typeof packet === "string" && packet.startsWith('42["new_map"') ? /"name":"([^"]+)"/.exec(packet)?.[1] || "" : "";
@@ -28,6 +29,8 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now, { ma
     target.searchParams.sort();
     const key = target.href;
     if (feeds.has(key)) return feeds.get(key)(client);
+    const lobby = !target.searchParams.has("secret");
+    if (lobby && [...rooms].filter((open) => open.lobby).length >= LOBBY_LIMIT) return client.close();
 
     const upstream = new WebSocket(url, { headers: { origin: "https://adventure.land" } });
     const viewers = new Set();
@@ -55,7 +58,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now, { ma
     let retried = false;
     let lastFullAt = 0;
     let floor = null;
-    const room = { viewers, waiting, lastFullAt: () => lastFullAt };
+    const room = { lobby, viewers, waiting, lastFullAt: () => lastFullAt };
     rooms.add(room);
     let arriving = null;
     let floorTimeout;

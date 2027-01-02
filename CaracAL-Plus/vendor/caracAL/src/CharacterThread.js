@@ -5,13 +5,30 @@
 function createRollingDps() {
   const hits = [];
   let total = 0;
-  return function rollingDps(now, name, hit) {
+  rollingDps.dealt = 0;
+  return rollingDps;
+  function rollingDps(now, name, hit) {
     while (hits.length && hits[0].at <= now - 10000) total -= hits.shift().damage;
     if (name && hit?.hid === name && Number.isFinite(hit.damage) && hit.damage > 0 && !hit.heal) {
       hits.push({ at: now, damage: hit.damage });
       total += hit.damage;
+      rollingDps.dealt += hit.damage;
     }
     return Math.round(total) / 10;
+  }
+}
+
+/** The XP won since the start. A new level starts the counter of the game at zero again, and what a death takes is not counted. */
+function createXpGained() {
+  let level = 0, xp = 0, most = 0, gained = 0;
+  return function xpGained(character) {
+    if (!(character?.level > 0) || !Number.isFinite(character.xp)) return gained;
+    if (level && character.level > level) gained += Math.max(0, most - xp) + character.xp;
+    else if (level === character.level && character.xp > xp) gained += character.xp - xp;
+    level = character.level;
+    xp = character.xp;
+    most = Number(character.max_xp) || 0;
+    return gained;
   };
 }
 
@@ -1613,7 +1630,7 @@ async function make_game(proc_args, reusedVisit = false) {
     game_context.caracalNative.hurry = records.hurry;
     let telemetryAt = 0;
     const spectatorEvents = [];
-    const rollingDps = createRollingDps();
+    const rollingDps = createRollingDps(), xpGained = createXpGained();
     const healHits = [];
     let totalHealDone = 0;
     const rollingHps = (nowMs) => {
@@ -1716,6 +1733,8 @@ async function make_game(proc_args, reusedVisit = false) {
           dps10s: rollingDps(Date.now()),
           hps10s: rollingHps(Date.now()),
           healTotal: Math.round(totalHealDone),
+          damageTotal: Math.round(rollingDps.dealt),
+          xpTotal: Math.round(xpGained(ch)),
           holidaySpiritMs: Math.max(0, num(ch.s?.holidayspirit?.ms) || 0),
           ctype: ch.ctype ? String(ch.ctype) : "",
           skin: ch.skin ? String(ch.skin) : "",

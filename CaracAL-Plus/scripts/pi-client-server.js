@@ -1703,6 +1703,8 @@ async function proxyRemote(
 
 const joinSpectator = require("./spectator-relay")(WebSocket, redactKnownSecrets, Date.now, { mapsOnWake: process.env.PI_SLEEPING_VIEWS === "maps-on-wake" });
 
+const SPECTATOR_PARAMETERS = new Set(["EIO", "transport", "t", "secret", "desktop", "map_protocol", "no_graphics", "entity_delta", "pi_spec_char"]);
+
 function handleGameWebSocketUpgrade(req, socket, head) {
   const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   const isSpectator = parsed.pathname.startsWith("/_pi_spectator_ws/");
@@ -1729,6 +1731,7 @@ function handleGameWebSocketUpgrade(req, socket, head) {
   const upstreamUrl = new URL(`wss://${remoteHost}${remotePath}`);
   upstreamUrl.search = parsed.search;
   if (isSpectator) {
+    for (const name of new Set(upstreamUrl.searchParams.keys())) if (!SPECTATOR_PARAMETERS.has(name)) upstreamUrl.searchParams.delete(name);
     const specChar = upstreamUrl.searchParams.get("pi_spec_char") || "";
     upstreamUrl.searchParams.delete("pi_spec_char");
     const secretParam = upstreamUrl.searchParams.get("secret");
@@ -2082,7 +2085,10 @@ fs.access(path.join(CLIENT_ROOT, "index.html"))
           else res.destroy();
         });
     });
-    server.on("upgrade", handleGameWebSocketUpgrade);
+    server.on("upgrade", (req, socket, head) => {
+      socket.on("error", () => {});
+      try { handleGameWebSocketUpgrade(req, socket, head); } catch { socket.destroy(); }
+    });
     server.listen(PORT, process.env.CARACAL_BIND_HOST || "::", () => {
       console.log(`Game client server listening on http://localhost:${PORT}/ (version ${VERSION})`);
     });

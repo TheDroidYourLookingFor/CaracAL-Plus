@@ -20,6 +20,7 @@ class FileStoredKeyValues {
   #stats = { compactions: 0, appends: 0, deferred: 0, failed: 0, waited: 0, longestLock: 0, longestCompaction: 0 };
   #isLive;
   #waiting = new Set();
+  #toldAt = 0;
   #generation = 0;
 
   constructor(
@@ -126,7 +127,10 @@ class FileStoredKeyValues {
     const waiting = [...this.#waiting].map((key) => [key, this.#backend.get(key)]);
     this.#readFromDisk(true);
     this.#generation++;
-    for (const [key, value] of waiting) this.#backend.set(key, value);
+    for (const [key, value] of waiting) {
+      if (value === undefined) this.#backend.delete(key);
+      else this.#backend.set(key, value);
+    }
   }
 
   /** True when the process that holds the lock ran on this machine and is not there any more, as after a crash. */
@@ -313,27 +317,51 @@ class FileStoredKeyValues {
       }
       return this;
     }
-    return this.#withLock(() => {
-      this.#refreshFromDiskIfChanged();
-      if (this.#backend.get(key) !== value) {
-        this.#append(JSON.stringify({ [key]: value }) + "\n");
-        this.#backend.set(key, value);
-        this.#generation++;
-        this.#main_signature = this.#readMainSignature();
-      }
-      return this;
-    });
+    try {
+      return this.#withLock(() => {
+        this.#refreshFromDiskIfChanged();
+        if (this.#backend.get(key) !== value) {
+          this.#append(JSON.stringify({ [key]: value }) + "\n");
+          this.#backend.set(key, value);
+          this.#waiting.delete(key);
+          this.#generation++;
+          this.#main_signature = this.#readMainSignature();
+        }
+        return this;
+      });
+    } catch (error) { return this.#keepForLater(key, value, error); }
+  }
+
+  /** The disk is full or busy: the change stays in memory, counts as not saved and goes into the file with the next upkeep. */
+  #keepForLater(key, value, error) {
+    if (value === undefined) this.#backend.delete(key);
+    else this.#backend.set(key, value);
+    this.#generation++;
+    this.#waiting.add(key);
+    this.#stats.failed += 1;
+    if (Date.now() - this.#toldAt > 60000) {
+      this.#toldAt = Date.now();
+      console.error("Storage could not be written, the change is kept in memory and tried again:", error.message);
+    }
+    return this;
+  }
+
+  /** True while a change is only in memory. */
+  unsaved(key) {
+    return this.#waiting.has(key);
   }
 
   delete(key) {
-    return this.#withLock(() => {
-      this.#refreshFromDiskIfChanged();
-      this.#append(JSON.stringify({ [key]: null }) + "\n");
-      if (this.#backend.delete(key)) this.#generation++;
-      this.#waiting.delete(key);
-      this.#main_signature = this.#readMainSignature();
-      return this;
-    });
+    try {
+      return this.#withLock(() => {
+        this.#refreshFromDiskIfChanged();
+        this.#append(JSON.stringify({ [key]: null }) + "\n");
+        if (this.#backend.delete(key)) this.#generation++;
+        this.#waiting.delete(key);
+        this.#main_signature = this.#readMainSignature();
+        return this;
+      });
+    } catch (error) { return this.#keepForLater(key, undefined, error); }
   }
 
   clear() {
