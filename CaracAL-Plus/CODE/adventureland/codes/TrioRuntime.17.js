@@ -223,7 +223,10 @@ function vitalLoop() {
     if (character.rip) {
         if (now() - mrt.lastRespawnAt > 5000) {
             mrt.lastRespawnAt = now();
-            respawn().catch(function (e) { logError("Respawn", e); });
+            respawn().catch(function (e) {
+                if (e && e.ms > 0 && e.ms < 20000) mrt.lastRespawnAt = now() - 5000 + e.ms + 50;
+                else logError("Respawn", e);
+            });
         }
         return;
     }

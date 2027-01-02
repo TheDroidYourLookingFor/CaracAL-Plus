@@ -152,6 +152,12 @@ function handleCourierEquipment() {
         var item = character.items[entry.index];
 
         if ((!item || item.name !== entry.name) && now() - entry.receivedAt < 2000) return false;
+        if (item && item.name === entry.name && typeof travelBroomSupported === "function" && travelBroomSupported() && travelBroomHeld() &&
+            courierEquipmentSlotsForItem(item).indexOf("mainhand") !== -1) {
+            entry.receivedAt = now() - 250;
+            if (courierEquipmentQueue.length > 1) courierEquipmentQueue.push(courierEquipmentQueue.shift());
+            return false;
+        }
         courierEquipmentQueue.shift();
         if (now() - entry.receivedAt >= 120000 || !item || item.name !== entry.name) continue;
         var slot = courierUpgradeSlot(item);

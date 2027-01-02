@@ -652,7 +652,7 @@ function merchantCraftSelection(kind, name, level, offering, minChance, rule, jo
         seen[index] = true;
         identities.push(craftItemIdentity(item));
     }
-    if (kind === "compound" && new Set(identities).size !== 1) {
+    if (kind === "compound" && new Set(indexes.map(function (index) { return craftPropertyKey(character.items[index]); })).size !== 1) {
         merchantCraftSelectionHold(kind, name, level, "stale_inventory_materials", { indexes: indexes.slice() });
         return null;
     }

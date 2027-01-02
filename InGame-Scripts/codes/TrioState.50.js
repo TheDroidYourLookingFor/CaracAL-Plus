@@ -76,6 +76,7 @@ var COMPOUND_ACCESSORIES = [
     { name: "hpamulet", slots: ["amulet"] }
 ];
 
+/** What is worn. A weapon that only makes room for the broom on the way still counts. */
 function equippedGearSnapshot() {
     var snapshot = {};
     var gearSlots = ["helmet", "chest", "pants", "shoes", "gloves",
@@ -89,6 +90,8 @@ function equippedGearSnapshot() {
                 stat_type: item.stat_type, p: item.p, l: item.l, b: item.b };
         }
     }
+    var put = typeof travelBroomHeld === "function" && typeof TRAVEL_BROOM_WEAPON_KEY !== "undefined" && travelBroomHeld() ? get(TRAVEL_BROOM_WEAPON_KEY) : null;
+    if (put && put.name) snapshot.mainhand = { name: put.name, level: put.level || 0, stat_type: put.stat_type || undefined, p: put.p || undefined };
     return snapshot;
 }
 

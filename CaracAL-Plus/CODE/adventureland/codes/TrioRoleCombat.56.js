@@ -665,6 +665,33 @@ function warriorBestWeapon(types) {
     return best;
 }
 
+var warriorMissingSince = 0;
+
+/**
+ * A weapon that was worn before the swaps can be upgraded, given a stat or replaced meanwhile, and then the saved one is never found again. After three
+ * minutes, in which the Merchant may have it, its place is taken by another copy of it or else by what is in that hand. True when something changed.
+ */
+function warriorAdoptsChanged(pieces) {
+    if (!pieces) return false;
+    var pool = warriorWeapons(), missing = [];
+    pieces.forEach(function (piece, hand) {
+        if (!piece) return;
+        var index = pool.findIndex(function (item) { return warriorMatches(item, piece); });
+        if (index >= 0) pool.splice(index, 1);
+        else missing.push(hand);
+    });
+    if (!missing.length) { warriorMissingSince = 0; return false; }
+    if (!warriorMissingSince) warriorMissingSince = now();
+    if (now() - warriorMissingSince < 180000) return false;
+    missing.forEach(function (hand) {
+        var index = pool.findIndex(function (item) { return item.name === pieces[hand].name; });
+        var copy = index >= 0 ? pool.splice(index, 1)[0] : character.slots[warriorHands[hand]];
+        pieces[hand] = copy ? warriorItem(copy) : null;
+    });
+    warriorMissingSince = 0;
+    return true;
+}
+
 /** Validate both hands before moving either. Reserve the original hand first when the other is flexible. */
 function warriorLoadout(boss, original) {
     var names = boss ? [CONFIG.bossMain, CONFIG.bossOff] : [CONFIG.farmMain, CONFIG.farmOff];
@@ -772,6 +799,7 @@ async function warriorGearTick() {
             state = { original: warriorCurrent() };
             warriorGearSave(state);
         }
+        if (warriorAdoptsChanged(state.original)) { state.restore = null; warriorGearSave(state); }
         if (state.restore || !CONFIG.warriorSwap) {
             await warriorWear(CONFIG.warriorSwap ? state.restore : state.original);
             state.restore = null;
@@ -1698,7 +1726,7 @@ function travelBroomFindCombatWeapon() {
     var items = character.items || [];
     if (stored) {
         for (var i = 0; i < items.length; i++) {
-            if (items[i] && !items[i].l && !items[i].b && travelBroomMatches(items[i], stored)) return i;
+            if (items[i] && !items[i].b && travelBroomMatches(items[i], stored)) return i;
         }
     }
     var cls = G.classes && G.classes[character.ctype];

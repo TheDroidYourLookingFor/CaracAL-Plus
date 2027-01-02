@@ -2469,7 +2469,12 @@ async function runStatScroll() {
     var of = function (state, name) { return job.items.filter(function (item) { return item.state === state && (!name || item.member === name); }); };
     try {
         for (var name of Array.from(new Set(job.items.map(function (item) { return item.member; })))) {
-            var waiting = job.stopping ? [] : of("waiting", name);
+            var waiting = job.stopping ? [] : of("waiting", name).filter(function (item) {
+                if (statScrollBagSlot(item) < 0 || of("held").some(function (held) { return held.name === item.name && held.level === item.level; })) return true;
+                item.state = "failed";
+                item.why = "the Merchant carries the same piece and could mix them up";
+                return false;
+            });
             if (waiting.length) {
                 var reason = freeSlots() < waiting.length + 2 ? "Not enough free bag slots" : await statScrollShop(job, waiting.concat(of("held")), owner);
                 if (reason) { waiting.forEach(function (item) { item.state = "failed"; item.why = reason; }); statScrollSave(job); continue; }
