@@ -3379,6 +3379,13 @@
       .clive-hunt.is-now small { color: var(--clive-accent); font-weight: 700; }
       .clive-hunt-bar { grid-column: 2 / -1; height: 7px; border-radius: 4px; overflow: hidden; background: #ffffff1c; }
       .clive-hunt-bar i { display: block; height: 100%; background: var(--clive-accent); }
+      .clive-guide-row {
+        display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid #ffffff14;
+        & > span { font-size: 22px; }
+        & small { margin-left: 8px; color: #9fb0c0; font-size: 12.5px; }
+        &.is-now small { color: var(--clive-accent); font-weight: 700; }
+        & label { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; cursor: pointer; }
+      }
       .clive-guide-tabs { display: flex; gap: 4px; padding: 0 12px 8px; border-bottom: 1px solid rgba(255, 255, 255, .12); flex-shrink: 0; }
       .clive-guide-tab {
         flex: 1; padding: 6px 8px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 4px;
@@ -4220,7 +4227,7 @@
         box-shadow: 0 22px 60px rgba(0, 0, 0, .78), 0 0 0 1px rgba(255, 255, 255, .04) inset;
       }
       body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-modal {
-        width: min(860px, 94vw);
+        width: min(1210px, 94vw);
         background: linear-gradient(180deg, rgba(20, 22, 30, .97), rgba(11, 13, 19, .98));
       }
       body.caracal-live-layout .clive-modal-backdrop[data-modal="controls"] .clive-panel-head {
@@ -4270,6 +4277,7 @@
         display: inline-flex; align-items: center; justify-content: center;
         width: 18px; flex: 0 0 18px; font-size: 13px;
       }
+      body.caracal-live-layout .clive-ctrl-tile > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       body.caracal-live-layout .clive-ctrl-tile:hover:not(:disabled) {
         border-color: var(--clive-accent);
         color: var(--clive-accent);
@@ -8653,7 +8661,7 @@
         foot.textContent = "Waiting for a connected realm…";
         return;
       }
-      const cave = source.reported ? null : caveVisitNow(), shownRows = timerRows(source, cave, caveGuideOpen), { active, upcoming } = shownRows, rest = source.reported ? [] : shownRows.rest;
+      const cave = source.reported ? null : caveVisitNow(), shownRows = timerRows(source, cave, () => guideByHand("cave-guide")), { active, upcoming } = shownRows, rest = source.reported ? [] : shownRows.rest;
       function row(boss, detail, at, live) {
         const line = make("button", "bt-row"), icon = make("span", "bt-icon"), main = make("div","bt-main");
         line.type = "button";
@@ -14318,7 +14326,6 @@
     coins: [16, 13, "iVBORw0KGgoAAAANSUhEUgAAABAAAAANCAYAAACgu+4kAAAA+klEQVR42p2ToW7DMBCGP0cDAYvUqg0xnMwDy4P2GEHVXmCFBSOTshewgvIk4YXlUWFIUylSAso2EOWUpG7Ajpztu//uP/u3Ymbb1esvC1Y3nRrv1Rx4LT8fUZujLMN1MCmkBrAAy5yquDu769gHk8DmSLgOqJtOKRdYx76zgMRM0rMxP3jOLk/MFfOGzgDsLlLdaSaReJVZAF6EXmbRcd4n7C794e3rcYzMTph4UnmUwOmN6lv3d5LZiZdx9h8jBmUuBxR2SQaS92QEXxK0wennI4gOzocAHfvyVEseIEpb6qZT3qCqKG0J36+L9KviTpS2Ap5I+b9/4Q8rS3dX3woIugAAAABJRU5ErkJggg=="],
   };
 
-  const CAVE_GUIDE_SHOWN_KEY = "caracal-cave-guide-shown";
   /** The daily cave: what the Warrior publishes about the run (caveStatus in TrioCave.55.js) */
   function caveRunNow() {
     const run = operationsStoredObject(operationsStorageSnapshot?.entries, "cstore_droid_trio_cave_v1");
@@ -14422,19 +14429,93 @@
   };
   window.caracalCaveMap = (status, run) => caveMap(status, caveFloor(`zone_${run}_${status.floor}`));
   window.caracalAlert = (text) => alertShow(text, alertSettings());
-  /** For the button in the Trio Hunt window, which is a script of its own. */
-  window.caracalCaveGuide = (above) => {
-    document.getElementById("caracal-cave-guide")?.remove();
-    caveGuideOpen();
-    document.getElementById("caracal-cave-guide").style.zIndex = String((Number(above) || 70) + 1);
-  };
+  const GUIDES = [
+    { id: "cave-guide", name: "Cave of Many Dreams", icon: "🕳️", when: "during the daily cave run", linger: 60000, open: () => caveGuideOpen(), running: () => { const run = caveRunNow(); return run?.status && run.run ? String(run.run) : ""; } },
+    { id: "hunt-guide", name: "Daisy's Monster Hunts", icon: "📋", when: "while a hunt is running", linger: 180000, open: () => huntGuideOpen(), running: huntsRunning },
+    { id: "witch-guide", name: "Witch's Cipher", icon: "🧙", when: "during a round", linger: 60000, open: () => witchGuideOpen(), running: () => { const round = witchRecord("trio"); return round?.id && Date.now() < round.end ? String(round.id) : ""; } },
+  ];
+  const guideKey = (guide, what) => `caracal-${guide.id}-${what}`;
+  const guidePanel = (guide) => document.getElementById(`caracal-${guide.id}`);
 
-  /** Opens the guide by itself once per run; closed by hand it stays closed until the next one. */
-  function caveGuideAutoOpen(run) {
-    if (!run?.status || !run.run || opsReadStorage(CAVE_GUIDE_SHOWN_KEY, "") === run.run) return false;
-    opsWriteStorage(CAVE_GUIDE_SHOWN_KEY, run.run);
-    if (!document.getElementById("caracal-cave-guide")) caveGuideOpen();
-    return true;
+  /** "hunts" while the fighters are on a hunt or on the way to Daisy, also when a boss interrupts it. */
+  function huntsRunning() {
+    const entries = operationsStorageSnapshot?.entries;
+    const states = (window.CARACAL_TEAM?.members || []).map((name) => operationsStoredObject(entries, `${name}.Trio.state`)).filter((state) => state?.monsterHunt && Date.now() - state.updatedAt < 120000);
+    return states.some(({ monsterHunt: hunt, bossInterruptActive: boss }) => hunt.pursuit || hunt.visit || boss && hunt.enabled !== false && hunt.hunt?.c > 0) ? "hunts" : "";
+  }
+
+  /**
+   * Opens each guide when its event starts and closes it when that is over. Closed by hand it stays closed until the next event, and one that was opened
+   * by hand while nothing was going on is left alone. It is remembered in the browser, so a reload in between changes nothing.
+   */
+  function guidesTick(now = Date.now()) {
+    if (!operationsStorageSnapshot?.entries) return;
+    for (const guide of GUIDES) {
+      const event = guide.running(), open = guidePanel(guide), ours = opsReadStorage(guideKey(guide, "auto"), "") === "1";
+      if (event) {
+        guide.seenAt = now;
+        if (opsReadStorage(guideKey(guide, "off"), "") !== "1" && opsReadStorage(guideKey(guide, "shown"), "") !== event) {
+          opsWriteStorage(guideKey(guide, "shown"), event);
+          opsWriteStorage(guideKey(guide, "auto"), "1");
+          if (!open) guide.open();
+        }
+      } else if (now - (guide.seenAt ||= now) >= guide.linger) {
+        if (opsReadStorage(guideKey(guide, "shown"), "") === "hunts") opsWriteStorage(guideKey(guide, "shown"), "");
+        if (open && ours) {
+          open.remove();
+          opsWriteStorage(guideKey(guide, "auto"), "");
+        }
+      }
+    }
+  }
+
+  /** Opens a guide for a click, in front of the window it was asked from. Without an event it stays until it is closed by hand. */
+  function guideByHand(id, above) {
+    const guide = GUIDES.find((entry) => entry.id === id);
+    guidePanel(guide)?.remove();
+    opsWriteStorage(guideKey(guide, "auto"), guide.running() ? "1" : "");
+    guide.open();
+    guidePanel(guide).style.zIndex = String((Number(above) || 70) + 1);
+  }
+  /** For the buttons in the Trio Hunt window, which is a script of its own. */
+  window.caracalCaveGuide = (above) => guideByHand("cave-guide", above);
+  window.caracalHuntGuide = (above) => guideByHand("hunt-guide", above);
+
+  /** All guides in one window: which event is on, and whether its guide opens and closes by itself. */
+  function guidesOpen() {
+    const id = "caracal-guides", make = operationsMake;
+    if (document.getElementById(id)) return void document.getElementById(id).remove();
+    const panel = make("section", "clive-ui-settings clive-cave-guide"), head = make("div", "clive-ui-head"), close = make("button", "clive-ui-btn", "×"), body = make("div", "clive-ui-body");
+    panel.id = id;
+    panel.style.width = "min(460px, calc(100vw - 24px))";
+    close.type = "button";
+    close.title = "Close";
+    close.addEventListener("click", () => panel.remove());
+    head.append(make("strong", "", "Guides"), close);
+    panel.append(head, body);
+    document.body.append(panel);
+    resizableWindow(panel, head, "caracal-window-guides");
+    let shown = "";
+    const fill = () => {
+      if (!panel.isConnected) return clearInterval(timer);
+      const events = GUIDES.map((guide) => guide.running()), key = events.join("|");
+      if (key === shown && body.childElementCount) return;
+      shown = key;
+      body.replaceChildren(...GUIDES.map((guide, index) => {
+        const row = make("div", `clive-guide-row${events[index] ? " is-now" : ""}`), text = make("div"), auto = make("label"), tick = make("input"), open = make("button", "clive-ui-btn", "Open");
+        open.type = "button";
+        open.addEventListener("click", () => guideByHand(guide.id, panel.style.zIndex));
+        tick.type = "checkbox";
+        tick.checked = opsReadStorage(guideKey(guide, "off"), "") !== "1";
+        tick.addEventListener("change", () => opsWriteStorage(guideKey(guide, "off"), tick.checked ? "" : "1"));
+        auto.append(tick, `Opens and closes by itself ${guide.when}`);
+        text.append(make("b", "", guide.name), make("small", "", events[index] ? "Running now" : "Not running"), auto);
+        row.append(make("span", "", guide.icon), text, open);
+        return row;
+      }));
+    };
+    const timer = setInterval(fill, 2000);
+    fill();
   }
 
   /** What Daisy's hunts are at, from what the three fighters publish: a sentence on what happens now, and a line for each one's hunt. */
@@ -14689,13 +14770,6 @@
     fill();
   }
 
-  /** For the button in the Trio Hunt window. */
-  window.caracalHuntGuide = (above) => {
-    document.getElementById("caracal-hunt-guide")?.remove();
-    huntGuideOpen();
-    document.getElementById("caracal-hunt-guide").style.zIndex = String((Number(above) || 70) + 1);
-  };
-
   function huntGuideOpen() {
     const TAB_KEY = "caracal-hunt-guide-tab";
     const TABS = [["hunts", "Hunts"], ["log", "What happened"], ["stats", "Stats"]];
@@ -14882,14 +14956,6 @@
       past: [...(own || !brew?.id ? [] : [{ at: brew.at, mixes: brew.mixes.length, parcels: brew.parcels, cracked: brew.cracked }]), ...(brew?.past || [])] };
   }
   const witchRecord = (name) => operationsStoredObject(operationsStorageSnapshot?.entries, `cstore_droid_${name}_witch_v1`);
-
-  /** Opens by itself once per round; closed by hand it stays closed until the next one. */
-  function witchGuideAutoOpen() {
-    const round = witchRecord("trio"), key = "caracal-witch-guide-shown";
-    if (!round?.id || Date.now() >= round.end || opsReadStorage(key, "") === String(round.id)) return;
-    opsWriteStorage(key, String(round.id));
-    if (!document.getElementById("caracal-witch-guide")) witchGuideOpen();
-  }
 
   function witchGuideOpen(toggle) {
     const open = document.getElementById("caracal-witch-guide");
@@ -15744,7 +15810,7 @@
 
   const OPEN_WINDOWS_KEY = "CaracAL.Operations.openWindows";
   const REMEMBERED_WINDOWS = {
-    "caracal-calendar": () => openEventCalendar(), "caracal-boss-timers": () => openBossTimers(), "caracal-hunt-guide": () => huntGuideOpen(),
+    "caracal-guides": () => guidesOpen(), "caracal-calendar": () => openEventCalendar(), "caracal-boss-timers": () => openBossTimers(), "caracal-hunt-guide": () => huntGuideOpen(),
     "caracal-witch-guide": () => witchGuideOpen(), "caracal-cave-guide": () => caveGuideOpen(), "caracal-lone-wolf": () => loneWolfOpen(), "caracal-log-window": () => logWindowOpen(), "caracal-alerts": () => alertsOpen(),
     "caracal-ui-settings": () => liveUiSettingsOpen(), [RESOURCE_PANEL_ID]: () => openResourcePanel(), "pi-client-update-panel": () => openClientUpdateCheck(),
     [SERVER_LATENCY_PANEL_ID]: () => openServerLatencyPanel(), [SETTINGS_PANEL_ID]: () => openSettingsPanel(),
@@ -15848,7 +15914,7 @@
       ["Economy", "🪙", [["ledger", "Ledger", "📒", modal(() => { operationsLiveLedgerModalOpen = true; })], ["drop-tracker", "Observed Drops", "🎯", modal(() => { operationsLiveLedgerTab = "drops"; operationsLiveLedgerModalOpen = true; })], ["merchant-market", "Player Market", "🛍️", null], ["merchant-market-trends", "Market Trends", "📈", null],
         dash("logistics", "Bank & Logistics"), ["mail", "Mail", "✉", null]]],
       ["World & Events", "🌍", [dash("trio-map", "World Map"), ["chat", "World Chat", "💬", () => openHubChatPanel()], dash("trio-bosses", "Boss Radar"), ["timers", "Timers & Calendar", "◷", openBossTimers], ["tracktrix", "Tracktrix", "🐾", modal(() => { operationsLiveTrackerModalOpen = true; })],
-        dash("merchant-anniversary", "Events"), ["cave-guide", "Cave Guide", "🕳️", () => window.caracalCaveGuide()], ["hunt-guide", "Hunt Guide", "📋", () => window.caracalHuntGuide()], ["witch-guide", "Witch Guide", "🧙", () => witchGuideOpen(true)]]],
+        dash("merchant-anniversary", "Events"), ["cave-guide", "Cave Guide", "🕳️", () => window.caracalCaveGuide()], ["hunt-guide", "Hunt Guide", "📋", () => window.caracalHuntGuide()], ["witch-guide", "Witch Guide", "🧙", () => guideByHand("witch-guide")], ["guides", "Guides", "🧭", guidesOpen]]],
       ["Compendium", "📚", [["bestiary", "Bestiary", "🐉", null], ["catalog", "Item Catalog", "🗃️", null], dash("gear-tiers", "Gear Tiers"), dash("drop-calculator", "Drops"), ["skills", "Skills", "✨", null]]],
       ["System & UI", "⚙️", [["ui", "Appearance & HUD", "🎨", () => liveUiSettingsOpen()], ["alerts", "Alerts", "🔔", () => alertsOpen()], ["log", "caracAL Log", "📜", () => logWindowOpen()], dash("alts", "Characters"), ["ping", "Server & Ping", "📶", () => openServerLatencyPanel()],
         ["resources", "Resources", "🖥️", () => openResourcePanel()], ["update", "Updates", "⬆️", () => openClientUpdateCheck()], dash("script-storage", "Script Storage"), ["settings", "CaracAL Settings", "🔧", () => openSettingsPanel()]]],
@@ -17261,8 +17327,7 @@
       operationsRequestLiveRender();
     });
     bottomBar.appendChild(ctrlBtn);
-    caveGuideAutoOpen(caveRunNow());
-    witchGuideAutoOpen();
+    guidesTick();
     const authBtn = operationsMake("button", "clive-view-btn", operationsViewOnly ? "Login" : "Logout");
     authBtn.type = "button";
     authBtn.title = operationsViewOnly ? "Sign in to CaracAL+ controls" : "Sign out of CaracAL+";
@@ -18235,11 +18300,8 @@
           items.push({ id: "merchant-stand", label: "Inspect stand", shortLabel: "Inspect stand", icon: "🛒", group: "Merchant" });
         }
         if (groupKey === "Trio") {
-          items.push({ id: "cave-guide", label: "Cave of Many Dreams guide", shortLabel: "Cave Guide", icon: "🕳️", open: () => window.caracalCaveGuide() },
-            { id: "lone-wolf", label: "Lone Wolf schedule: bosses, servers, times and who is playing", shortLabel: "Lone Wolf Schedule", icon: "🐺", open: () => window.caracalLoneWolf() },
-            { id: "team-roles", label: "Who the Trio is and who the Lone Wolf is", shortLabel: "Team Roles", icon: "👥", open: () => window.caracalTeamRoles() },
-            { id: "hunt-guide", label: "Daisy's Monster Hunts guide", shortLabel: "Hunt Guide", icon: "📋", open: () => window.caracalHuntGuide() },
-            { id: "witch-guide", label: "Witch's Cipher guide", shortLabel: "Witch Guide", icon: "🧙", open: () => witchGuideOpen(true) });
+          items.push({ id: "lone-wolf", label: "Lone Wolf schedule: bosses, servers, times and who is playing", shortLabel: "Lone Wolf", icon: "🐺", open: () => window.caracalLoneWolf() },
+            { id: "team-roles", label: "Who the Trio is and who the Lone Wolf is", shortLabel: "Team Roles", icon: "👥", open: () => window.caracalTeamRoles() });
         }
         const rank = (d) => groupKey === "Merchant" ? Number(d.id !== "merchant-dashboard") : d.shortLabel === "Hunt" ? 0 : (d.shortLabel === "Options" || d.shortLabel === "Settings") ? 1 : 2;
         items.sort((a, b) => rank(a) - rank(b) || String(a.shortLabel || a.label).localeCompare(String(b.shortLabel || b.label)));
@@ -18278,7 +18340,7 @@
       [
         ["Timers", "◷", openBossTimers],
         ["Boss Radar", "📡", () => operationsOpenScriptDashboard("trio-bosses", "Boss Radar")],
-        ["Characters & Storage", "🧳", () => operationsOpenScriptDashboard("alts", "Characters")],
+        ["Characters", "🧳", () => operationsOpenScriptDashboard("alts", "Characters"), "Characters & Storage"],
         ["Compendium", "▤", () => operationsOpenScriptDashboard("bestiary", "Bestiary")],
         ["Ledger", "📒", () => { operationsLiveLedgerModalOpen = true; operationsRequestLiveRender(); }],
         ["Mail", "✉", () => operationsOpenScriptDashboard("mail", "Mail")],
@@ -18286,10 +18348,10 @@
         ["Session & Loot", "🕒", () => operationsOpenScriptDashboard("trio-timeline", "Session & Loot")],
         ["Tracktrix", "🐾", () => { operationsLiveTrackerModalOpen = true; operationsRequestLiveRender(); }],
         ["World Map", "🗺️", () => operationsOpenScriptDashboard("trio-map", "World Map")],
-      ].forEach(([label, icon, handler]) => {
+      ].forEach(([label, icon, handler, full]) => {
         const tile = operationsMake("button", "clive-ctrl-tile");
         tile.type = "button";
-        tile.title = label;
+        tile.title = full || label;
         tile.append(operationsMake("span", "", icon), operationsMake("span", "", label));
         tile.addEventListener("click", () => {
           closeCtrl();
@@ -18307,6 +18369,7 @@
         ["Chat", "💬", () => openHubChatPanel()],
         ["Combat & XP", "⚔️", () => operationsOpenScriptDashboard("trio-combat", "Combat & XP")],
         ["Gear", "🛡️", () => operationsOpenScriptDashboard("trio-gear", "Gear")],
+        ["Guides", "🧭", guidesOpen],
         ["Server & Ping", "📶", () => openServerLatencyPanel()],
         ["Settings", "⚙", () => openSettingsPanel()],
         ["System", "📈", () => openResourcePanel()],
