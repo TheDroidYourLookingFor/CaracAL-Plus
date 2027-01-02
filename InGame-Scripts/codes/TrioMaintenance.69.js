@@ -415,22 +415,23 @@ function trioGoldBack() {
 }
 
 /**
- * A chest pays its gold times the bonus of whoever opens it, within 8 seconds and 400 pixels; after that the bonus is lost.
- * So the member with the best bonus opens it, and gold pieces are worn just for that. The server works off commands in order, so
+ * A chest pays its gold times the bonus of whoever opens it, within 8 minutes and 400 pixels; after that the bonus is lost.
+ * So there is time to wait for a good moment, but a chest that is about to be left behind is opened at once. The member with the best bonus opens it, and gold pieces are worn just for that. The server works off commands in order, so
  * dressing, opening and dressing back take one moment. It costs 0.12 s per piece, which has passed before the next hit when it is done right after one.
  */
 function trioLoot() {
     var ids = Object.keys(parent.chests || {}), time = now();
     if (character.cave || !ids.length) { trioChests = {}; return loot(); }
     Object.keys(trioChests).forEach(function (id) { if (!parent.chests[id]) delete trioChests[id]; });
-    var oldest = 0, near = [], open = [];
+    var oldest = 0, leaving = false, near = [], open = [];
     ids.forEach(function (id) {
         var chest = parent.chests[id], known = trioChests[id] || (trioChests[id] = { at: time, tried: 0 });
         if (chest.items > character.esize || time - known.tried < 1600) return;
-        var age = time - known.at;
-        if (chest.map && chest.map !== character.map || Math.hypot(chest.x - character.x, chest.y - character.y) > 380) { if (age > 4000) open.push(id); return; }
+        var age = time - known.at, away = Math.hypot(chest.x - character.x, chest.y - character.y);
+        if (chest.map && chest.map !== character.map || away > 380) { if (age > 4000) open.push(id); return; }
         near.push(id);
         oldest = Math.max(oldest, age);
+        if (away > 300 && age > 1000) leaving = true;
     });
     if (near.length) {
         var swaps = trioGoldSwaps();
@@ -440,9 +441,9 @@ function trioLoot() {
         });
         var busy = courierTransferActive || courierEquipmentActive || typeof warriorGearBusy !== "undefined" && warriorGearBusy;
         if (better) {
-            if (oldest > 4500) open = open.concat(near);
-        } else if (!swaps.length || busy && oldest > 6000 || trioGoldReturn && oldest > 6000) open = open.concat(near);
-        else if (!busy && !trioGoldReturn && oldest > 2000 && (!trioCombatPlan || msToNextAttack() >= swaps.length * 240 + 60 || oldest > 4500)) {
+            if (oldest > 20000 || leaving) open = open.concat(near);
+        } else if (!swaps.length || (busy || trioGoldReturn) && (oldest > 60000 || leaving)) open = open.concat(near);
+        else if (!busy && !trioGoldReturn && (oldest > 2000 || leaving) && (!trioCombatPlan || msToNextAttack() >= swaps.length * 240 + 60 || oldest > 15000 || leaving)) {
             var again = [];
             trioGoldReturn = { at: time, pieces: swaps.map(function (swap) {
                 return { slot: swap.slot, name: swap.worn.name, level: swap.worn.level || 0, p: swap.worn.p || "",

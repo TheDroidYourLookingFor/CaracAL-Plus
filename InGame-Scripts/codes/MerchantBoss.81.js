@@ -193,9 +193,10 @@ async function runMerchantBoss() {
     }
 }
 
-var MERCHANT_SNOW_BOSSES = ["grinch", "franky", "icegolem", "crabxx", "dragold", "mrpumpkin", "mrgreen", "rudolph"];
-var MERCHANT_SNOW_CALM = { grinch: true, rudolph: true };
-var MERCHANT_SNOW_DISTANCE = { grinch: 110, rudolph: 110, icegolem: 500, dragold: 500, franky: 60 };
+var MERCHANT_SNOW_BOSSES = ["grinch", "franky", "icegolem", "crabxx", "dragold", "mrpumpkin", "mrgreen", "rudolph", "snowman"];
+var MERCHANT_SNOW_CALM = { grinch: true, rudolph: true, snowman: true };
+var MERCHANT_SNOW_HITS = { snowman: true };
+var MERCHANT_SNOW_DISTANCE = { grinch: 110, rudolph: 110, snowman: 50, icegolem: 500, dragold: 500, franky: 60 };
 var MERCHANT_SNOW_PILE = { franky: true };
 var MERCHANT_SNOW_SHORE = { icegolem: 505 };
 var merchantSnowBlocked = {};
@@ -211,16 +212,19 @@ function merchantSnowEvent(boss) {
     return event && event.live && map && !map.pvp && !map.instance && Number.isFinite(event.x) && Number.isFinite(event.y) ? event : null;
 }
 
-/** The ticked boss that is up and can be attacked from a distance now, or null. Grinch and Reindeer hurt nobody, in Franky's pile his target changes all the time, and the others are safe only while they fight somebody else. */
+/**
+ * The ticked boss that is up and can be attacked from a distance now, or null. Snowballs do nothing to the Snowman, but every plain hit takes one from him, and everybody
+ * with a handful of hits gets his whole drop, not a share. He is visited once the others get through his shield. Grinch and Reindeer hurt nobody, in Franky's pile his target changes all the time, and the others are safe only while they fight somebody else.
+ */
 function merchantSnowBoss() {
     return MERCHANT_SNOW_BOSSES.find(function (boss) {
         var event = merchantSnowTicked(boss) && merchantSnowEvent(boss);
-        return event && !(now() < merchantSnowBlocked[boss]) && (MERCHANT_SNOW_CALM[boss] || MERCHANT_SNOW_PILE[boss] || event.target && event.target !== character.name);
+        return event && !(now() < merchantSnowBlocked[boss]) && (!MERCHANT_SNOW_HITS[boss] || event.hp < event.max_hp * 0.97) && (MERCHANT_SNOW_CALM[boss] || MERCHANT_SNOW_PILE[boss] || event.target && event.target !== character.name);
     }) || null;
 }
 
 /**
- * True while a ticked boss is up and there are snowballs to throw, like the Golden Dart Gun but free. The Snowman is immune to them. A plain snowball does 1 damage. A Frost Staff
+ * True while a ticked boss is up and there are snowballs to throw, like the Golden Dart Gun but free. A plain snowball does 1 damage. A Frost Staff
  * in the hand adds 160 and more to each, which makes a share large enough for a drop.
  */
 function merchantSnowFightDue() {
@@ -231,7 +235,7 @@ function merchantSnowFightDue() {
         state.thrown = state.points = state.misses = state.retryAt = 0;
     }
     if (!boss) return state.away && !trioGrinchTrip();
-    return now() >= state.retryAt && character.hp * 100 >= character.max_hp * 80 && !mrt.forceCourier && !courierTripNeeded() && holidayExchangeStock("snowball") >= 5;
+    return now() >= state.retryAt && character.hp * 100 >= character.max_hp * 80 && !mrt.forceCourier && !courierTripNeeded() && (MERCHANT_SNOW_HITS[boss] || holidayExchangeStock("snowball") >= 5);
 }
 
 /**
@@ -240,7 +244,7 @@ function merchantSnowFightDue() {
  */
 function merchantBossOn() {
     var boss = merchantSnowBoss(), next = typeof TRIO_GRINCH_NEXT_KEY !== "undefined" && get(TRIO_GRINCH_NEXT_KEY), hunted = !!next && now() - next.seen < 300000;
-    return !!boss && (boss === "grinch" && hunted || holidayExchangeStock("snowball") >= 5) || hunted && next.at - now() < 120000;
+    return !!boss && (boss === "grinch" && hunted || MERCHANT_SNOW_HITS[boss] || holidayExchangeStock("snowball") >= 5) || hunted && next.at - now() < 120000;
 }
 
 /** The Frost Staff for the snowballs stays with the Merchant: it is no material for upgrades and never goes to the bank. */
@@ -297,7 +301,7 @@ async function merchantSnowSupplies() {
 
 function merchantSnowReport(state, name) {
     if (!state.thrown) return;
-    merchantActivity("system", "Threw " + state.thrown + " snowballs at " + name + (state.points ? ", " + Math.round(state.points).toLocaleString() + " points of the fight" : "") + ".", "success");
+    merchantActivity("system", (state.plain ? "Hit " + name + " " + state.thrown + " times" : "Threw " + state.thrown + " snowballs at " + name) + (state.points ? ", " + Math.round(state.points).toLocaleString() + " points of the fight" : "") + ".", "success");
     state.thrown = state.points = 0;
 }
 
@@ -396,7 +400,7 @@ async function runMerchantSnowFight() {
 
 /** One round of that fight. Collecting on the way opens a courier trip of its own, which the round has to know as his. */
 async function merchantSnowFightRound(owner) {
-    var state = merchantSnowFight, boss = merchantSnowBoss(), calm = MERCHANT_SNOW_CALM[boss], failed = 0, readyAt = now();
+    var state = merchantSnowFight, boss = merchantSnowBoss(), calm = MERCHANT_SNOW_CALM[boss], plain = !!MERCHANT_SNOW_HITS[boss], failed = 0, readyAt = now();
     async function leave(reason, wait) {
         merchantFightPickup(true);
         owner.tripId = null;
@@ -408,8 +412,9 @@ async function merchantSnowFightRound(owner) {
     if (!boss) return leave(null, 0);
     var name = (G.monsters[boss] || {}).name || boss, wanted = MERCHANT_SNOW_DISTANCE[boss] || 250;
     state.boss = boss;
+    state.plain = plain;
     state.retryAt = now() + 20000;
-    await merchantSnowSupplies();
+    if (!plain) await merchantSnowSupplies();
     function inReach(range) {
         var target = get_nearest_monster({ type: boss });
         return target && !target.dead && distance(character, target) < range ? target : null;
@@ -418,7 +423,7 @@ async function merchantSnowFightRound(owner) {
     for (var until = now() + 45000; now() < until && failed < 5;) {
         merchantOperationCheckpoint(owner);
         var event = merchantSnowEvent(boss), target = inReach(wanted + 180);
-        if (!event || character.rip || mrt.forceCourier || courierTripNeeded() || merchantTotalItemQuantity("snowball") < 1) break;
+        if (!event || character.rip || mrt.forceCourier || courierTripNeeded() || !plain && merchantTotalItemQuantity("snowball") < 1) break;
         if (character.hp < character.max_hp * 0.5) return leave("Too much damage near " + name + ": going home.", 60000);
         if (!target) {
             if (++state.misses > 4) {
@@ -426,7 +431,7 @@ async function merchantSnowFightRound(owner) {
                 return leave(null, 60000);
             }
             state.pileUntil = now() + 5000;
-            setMerchantStep("Going to " + name + " with snowballs");
+            setMerchantStep("Going to " + name + (plain ? "" : " with snowballs"));
             var spot = { map: event.map, x: event.x, y: event.y - (MERCHANT_SNOW_SHORE[boss] || 0) };
             try { await merchantGo(spot, { stopInReach: true, arrivalCheck: function () { state.pileUntil = now() + 1500; return !merchantSnowEvent(boss) || !!inReach(wanted + 40); } }); }
             catch (error) {
@@ -451,15 +456,15 @@ async function merchantSnowFightRound(owner) {
         else merchantCircleBoss(target, wanted);
         if (character.s && character.s.coop) state.points = character.s.coop.p;
         await merchantWearFrostStaff(owner);
-        if (character.mp < G.skills.snowball.mp || is_on_cooldown("snowball")) { await sleep(60); continue; }
-        setMerchantStep("Throwing snowballs at " + name);
+        if (plain ? !can_attack(target) : character.mp < G.skills.snowball.mp || is_on_cooldown("snowball")) { await sleep(60); continue; }
+        setMerchantStep((plain ? "Hitting " : "Throwing snowballs at ") + name);
         try {
-            await merchantAwait("Snowball", use_skill("snowball", target), owner);
+            await merchantAwait(plain ? "Hit" : "Snowball", plain ? attack(target) : use_skill("snowball", target), owner);
             state.thrown++;
             failed = 0;
         } catch (error) {
             if (error && error.merchantInterrupted) throw error;
-            if (!failed++) merchantActivity("system", "A snowball was refused: " + errMsg(error), "warning");
+            if (!failed++) merchantActivity("system", "A " + (plain ? "hit" : "snowball") + " was refused: " + errMsg(error), "warning");
             await sleep(200);
         }
     }
