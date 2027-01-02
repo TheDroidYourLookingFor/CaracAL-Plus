@@ -350,10 +350,10 @@
     } else { statusNode(panel, who + " is not playing now.", true); return null; }
     try {
       await writeEntries(set);
+      forgetChanges(panel);
       statusNode(panel, "Saved. " + who + " uses this from the next time it plays.");
       return { id: "saved" };
     } catch (error) { statusNode(panel, error.message || "Could not save the settings.", true); return null; }
-    finally { settingsDirty = false; }
   }
   /** Chooses whose settings the hunt and option windows show. */
   function planPicker(panel) {
@@ -1420,6 +1420,7 @@
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.ok) throw new Error(result.error || "The merchant action was rejected");
        statusNode(panel, action.toUpperCase() + " was accepted by CaracAL.");
+       if (action === "mail" && payload.operation === "send") Object.assign(mailDraft, { to: "", subject: "", message: "" });
        if (action === "mail") await readMail(true).catch(() => {});
        if (action === "stand") await readMerchantStandState(true).catch(() => {});
        if (action === "market") await readMerchantMarketState(true).catch(() => {});
@@ -2728,7 +2729,7 @@
       await Promise.all(jobs.map(([panel, refresh]) => refreshTimers.get(panel) === refresh && refresh()));
     } catch {} finally { polling = false; }
   }
-    function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return false; if (unsavedIn(dashboardId)) return true; const focused = document.activeElement; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
+    function dashboardEditorActive(panel) { if (panel?.querySelector(".pi-drop-modal, .pi-catalog-modal, .mk-modal")) return true; const dashboardId = panel?.dataset?.piDashboardId || activeDashboard; if (["merchant-market", "merchant-market-trends"].includes(dashboardId) && marketViewKey() && panel._marketView === marketViewKey()) return true; const focused = document.activeElement; if (!EDITABLE_DASHBOARDS.has(dashboardId)) return Boolean(focused && panel.contains(focused) && /^(?:textarea|text|number)$/.test(focused.type) && focused.value !== focused.defaultValue); if (unsavedIn(dashboardId)) return true; return Boolean(focused && panel.contains(focused) && ["INPUT", "SELECT", "TEXTAREA"].includes(focused.tagName)); }
   /** External non-storage dependency signature for a script window so unchanged refreshes skip full DOM rebuilds. */
   function panelExternalKey(dashboardId) {
     if (["merchant-dashboard", "merchant-server", "merchant-anniversary"].includes(dashboardId)) {
@@ -2768,10 +2769,12 @@
         if (dashboardId === "merchant-craft" && panel._leoCraftSeen === leoCraftSignature()) return;
         if (dashboardId === "merchant-loot" && panel._lootSeen === lootSignature()) return;
         if (dashboardId === "merchant-upgrade" && (merchantLabTab !== "goals" ? panel._labSeen === labSignature() : merchantUpgradeTab === "goal" ? panel._upgradeGoalSeen === upgradeGoalSignature() : merchantUpgradeTab === "statscrolls" ? panel._statScrollSeen === statScrollSignature() : refreshUpgradeCounts(panel))) return;
-        if (dashboardId === "merchant-ponty" && merchantPontyTick(panel)) return;
+        if (dashboardId === "merchant-ponty" && merchantPontyTick(panel) && panel._pontySettings === entry(MERCHANT_SETTINGS_KEY)?.value?.updatedAt) return;
         if (panel._lastSnapshot === activeSnapshot && panel._lastExternalKey === panelExternalKey(dashboardId)) return;
         if (panel.isConnected && !unsavedIn(dashboardId) && !dashboardEditorActive(panel)) {
           activeDashboard = dashboardId;
+          if (dashboardId === "merchant-upgrade") merchantUpgradeDraft = null;
+          if (dashboardId === "merchant-ponty") merchantPontyDraft = null;
           renderActive(panel);
         }
       } catch {}
@@ -3104,9 +3107,10 @@
     box.append(input, list);
     return box;
   }
-  const standField = (label, value, change, { min = 1, max = "", width = 100 } = {}) => {
+  const standField = (label, value, change, { min = 1, max = "", width = 100, done = null } = {}) => {
     const input = make("input", { class: "gx-input", type: "number", min: String(min), max: String(max), step: "1", value, style: { width: width + "px" } });
     input.addEventListener("input", () => change(input.value));
+    if (done) input.addEventListener("change", done);
     return make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: label }), input);
   };
   const standChips = (options, now, use) => options.map((entry) => { const chip = make("button", { type: "button", class: "gx-pill" + (entry.price === now ? " lime" : ""), title: entry.note, text: entry.label + " " + marketGold(entry.price) }); chip.addEventListener("click", () => use(entry.price)); return chip; });
@@ -3119,7 +3123,7 @@
       const item = { name, level: standLevels(name) ? number(standUi.buyLevel) : 0, p: "" }, { options, group, vendor } = standBuyPrices(item), gold = number(characterStateFor(MERCHANT_NAME)?.gold), saved = number((entry("CaracAL.Bank.v2") || entry(MERCHANT_NAME + ".CaracAL.Bank.v2"))?.value?.gold);
       if (!(Number(standUi.price) >= 1)) standUi.price = String(options[0].price);
       const price = make("input", { class: "gx-input", type: "number", min: "1", step: "1", value: standUi.price, style: { width: "150px" } }), total = make("span", { class: "t-gold" }), hint = make("div", { class: "gx-label" }), chips = make("div", { class: "gx-line" });
-      const put = gxButton("Put the order up", () => { const job = { op: "buy", name, level: item.level, p: "", q: Math.max(1, Math.floor(number(standUi.q, 1))), price: Math.floor(Number(price.value)) }; Object.assign(standUi, { buy: "", price: "" }); void standSend(panel, job); }, "go");
+      const put = gxButton("Put the order up", () => { const job = { op: "buy", name, level: standLevels(name) ? number(standUi.buyLevel) : 0, p: "", q: Math.max(1, Math.floor(number(standUi.q, 1))), price: Math.floor(Number(price.value)) }; Object.assign(standUi, { buy: "", price: "" }); void standSend(panel, job); }, "go");
       const show = () => {
         standUi.price = price.value;
         const each = Math.floor(Number(price.value)), count = Math.floor(number(standUi.q)), sum = each * count, option = options.find((entry) => entry.price === each);
@@ -3130,7 +3134,7 @@
       };
       price.addEventListener("input", show); show();
       main.append(make("div", { class: "gx-card st-order" }, gxLine(gxPicture(name, 44, { box: true }), make("div", { class: "name", text: "Buy " + marketLabel(item), style: { fontWeight: "700", fontSize: "16px", flex: "1" } }), gxButton("×", () => { Object.assign(standUi, { buy: "", price: "" }); renderActive(panel); }, "small link")),
-        gxLine(standLevels(name) ? standField("Exactly level", standUi.buyLevel, (value) => { standUi.buyLevel = Math.min(12, Math.max(0, Math.floor(number(value)))); standUi.price = ""; }, { min: 0, max: 12, width: 70 }) : null, standLevels(name) ? gxButton("Show prices", () => renderActive(panel), "small") : null, standField("Amount", standUi.q, (value) => { standUi.q = value; show(); }), make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: "Price each" }), price), total, make("span", { class: "gx-grow" }), put), chips, hint, standOffers(group)));
+        gxLine(standLevels(name) ? standField("Exactly level", standUi.buyLevel, (value) => { standUi.buyLevel = Math.min(12, Math.max(0, Math.floor(number(value)))); standUi.price = ""; }, { min: 0, max: 12, width: 70, done: () => renderActive(panel) }) : null, standLevels(name) ? gxButton("Show prices", () => renderActive(panel), "small") : null, standField("Amount", standUi.q, (value) => { standUi.q = value; show(); }), make("label", { class: "gx-line" }, make("span", { class: "gx-label", text: "Price each" }), price), total, make("span", { class: "gx-grow" }), put), chips, hint, standOffers(group)));
     }
     main.append(standCatalog(standUi.wantSearch, (id) => { Object.assign(standUi, { buy: id, buyLevel: 0, q: 1, price: "" }); renderActive(panel); const scroll = panel.querySelector(".gx-main"); if (scroll) scroll.scrollTop = 0; }, name));
   }
@@ -5173,6 +5177,7 @@
       statusNode(panel, "Sent " + type + " to " + leader + ". Waiting for confirmation…");
       const acknowledged = await waitForTrioControl(request);
       const result = trioControlAcknowledgement(request);
+      if (acknowledged && result?.handlingStatus !== "rejected") forgetChanges(panel);
       if (result?.handlingStatus === "rejected") statusNode(panel, result.handlingMessage || leader + " rejected this request.", true);
       else if (result?.handlingStatus === "queued") statusNode(panel, result.handlingMessage || leader + " queued this change until the current fight ends.");
       else if (acknowledged) statusNode(panel, result?.handlingMessage || leader + " applied the request.");
@@ -5181,7 +5186,7 @@
     } catch (error) {
       statusNode(panel, error.message || "Could not send combat settings.", true);
       return null;
-    } finally { settingsDirty = false; }
+    }
   }
   async function sendTrioRuntimeControl(panel, action, name = "") {
     const request = { id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), action, name, source: "CaracAL+", requestedAt: Date.now() };
@@ -6058,14 +6063,18 @@
   }
   const lootSignature = () => JSON.stringify([entry("CaracAL.Bank.v2")?.value?.updatedAt, entry(MERCHANT_LOOT_KEY)?.value?.updatedAt, entry(MERCHANT_SETTINGS_KEY)?.value?.updatedAt, characterStateFor(MERCHANT_NAME)?.inventory?.used]);
 
+  /** Another browser may have saved since this window was drawn, so a save begins with what is stored now. */
+  async function readLatest() { activeSnapshot = await readSnapshot(); }
+
   async function lootSave(panel) {
     try {
+      await readLatest();
       const { wrapper, settings } = merchantLootContext();
       Object.entries(merchantLootDraft).forEach(([name, draft]) => merchantLootSetRule(settings, name, draft.action, draft.excessAction, draft.bankLimit));
       lootReview(Object.keys(merchantLootDraft));
       const answer = await merchantLootPersist(wrapper, settings, panel, "loot");
       merchantLootDraft = {};
-      settingsDirty = false;
+      forgetChanges(panel);
       renderActive(panel);
       if (answer?.ok) statusNode(panel, "Saved. The Merchant uses the new policies now.");
     } catch (error) { statusNode(panel, error.message || "The loot policies could not be saved.", true); }
@@ -6689,6 +6698,7 @@
   /** Changes one saved setting at once, without touching what is still being edited in the rules. */
   async function labSave(panel, change, message) {
     try {
+      await readLatest();
       const { wrapper, settings } = merchantLootContext();
       change(settings.production);
       const answer = await merchantLootPersist(wrapper, settings, panel, "upgrade");
@@ -7095,11 +7105,12 @@
     const actions = make("div", { class: "gx-foot" }, make("span", { class: "gx-grow" }), gxButton("Close", () => { panel.remove(); stopRefresh(panel); }));
     if (["rules", "policy"].includes(merchantUpgradeTab)) actions.append(gxButton("Apply & Save", async () => {
       try {
+        await readLatest();
         const fresh = merchantLootContext();
         await merchantUpgradePersist(fresh, draft);
         const ack = await sendMerchantSettingsApply(panel, "upgrade");
         merchantUpgradeDraft = null;
-        settingsDirty = false;
+        forgetChanges(panel);
         renderActive(panel);
         if (ack?.ok) statusNode(panel, "Merchant upgrade & compound rules saved and applied to the Merchant runtime.");
       } catch (error) { statusNode(panel, error.message || "Unable to save Merchant upgrade rules.", true); }
@@ -7315,11 +7326,13 @@
     if (merchantDeliverState.sending || !Array.isArray(queueToSend) || !queueToSend.length) return;
     merchantDeliverState.sending = true;
     try {
+      await readLatest();
+      const waiting = clearLocalQueue && merchantDeliverReadSavedQueue()?.queue || [];
       const payload = {
         id: "deliver:" + Date.now() + ":" + Math.floor(Math.random() * 1000000),
         requestedAt: Date.now(),
         source: "CaracAL+",
-        queue: clone(queueToSend),
+        queue: clone([...waiting, ...queueToSend]),
       };
       await writeEntries({ [MERCHANT_DELIVER_KEY]: payload });
       statusNode(panel, "Sending delivery queue to Merchant...");
@@ -7339,7 +7352,7 @@
       if (resp && resp.ok && body.ok !== false && body.queued) {
         statusNode(panel, "The Merchant is busy. He brings it as soon as his current job is done.");
       } else if (resp && resp.ok && body.ok !== false) {
-        statusNode(panel, `Delivery started (${queueToSend.length} character batch(es))!`);
+        statusNode(panel, `Delivery started (${payload.queue.length} character batch(es))!`);
       } else {
         statusNode(panel, body.error || "The Merchant is not running. The delivery is saved and he brings it when he is back.", true);
       }
@@ -7537,7 +7550,7 @@
         make("strong", { style: { color }, text: icon }),
         make("span", {}, make("b", { text: formatNumber(row.asked) + " × " + (name === "gold" ? "gold" : merchantLootItemLabel(name)) + (level ? " +" + level : "") }), " to " + row.to + (Number.isInteger(row.slot) ? ", from slot " + (row.slot + 1) : "") + " · ",
           make("span", { style: { color }, text: label + (row.status === "partial" ? ": " + formatNumber(row.q) : "") + (row.reason ? " (" + String(row.reason).replaceAll("_", " ") + ")" : "") })),
-        make("time", { style: { color: "var(--gx-dim)" }, text: new Date(row.at).toLocaleTimeString() })));
+        make("time", { style: { color: "var(--gx-dim)" }, text: new Date(row.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) })));
     }
     return list;
   }
@@ -8233,6 +8246,7 @@
 
     const save = gxButton("Apply & Save", async () => {
       try {
+        await readLatest();
         const fresh = merchantAnniversaryContext(), nextSettings = fresh.settings, next = nextSettings.anniversary, nextHol = nextSettings.holidayExchange;
         Object.assign(next, { enabled: enabled.on, autoVisit: visit.on, autoCraft: craft.on, autoOpen: open.on, autoCompound: autoCompound.on, visitEveryMs: Math.max(1, Math.min(1440, Number(interval.value) || 15)) * 60000, craftRecipe: recipe.value || "sixcake", openItem: openItem.value || "sixcake", reserveGold: Math.max(0, Number(reserve.value) || 0), minimumFreeSlots: Math.max(1, Math.min(40, Number(slots.value) || 3)) });
         Object.assign(next.compound, { itemName: compoundItem.value || "guestbook", scrollName: String(scroll.value || "cscroll2").trim(), previewOnly: preview.on });
@@ -8240,7 +8254,7 @@
         nextHol.reserves = { ...(isObject(nextHol.reserves) ? nextHol.reserves : {}), ...Object.fromEntries(Object.entries(keep).map(([name, box]) => [name, Math.max(0, Number(box.value) || 0)])) };
         await writeEntries({ [MERCHANT_SETTINGS_KEY]: { ...fresh.wrapper, version: fresh.wrapper.version || 1, updatedAt: Date.now(), settings: nextSettings } });
         const ack = await sendMerchantSettingsApply(panel, "anniversary");
-        settingsDirty = false;
+        forgetChanges(panel);
         renderActive(panel);
         if (ack?.ok) statusNode(panel, "Events settings saved and applied to the Merchant runtime.");
       } catch (error) { statusNode(panel, error.message || "Unable to save event settings.", true); }
@@ -8406,7 +8420,10 @@
   }
   function renderMerchantPonty(content, panel) {
     const tab = gxTab["merchant-ponty"] ||= "items", context = merchantPontyContext();
-    if (merchantPontyDraft === null) merchantPontyLoadDraft(context.settings.ponty);
+    if (merchantPontyDraft === null) {
+      merchantPontyLoadDraft(context.settings.ponty);
+      panel._pontySettings = entry(MERCHANT_SETTINGS_KEY)?.value?.updatedAt;
+    }
     if (!merchantLiveState && !panel.pontyAsked) {
       panel.pontyAsked = true;
       readMerchantLiveState().then(() => { if (panel.isConnected && !dashboardEditorActive(panel)) renderActive(panel); }).catch(() => { });
@@ -8483,13 +8500,14 @@
       try {
         const parsed = merchantPontyParseImport(ioArea.value);
         if (parsed.error) throw new Error(parsed.error);
+        await readLatest();
         const fresh = merchantPontyContext();
         Object.assign(fresh.settings.ponty, parsed.numbers, { items: parsed.items });
         if (parsed.limits) fresh.settings.ponty.limits = parsed.limits;
         if (parsed.scanAllServers !== null) fresh.settings.ponty.scanAllServers = parsed.scanAllServers;
         const ack = await merchantLootPersist(fresh.wrapper, fresh.settings, panel, "ponty");
         merchantPontyDraft = null;
-        settingsDirty = false;
+        forgetChanges(panel);
         renderActive(panel);
         if (ack?.ok) statusNode(panel, "Imported " + parsed.items.length + " Ponty items and applied them to the Merchant." + (parsed.skipped ? " " + parsed.skipped + " skipped." : ""));
       } catch (error) { ioStatus.textContent = error.message || "Unable to import Ponty items."; }
@@ -8501,11 +8519,12 @@
       make("span", { class: "gx-grow" }), gxButton("Close", () => panel.remove()),
       gxButton("Apply & Save", async () => {
         try {
+          await readLatest();
           const fresh = merchantPontyContext();
           Object.assign(fresh.settings.ponty, merchantPontyDraftSettings());
           const ack = await merchantLootPersist(fresh.wrapper, fresh.settings, panel, "ponty");
           merchantPontyDraft = null;
-          settingsDirty = false;
+          forgetChanges(panel);
           renderActive(panel);
           if (ack?.ok) statusNode(panel, "Ponty item settings saved and applied to the Merchant runtime.");
         } catch (error) { statusNode(panel, error.message || "Unable to save Ponty item settings.", true); }
@@ -8589,12 +8608,12 @@
       const ack = await sendMerchantSettingsApply(panel, "configuration");
       wrapper = next;
       settings = nextSettings;
-      settingsDirty = false;
+      forgetChanges(panel);
       if (ack?.ok) statusNode(panel, "Merchant V3 configuration saved and applied to the Merchant runtime.");
     };
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const nextSettings = clone(settings) || {};
+      const changes = [], note = (path, value) => { if (JSON.stringify(getPath(settings, path)) !== JSON.stringify(value)) changes.push([path, value]); };
       try {
         form.querySelectorAll("[data-merchant-path]").forEach((input) => {
           const type = input.dataset.merchantType;
@@ -8602,11 +8621,16 @@
             throw new Error("Enter a valid value for " + input.dataset.merchantPath);
           }
           const value = type === "boolean" ? input.checked : (type === "number" ? (input.value === "" ? undefined : Number(input.value)) : input.value);
-          if (value !== undefined) setPath(nextSettings, input.dataset.merchantPath, value);
+          if (value !== undefined) note(input.dataset.merchantPath, value);
         });
         form.querySelectorAll("[data-merchant-json-path]").forEach((area) => {
-          try { setPath(nextSettings, area.dataset.merchantJsonPath, JSON.parse(area.value || "[]")); } catch (_) { throw new Error("Fix invalid JSON in " + area.dataset.merchantJsonPath); }
+          try { note(area.dataset.merchantJsonPath, JSON.parse(area.value || "[]")); } catch (_) { throw new Error("Fix invalid JSON in " + area.dataset.merchantJsonPath); }
         });
+        await readLatest();
+        const stored = (entry(MERCHANT_SETTINGS_KEY) || entrySuffix(".MerchantConfigUI.settings"))?.value;
+        if (isObject(stored)) wrapper = clone(stored);
+        const nextSettings = isObject(stored?.settings) ? clone(stored.settings) : clone(settings);
+        changes.forEach(([path, value]) => setPath(nextSettings, path, value));
         await save(nextSettings);
       } catch (error) { statusNode(panel, error.message || "Unable to save Merchant V3 configuration.", true); }
     });
@@ -9150,7 +9174,7 @@
     const cumulative = [];
     for (let at = Math.ceil(start / 60000) * 60000; at <= end; at += 60000) {
       let total = 0;
-      lists.forEach((list) => { let value = 0; for (const point of list) { if (point[0] > at) break; value = point[1]; } total += value; });
+      lists.forEach((list) => { let value = list[0][1]; for (const point of list) { if (point[0] > at) break; value = point[1]; } total += value; });
       cumulative.push([at, total]);
     }
     const rates = [];
@@ -10024,6 +10048,7 @@
     section.append(details);
     return section;
   }
+  const mailDraft = { to: "", subject: "", message: "" };
   function renderMail(content, panel) {
     const body = make("div", { class: "pi-body" });
     if (signedOut()) {
@@ -10037,11 +10062,13 @@
     toolbar.append(themedButton("REFRESH INBOX", async () => { try { statusNode(panel, "Refreshing account mail..."); await readMail(); renderActive(panel); } catch (error) { statusNode(panel, error.message, true); } }, "primary"));
     body.append(toolbar);
     const compose = make("form", { class: "pi-mail-compose" });
-    const recipient = make("input", { type: "text", placeholder: "Recipient character" });
-    const subject = make("input", { type: "text", placeholder: "Subject" });
+    const recipient = make("input", { type: "text", placeholder: "Recipient character", value: mailDraft.to });
+    const subject = make("input", { type: "text", placeholder: "Subject", value: mailDraft.subject });
     const message = make("textarea", { placeholder: "Message", rows: "3" });
+    message.value = mailDraft.message;
+    [["to", recipient], ["subject", subject], ["message", message]].forEach(([part, field]) => field.addEventListener("input", () => { mailDraft[part] = field.value; }));
     compose.append(make("div", { class: "pi-section-title", text: "SEND MAIL" }), recipient, subject, message, themedButton("SEND", () => {
-      sendMerchantAction(panel, "mail", { operation: "send", to: recipient.value.trim(), subject: subject.value.trim(), message: message.value });
+      void sendMerchantAction(panel, "mail", { operation: "send", to: recipient.value.trim(), subject: subject.value.trim(), message: message.value });
     }, "primary"));
     compose.addEventListener("submit", (event) => event.preventDefault());
     body.append(compose);
@@ -10050,7 +10077,7 @@
     if (!messages.length) list.append(make("div", { class: "pi-muted", text: mailState.error || "No mail is currently addressed to the configured characters." }));
     messages.forEach((mail) => {
       const card = make("article", { class: "pi-mail-card" });
-      card.append(make("div", { class: "pi-mail-head" }, make("span", { text: safeText(mail.from || "Unknown sender") + " → " + safeText(mail.to || "") }), make("span", { text: mail.sent ? formatTime(Date.parse(mail.sent)) : "—" })), make("div", { class: "pi-mail-subject", text: mail.subject || "(no subject)" }), make("div", { class: "pi-mail-message", text: mail.message || "" }));
+      card.append(make("div", { class: "pi-mail-head" }, make("span", { text: safeText(mail.from || "Unknown sender") + " → " + safeText(mail.to || "") }), make("span", { text: mail.sent ? new Date(mail.sent).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—" })), make("div", { class: "pi-mail-subject", text: mail.subject || "(no subject)" }), make("div", { class: "pi-mail-message", text: mail.message || "" }));
        if (mail.item) card.append(make("div", { class: "pi-mail-attachment" }, gameIcon(mail.item.skin || mail.item.name, "pi-catalog-icon"), make("span", { text: "Attachment · " + safeText(mail.item.name || "item") + (mail.taken ? " · collected" : " · available") })));
        const actions = make("div", { class: "pi-catalog-toolbar" });
        if (mail.item && !mail.taken) actions.append(themedButton("COLLECT ATTACHMENT", () => sendMerchantAction(panel, "mail", { operation: "take", id: mail.id }), "primary"));
@@ -11363,15 +11390,17 @@
     form.append(planPicker(panel), make("div", { class: "pi-sub", text: "The switches used most, in one place. Every number and the weapons are in the class windows." }), shared);
     const classes = (huntPlan() === "wolf" ? [teamRoles().wolf] : teamRoles().trio).map((name) => ({ name, ctype: stateFor(name).ctype })).filter((member) => member.ctype).map((member) => {
       const group = { title: member.name, fields: trioClassGroups(member.ctype).flatMap((item) => item.fields).filter((field) => field.type === "boolean") };
-      const own = trioClassValues(planState(), member.ctype), box = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup(group, own));
+      const own = trioClassValues(planState(), member.ctype, member.name), personal = Object.keys(trioOwnOptions(planState(), member.name)).length > 0, box = make("fieldset", { style: { border: "0", padding: "0", margin: "0" } }, renderOptionGroup(group, own));
       form.append(box);
-      return { ...member, group, own, box };
+      return { ...member, group, own, personal, box };
     });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const options = Object.assign(trioSharedValues(), collectTrioValues(shared, [{ fields }]));
       const changed = classes.map((member) => ({ member, picked: collectTrioValues(member.box, [member.group]) })).filter(({ member, picked }) => Object.entries(picked).some(([key, value]) => value !== Boolean(member.own[key])));
-      if (changed.length) options.classOptions = Object.fromEntries(changed.map(({ member, picked }) => [member.ctype, { ...member.own, ...picked }]));
+      const forClass = changed.filter(({ member }) => !member.personal), forOne = changed.filter(({ member }) => member.personal);
+      if (forClass.length) options.classOptions = Object.fromEntries(forClass.map(({ member, picked }) => [member.ctype, { ...member.own, ...picked }]));
+      if (forOne.length) options.characterOptions = Object.fromEntries(forOne.map(({ member, picked }) => [member.name, { ...trioOwnOptions(planState(), member.name), ...Object.fromEntries(Object.entries(picked).filter(([key, value]) => value !== Boolean(member.own[key]))) }]));
       void sendTrioControl(panel, "options", { options });
     });
     footer(panel, panelButton("APPLY", () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })), "primary"), panelButton("ALL SETTINGS", () => openDashboard("trio-options")), make("span", { class: "pi-menu-status", "data-pi-dashboard-inline-status": "" })).style.margin = "0";
