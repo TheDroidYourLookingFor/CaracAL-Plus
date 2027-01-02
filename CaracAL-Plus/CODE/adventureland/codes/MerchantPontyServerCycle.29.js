@@ -268,7 +268,7 @@ async function runMerchantPontyServerCycle(options) {
                     (totals.problems ? ", " + totals.problems + " check" + (totals.problems === 1 ? "" : "s") + " with errors" : "") : "") + ".",
                 totals && totals.problems ? "warning" : "success", state.startedAt);
             merchantPontyServerCycleClear();
-            alStorageWrite(MERCHANT_PONTY_LAST_SWEEP_KEY, { at: Date.now() });
+            if (state.index || state.reason !== "the Trio is out for a boss") alStorageWrite(MERCHANT_PONTY_LAST_SWEEP_KEY, { at: Date.now() });
             mrt.lastPontyCheck = now();
             merchantActivity("market", "Ponty server sweep finished; returned to the home server.", "success");
             setMerchantStep("Returned home after Ponty server sweep");

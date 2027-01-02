@@ -1743,7 +1743,12 @@ function handleGameWebSocketUpgrade(req, socket, head) {
   const upstreamUrl = new URL(`wss://${remoteHost}${remotePath}`);
   upstreamUrl.search = parsed.search;
   if (isSpectator) {
-    for (const name of new Set(upstreamUrl.searchParams.keys())) if (!SPECTATOR_PARAMETERS.has(name)) upstreamUrl.searchParams.delete(name);
+    if (!/^\/(?:ws\d+(?:-msgpack)?|socket\.io)\/?$/.test(remotePath)) return socket.destroy();
+    for (const name of new Set(upstreamUrl.searchParams.keys())) {
+      const value = upstreamUrl.searchParams.get(name);
+      if (!SPECTATOR_PARAMETERS.has(name) || !/^(?:t|secret|pi_spec_char)$/.test(name) && !/^(?:\d?|true|false|null|undefined|websocket|polling)$/.test(value)) upstreamUrl.searchParams.delete(name);
+      else upstreamUrl.searchParams.set(name, value);
+    }
     const specChar = upstreamUrl.searchParams.get("pi_spec_char") || "";
     upstreamUrl.searchParams.delete("pi_spec_char");
     const secretParam = upstreamUrl.searchParams.get("secret");

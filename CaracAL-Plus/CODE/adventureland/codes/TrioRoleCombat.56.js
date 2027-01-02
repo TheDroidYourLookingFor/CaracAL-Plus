@@ -669,7 +669,8 @@ var warriorMissingSince = 0;
 
 /**
  * A weapon that was worn before the swaps can be upgraded, given a stat or replaced meanwhile, and then the saved one is never found again. After three
- * minutes, in which the Merchant may have it, its place is taken by another copy of it or else by what is in that hand. True when something changed.
+ * minutes, in which the Merchant may have it, its place is taken by another copy of it or else by what is in that hand. An empty hand never counts: he may
+ * still bring the weapon back. True when something changed.
  */
 function warriorAdoptsChanged(pieces) {
     if (!pieces) return false;
@@ -683,13 +684,17 @@ function warriorAdoptsChanged(pieces) {
     if (!missing.length) { warriorMissingSince = 0; return false; }
     if (!warriorMissingSince) warriorMissingSince = now();
     if (now() - warriorMissingSince < 180000) return false;
+    var changed = false;
     missing.forEach(function (hand) {
         var index = pool.findIndex(function (item) { return item.name === pieces[hand].name; });
         var copy = index >= 0 ? pool.splice(index, 1)[0] : character.slots[warriorHands[hand]];
-        pieces[hand] = copy ? warriorItem(copy) : null;
+        if (!copy) return;
+        pieces[hand] = warriorItem(copy);
+        changed = true;
     });
-    warriorMissingSince = 0;
-    return true;
+    if (changed && warriorTwoHanded(pieces[0])) pieces[1] = null;
+    if (changed) warriorMissingSince = 0;
+    return changed;
 }
 
 /** Validate both hands before moving either. Reserve the original hand first when the other is flexible. */

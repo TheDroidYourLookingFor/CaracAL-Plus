@@ -2773,8 +2773,8 @@
         if (panel._lastSnapshot === activeSnapshot && panel._lastExternalKey === panelExternalKey(dashboardId)) return;
         if (panel.isConnected && !unsavedIn(dashboardId) && !dashboardEditorActive(panel)) {
           activeDashboard = dashboardId;
-          if (dashboardId === "merchant-upgrade") merchantUpgradeDraft = null;
-          if (dashboardId === "merchant-ponty") merchantPontyDraft = null;
+          if (!settingsDirty && dashboardId === "merchant-upgrade") merchantUpgradeDraft = null;
+          if (!settingsDirty && dashboardId === "merchant-ponty") merchantPontyDraft = null;
           renderActive(panel);
         }
       } catch {}
@@ -5170,6 +5170,8 @@
     const leader = planLeader(plan), controlKey = planKey(plan), owner = planOwner(plan);
     const request = { ...payload, ...(plan === "wolf" && { wolfOwner: leader }),
       id: "CaracAL+:" + Date.now() + ":" + Math.floor(Math.random() * 1000000), type, requestedAt: Date.now(), source: "CaracAL+" };
+    const edited = unsavedIn(panel.dataset.piDashboardId);
+    let applied = false;
     settingsDirty = true;
     try {
       await writeEntries({ [controlKey]: request });
@@ -5177,7 +5179,7 @@
       statusNode(panel, "Sent " + type + " to " + leader + ". Waiting for confirmation…");
       const acknowledged = await waitForTrioControl(request);
       const result = trioControlAcknowledgement(request);
-      if (acknowledged && result?.handlingStatus !== "rejected") forgetChanges(panel);
+      applied = acknowledged && result?.handlingStatus !== "rejected";
       if (result?.handlingStatus === "rejected") statusNode(panel, result.handlingMessage || leader + " rejected this request.", true);
       else if (result?.handlingStatus === "queued") statusNode(panel, result.handlingMessage || leader + " queued this change until the current fight ends.");
       else if (acknowledged) statusNode(panel, result?.handlingMessage || leader + " applied the request.");
@@ -5186,6 +5188,8 @@
     } catch (error) {
       statusNode(panel, error.message || "Could not send combat settings.", true);
       return null;
+    } finally {
+      if (applied || !edited) forgetChanges(panel);
     }
   }
   async function sendTrioRuntimeControl(panel, action, name = "") {

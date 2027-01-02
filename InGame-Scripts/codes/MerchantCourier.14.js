@@ -335,17 +335,22 @@ async function courierBuyPremium(requests, operationOwner) {
 }
 
 /**
- * Sends the piece a fighter asked for: the lowest level that is enough, or else the highest there is, which he upgrades himself.
+ * Sends the piece a fighter asked for: the lowest level that is enough, or else the highest there is when that is better than what he wears.
  * Never one that is kept or meant for somebody else.
  */
-async function sendRequestedGear(receiver, request, operationOwner) {
+async function sendRequestedGear(receiver, request, operationOwner, member) {
     var slot = -1;
     function better(level, than) { return level >= request.level ? than < request.level || level < than : level > than && than < request.level; }
     character.items.forEach(function (item, index) {
         if (!item || item.name !== request.name || item.l || item.b || item.p || isProtectedMerchantItem(item) || reservedForReturn(item)) return;
         if (slot < 0 || better(itemLevel(item), itemLevel(character.items[slot]))) slot = index;
     });
-    return slot < 0 ? 0 : courierSend(receiver, slot, 1, "Courier " + request.name + " transfer", operationOwner);
+    if (slot < 0) return 0;
+    var piece = character.items[slot], worn = member && member.equipment;
+    if (itemLevel(piece) < request.level && worn && !isUpgradeForMember(member, piece) && !slotsForItem(piece.name).some(function (place) {
+        return !worn[place] || worn[place].name === piece.name && itemLevel(worn[place]) < itemLevel(piece);
+    })) return 0;
+    return courierSend(receiver, slot, 1, "Courier " + request.name + " transfer", operationOwner);
 }
 
 async function sendCourierItem(receiver, itemName, amount, personalReserve, operationOwner) {
@@ -783,7 +788,7 @@ async function serviceCourierMember(request, operationOwner) {
         premiumSent = given === null || premiumSent === null ? null : premiumSent + given;
     }
     var gearRequest = courierValidGearRequest(latest);
-    var gearSent = gearRequest ? await merchantOperationAwait(sendRequestedGear(name, gearRequest, operationOwner).catch(function (error) {
+    var gearSent = gearRequest ? await merchantOperationAwait(sendRequestedGear(name, gearRequest, operationOwner, latest).catch(function (error) {
         merchantOperationCheckpoint(operationOwner);
         if (error && error.merchantInterrupted) throw error;
         logError("Gear Tiers delivery to " + name, error, "courier"); return null;
