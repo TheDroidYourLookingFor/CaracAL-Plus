@@ -712,6 +712,7 @@ function createPathGuard() {
         } else if (isPendingConfirmed(pending, now)) {
           const done = pending, seconds = (now - done.startedAt) / 1000;
           detachPending();
+          crossing = null;
           if (done.kind === "town") {
             recordTravelTime("town", seconds);
           } else if (done.kind === "transport") {

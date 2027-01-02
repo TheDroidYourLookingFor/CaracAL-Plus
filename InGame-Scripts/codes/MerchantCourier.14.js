@@ -334,12 +334,16 @@ async function courierBuyPremium(requests, operationOwner) {
     }
 }
 
-/** Sends the piece a fighter asked for: the lowest level that is enough, and never one that is kept or meant for somebody else. */
+/**
+ * Sends the piece a fighter asked for: the lowest level that is enough, or else the highest there is, which he upgrades himself.
+ * Never one that is kept or meant for somebody else.
+ */
 async function sendRequestedGear(receiver, request, operationOwner) {
     var slot = -1;
+    function better(level, than) { return level >= request.level ? than < request.level || level < than : level > than && than < request.level; }
     character.items.forEach(function (item, index) {
-        if (!item || item.name !== request.name || item.l || item.b || item.p || itemLevel(item) < request.level || isProtectedMerchantItem(item) || reservedForReturn(item)) return;
-        if (slot < 0 || itemLevel(item) < itemLevel(character.items[slot])) slot = index;
+        if (!item || item.name !== request.name || item.l || item.b || item.p || isProtectedMerchantItem(item) || reservedForReturn(item)) return;
+        if (slot < 0 || better(itemLevel(item), itemLevel(character.items[slot]))) slot = index;
     });
     return slot < 0 ? 0 : courierSend(receiver, slot, 1, "Courier " + request.name + " transfer", operationOwner);
 }

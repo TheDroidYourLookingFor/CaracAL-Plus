@@ -42,7 +42,7 @@ function merchantSafetyFinish(owner, clearCancellation) {
 
 async function merchantSafetyMove(destination, owner) {
     merchantSafetyCheckpoint(owner);
-    var deadline = null, watcher = null, stoppedCleanup = null;
+    var deadline = null, watcher = null, stoppedCleanup = null, stopWatch = null;
     try {
         var expired = new Promise(function (_, reject) {
             deadline = merchantTimeout(function () {
@@ -644,7 +644,7 @@ async function merchantGo(destination, options) {
         if (!directRoute) merchantAllowRouteTown(options);
         var movePromise = Promise.resolve(directRoute ?
             move(Number(destination.x), Number(destination.y)) : smart_move(destination));
-        movePromise.catch(function () { });
+        var moveEnded = false, moveSettled = movePromise.then(function () { moveEnded = true; }, function () { moveEnded = true; });
         var routeCacheKey = options && options.cacheSmartRoute;
         var reusedSmartRoute = !directRoute && merchantReuseSmartRoute(routeCacheKey, destination, options);
         var stopRouteWatch = directRoute || reusedSmartRoute ? null : merchantWatchSmartRoute(routeCacheKey, destination, options);
@@ -674,7 +674,7 @@ async function merchantGo(destination, options) {
             });
         }
         if (patrolSeen) {
-            while (directRoute ? is_moving(character) : smart.moving) {
+            while (!moveEnded && (directRoute ? is_moving(character) : smart.moving)) {
                 if (now() >= movementDeadline) {
                     try { await stop(directRoute ? "move" : "smart"); } catch (_) { }
                     throw new Error("Merchant movement timed out: " + merchantDestinationText(destination));
@@ -691,7 +691,7 @@ async function merchantGo(destination, options) {
                         " nearby player" + (movementCastCount === 1 ? "" : "s") +
                         " while traveling to " + merchantDestinationText(destination) + ".", "success");
                 }
-                await sleep(250);
+                await Promise.race([sleep(250), moveSettled]);
             }
         }
         var timeoutId;
@@ -741,7 +741,7 @@ async function merchantGo(destination, options) {
             merchantClearMovementFailure(destination);
             return arrivedAfterStop;
         }
-        if (!(typeof alIsStopped === "function" && alIsStopped())) merchantRecordMovementFailure(destination);
+        if (!(error && (error.merchantInterrupted || error.alStopped)) && !(typeof alIsStopped === "function" && alIsStopped())) merchantRecordMovementFailure(destination);
         throw error;
     } finally {
         mrt.phase = previousPhase;
@@ -764,7 +764,8 @@ async function merchantGoNpc(destination, npcId, options) {
         }
     }
     if (typeof alNpcInRange !== "function") return merchantGo(destination, options);
-    var result = await merchantGo(destination, Object.assign({ stopInReach: true, arrivalCheck: function () {
+    var goal = destination && typeof destination === "object" && !destination.to ? Object.assign({}, destination, { within: alNpcInteractRange(npcId) - AL_NPC_RANGE_MARGIN - 2 }) : destination;
+    var result = await merchantGo(goal, Object.assign({ stopInReach: true, arrivalCheck: function () {
         return alNpcInRange(destination, npcId) && { success: true, inRange: true };
     } }, options));
     await alNpcReady(destination, npcId);

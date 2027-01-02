@@ -635,7 +635,7 @@ var grinchSilentSince = 0;
 var GRINCH_SILENCE_MS = 120000;
 
 /**
- * Without the list nobody sets out, but the way home is open after two minutes of silence. A trip to another server than the one they are on is not theirs any more.
+ * Without the list nobody sets out, but the way home is open after two minutes of silence. A trip to another server than the one they are on is not theirs any more, unless they are just on the way there.
  * The Warrior takes the Trio from server to server for the Grinch, and home again when none is due within half an hour. A server the user
  * picked himself is left alone. The Merchant stays at home.
  */
@@ -647,6 +647,7 @@ function trioGrinchTick() {
     var away = here !== home.key, wanted = CONFIG.grinchHop && !!parent.S.holidayseason && !!(interruptBossTypes && interruptBossTypes.grinch);
     if (away && !trip.left) return;
     if (away && trip.region && trip.region + trip.id !== here) {
+        if (now() - (trip.hoppedAt || 0) < 60000) return;
         set(TRIO_GRINCH_KEY, { hoppedAt: trip.hoppedAt, known: trip.known });
         return;
     }

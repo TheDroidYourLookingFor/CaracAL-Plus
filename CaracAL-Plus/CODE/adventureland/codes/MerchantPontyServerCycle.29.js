@@ -174,10 +174,16 @@ function merchantPontyServerCycleActive() {
     return !!merchantPontyServerCycleRead();
 }
 
+/** True while the Trio is out for a boss or one is about to appear: then the Merchant belongs to them, and no sweep starts or goes on. */
+function merchantPontyBossNear() {
+    return typeof trioGrinchSoon === "function" && trioGrinchSoon(300000) || typeof bossBagsNext === "function" && !!bossBagsNext();
+}
+
 function merchantPontyServerCycleDue() {
     var config = MERCHANT_CONFIG.ponty || {};
     if (merchantPontyServerCycleActive()) return false;
     if (typeof witchTripTarget === "function" && witchTripTarget(600000)) return false;
+    if (merchantPontyBossNear()) return false;
     if (!config.enabled || !config.scanAllServers || !merchantPontyHomeIdleTown()) return false;
     if (!Array.isArray(config.items) || !config.items.length) return false;
     if (!merchantPontyServerCycleServers().length) return false;
@@ -235,6 +241,10 @@ async function runMerchantPontyServerCycle(options) {
     }
 
     var current = merchantPontyServerCycleCurrentServer();
+    if (state.phase !== "returning" && !state.manual && !state.sale && !state.witch &&
+        (typeof trioGrinchTrip === "function" && trioGrinchTrip() || merchantPontyServerCycleSameServer(current, state.home) && merchantPontyBossNear())) {
+        state = merchantPontyServerCycleReturnHome(state, "the Trio is out for a boss");
+    }
     if (state.phase === "returning") {
         if (merchantPontyServerCycleSameServer(current, state.home)) {
             if (state.witch) {

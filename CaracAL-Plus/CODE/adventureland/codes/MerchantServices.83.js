@@ -295,7 +295,7 @@ async function merchantPontyWithdrawGold(shortfall, run) {
 
     setMerchantStep("Fetching " + shortfall.toLocaleString() + " gold from the bank for Ponty");
     merchantCheckpoint();
-    await merchantGo("bank", { useTown: false });
+    await merchantGo("bank");
     if (!character.bank) throw new Error("Bank data unavailable");
     if (typeof merchantBankViewerSaveLocal === "function") merchantBankViewerSaveLocal(character.bank);
 
@@ -501,7 +501,7 @@ async function runMarketParcelServices() {
     if (freeSlots() < minimumFreeSlots) return false;
 
     await closeStand();
-    if (!(await alNpcReady("exchange"))) await smart_move("exchange");
+    await merchantGoNpc(find_npc("exchange"), "exchange");
     merchantCheckpoint();
 
     while (exchanged < maxPerRun && freeSlots() >= minimumFreeSlots) {
@@ -1028,7 +1028,7 @@ async function runRareGiftServices() {
     if (freeSlots() < 1) return false;
 
     await closeStand();
-    if (!(await alNpcReady("exchange"))) await smart_move("exchange");
+    await merchantGoNpc(find_npc("exchange"), "exchange");
     merchantCheckpoint();
 
     while (exchanged < maxPerRun && freeSlots() >= 1) {
@@ -1261,7 +1261,7 @@ async function craftAnniversaryRecipe(recipe) {
         return anniversaryLogResult("craft " + recipe, { reason: "unsupported_npc" });
     }
     await closeStand();
-    if (!(await alNpcReady(baker, "anniversary_baker"))) await smart_move(baker);
+    await merchantGoNpc(baker, "anniversary_baker");
     merchantCheckpoint();
     var result = await Promise.resolve(auto_craft(recipe));
     mrt.lastAnniversaryActionAt = now();
@@ -1274,7 +1274,7 @@ async function openAnniversaryReward(name) {
     if (name !== "candy0" && name !== "candy1") anniversaryCheckLive(false);
     if (freeSlots() < MERCHANT_CONFIG.anniversary.minimumFreeSlots) throw new Error("Leave at least " + MERCHANT_CONFIG.anniversary.minimumFreeSlots + " free slots before opening rewards");
     await closeStand();
-    if (!(await alNpcReady("exchange"))) await smart_move("exchange");
+    await merchantGoNpc(find_npc("exchange"), "exchange");
     merchantCheckpoint();
     var slot = locate_item(name);
     if (slot === -1) throw new Error("No " + name + " in inventory");

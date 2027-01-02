@@ -159,7 +159,7 @@ async function runMerchantDonation(sweep) {
         if (plan.gold > plan.carried) {
             merchantCheckpoint();
             setMerchantStep("Fetching donation gold");
-            await merchantGo("bank", { useTown: false });
+            await merchantGo("bank");
             merchantCheckpoint();
             plan = merchantDonationPlan(rate);
             if (!allowed() || !plan || !character.bank || !Number.isSafeInteger(character.bank.gold)) return;

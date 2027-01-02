@@ -1749,6 +1749,7 @@ function handleGameWebSocketUpgrade(req, socket, head) {
   }
   const websocketServer = new WebSocketServer({ noServer: true, perMessageDeflate: { threshold: 200, zlibDeflateOptions: { level: 4 } } });
   websocketServer.handleUpgrade(req, socket, head, (client) => {
+    client.on("error", () => {});
     if (isSpectator) {
       return joinSpectator(upstreamUrl, client);
     }

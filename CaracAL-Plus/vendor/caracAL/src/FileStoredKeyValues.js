@@ -89,9 +89,12 @@ class FileStoredKeyValues {
         try {
           fs.writeFileSync(backupHandle, input);
           fs.fsyncSync(backupHandle);
-        } finally {
+        } catch (failure) {
           fs.closeSync(backupHandle);
+          fs.unlinkSync(backup);
+          throw failure;
         }
+        fs.closeSync(backupHandle);
         if (process.platform !== "win32") {
           const directoryHandle = fs.openSync(path.dirname(backup), "r");
           try { fs.fsyncSync(directoryHandle); } finally { fs.closeSync(directoryHandle); }
@@ -152,7 +155,11 @@ class FileStoredKeyValues {
     for (let attempt = 0; attempt < FileStoredKeyValues.#LOCK_WAIT_MS / FileStoredKeyValues.#LOCK_RETRY_MS; attempt += 1) {
       try {
         const handle = fs.openSync(this.#lock_path, "wx", 0o600);
-        fs.writeSync(handle, JSON.stringify({ host: os.hostname(), pid: process.pid }));
+        try { fs.writeSync(handle, JSON.stringify({ host: os.hostname(), pid: process.pid })); }
+        catch (error) {
+          this.#releaseLock(handle);
+          throw error;
+        }
         return handle;
       } catch (error) {
         if (error.code !== "EEXIST") throw error;

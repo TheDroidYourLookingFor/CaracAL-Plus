@@ -30,7 +30,10 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now, { ma
     const key = target.href;
     if (feeds.has(key)) return feeds.get(key)(client);
     const lobby = !target.searchParams.has("secret");
-    if (lobby && [...rooms].filter((open) => open.lobby).length >= LOBBY_LIMIT) return client.close();
+    if (lobby && [...rooms].filter((open) => open.lobby).length >= LOBBY_LIMIT) {
+      client.on("error", () => {});
+      return client.close();
+    }
 
     const upstream = new WebSocket(url, { headers: { origin: "https://adventure.land" } });
     const viewers = new Set();

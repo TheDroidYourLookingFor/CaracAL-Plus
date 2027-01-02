@@ -65,7 +65,7 @@ async function merchantRefreshBank(category, operationOwner) {
     operationOwner = operationOwner || merchantOperationOwner();
     merchantOperationCheckpoint(operationOwner);
     try {
-        await merchantOperationAwait(merchantGo("bank", { useTown: false }), operationOwner);
+        await merchantOperationAwait(merchantGo("bank"), operationOwner);
         merchantOperationCheckpoint(operationOwner);
     } catch (error) {
         merchantOperationCheckpoint(operationOwner);

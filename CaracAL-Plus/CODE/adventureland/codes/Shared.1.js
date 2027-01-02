@@ -280,10 +280,11 @@ async function alNpcReady(target, npcId) {
     return !character.moving && alNpcInRange(target, npcId);
 }
 
-/** Same as smart_move(find_npc(npcId)) (Trio and Rogue scripts), but does not walk when the NPC is already in range. */
+/** Same as smart_move(find_npc(npcId)) (Trio and Rogue scripts), but only as far as needed to use the NPC. */
 async function alGoToNpc(npcId) {
     if (await alNpcReady(npcId)) return { success: true, inRange: true };
     var destination = find_npc(npcId);
+    if (destination && Number.isFinite(destination.x)) destination = Object.assign({}, destination, { within: alNpcInteractRange(npcId) - AL_NPC_RANGE_MARGIN - 2 });
     return typeof trioServiceTravel === "function" ? trioServiceTravel(destination) : smart_move(destination);
 }
 
