@@ -365,6 +365,11 @@ function mainLoop() {
 
     if (ensureCourierServer()) return;
 
+    if (bossBagsDue()) {
+        startAction("Courier trip", executeCourierTrip);
+        return;
+    }
+
     if (typeof merchantSnowFightDue === "function" && merchantSnowFightDue()) {
         startAction("Boss snowballs", runMerchantSnowFight);
         return;

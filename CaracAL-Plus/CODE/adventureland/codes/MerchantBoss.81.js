@@ -330,6 +330,37 @@ function merchantCircleBoss(target, wanted) {
     }
 }
 
+var merchantFightBags = { name: null, until: 0, nextAt: 0, toldAt: 0 };
+
+/** During a fight the fighters near him hand over what they picked up, the fullest first, so that there is room for the drops. He goes on fighting meanwhile. */
+function merchantFightPickup(stop) {
+    var state = merchantFightBags, room = !stop && freeSlots() >= MERCHANT_CONFIG.courier.minimumPickupFreeSlots;
+    function ready(request) {
+        var mate = request && request.courier.pickupCount > 0 && get_player(request.name);
+        return !!mate && !mate.rip && distance(character, mate) <= 330;
+    }
+    if (state.name) {
+        if (room && now() < state.until && ready(readCourierRequest(state.name))) {
+            if (now() - state.toldAt < 400) return;
+            state.toldAt = now();
+            publishCourierState("servicing", state.name);
+            return;
+        }
+        state.name = null;
+        publishCourierState("complete", null);
+        mrt.courierTripId = null;
+    }
+    if (!room || now() < state.nextAt) return;
+    state.nextAt = now() + 3000;
+    var next = freshCourierRequests(server.region, server.id).filter(ready).sort(function (a, b) { return a.courier.freeSlots - b.courier.freeSlots; })[0];
+    if (!next) return;
+    state.name = next.name;
+    state.until = now() + 30000;
+    state.toldAt = now();
+    mrt.courierTripId = character.name + "-boss-" + now();
+    publishCourierState("servicing", next.name);
+}
+
 /** After the kill he stays a moment for the chests and opens every one near him. */
 async function merchantBossLoot() {
     for (var until = now() + 12000; now() < until && !character.rip && character.hp >= character.max_hp * 0.4; await sleep(400)) {
@@ -352,6 +383,7 @@ async function merchantBossLoot() {
 async function runMerchantSnowFight() {
     var owner = merchantOperationOwner(), state = merchantSnowFight, boss = merchantSnowBoss(), calm = MERCHANT_SNOW_CALM[boss], failed = 0, readyAt = now();
     async function leave(reason, wait) {
+        merchantFightPickup(true);
         if (reason) merchantActivity("safety", reason, "warning");
         state.away = false;
         state.retryAt = now() + wait;
@@ -390,6 +422,7 @@ async function runMerchantSnowFight() {
             continue;
         }
         state.misses = 0;
+        merchantFightPickup();
         if (!calm && !MERCHANT_SNOW_PILE[boss] && target.target === character.name) return leave(name + " turned on the Merchant: going home.", 60000);
         if (!calm && !target.target || target.s && target.s.fullguardx) {
             if (now() - readyAt > 5000) return leave(null, 15000);
@@ -413,6 +446,7 @@ async function runMerchantSnowFight() {
             await sleep(200);
         }
     }
+    merchantFightPickup(true);
     if (failed < 5) state.retryAt = 0;
     if (!merchantSnowEvent(boss) && state.thrown) {
         if (!character.rip) await merchantBossLoot();

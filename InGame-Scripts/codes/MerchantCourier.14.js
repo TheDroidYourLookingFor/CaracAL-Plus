@@ -1087,6 +1087,48 @@ function grinchCourierRun() {
     merchantActivity("courier", "The Trio is here for the Grinch: emptying their bags.", "info");
 }
 
+var bossBags = { boss: null, at: 0, forced: false };
+
+/** The boss the Trio goes to next on this server: up, or due within four minutes. The Grinch has his own rule. */
+function bossBagsNext() {
+    var warrior = readCourierRequest(MERCHANT_CONFIG.leader), chosen = warrior && warrior.interruptBossTypes;
+    for (var boss in chosen || {}) {
+        var event = chosen[boss] && boss !== "grinch" && parent.S && parent.S[boss];
+        if (!event) continue;
+        var left = event.live ? 0 : event.spawn ? new Date(event.spawn).getTime() - now() : Infinity;
+        if (left > -60000 && left <= 240000) return boss;
+    }
+    return null;
+}
+
+/**
+ * What a boss drops goes to the Lost and Found when nobody has room for it. So the Merchant empties every bag before the fight, however little is in
+ * them, and again every three minutes while they fill up. Nobody meets him at a raid boss: there he collects during the fight (merchantFightPickup).
+ */
+function bossBagsRun() {
+    if (!mrt.forceCourier) bossBags.forced = false;
+    if (courierTrioAtRaidBoss()) {
+        if (bossBags.forced) mrt.forceCourier = bossBags.forced = false;
+        return;
+    }
+    var boss = bossBagsNext(), first = boss !== bossBags.boss;
+    if (!boss) { bossBags.boss = null; return; }
+    if (mrt.forceCourier || !first && now() - bossBags.at < 180000) return;
+    if (!freshCourierRequests(server.region, server.id).some(function (request) {
+        return Number(request.courier.pickupCount) >= (first ? 1 : 5) && courierServiceableRequest(request);
+    })) return;
+    bossBags = { boss: boss, at: now(), forced: true };
+    mrt.nextCourierAt = 0;
+    mrt.courierCapacityBlocked = null;
+    mrt.forceCourier = true;
+    merchantActivity("courier", "Emptying the Trio's bags before " + ((G.monsters[boss] || {}).name || boss) + ".", "info");
+}
+
+/** True when the trip before a boss has to start now, ahead of everything else. */
+function bossBagsDue() {
+    return bossBags.forced && mrt.forceCourier && courierTripNeeded();
+}
+
 /** Keeps the Merchant on the Trio's server, also on its trips for the Grinch: he empties their bags and brings potions. */
 function ensureCourierServer() {
     if (!MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer) return false;
@@ -1097,6 +1139,7 @@ function ensureCourierServer() {
         !warrior.serverRegion || !warrior.serverId) return false;
     if (server.region === warrior.serverRegion && server.id === warrior.serverId) {
         grinchCourierRun();
+        bossBagsRun();
         return false;
     }
     if (now() - mrt.lastServerJoinAt < 15000) return true;
