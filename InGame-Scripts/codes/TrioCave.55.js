@@ -1502,13 +1502,24 @@ var kaneVisit = null;
 var kaneFight = { id: null, at: 0 };
 var kaneBossId = null;
 var kaneAskedAt = 0;
+var KANE_TRUST_MS = 6 * 60 * 60 * 1000;
+var kaneMissedAt = 0;
 
-/** Where Kane is or was lately: in sight, seen by one of ours, or reported by other players to ALData. */
+/**
+ * Where Kane is or was: in sight, seen by one of ours, or reported by other players to ALData. He strolls at 30 px a second and often stands on one spot for hours,
+ * so an old sighting is worth the walk. It is struck out when somebody stands there and does not see him.
+ */
 function kaneSpot() {
     var kane = parent.entities.$Kane;
     if (kane) return { map: character.map, x: kane.x, y: kane.y, seen: true };
     var spot = get(KANE_SPOT_KEY);
-    return spot && spot.realm === server.region + server.id && now() - spot.at < 4 * 60000 ? spot : null;
+    if (!spot || spot.gone || spot.realm !== server.region + server.id || now() - spot.at > KANE_TRUST_MS) return null;
+    if (now() - spot.at < 10000 || spot.map !== character.map || distance(character, spot) > 250) { kaneMissedAt = 0; return spot; }
+    if (!kaneMissedAt) kaneMissedAt = now();
+    if (now() - kaneMissedAt < 1500) return spot;
+    kaneMissedAt = 0;
+    set(KANE_SPOT_KEY, { at: now(), realm: spot.realm, gone: true });
+    return null;
 }
 
 function askForKane() {
@@ -1550,6 +1561,7 @@ function trioKaneTick(leader) {
     if (!kaneVisit) {
         if (!mark || mark.id === kaneBossId || !(mark.p >= status.max_hp * 0.003) || !spot || !(left < KANE_LONGEST_WAY_MS + 10000)) return false;
         var way = kaneWayMs(spot), boss = parent.entities[mark.id];
+        if (spot.seen && distance(character, spot) < 300) return false;
         if (way > KANE_LONGEST_WAY_MS || left > way + 10000 || left < way * 0.7 || left > (now() - kaneFight.at + left) * KANE_MOST_LOST || !boss || type !== "grinch" && isCurrentPartyMember(boss.target)) return false;
         var others = Object.keys(parent.entities).filter(function (id) {
             var player = parent.entities[id];
@@ -1578,7 +1590,7 @@ function trioKaneTick(leader) {
     return true;
 }
 
-var GRINCH_LEAD_MS = 20000;
+var GRINCH_LEAD_MS = 45000;
 var grinchLead = null;
 var grinchHoldAt = 0;
 
@@ -1607,7 +1619,7 @@ function grinchLeadTick() {
     var mine = grinch && grinch.target === character.name, away = spot && spot.map === character.map ? distance(character, spot) : Infinity;
     if (!grinchLead) {
         var way = away * 1.3 / Math.max(20, character.speed) * 1000;
-        if (!mine || away < 260 || way > GRINCH_LEAD_MS || trioRaidMsToDeath("grinch") < way * 4) return false;
+        if (!mine || away < 260 || way > GRINCH_LEAD_MS || trioRaidMsToDeath("grinch") < way) return false;
         grinchLead = { at: now(), seenAt: now(), walkAt: 0 };
         trioActivity("movement", "The Grinch is after the Warrior: leading him to Kane for the luck.", "info");
     }
