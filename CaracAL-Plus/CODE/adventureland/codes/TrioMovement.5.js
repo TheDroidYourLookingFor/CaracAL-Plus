@@ -620,16 +620,19 @@ function trioAtMapSpawn() {
     return Math.hypot(character.x - spawn[0], character.y - spawn[1]) <= 180;
 }
 
-/** Returns the strongest nearby boss ability or base attack burst damage. */
+/** The hardest single blow of a boss after this character's armor and resistance. */
 function trioBossBurstDamage(boss) {
-    var base = Number(boss && boss.attack) || 0;
     var def = typeof G !== "undefined" && G.monsters && boss && G.monsters[boss.mtype];
-    var best = Math.max(base, Number(def && def.attack) || 0);
+    var kind = boss && boss.damage_type || def && def.damage_type;
+    var armor = Number(character.armor) || 0, resistance = Number(character.resistance) || 0;
+    var through = function (defense) { return typeof defenseMultiplier === "function" ? defenseMultiplier(defense) : 1; };
+    var base = Math.max(Number(boss && boss.attack) || 0, Number(def && def.attack) || 0);
+    var best = base * through(kind === "pure" ? 0 : kind === "magical" ? resistance : kind === "physical" ? armor : Math.min(armor, resistance));
     var abilities = (def && def.abilities) || (boss && boss.abilities);
     if (abilities && typeof abilities === "object") {
         Object.keys(abilities).forEach(function (key) {
             var ability = abilities[key];
-            if (ability && Number(ability.damage) > best) best = Number(ability.damage);
+            if (ability && Number(ability.damage) > 0) best = Math.max(best, Number(ability.damage) * through(Math.min(armor, resistance)));
         });
     }
     return best;
@@ -698,10 +701,11 @@ function trioEmergencyTownEscape() {
     var healerMissing = role !== "priest" && (!healer || healer.rip || distance(character, healer) > healerReach);
     var lowThreshold = role === "priest" ? 0.50 : Math.max(0.45, (CONFIG.retreatBelow || 0.22) + 0.15);
     var danger = hpRatio <= lowThreshold ||
-        (burst > 0 && character.hp <= burst * 1.5) ||
+        (boss.target === character.name && character.hp <= burst * 1.5) ||
         (healerMissing && hpRatio <= 0.65) ||
         (boss.target === character.name && role !== "warrior" && hpRatio <= 0.70);
     if (typeof trioGroupActive === "function" && trioGroupActive()) danger = hpRatio <= 0.3;
+    if (character.hp > burst * 5) danger = false;
     if (!danger) {
         if (now() >= trioEmergencyTownUntil) {
             trioEmergencyTownUntil = 0;

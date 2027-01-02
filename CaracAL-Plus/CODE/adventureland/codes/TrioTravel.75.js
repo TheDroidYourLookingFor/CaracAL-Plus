@@ -709,6 +709,7 @@ function trioWaitAtTurn(step, flags) {
     var key = crossing ? step : step.id ?? step;
     if (flags.waitStep !== key) {
         flags.waitStep = key;
+        flags.crowdUntil = time + 45000;
         flags.waitUntil = time + (crossing ? 22000 : transit && !bossWalk && !character.target ? 5500 : 2200);
         if (flags.trioPace && !trioLeads && !step.transport && smart.plot && smart.plot.length) {
             trioJoinWalkingLeg(teamState[CONFIG.leader], smart.plot);
@@ -736,7 +737,7 @@ function trioWaitAtTurn(step, flags) {
         }
         var mate = trioVisiblePlayer(name) || state;
         var gap = Math.hypot(mate.x - character.x, mate.y - character.y);
-        if (crossing && !mate.rip && state.setupComplete !== false && (mate.targets ?? state.targets) > 5 &&
+        if (crossing && time < flags.crowdUntil && !mate.rip && state.setupComplete !== false && (mate.targets ?? state.targets) > 5 &&
             !/^zone_/.test(character.map) && !(typeof G !== "undefined" && G.maps?.[character.map]?.generated)) {
             flags.trioDoorHoldAt = time;
             trioRouteWait = { at: time, reason: "Waiting for " + name + " (" + (mate.targets ?? state.targets) + " attackers), retrying" };

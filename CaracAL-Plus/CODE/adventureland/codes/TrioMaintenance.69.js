@@ -364,20 +364,17 @@ function trioLoot() {
     if (trioGoldReturn && time - trioGoldReturn.at > 800) {
         var stuck = trioGoldReturn.pieces.filter(function (piece) {
             var worn = character.slots[piece.slot], back = -1;
-            if (trioGoldMatches(worn, piece)) return false;
+            if (!worn || trioGoldMatches(worn, piece) || TRIO_GOLD_ITEMS.indexOf(worn.name) === -1) return false;
             for (var i = 0; i < character.items.length; i++) {
-                if (!trioGoldMatches(character.items[i], piece)) continue;
-                if (back !== -1) { back = -2; break; }
-                back = i;
+                if (trioGoldMatches(character.items[i], piece)) { back = i; break; }
             }
-            if (back >= 0 && (!worn || TRIO_GOLD_ITEMS.indexOf(worn.name) !== -1)) {
+            if (back >= 0) {
                 try { Promise.resolve(equip(back, piece.slot)).catch(function () {}); } catch (_) {}
             } else if (!piece.warned) {
                 piece.warned = true;
-                trioActivity("equipment", "Holding " + piece.name + " for " + piece.slot + " recovery: " +
-                    (back === -2 ? "multiple matches" : back === -1 ? "original missing" : "slot changed"), "warning");
+                trioActivity("equipment", piece.name + " for " + piece.slot + " is no longer in the bag, so the gold piece stays on.", "warning");
             }
-            return true;
+            return back >= 0;
         });
         trioGoldReturn = stuck.length ? { at: time, pieces: stuck } : null;
     }
