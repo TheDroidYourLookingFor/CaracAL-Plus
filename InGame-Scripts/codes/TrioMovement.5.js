@@ -1167,6 +1167,7 @@ function mainLoop() {
         }
         var targetRoute = stack ? "arrived" : trioRouteFollowerToWarriorTarget(sharedTargetPosition);
         if (targetRoute !== "arrived" && targetRoute !== "closing") {
+            if (targetRoute === "traveling" && target.map === character.map && !(character.c && character.c.town) && (role !== "priest" || is_in_range(target))) trioCombatPlan = { id: target.id, at: now() };
             set_message(targetRoute === "instance" ? "Waiting for Warrior target instance" :
                 "Pathing to Warrior target " + sharedTargetPosition.type);
             return;
@@ -1179,7 +1180,7 @@ function mainLoop() {
             if (trySmartMove(stack.x, stack.y, 20) === "moved") trioRaidWalk = travelPromise;
         } else if (is_moving(character) || smart.moving || travelPromise) holdTrioPosition();
     } else if (bossTargetActive) {
-        if (is_in_range(target)) holdTrioPosition();
+        if (is_in_range(target) && !(role === "warrior" && warriorChases(target))) holdTrioPosition();
     } else if (targetRoute !== "closing" && is_in_range(target) && !mageKite(target)) {
         holdTrioPosition();
     }

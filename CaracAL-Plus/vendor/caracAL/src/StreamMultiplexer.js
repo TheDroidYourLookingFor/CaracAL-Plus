@@ -1,4 +1,5 @@
 const { fork, spawn } = require("node:child_process");
+const path = require("node:path");
 
 function spawn_sink(command, ...args) {
   if (command === "node") {
@@ -10,6 +11,22 @@ function spawn_sink(command, ...args) {
       stdio: ["pipe", "inherit", "inherit", "ipc"],
     });
   }
+}
+
+const number_after = (args, flag, fallback) => Number(args[args.indexOf(flag) + 1]) > 0 && args.includes(flag) ? Number(args[args.indexOf(flag) + 1]) : fallback;
+
+/**
+ * The two usual sinks, the log file and the readable output, run in the first process, which has nothing else to do. Each in a process of its own
+ * costs an idle Node.js. Null for every other command: that one is started as it is written.
+ */
+function own_sink(command, file, ...args) {
+  if (command !== "node") return null;
+  const script = String(file || "").replace(/\\/g, "/");
+  let input = null;
+  if (/(?:^|\/)logrotate-stream\/bin\/logrotate-stream$/.test(script) && args[0] && args.slice(1).every((arg, at) => at % 2 ? /^\d+$/.test(arg) : ["--keep", "--size"].includes(arg))) {
+    input = require("logrotate-stream")({ file: args[0], keep: number_after(args, "--keep", 3), size: number_after(args, "--size", 52428800) });
+  } else if (!args.length && path.basename(script) === "LogPrinter.js") input = require("../standalones/LogPrinter").printer();
+  return input && { stdin: input, kill() { input.end(); } };
 }
 
 /** A sink shares one stdin between both output streams. Only the last EOF may close it. */
@@ -37,7 +54,7 @@ function setup_log_pipes(log_sinks, module_path, ...args) {
   const log_sink_processes = [];
   let runner;
   try {
-    for (const command of log_sinks.length ? log_sinks : [null]) log_sink_processes.push(command ? spawn_sink(...command) : null);
+    for (const command of log_sinks.length ? log_sinks : [null]) log_sink_processes.push(command ? own_sink(...command) || spawn_sink(...command) : null);
     runner = fork(module_path, args, {
       stdio: ["inherit", "pipe", "pipe", "ipc"],
     });
@@ -69,4 +86,4 @@ function forward_stop(runner, limit_ms = 8000, own = process, wait = setTimeout)
   });
 }
 
-module.exports = { setup_log_pipes, spawn_sink, forward_stop };
+module.exports = { own_sink, setup_log_pipes, spawn_sink, forward_stop };

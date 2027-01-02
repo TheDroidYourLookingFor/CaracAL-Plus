@@ -918,6 +918,7 @@ function warriorDamage(target) {
     if (CONFIG.enableWarcry && !(character.s && character.s.warcry) && skillReady("warcry", floor) && partyWithinRange(600)) {
         castRoleCombatSkill("warcry", null, floor);
     }
+    if (monsterStat(target, "1hp")) castRoleCombatSkill("taunt", target, reserve);
     if (!multiTargetSkillsAllowed() || warriorGearBusy || warriorGearState?.restore ||
         (typeof trioHoldActive !== "undefined" && trioHoldActive)) return;
     if (ratio(character.mp, character.max_mp) > CONFIG.cleaveMp && skillReady("cleave", floor)) {
@@ -1044,6 +1045,9 @@ function warriorCombat(target) {
         if (castRoleCombatSkill("taunt", target)) return;
     }
 
+    if (!target.target && TEAM.length > 1 && !(typeof trioHoldActive !== "undefined" && trioHoldActive) && distance(character, target) > character.range + 15 && is_in_range(target, "taunt") &&
+        !trioCooperativeBoss(target) && !(typeof monsterHuntOneAtATime === "function" && monsterHuntOneAtATime())) castRoleCombatSkill("taunt", target);
+
     if (ratio(character.hp, character.max_hp) < 0.55 && character.level >= 60 &&
         skillReady("hardshell") && warriorNeedsArmor(target)) {
         if (castRoleCombatSkill("hardshell")) return;
@@ -1055,8 +1059,24 @@ function warriorCombat(target) {
     warriorDamage(target);
 
     if (!is_in_range(target)) {
-        moveToward(target, Math.max(10, character.range * 0.65), true);
-    } else trioBasicStrike(target);
+        if (warriorChases(target)) moveToward(warriorChasePoint(target), 5);
+        else moveToward(target, Math.max(10, character.range * 0.65), true);
+    } else {
+        trioBasicStrike(target);
+        if (warriorChases(target) && distance(character, target) > character.range * 0.4) moveToward(warriorChasePoint(target), 5);
+    }
+}
+
+/** Where a walking boss will be in 0.8 seconds. */
+function warriorChasePoint(target) {
+    var dx = (target.going_x ?? target.x) - target.x, dy = (target.going_y ?? target.y) - target.y, left = Math.hypot(dx, dy) || 1;
+    var ahead = Math.min(left, (target.speed || 0) * 0.8) / left;
+    return { map: target.map, x: target.x + dx * ahead, y: target.y + dy * ahead };
+}
+
+/** True for a walking shared boss that is after somebody else. */
+function warriorChases(target) {
+    return !!target.moving && target.target !== character.name && trioCooperativeBoss(target) && TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) === -1;
 }
 
 function approvedExtraTarget(entity) {

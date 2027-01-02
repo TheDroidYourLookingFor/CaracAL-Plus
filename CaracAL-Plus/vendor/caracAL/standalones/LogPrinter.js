@@ -53,9 +53,11 @@ const opts = {
   messageFormat,
 };
 
-const res = pino_pretty(opts);
-pump(process.stdin, res);
-
-if (!process.stdin.isTTY && !fs.fstatSync(process.stdin.fd).isFile()) {
-  process.once("SIGINT", function noOp() {});
+if (require.main === module) {
+  pump(process.stdin, pino_pretty(opts));
+  if (!process.stdin.isTTY && !fs.fstatSync(process.stdin.fd).isFile()) {
+    process.once("SIGINT", function noOp() {});
+  }
 }
+
+module.exports = { printer: () => pino_pretty(opts) };
