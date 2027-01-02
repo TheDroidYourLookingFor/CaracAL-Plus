@@ -149,6 +149,9 @@ const { latencyRows, recordLatency, disconnectLatency } = require("../src/charac
 const spectatorFeed = require("./spectator-feed")();
 const goldLedger = require("../src/GoldLedger").createGoldLedger(path.join(PI_PROJECT_ROOT, "runtime", "gold-ledger.json"));
 process.on("exit", () => { try { goldLedger.save(); } catch (_) { } });
+const serverHours = require("../src/server-hours")({ file: path.join(PI_PROJECT_ROOT, "runtime", "server-hours.json"), teamRss: () => [...latencyReports.values()].reduce((sum, report) => sum + (!report.offline && report.sample?.rssMiB || 0), 0) });
+setInterval(() => { try { serverHours.look(); } catch (_) { } }, 60000).unref();
+process.on("exit", () => { try { serverHours.save(); } catch (_) { } });
 let pi_monitor_server_latency_store = null;
 let pi_monitor_server_latency_write = Promise.resolve();
 let account_code_sync_in_progress = null;
@@ -2816,6 +2819,7 @@ function read_trio_map_details(map_id) {
     const drops = drop_tracker ? drop_tracker.counts() : { totalChests: 0, uncertain: 0, mobs: 0 };
     return res.json({
       ...resource_snapshot(),
+      hours: serverHours.read(),
       health: {
         gpsBuild: GPS_BUILD,
         spectator: { traffic: spectatorFeed.traffic(), viewers: spectator.viewers, waiting: spectator.pendingViewers, lastFullAt: spectator.lastFullAt, lastFullAgeMs: spectator.lastFullAgeMs },

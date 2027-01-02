@@ -1102,17 +1102,35 @@ function grinchCourierRun() {
     merchantActivity("courier", "The Trio is here for the Grinch: emptying their bags.", "info");
 }
 
-/** Where the Trio has just set out to for the Grinch, or home from him. It writes that down as it leaves, seconds before it can report from there. */
-function trioHopTarget() {
-    var trip = trioGrinchTrip();
-    return trip && trip.left && now() - trip.hoppedAt < 120000 && (trip.region !== server.region || trip.id !== server.id) ? trip : null;
+var merchantCourierStartedAt = now();
+
+/** The server the Warrior plays on, from his last report. Null when it is old, or from before this start: it can be the one that both have just left. */
+function warriorServer() {
+    var warrior = get(MERCHANT_CONFIG.courier.warriorStateKey);
+    return warrior && warrior.updatedAt > merchantCourierStartedAt && now() - warrior.updatedAt <= MERCHANT_CONFIG.courier.requestFreshMs &&
+        warrior.serverRegion && warrior.serverId ? { region: warrior.serverRegion, id: warrior.serverId, at: warrior.updatedAt } : null;
 }
 
-/** Ends what he is doing when the Trio leaves the server, so that he hops with it. What the game is just working on is finished first. True while that lasts. */
+/**
+ * Where the Trio has just set out to for the Grinch, or home from him. It writes that down as it leaves, seconds before it can report from there. It no
+ * longer counts once the Warrior still reports from elsewhere half a minute later: then his change of the server has failed.
+ */
+function trioHopTarget() {
+    var trip = trioGrinchTrip(), warrior = warriorServer();
+    if (!trip || !trip.left || now() - trip.hoppedAt > 120000) return null;
+    return warrior && warrior.at > trip.hoppedAt + 30000 && (warrior.region !== trip.region || warrior.id !== trip.id) ? null : trip;
+}
+
+/**
+ * Ends what he is doing when the Trio leaves the server, so that he hops with it. What the game is just working on is finished first, and so
+ * are a cast, a delivery that was ordered, and a trip to the Rogue. True while that lasts.
+ */
 function merchantLeavesWithTrio() {
     mrt.leavesWithTrio = false;
-    if (!mrt.busy || mrt.action === "Joining trio server" || !MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer || merchantServerSwitchRequest() ||
-        typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive() || !trioHopTarget()) return false;
+    var hop = trioHopTarget(), rogue = typeof merchantRogueRecord === "function" && merchantRogueRecord().trip;
+    if (!hop || hop.region === server.region && hop.id === server.id || rogue && rogue.away || gatheringChannel()) return false;
+    if (!mrt.busy || mrt.action === "Joining trio server" || mrt.action === "Delivering" || !MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer || merchantServerSwitchRequest() ||
+        typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive()) return false;
     mrt.leavesWithTrio = true;
     setMerchantStep("The Trio changes the server: breaking off");
     if (smart.moving) Promise.resolve(stop("smart")).catch(function () {});
@@ -1167,10 +1185,9 @@ function ensureCourierServer() {
     if (!MERCHANT_CONFIG.courier.enabled || !MERCHANT_CONFIG.courier.autoJoinTrioServer) return false;
 
     if (merchantServerSwitchRequest()) return false;
-    var hop = trioHopTarget(), warrior = hop ? { serverRegion: hop.region, serverId: hop.id, updatedAt: now() } : get(MERCHANT_CONFIG.courier.warriorStateKey);
-    if (!warrior || !warrior.updatedAt || now() - warrior.updatedAt > MERCHANT_CONFIG.courier.requestFreshMs ||
-        !warrior.serverRegion || !warrior.serverId) return false;
-    if (server.region === warrior.serverRegion && server.id === warrior.serverId) {
+    var target = trioHopTarget() || warriorServer();
+    if (!target) return false;
+    if (server.region === target.region && server.id === target.id) {
         grinchCourierRun();
         return false;
     }
@@ -1181,10 +1198,10 @@ function ensureCourierServer() {
         await closeStand();
         merchantCheckpoint();
         publishCourierState("changing_server", null, {
-            destinationRegion: warrior.serverRegion,
-            destinationId: warrior.serverId
+            destinationRegion: target.region,
+            destinationId: target.id
         });
-        change_server(warrior.serverRegion, warrior.serverId);
+        change_server(target.region, target.id);
     });
     return true;
 }

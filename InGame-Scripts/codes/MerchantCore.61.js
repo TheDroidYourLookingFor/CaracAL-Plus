@@ -366,6 +366,7 @@ function merchantRequireSuccess(result, label) {
     return result;
 }
 
+/** Waits for an operation of the game and checks that he may go on. That the Trio leaves does not count right after a success: the caller first notes what was done. */
 async function merchantOperationAwait(operation, owner) {
     var result;
     try { result = await operation; }
@@ -373,7 +374,11 @@ async function merchantOperationAwait(operation, owner) {
         if (owner) merchantOperationCheckpoint(owner);
         throw error;
     }
-    if (owner) merchantOperationCheckpoint(owner);
+    if (owner) {
+        var leaving = mrt.leavesWithTrio;
+        mrt.leavesWithTrio = false;
+        try { merchantOperationCheckpoint(owner); } finally { mrt.leavesWithTrio = leaving; }
+    }
     return result;
 }
 

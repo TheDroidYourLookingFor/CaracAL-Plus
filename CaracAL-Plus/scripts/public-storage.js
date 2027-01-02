@@ -130,7 +130,7 @@ const withParts = (project, names) => value => {
 };
 const GAME_RECORDS = new RegExp("^(?:" + [
   "CaracAL\\.(?:Activity|Market|Stand)\\.v1", "(?:Trio|LoneWolf)\\.(?:autoPeakTarget|autoTargetGoal|deathProtection|interruptBossTypes|monsterMode|monsterObservations|selectedMonster|targetPerformance|trainingStats|teamOptions|options)", "Combat\\.(?:autoPeakTarget|autoTargetGoal|deathProtection|interruptBossTypes|monsterMode|monsterObservations|selectedMonster|targetPerformance|trainingStats)",
-  "CrabFarm\\.presence", "FarmMetrics\\.deaths", "(?:LeoCraft|StatScroll|UpgradeGoal|MerchantStand)\\.(?:request|status)", "LuckySlotCalibration\\.(?:hunt|huntRequest|observed|status)",
+  "CrabFarm\\.presence", "FarmMetrics\\.(?:deaths|close|hours)", "(?:LeoCraft|StatScroll|UpgradeGoal|MerchantStand)\\.(?:request|status)", "LuckySlotCalibration\\.(?:hunt|huntRequest|observed|status)",
   "MerchantActivityLog\\.entries", "MerchantBankUI\\.BankSnapshot\\.v1", "MerchantBoss\\.v1", "MerchantConfigUI\\.(?:lootRules|settings|patrolPresets)", "MerchantDeliver\\.(?:lastResult|queueRequest)",
   "MerchantDonationLog\\.(?:entries|rates)", "MerchantCourier\\.receipts", "MerchantMluck\\.lastPatrol", "MerchantOps\\.craftLedger", "MerchantPontyLog\\.(?:entries|spent)", "MerchantPontyServerCycle\\.(?:lastSweep|state)",
   "MerchantTrioUI\\.(?:equipment|inventoryResponse)", "StorageAlt\\.bags", "Trio\\.(?:dashboardControl(?:Wolf)?|monsterHunt|monsterHuntLog|sessionOptions)", "TrioBase\\.activityLog", "TrioMovement\\.position", "TrioRuntime\\.(?:runtime|watchdogState|watchdogLog)",

@@ -19828,6 +19828,18 @@
       box.append(make("h4", "", "HTTP telemetry (CaracAL+ dashboard)"), pills, charts);
       parts.push(box);
     }
+    if (payload.hours?.rows?.length) {
+      const { rows, trend } = payload.hours, box = make("section", "rs-card"), charts = make("div", "rs-charts"), history = rows.map((row) => ({ ...row, ts: row.at })), megabytes = (value) => Math.round(value) + " MB", longest = Math.max(...rows.map((row) => row.stall));
+      for (const [title, series, format] of [["Memory", [{ key: "team", label: "Characters", color: "#5fb0f5" }, { key: "rss", label: "Server process", color: "#4ade80" }, { key: "heap", label: "Left after clean-up", color: "#fbb03b" }], megabytes], ["Processor, server process", [{ key: "cpu", label: "Share of a core", color: "#2cc9d8" }], (value) => value.toFixed(1) + "%"]]) {
+        const chart = make("div"), head = make("header");
+        head.append(make("span", "", title), ...series.map((line) => tone(make("span", "rs-key", line.label), line.color)));
+        chart.append(head, resourceChart(history, series, format));
+        charts.append(chart);
+      }
+      const verdict = trend?.verdict === "rising" ? `Memory keeps rising, about ${trend.perHour} MB an hour over the last ${trend.hours} hours. Caches are full by now, so this is worth a look.` : trend?.verdict === "steady" ? `Memory is steady over the last ${trend.hours} hours since the caches are full.` : "The caches are still filling after the last start. Memory is judged about five hours after it.";
+      box.append(make("h4", "", "Last two days, by half hour"), charts, tone(make("p", "", `${verdict} Longest stand-still: ${longest} ms.`), trend?.verdict === "rising" ? "#fbb03b" : "#98a1b6"));
+      parts.push(box);
+    }
     if (payload.health) {
       const h = payload.health, box = make("section", "rs-card"), pills = make("div", "rs-pills");
       const age = (ms) => ms == null ? "none" : ms < 1000 ? ms + " ms" : formatResourceDuration(Math.round(ms / 1000)) + " ago";

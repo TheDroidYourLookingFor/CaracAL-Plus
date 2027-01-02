@@ -236,7 +236,7 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
   function saveTotals(ending = true) {
     for (const [name, member] of members) {
       const { me, report } = member;
-      if (ending && member.changed) saveHours(name, member, report.at);
+      if (ending) saveHours(name, member, report.at);
       if (!member.changed || me.ctype === "merchant") continue;
       write(name + ".Trio.metricsData", JSON.stringify({ ...member.farm, role: me.ctype, mode: "headless", updatedAt: report.at, map: me.map, level: me.level, xp: me.xp, maxXp: me.maxXp, gold: me.gold }));
       Object.assign(member, { changed: false, saved: true });

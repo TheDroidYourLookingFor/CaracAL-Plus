@@ -269,6 +269,7 @@ function productionGoalsMet() {
 
 function mainLoop() {
     mrt.lastMainLoopAt = now();
+    mrt.leavesWithTrio = false;
     merchantLeavesForCave();
     if (character.map === "jail" && !character.rip) {
         checkMerchantEmergency();
