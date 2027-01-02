@@ -124,7 +124,14 @@
   async function store(wanted) {
     const fits = (item) => item && item.name === wanted.name && Number(item.level || 0) === wanted.level && Number(item.q || 1) >= wanted.q;
     const slot = character.items.findIndex(same(wanted)) >= 0 ? character.items.findIndex(same(wanted)) : character.items.findIndex(fits);
+    if (slot >= 0) await roomyFloor();
     return slot >= 0 && move(wanted, () => bank_store(slot));
+  }
+  /** Goes to another floor of the bank when every tab on this one is full: items can only be put into the tabs of the floor he stands on. */
+  async function roomyFloor() {
+    const open = Object.keys(character.bank).filter((pack) => /^items\d+$/.test(pack) && Array.isArray(character.bank[pack]) && character.bank[pack].filter(Boolean).length < BAG);
+    if (!open.length || open.some((pack) => floorOf(pack) === character.map)) return;
+    await visit(floorOf(open[0]));
   }
   async function bring(wanted) {
     if (isStand(wanted)) return false;
@@ -133,6 +140,7 @@
       return taken === "stored" || Boolean(taken) && store(wanted);
     }
     const slot = same(wanted)(character.items[wanted.slot]) ? wanted.slot : character.items.findIndex(same(wanted));
+    if (slot >= 0) await roomyFloor();
     return slot >= 0 && move(wanted, () => bank_store(slot));
   }
   async function take(wanted) {

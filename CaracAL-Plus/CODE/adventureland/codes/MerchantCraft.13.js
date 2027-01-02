@@ -102,6 +102,45 @@ function smartUpgradeSlot(state, item) {
     return best;
 }
 
+var FINISHED_GEAR_MEMORY_MS = 3 * 24 * 3600 * 1000;
+
+function finishedGearKey(item) {
+    return [item.name, itemLevel(item), item.stat_type || "", item.p || ""].join("|");
+}
+
+/**
+ * The finished pieces in the bag that somebody of the account would wear, by what he wore when he was last seen: also when he is in a cave, dead or logged out because
+ * another fighter plays. What is on its way to him or already in the bank for him is taken off first.
+ */
+function finishedGearWanted() {
+    var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null) || {}, planned = {}, wanted = {};
+    Object.keys(alTeam().classes || {}).forEach(function (name) {
+        var state = name !== character.name && storedCourierRequest(name);
+        if (state && state.equipment && state.courier && now() - state.updatedAt < FINISHED_GEAR_MEMORY_MS) planned[name] = Object.assign({}, state, { equipment: Object.assign({}, state.equipment) });
+    });
+    function give(item) {
+        return Object.keys(planned).some(function (name) {
+            var slot = isUpgradeForMember(planned[name], item);
+            if (slot && slot !== "travelBroom") planned[name].equipment[slot] = item;
+            return !!slot;
+        });
+    }
+    mrt.courierReturnQueue.forEach(function (entry) {
+        if (planned[entry.member] && !entry.missingSince && character.items[entry.inventoryIndex]) planned[entry.member].equipment[entry.slot] = character.items[entry.inventoryIndex];
+    });
+    Object.keys(bank).forEach(function (pack) {
+        if (/^items\d+$/.test(pack) && Array.isArray(bank[pack])) bank[pack].forEach(function (item) { if (item && itemLevel(item) > 0 && !item.l && !item.b && G.items[item.name]) give(item); });
+    });
+    character.items.filter(function (item) { return item && itemLevel(item) > 0 && !item.l && !item.b && merchantLootRuleAction(item) === "upgrade" && !merchantUpgradePolicyActive(item) && !reservedForReturn(item); })
+        .sort(function (a, b) { return itemLevel(b) - itemLevel(a); }).forEach(function (item) { if (give(item)) wanted[finishedGearKey(item)] = true; });
+    return wanted;
+}
+
+/** True for a finished piece that waits for its wearer. No vendor gets it, the bank keeps it until he can be served. */
+function finishedGearWaits(item) {
+    return !!item && itemLevel(item) > 0 && merchantLootRuleAction(item) === "upgrade" && !merchantUpgradePolicyActive(item) && !!cachedResult("finishedGearWanted", 3000, finishedGearWanted)[finishedGearKey(item)];
+}
+
 /** Any piece of gear counts, also one that is on no upgrade list: a higher level of what somebody wears is always worth bringing. */
 function smartUpgradeItem(item) {
     var kind = item && G.items[item.name];

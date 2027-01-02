@@ -607,14 +607,15 @@ var standWantedLook = { at: 0, list: [] };
 /** What the stand asks for, in buy orders and trades, and the gold the buy orders can cost. Kept for a day after the listing is gone. */
 function standWanted() {
     if (now() - standWantedLook.at < 5000) return standWantedLook.list;
-    var saved = get(STAND_WANTED_KEY) || [], list = saved.filter(function (entry) { return now() - entry.seen < 24 * 3600 * 1000; });
+    var saved = get(STAND_WANTED_KEY) || [], merrit = ((typeof merritConfig === "function" && merritConfig()) || {}).order || {}, list = saved.filter(function (entry) { return now() - entry.seen < 24 * 3600 * 1000 && (entry.name !== merrit.name || entry.own); });
     if (character.stand) {
         list = list.map(function (entry) { return Object.assign({}, entry, { gold: 0 }); });
         Object.keys(character.slots).filter(function (slot) { return /^trade/.test(slot); }).forEach(function (slot) {
             var listing = character.slots[slot], asked = listing && (listing.b ? listing : listing.want);
-            if (!asked) return;
+            if (!asked || typeof merritOrderIsProtected === "function" && merritOrderIsProtected(listing)) return;
             var known = list.find(function (entry) { return entry.name === asked.name && entry.level === itemLevel(asked); });
             if (!known) list.push(known = { name: asked.name, level: itemLevel(asked), gold: 0, seen: 0 });
+            known.own = true;
             known.gold += listing.b ? Number(listing.price) * itemQty(listing) : 0;
             if (now() - known.seen > 600000) known.seen = now();
         });
@@ -772,6 +773,16 @@ function standStorageWait(job, short) {
     return !!helper;
 }
 
+/** How many pieces of an order to list were put up before it was interrupted: what was noted, or what stands there more than at its start. */
+function standListedBefore(job) {
+    var progress = standSaleProgress(job), here = Object.keys(character.slots).reduce(function (sum, slot) {
+        var listing = /^trade/.test(slot) && character.slots[slot];
+        return sum + (listing && !listing.b && !listing.giveaway && Number(listing.price) === Math.floor(Number(job.price)) && standJobMatches(job, listing) ? itemQty(listing) : 0);
+    }, 0);
+    if (progress.before === undefined) { standSaleSave(job, { before: here, listed: Number(progress.listed) || 0 }); return Number(progress.listed) || 0; }
+    return Math.max(Number(progress.listed) || 0, here - progress.before);
+}
+
 /** Does one order and returns what to tell the user, or "" while it has to wait. */
 async function standJobRun(job, owner) {
     var label = (G.items[job.name].name || job.name) + (Number(job.level) > 0 ? " +" + job.level : ""), gold = Math.floor(Number(job.price)).toLocaleString("en-US");
@@ -795,9 +806,9 @@ async function standJobRun(job, owner) {
         return label + " now costs " + gold + " gold each.";
     }
     await standFetch(job, owner);
-    var short = Math.max(1, Math.floor(Number(job.q) || 1)) - standHeld(job);
+    var already = job.op === "list" ? standListedBefore(job) : 0, short = Math.max(1, Math.floor(Number(job.q) || 1)) - already - standHeld(job);
     if (short > 0 && standStorageWait(job, short)) return "";
-    if (!standHeld(job)) throw new Error("the item is neither in his bag nor in the bank");
+    if (!standHeld(job) && !already) throw new Error("the item is neither in his bag nor in the bank");
     if (!character.stand) await openStand();
     if (job.op !== "list") {
         var place = firstFreeSlot(slotCapacity()), whole = Math.max(1, Math.floor(Number(job.q) || 1));
@@ -809,7 +820,7 @@ async function standJobRun(job, owner) {
         var lot = standLabel({ name: job.name, level: job.level, p: job.p, q: whole });
         return job.op === "gift" ? lot + " is given away." : lot + " is offered for " + standLabel(job.want) + (Number(job.want.level) > 0 ? " or higher" : "") + ".";
     }
-    var left = Math.min(Math.max(1, Math.floor(Number(job.q) || 1)), standHeld(job)), listed = 0;
+    var listed = already, left = Math.min(Math.max(1, Math.floor(Number(job.q) || 1)) - listed, standHeld(job));
     while (left > 0) {
         merchantOperationCheckpoint(owner);
         var slot = firstFreeSlot(slotCapacity());
@@ -817,6 +828,7 @@ async function standJobRun(job, owner) {
         var amount = await standPut(job, "trade" + slot, left, owner);
         listed += amount;
         left -= amount;
+        standSaleSave(job, { before: standSaleProgress(job).before, listed: listed });
     }
     return listed + " x " + label + " listed for " + gold + " gold each.";
 }

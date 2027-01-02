@@ -1827,10 +1827,10 @@ function upgradeGoalHalt(job, owner) {
     return upgradeGoalStopped(job);
 }
 
-/** A piece from the bank that he is working on. No other job may sell, bank or give it away. */
+/** A piece that he is working on for the chosen goal. No other job may sell, bank or give it away. */
 function upgradeGoalHolds(item) {
     var job = item && get(UPGRADE_GOAL_STATUS_KEY);
-    return !!job && !job.finishedAt && !!job.banked && item.name === job.name && (job.pieces.indexOf(itemLevel(item)) !== -1 || job.bank > 0 && itemLevel(item) === job.level);
+    return !!job && !job.finishedAt && item.name === job.name && ((job.pieces || []).indexOf(itemLevel(item)) !== -1 || job.bank > 0 && itemLevel(item) === job.level);
 }
 
 /** Takes the next pieces of the chosen level out of the bank, plain ones only. What the bank does not have is left out. */

@@ -500,6 +500,17 @@ async function doBank(forCourierSpace, scrollList) {
             if (e && e.merchantInterrupted) throw e;
             if (errMsg(e) === "bank_full" || (e && e.response === "bank_full")) {
                 if (bankFull) continue;
+                var otherFloor = merchantBankFloorWithRoom();
+                if (otherFloor) {
+                    try {
+                        await merchantVisitSupplyFloor(otherFloor, operationOwner);
+                        i++;
+                        continue;
+                    } catch (error) {
+                        merchantOperationCheckpoint(operationOwner);
+                        logError("Going to another bank floor", error);
+                    }
+                }
                 bankFull = true;
                 bankSpaceState.retryAt = now() + MERCHANT_CONFIG.bank.fullRetryMs;
                 saveMerchantBankSpaceState();
@@ -589,6 +600,17 @@ function merchantBankFloorAllowed(floor) {
     return floor === character.map || floor === "bank" ||
         (floor === "bank_b" && !!unlocked.bank_b) ||
         (floor === "bank_u" && !!unlocked.bank_b && !!unlocked.bank_u);
+}
+
+/** Another floor of the bank that has an empty slot in one of our tabs, or null. Items can only be put into the tabs of the floor he stands on. */
+function merchantBankFloorWithRoom() {
+    var bank = character.bank;
+    if (!bank || typeof bank_packs === "undefined") return null;
+    var pack = Object.keys(bank).find(function (name) {
+        var place = /^items\d+$/.test(name) && Array.isArray(bank[name]) && bank_packs[name];
+        return place && place[0] !== character.map && merchantBankFloorAllowed(place[0]) && bank[name].filter(Boolean).length < 42;
+    });
+    return pack ? bank_packs[pack][0] : null;
 }
 
 async function merchantVisitSupplyFloor(floor, owner) {
@@ -885,6 +907,7 @@ function _computeOverflowCandidates() {
 
         var key = "__upgrade_excess__" + it.name;
         kept[key] = (kept[key] || 0) + 1;
+        if (typeof finishedGearWaits === "function" && finishedGearWaits(it)) continue;
         if (!merchantUpgradePolicyActive(it) || kept[key] > 1) candidates.push(i);
     }
     return candidates;

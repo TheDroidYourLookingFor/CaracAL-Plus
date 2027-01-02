@@ -533,7 +533,7 @@ function merchantProductionPolicyActive(itemOrName, kind) {
     var action = merchantLootRuleAction(itemOrName);
     if (action === "upgrade") return true;
 
-    if (action !== "auto" && action !== "bank" && action !== "keep") return false;
+    if (action !== "auto" && action !== "bank" && action !== "keep" || typeof merchantLootTitleRule === "function" && merchantLootTitleRule(itemOrName)) return false;
     var def = typeof itemOrName === "string" ? merchantItemDefinition({ name: name }) : merchantItemDefinition(itemOrName);
     var preferredKind = kind || (def && def.compound && !def.upgrade ? "compound" : "upgrade");
     return !!(merchantProductionRule(name, preferredKind) ||
@@ -611,7 +611,7 @@ function merchantLootPolicyAllowsBank(item) {
     if (!merchantItemMetadataReady(item)) return false;
     var action = merchantLootRuleAction(item);
     return (action === "bank" && !merchantBankLimitExcess(item)) || (action === "upgrade" &&
-        merchantUpgradeExcessAction(item) === "bank" && !merchantUpgradePolicyActive(item));
+        !merchantUpgradePolicyActive(item) && (merchantUpgradeExcessAction(item) === "bank" || typeof finishedGearWaits === "function" && finishedGearWaits(item)));
 }
 
 /** "Sell" is meant for what the monsters drop. A piece somebody has upgraded or combined never goes to a vendor by that rule. */
@@ -624,7 +624,7 @@ function merchantLootPolicyAllowsSell(item) {
 
 function merchantLootPolicyDirectSell(item) {
     return merchantLootPolicyAllowsSell(item) &&
-        (merchantLootRuleAction(item) !== "upgrade" || !merchantUpgradePolicyActive(item));
+        (merchantLootRuleAction(item) !== "upgrade" || !merchantUpgradePolicyActive(item)) && !(typeof finishedGearWaits === "function" && finishedGearWaits(item));
 }
 
 function merchantEquipmentDeliveryAllowed(item) {

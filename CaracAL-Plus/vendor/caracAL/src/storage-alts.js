@@ -39,9 +39,11 @@ function createStorageAlts(file, ports, clock = Date.now) {
   try {
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
     if (saved.stands && typeof saved.stands === "object") stands = saved.stands;
-    interrupted = saved.order || null;
+    interrupted = saved.order?.phase === "waiting" ? null : saved.order || null;
     if (Array.isArray(saved.tagged)) state = { tagged: saved.tagged.map(String), order: null, last: saved.last || null, auto: saved.auto !== false, queue: [] };
-    if (saved.order) state.last = { ...saved.order, finishedAt: clock(), ok: false, message: "Interrupted by a restart. Look at the character's bag to see what was moved." };
+    const waits = [...(saved.order?.phase === "waiting" ? [saved.order] : []), ...(Array.isArray(saved.queue) ? saved.queue : [])].filter((entry) => entry && !entry.auto && state.tagged.includes(entry.name));
+    state.queue = waits.slice(0, MAX_QUEUE).map(({ id, phase, since, ...planned }) => planned);
+    if (saved.order && saved.order.phase !== "waiting") state.last = { ...saved.order, finishedAt: clock(), ok: false, message: "Interrupted by a restart. Look at the character's bag to see what was moved." };
   } catch { }
 
   function save() {
