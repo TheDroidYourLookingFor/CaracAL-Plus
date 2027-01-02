@@ -11640,7 +11640,8 @@
   }
   /** A hunt with other players: whom to follow, who of ours comes along and who has the place in their party. */
   function renderGroupHunt(content, panel) {
-    const saved = readGroupHunt(), team = activeTrioTeam();
+    const saved = readGroupHunt(), roles = teamRoles(), playing = activeTrioTeam().map(({ name }) => name);
+    const team = Array.from(new Set([...roles.trio, ...playing, roles.wolf, ...saved.members].filter(Boolean))).map((name) => ({ name, ctype: characterStateFor(name)?.ctype || stateFor(name)?.ctype || "", here: playing.includes(name) }));
     if (!groupHuntDraft || groupHuntDraft._base !== saved.updatedAt) groupHuntDraft = { ...saved, _base: saved.updatedAt };
     const cfg = groupHuntDraft, main = gxFrame(content), redraw = () => renderActive(panel);
     gxSide(panel, saved.enabled ? gxPill("ACTIVE", "green") : gxPill("OFF"));
@@ -11654,14 +11655,16 @@
     main.append(lead);
 
     const who = panelCard("2 \u00b7 Who comes along");
-    team.forEach(({ name, role, ctype, color }) => {
-      const comes = cfg.members.includes(name), row = make("div", { class: "gx-line" }, make("b", { style: { color }, text: name }), make("span", { class: "gx-label", text: role || ctype || "" }), make("span", { class: "gx-grow" }));
+    team.forEach(({ name, ctype, here }) => {
+      const comes = cfg.members.includes(name), row = make("div", { class: "gx-line" }, make("b", { style: { color: GEAR_TIER_CLASS_COLORS[ctype] || "var(--gx-text)" }, text: name }), make("span", { class: "gx-label", text: [className(ctype), here ? "" : "not playing now"].filter(Boolean).join(" \u00b7 ") }), make("span", { class: "gx-grow" }));
       row.append(gxButton(comes ? "Comes along" : "Stays out", () => { cfg.members = comes ? cfg.members.filter((other) => other !== name) : [...cfg.members, name]; if (comes && cfg.inParty === name) cfg.inParty = ""; redraw(); }, comes ? "small go" : "small"),
         gxButton("In their party", () => { cfg.inParty = cfg.inParty === name ? "" : name; if (cfg.inParty && !comes) cfg.members = [...cfg.members, name]; redraw(); }, cfg.inParty === name ? "small go" : "small"));
       who.append(row);
     });
     who.append(note("One of yours can have a place in their party. He leaves your party, asks the tank for the place and takes his invitation. The others help from outside: the drops and the experience go to the tank's party."),
       note("More players of the group, for heals when they are in another party than the tank (names with commas)"), field(cfg.allies.join(", "), "Name, Name", (value) => { cfg.allies = value.split(",").map((name) => name.trim()).filter(Boolean); }));
+    const missing = cfg.members.filter((name) => !playing.includes(name));
+    if (missing.length) who.append(make("div", { class: "gx-strip t-gold", text: missing.join(", ") + (missing.length === 1 ? " is" : " are") + " not playing now" + (playingPlan() === "wolf" ? ", because the Lone Wolf is. Switch to the Trio for the group hunt." : ".") }));
     main.append(who);
 
     const rules = panelCard("3 \u00b7 Rules");
