@@ -607,7 +607,7 @@ function persistReturnQueue() {
 function resolveReturnItem(entry, used) {
     function matches(index) {
         var item = character.items[index];
-        return item && !(used && used[index]) && courierItemSignature(item) === entry.signature;
+        return item && !item.l && !(used && used[index]) && courierItemSignature(item) === entry.signature;
     }
     if (matches(entry.inventoryIndex)) return entry.inventoryIndex;
     for (var i = 0; i < character.items.length; i++) if (matches(i)) return i;
@@ -615,7 +615,8 @@ function resolveReturnItem(entry, used) {
 }
 
 function reconcileReturnQueue() {
-    var used = {};
+    if (!mrt.courierReturnQueue.length) return;
+    var used = {}, before = JSON.stringify(mrt.courierReturnQueue);
     mrt.courierReturnQueue = mrt.courierReturnQueue.filter(function (entry) {
         if (!entry || !entry.signature || MERCHANT_TEAM.indexOf(entry.member) === -1) return false;
         var delivery = { name: entry.itemName, level: entry.itemLevel };
@@ -627,7 +628,7 @@ function reconcileReturnQueue() {
         used[index] = true;
         return true;
     });
-    persistReturnQueue();
+    if (JSON.stringify(mrt.courierReturnQueue) !== before) persistReturnQueue();
 }
 
 function reservedForReturn(item) {

@@ -3465,7 +3465,7 @@
   function marketSellTo(panel, group, offer, count) {
     const most = Math.min(count, offer.quantity), answer = window.prompt(`Sell ${group.label} to ${offer.seller} on ${offer.server} for ${formatNumber(offer.price)} each.\nHow many? (up to ${formatNumber(most)}, ${marketGold(most * offer.price)} gold in all)\n\nThe Merchant takes them out of the bank, goes there, sells and comes back.`, String(most));
     const quantity = Math.min(most, Math.floor(Number(answer) || 0));
-    if (quantity > 0) void standSend(panel, { op: "sellto", name: group.name, level: group.level, p: group.p, q: quantity, price: offer.price, buyer: offer.seller, region: offer.region, server: offer.realm, map: offer.map, x: offer.x, y: offer.y });
+    if (quantity > 0) void standSend(panel, { op: "sellto", name: group.name, level: group.level, p: group.p, ...(group.data && { data: group.data }), q: quantity, price: offer.price, buyer: offer.seller, region: offer.region, server: offer.realm, map: offer.map, x: offer.x, y: offer.y });
   }
   /** Group matching offers while retaining each source slot for purchase verification. */
   function marketBook(offers) {
@@ -3586,7 +3586,7 @@
   }
 
   function marketBuyJob(group, offer, q) {
-    return { op: "buyfrom", name: group.name, level: group.level, p: group.p, q, price: offer.price,
+    return { op: "buyfrom", name: group.name, level: group.level, p: group.p, ...(group.data && { data: group.data }), q, price: offer.price,
       seller: offer.seller, region: offer.region, server: offer.realm, map: offer.map, x: offer.x, y: offer.y,
       parts: marketPurchaseParts(offer, q) };
   }

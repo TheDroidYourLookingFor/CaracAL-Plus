@@ -353,6 +353,27 @@ function trioKeepsGoldPiece(item) {
     return best === item;
 }
 
+/** Puts the usual gear back on after a chest until it is really worn again, also when no chests are opened and in caves. */
+function trioGoldBack() {
+    var time = now();
+    if (!trioGoldReturn || time - trioGoldReturn.at <= 800) return;
+    var stuck = trioGoldReturn.pieces.filter(function (piece) {
+        var worn = character.slots[piece.slot], back = -1;
+        if (!worn || trioGoldMatches(worn, piece) || TRIO_GOLD_ITEMS.indexOf(worn.name) === -1) return false;
+        for (var i = 0; i < character.items.length; i++) {
+            if (trioGoldMatches(character.items[i], piece)) { back = i; break; }
+        }
+        if (back >= 0) {
+            try { Promise.resolve(equip(back, piece.slot)).catch(function () {}); } catch (_) {}
+        } else if (!piece.warned) {
+            piece.warned = true;
+            trioActivity("equipment", piece.name + " for " + piece.slot + " is no longer in the bag, so the gold piece stays on.", "warning");
+        }
+        return back >= 0;
+    });
+    trioGoldReturn = stuck.length ? { at: time, pieces: stuck } : null;
+}
+
 /**
  * A chest pays its gold times the bonus of whoever opens it, within 8 seconds and 400 pixels; after that the bonus is lost.
  * So the member with the best bonus opens it, and gold pieces are worn just for that. The server works off commands in order, so
@@ -360,24 +381,7 @@ function trioKeepsGoldPiece(item) {
  */
 function trioLoot() {
     var ids = Object.keys(parent.chests || {}), time = now();
-    if (character.cave || !ids.length && !trioGoldReturn) { trioChests = {}; return loot(); }
-    if (trioGoldReturn && time - trioGoldReturn.at > 800) {
-        var stuck = trioGoldReturn.pieces.filter(function (piece) {
-            var worn = character.slots[piece.slot], back = -1;
-            if (!worn || trioGoldMatches(worn, piece) || TRIO_GOLD_ITEMS.indexOf(worn.name) === -1) return false;
-            for (var i = 0; i < character.items.length; i++) {
-                if (trioGoldMatches(character.items[i], piece)) { back = i; break; }
-            }
-            if (back >= 0) {
-                try { Promise.resolve(equip(back, piece.slot)).catch(function () {}); } catch (_) {}
-            } else if (!piece.warned) {
-                piece.warned = true;
-                trioActivity("equipment", piece.name + " for " + piece.slot + " is no longer in the bag, so the gold piece stays on.", "warning");
-            }
-            return back >= 0;
-        });
-        trioGoldReturn = stuck.length ? { at: time, pieces: stuck } : null;
-    }
+    if (character.cave || !ids.length) { trioChests = {}; return loot(); }
     Object.keys(trioChests).forEach(function (id) { if (!parent.chests[id]) delete trioChests[id]; });
     var oldest = 0, near = [], open = [];
     ids.forEach(function (id) {

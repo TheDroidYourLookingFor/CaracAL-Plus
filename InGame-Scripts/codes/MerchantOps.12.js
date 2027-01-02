@@ -576,7 +576,8 @@ function standJobs() {
 }
 
 function standJobMatches(job, item) {
-    return !!item && !item.l && !item.b && item.name === job.name && itemLevel(item) === (Number(job.level) || 0) && (item.p || "") === (job.p || "");
+    return !!item && !item.l && !item.b && item.name === job.name && itemLevel(item) === (Number(job.level) || 0) && (item.p || "") === (job.p || "") &&
+        (!job.data || item.data === job.data);
 }
 
 var STAND_KEPT_KEY = alStorageKey(MERCHANT_CONFIG.merchant, "MerchantStand", "kept", "droid_merchant_stand_kept_v1");

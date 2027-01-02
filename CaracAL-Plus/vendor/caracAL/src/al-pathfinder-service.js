@@ -1,6 +1,5 @@
 const {
   createRouteGraph,
-  topologyVersion,
   mapTopologyVersion,
   transporterVersion,
   exitPlaces,
@@ -36,7 +35,7 @@ const zones = new Map();
 const wallVersions = new Map();
 const mapTopoVersions = new Map();
 const MEMORY = 256;
-const world = { graph: null, version: 0, transporterVer: 0, checked: false, choices: new Map(), reasons: new Map() };
+const world = { graph: null, transporterVer: 0, checked: false, choices: new Map(), reasons: new Map() };
 let lastPrepareError = null;
 
 function forgetWays() {
@@ -71,7 +70,6 @@ function recordTopology(G) {
     if (!name.startsWith("zone_")) mapTopoVersions.set(name, mapTopologyVersion(G, name));
   }
   world.transporterVer = transporterVersion(G);
-  world.version = topologyVersion(G);
 }
 
 function fullPrepare(pf, G) {
@@ -121,7 +119,6 @@ function syncTopology(pf, G) {
       wallVersions.set(name, wallVersion(G.geometry[name]));
       mapTopoVersions.set(name, mapTopologyVersion(G, name));
     }
-    world.version = topologyVersion(G);
     forgetWays();
     lastPrepareError = null;
     return pf;
@@ -464,13 +461,13 @@ function explain(from, to, options, G) {
     }
   }
   if (G.npcs?.transporter?.places?.[name] !== undefined) entries.add(String(G.npcs.transporter.places[name]));
-  const landed = landings.filter((_, index) => entries.has(String(index))).slice(0, 4);
+  const landed = landings.filter((_, index) => entries.has(String(index)));
   const joined = landed.some(spot => planSmartPlot(spot, goal, settings, G));
   const value = { reason: "" };
   if (!joined && landed.length) {
     value.reason = "isolated:" + name;
     for (const near of [80, 160, 250]) {
-      for (const start of landed) {
+      for (const start of landed.slice(0, 4)) {
         const spot = planSmartPlot(start, goal, { ...settings, getWithin: near }, G)?.at(-1);
         if (spot?.map !== name) continue;
         value.staging = { map: name, x: spot.x, y: spot.y, distance: Math.hypot(spot.x - x, spot.y - y) };
@@ -766,6 +763,10 @@ function teamPlot(from, to, options, G, speed, direct, report) {
       canLeave: options.canLeave,
       avoidMaps: options.avoidMaps,
       getWithin: options.getWithin,
+      exact: options.exact,
+      goal: options.goal,
+      strictWithin: options.strictWithin,
+      noTransporter: options.noTransporter,
       unlocked: peer.unlocked || options.unlocked,
       targets: peer.targets,
       dampened: peer.dampened,

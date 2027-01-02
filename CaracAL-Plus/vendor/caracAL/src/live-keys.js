@@ -17,7 +17,7 @@ function isServerKey(key) {
 
 /** Read by the dashboards alone; the characters need no copy. */
 function isDashboardOnlyKey(key) {
-  return isServerKey(key);
+  return key === "CaracAL.MarketTrends.v1" || isServerKey(key);
 }
 
 /** What a character gets at his start: nothing that only the dashboards read, and the long history of upgrades only for the one it belongs to. */

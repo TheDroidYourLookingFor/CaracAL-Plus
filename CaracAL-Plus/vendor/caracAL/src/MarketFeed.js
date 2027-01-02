@@ -177,8 +177,9 @@ function cart_issues(jobs, stands, waiting = [], now = Date.now()) {
   const taken = new Set(waiting.filter((job) => job?.op === "buyfrom").flatMap(slots_of));
   return jobs.map((job) => {
     const slots = slots_of(job), twice = new Set(slots).size < slots.length || slots.some((slot) => taken.has(slot));
-    slots.forEach((slot) => taken.add(slot));
-    return twice ? "A slot from " + job.seller + " is ordered twice or already waiting." : cart_issue(job, stands, now);
+    const issue = twice ? "A slot from " + job.seller + " is ordered twice or already waiting." : cart_issue(job, stands, now);
+    if (!issue) slots.forEach((slot) => taken.add(slot));
+    return issue;
   });
 }
 
@@ -203,7 +204,7 @@ function cart_issue(job, stands, now = Date.now()) {
     job.parts.reduce((sum, part) => sum + part.q, 0) !== job.q || !Number.isSafeInteger(job.q * job.price)) return "Invalid quantity.";
   for (const part of job.parts) {
     const item = stand.listings.find(entry => entry.slot === part.tradeSlot);
-    if (!item || item.side !== "SELL" || item.name !== job.name || (item.level || 0) !== job.level || (item.p || "") !== job.p)
+    if (!item || item.side !== "SELL" || item.name !== job.name || (item.level || 0) !== job.level || (item.p || "") !== job.p || (item.data || "") !== (job.data || ""))
       return "The selected item is no longer in " + part.tradeSlot + ".";
     if (item.price !== job.price) return "Price changed to " + item.price.toLocaleString("en-US") + " gold each.";
     if (part.rid && item.rid !== part.rid) return "Listing replaced. Add it again from the market.";

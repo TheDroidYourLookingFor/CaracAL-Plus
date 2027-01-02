@@ -638,8 +638,8 @@ function trioBossBurstDamage(boss) {
     return best;
 }
 
-/** Finds a nearby living boss that can threaten the character. */
-function trioNearbyDangerousBoss() {
+/** The nearest living boss that can threaten the character, with `threat` the nearest one that it is true for. */
+function trioNearbyDangerousBoss(threat) {
     if (typeof trioVisibleEntities !== "function") return null;
     var entities = trioVisibleEntities();
     var best = null;
@@ -659,7 +659,7 @@ function trioNearbyDangerousBoss() {
         var threatRange = Math.max(420, (Number(m.range) || 0) + 160);
         if (dist > threatRange) continue;
         if (!m.target && m.mtype !== selectedMonster && dist > Math.max(260, (Number(m.range) || 0) + 100)) continue;
-        if (dist < bestDist) {
+        if (dist < bestDist && (!threat || threat(m))) {
             bestDist = dist;
             best = m;
         }
@@ -694,19 +694,20 @@ function trioEmergencyTownEscape() {
         return false;
     }
     var hpRatio = ratio(character.hp, character.max_hp);
-    var burst = trioBossBurstDamage(boss);
     var healer = typeof isTeammate === "function" && isTeammate(CONFIG.healer) ? trioVisiblePlayer(CONFIG.healer) : null;
     var healerReach = ((typeof G !== "undefined" && G.skills && G.skills.heal && G.skills.heal.range) ||
         (healer && healer.range) || 260) + 60;
     var healerMissing = role !== "priest" && (!healer || healer.rip || distance(character, healer) > healerReach);
     var lowThreshold = role === "priest" ? 0.50 : Math.max(0.45, (CONFIG.retreatBelow || 0.22) + 0.15);
-    var danger = hpRatio <= lowThreshold ||
-        (boss.target === character.name && character.hp <= burst * 1.5) ||
-        (healerMissing && hpRatio <= 0.65) ||
-        (boss.target === character.name && role !== "warrior" && hpRatio <= 0.70);
-    if (typeof trioGroupActive === "function" && trioGroupActive()) danger = hpRatio <= 0.3;
-    if (character.hp > burst * 5) danger = false;
-    if (!danger) {
+    var grouped = typeof trioGroupActive === "function" && trioGroupActive();
+    boss = trioNearbyDangerousBoss(function (enemy) {
+        var burst = trioBossBurstDamage(enemy), onMe = enemy.target === character.name;
+        if (character.hp > burst * 5) return false;
+        if (grouped) return hpRatio <= 0.3;
+        return hpRatio <= lowThreshold || (onMe && character.hp <= burst * 1.5) ||
+            (healerMissing && hpRatio <= 0.65) || (onMe && role !== "warrior" && hpRatio <= 0.70);
+    });
+    if (!boss) {
         if (now() >= trioEmergencyTownUntil) {
             trioEmergencyTownUntil = 0;
             trioEmergencyTownBoss = "";
@@ -902,6 +903,7 @@ function mainLoop() {
 
     if (trioEmergencyTownEscape()) return;
 
+    if (typeof trioGoldBack === "function") trioGoldBack();
     if (!groupHunt || trioGroupConfig().loot) {
         if (typeof trioLoot === "function") trioLoot();
         else loot();

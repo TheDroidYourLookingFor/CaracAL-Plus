@@ -102,7 +102,7 @@ function rowSince(row, since) {
  * Keeps every movement of gold in one file. Equal ones close together become one line, loot one line per hour. Next to them what exchanges gave,
  * one line per hour and prize (a line without a prize counts the turn-ins and the pieces they took), and the points of everybody at every boss.
  */
-function createGoldLedger(file, { saveEvery = 120000, clock = Date.now } = {}) {
+function createGoldLedger(file, { saveEvery = 300000, clock = Date.now } = {}) {
   let rows = null, prizes = [], bosses = [], revision = 0, dirty = false, savedAt = 0, unread = 0, timer = null;
 
   /** While the file cannot be read, what comes in is kept apart and joined to it as soon as it can. Until then it is not written. */
