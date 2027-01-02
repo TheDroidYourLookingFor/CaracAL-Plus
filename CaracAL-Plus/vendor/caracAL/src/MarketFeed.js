@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { MARKET_TRENDS_KEY } = require("./MarketTrendStorage");
-const { readSaved } = require("./saved-file");
+const { readSaved, writeInPieces } = require("./saved-file");
 
 const REFRESH_MS = 2 * 60 * 1000;
 const SAVE_MS = 10 * 60 * 1000;
@@ -247,6 +247,14 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
     dirty = false;
     saved_at = Date.now();
   }
+  /** The same between two refreshes, in pieces: the price history is several megabytes. */
+  async function save_calmly() {
+    if (!dirty || unread) return;
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    await writeInPieces(file, trends, 0o666);
+    dirty = false;
+    saved_at = Date.now();
+  }
   function refresh() {
     if (!running) running = update().finally(() => { running = null; });
     return running;
@@ -272,7 +280,7 @@ function start_market_feed({ fetch_chars, fetch_reported = null, file, seed, own
       standsRevision = nextStandsRev;
       dirty = true;
       state = { live: true, source: "realm", updatedAt: now, observedAt: now, standsRevision, trendsRevision, visibleStandCount: stands.length, playerStands: stands };
-      if (now - saved_at >= SAVE_MS) save();
+      if (now - saved_at >= SAVE_MS) await save_calmly();
       return state;
     } catch (error) {
       log.warn("market feed refresh failed: " + (error && error.message ? error.message : error));

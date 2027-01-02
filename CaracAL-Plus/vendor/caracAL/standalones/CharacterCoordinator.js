@@ -82,7 +82,7 @@ const { log, console, ctype_to_clid } = require("../src/LogUtils");
 const FileStoredKeyValues = require("../src/FileStoredKeyValues");
 const { MARKET_TRENDS_KEY, mergeMarketTrendStorage } = require("../src/MarketTrendStorage");
 const { start_market_feed, fetch_merchants, fetch_reported, cart_issues, checked_orders } = require("../src/MarketFeed");
-const { readSaved } = require("../src/saved-file");
+const { readSaved, writeInPieces } = require("../src/saved-file");
 const { forCharacters, isLiveKey, isServerKey, isStartKey, storageReaders } = require("../src/live-keys");
 const { readiness, writeReady } = require("../src/ready-file");
 const { chestsCleared } = require("../src/last-chests");
@@ -309,20 +309,23 @@ async function read_monitor_stats_store() {
 const PI_MONITOR_STATS_PERSIST_MS = 30 * 60 * 1000;
 let pi_monitor_stats_last_persist = 0;
 let pi_monitor_stats_dirty = false;
+let pi_monitor_stats_writing = false;
 
 async function persist_monitor_stats_store() {
   pi_monitor_stats_dirty = true;
-  if (Date.now() - pi_monitor_stats_last_persist < PI_MONITOR_STATS_PERSIST_MS) return;
+  if (pi_monitor_stats_writing || Date.now() - pi_monitor_stats_last_persist < PI_MONITOR_STATS_PERSIST_MS) return;
   pi_monitor_stats_dirty = false;
   pi_monitor_stats_last_persist = Date.now();
   await fs_regular.promises.mkdir(path.dirname(PI_MONITOR_STATS_PATH), { recursive: true });
-  const tempPath = `${PI_MONITOR_STATS_PATH}.${process.pid}.tmp`;
-  await fs_regular.promises.writeFile(tempPath, `${JSON.stringify(pi_monitor_stats_store)}\n`, { encoding: "utf8", mode: 0o600 });
-  await fs_regular.promises.rename(tempPath, PI_MONITOR_STATS_PATH);
+  pi_monitor_stats_writing = true;
+  try { await writeInPieces(PI_MONITOR_STATS_PATH, pi_monitor_stats_store); } catch (error) {
+    pi_monitor_stats_dirty = true;
+    throw error;
+  } finally { pi_monitor_stats_writing = false; }
 }
 
 function flush_monitor_stats_store_sync() {
-  if (!pi_monitor_stats_dirty || !pi_monitor_stats_store) return;
+  if (!pi_monitor_stats_dirty && !pi_monitor_stats_writing || !pi_monitor_stats_store) return;
   try {
     const tempPath = `${PI_MONITOR_STATS_PATH}.${process.pid}.tmp`;
     fs_regular.writeFileSync(tempPath, `${JSON.stringify(pi_monitor_stats_store)}\n`, { encoding: "utf8", mode: 0o600 });

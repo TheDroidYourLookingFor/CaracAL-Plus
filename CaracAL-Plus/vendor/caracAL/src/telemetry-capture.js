@@ -3,6 +3,8 @@
 const WINDOW_MS = 1200000;
 const CHEST_LIMIT = 1000;
 const PAIR_MS = 1000;
+const BLOW_MS = 12000;
+const BLOW_LIMIT = 60;
 const NAME = /^[A-Za-z0-9_-]{1,100}$/;
 const UNSAFE = new Set(["__proto__", "constructor", "prototype"]);
 const amount = (value) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
@@ -16,7 +18,7 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   const visit = now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   const chests = new Map();
   const dropped = new Map();
-  let last = null, dead = false, loot = [], chestDrops = [], struck = null, fallen = null, died = [], pendingDrops = [], recentKills = [], lastHitAt = 0;
+  let last = null, dead = false, blows = [], close = [], danger = null, wellAt = 0, loot = [], chestDrops = [], struck = null, fallen = null, died = [], pendingDrops = [], recentKills = [], lastHitAt = 0;
   const player = (id) => (id && id === game.character?.name ? game.character : id ? game.entities?.[id] : null);
   const fighter = (id) => { const who = player(id); return who === game.character || who?.type === "character" ? who : null; };
   const missing = (who, field) => (who ? Math.max(0, (who["max_" + field] || 0) - (who[field] || 0)) : 0);
@@ -79,6 +81,10 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     const me = game.character?.name;
     if (!data || !me) return;
     if (data.id === me && data.hid && amount(data.damage)) struck = String(game.entities?.[data.hid]?.mtype || data.hid);
+    if (data.id === me && amount(data.damage)) {
+      blows.push({ at: now(), from: String(data.hid || ""), damage: amount(data.damage) });
+      if (blows.length > BLOW_LIMIT) blows.shift();
+    }
     if (data.id === me && !fighter(data.hid)) {
       totals.damageReturn += amount(data.dreturn);
       totals.reflect += amount(data.reflect);
@@ -182,15 +188,36 @@ module.exports = function telemetryCapture(game, now = Date.now) {
     return after.level < before.level ? 0 : Math.max(0, gain);
   }
 
+  /** What struck him in the last seconds: how much, by how many, the hardest blow, and for how long he had not been well. */
+  function beating(me) {
+    const at = now(), recent = blows.filter((blow) => at - blow.at < BLOW_MS);
+    return { took: Math.round(recent.reduce((sum, blow) => sum + blow.damage, 0)), attackers: new Set(recent.map((blow) => blow.from)).size, hardest: Math.round(Math.max(0, ...recent.map((blow) => blow.damage))), maxHp: me.max_hp, ms: wellAt && at - wellAt < 120000 ? at - wellAt : undefined };
+  }
+
+  /** Notes when he was below a quarter of his health and came through: how low it went, where, and because of whom. It is over at half of it. */
+  function narrow(me) {
+    const share = me.max_hp > 0 ? me.hp / me.max_hp : 1;
+    if (me.rip) { danger = null; return; }
+    if (share >= 0.9) wellAt = now();
+    if (share < 0.25 && (!danger || share < danger.share)) danger = { share, at: danger?.at || now(), map: me.map, x: Math.round(me.real_x ?? me.x), y: Math.round(me.real_y ?? me.y), by: struck, ...beating(me) };
+    else if (danger && share > 0.5) {
+      const { share: low, ...told } = danger;
+      close.push({ ...told, percent: Math.max(1, Math.round(low * 100)) });
+      if (close.length > 20) close.shift();
+      danger = null;
+    }
+  }
+
   function look() {
     const me = game.character;
     if (!me || !Number.isFinite(me.xp) || !Number.isFinite(me.level)) return;
     const current = { xp: me.xp, level: me.level, max: me.max_xp };
     if (last) totals.xp += gained(last, current);
     last = current;
+    narrow(me);
     if (me.rip && !dead) {
       totals.deaths++;
-      died.push({ at: now(), map: me.map, x: Math.round(me.real_x ?? me.x), y: Math.round(me.real_y ?? me.y), by: struck });
+      died.push({ at: now(), map: me.map, x: Math.round(me.real_x ?? me.x), y: Math.round(me.real_y ?? me.y), by: struck, ...beating(me) });
       if (fallen && now() - fallen.at < 5000) Object.assign(died.at(-1), { ...fallen, at: now(), by: fallen.by || struck, server: `${game.server_region || ""} ${game.server_identifier || ""}`.trim() });
       fallen = null;
     }
@@ -211,11 +238,12 @@ module.exports = function telemetryCapture(game, now = Date.now) {
   /** Everything so far, how he stands, and what he received since the last report. */
   function report() {
     look();
-    const me = game.character || {}, fresh = loot, drops = chestDrops, deaths = died;
+    const me = game.character || {}, fresh = loot, drops = chestDrops, deaths = died, escaped = close;
+    close = [];
     loot = [];
     chestDrops = [];
     died = [];
-    return { visit, at: now(), ...totals, coop: coop(), loot: fresh.length ? fresh.slice(-200) : undefined, chestDrops: drops.length ? drops.slice(-400) : undefined, died: deaths.length ? deaths : undefined,
+    return { visit, at: now(), ...totals, coop: coop(), loot: fresh.length ? fresh.slice(-200) : undefined, chestDrops: drops.length ? drops.slice(-400) : undefined, died: deaths.length ? deaths : undefined, close: escaped.length ? escaped : undefined,
       me: { ctype: me.ctype, map: me.map, level: me.level, xp: me.xp, maxXp: me.max_xp, gold: me.gold } };
   }
 

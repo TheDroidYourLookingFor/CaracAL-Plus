@@ -5,6 +5,9 @@ const POINTS = 300;
 const FRESH = 120000;
 const SAMPLE = 30000;
 const LOG_LIMIT = 500;
+const HOUR = 3600000;
+const HOURS = 48;
+const HOURS_EVERY = 300000;
 const PONTY = { entries: 300, chars: 200000 };
 const LOGS = { trio: ".TrioBase.activityLog", merchant: ".MerchantActivityLog.entries" };
 const ITEM = /^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,100}$/;
@@ -73,12 +76,46 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     accounting.items = isObject(accounting.items) ? accounting.items : {};
     accounting.seenChests = {};
     const own = farm.damage?.[name];
-    return { visit: null, report: null, me, sampledAt: 0,
+    return { visit: null, report: null, me, sampledAt: 0, hours: savedList(name + ".FarmMetrics.hours").filter((hour) => Number.isFinite(hour?.at)), hoursAt: 0,
       farm: { v: 1, name, startedAt: known(farm.startedAt) || at, startLevel: farm.startLevel ?? me.level, xpGained: known(farm.xpGained), lootGold: known(farm.lootGold), largestGoldDrop: known(farm.largestGoldDrop),
         kills: known(farm.kills), mobKills: isObject(farm.mobKills) ? farm.mobKills : {}, itemCounts: accounting.items, accounting, coop: null, session: farm.session,
         damage: { [name]: { since: known(own?.since) || at, ...Object.fromEntries(FIGHT.map((field) => [field, known(own?.[field])])) } },
         history: Object.fromEntries(["gold", "xp", "kills"].map((field) => [field, Array.isArray(farm.history?.[field]) ? farm.history[field] : []])) },
       history: { xp: series(old.xp), gold: series(old.gold), sessionGold: series(old.sessionGold), dps: series(old.dps), kills: series(old.kills), items: Array.isArray(old.items) ? old.items.slice(-POINTS) : [] } };
+  }
+
+  function savedList(key) {
+    try { const list = JSON.parse(read(key) || "[]"); return Array.isArray(list) ? list : []; } catch { return []; }
+  }
+
+  /** Puts new events in front of the saved ones of a character. */
+  function note(key, events, limit) {
+    write(key, JSON.stringify([...events].reverse().concat(savedList(key)).slice(0, limit)));
+  }
+
+  /** What he did in each of the last 48 hours, and how long his attack was in use or waited for what; for the Merchant how long he worked, and on what. It only holds measured time: hours without him have no line. */
+  function hourly(name, member, report, before, more) {
+    const at = Math.floor(report.at / HOUR) * HOUR, ms = Math.max(0, known(report.time?.ms) - known(before?.time?.ms));
+    let hour = member.hours[member.hours.length - 1];
+    if (hour?.at !== at) {
+      if (!ms) return;
+      member.hours.push(hour = { at, ms: 0, used: 0, lost: {} });
+      member.hours = member.hours.filter((old) => old.at > at - HOURS * HOUR);
+      member.hoursAt = 0;
+    }
+    hour.ms += ms;
+    hour.used += Math.max(0, known(report.time?.used) - known(before?.time?.used));
+    for (const [why, total] of Object.entries(report.time?.lost || {})) {
+      const lost = known(total) - known(before?.time?.lost?.[why]);
+      if (lost > 0 && why.length < 30) hour.lost[why] = known(hour.lost[why]) + lost;
+    }
+    for (const field of ["damage", "heal", "xp", "gold", "kills", "deaths"]) hour[field] = known(hour[field]) + more(field);
+    if (report.at - member.hoursAt >= HOURS_EVERY) saveHours(name, member, report.at);
+  }
+
+  function saveHours(name, member, at) {
+    member.hoursAt = at;
+    if (member.hours.length) write(name + ".FarmMetrics.hours", JSON.stringify(member.hours));
   }
 
   function month(months, at) {
@@ -109,14 +146,11 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
     const before = member.visit === report.visit ? member.report : null;
     if (before && report.at <= before.at) return false;
     Object.assign(member, { visit: report.visit, report, me: report.me, changed: true });
-    if (report.died?.length) {
-      const key = name + ".FarmMetrics.deaths";
-      let before = null;
-      try { before = JSON.parse(read(key)); } catch (_) {}
-      write(key, JSON.stringify([...report.died].reverse().concat(Array.isArray(before) ? before : []).slice(0, 40)));
-    }
-    if (report.me.ctype === "merchant") return true;
+    if (report.died?.length) note(name + ".FarmMetrics.deaths", report.died, 40);
+    if (report.close?.length) note(name + ".FarmMetrics.close", report.close, 20);
     const more = (field) => Math.max(0, known(report[field]) - known(before?.[field]));
+    hourly(name, member, report, before, more);
+    if (report.me.ctype === "merchant") return true;
     const { farm } = member, gold = more("gold"), items = growth(report.items, before?.items), fight = farm.damage[name];
     farm.xpGained += more("xp");
     farm.lootGold += gold;
@@ -199,9 +233,10 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
   }
 
   /** The totals of every fighter who gained something, whether his dashboard record is there or not. Also at the end, so that a stop loses nothing. */
-  function saveTotals() {
+  function saveTotals(ending = true) {
     for (const [name, member] of members) {
       const { me, report } = member;
+      if (ending && member.changed) saveHours(name, member, report.at);
       if (!member.changed || me.ctype === "merchant") continue;
       write(name + ".Trio.metricsData", JSON.stringify({ ...member.farm, role: me.ctype, mode: "headless", updatedAt: report.at, map: me.map, level: me.level, xp: me.xp, maxXp: me.maxXp, gold: me.gold }));
       Object.assign(member, { changed: false, saved: true });
@@ -218,7 +253,7 @@ module.exports = function farmRecords({ read, write, share = write, append = () 
       if (!metrics) continue;
       write(name + ".CaracAL.Metrics.v2", JSON.stringify(metrics));
     }
-    saveTotals();
+    saveTotals(false);
     if (!rows.some((row) => row.metrics)) return null;
     const all = team(rows, at);
     write("CaracAL.TrioMetrics.v2", JSON.stringify(all));

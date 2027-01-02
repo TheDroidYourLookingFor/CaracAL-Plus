@@ -12,7 +12,7 @@ function isLiveKey(key) {
 
 /** Records that the server writes itself (farm-records.js and character-records.js). What a script sends for them is ignored, so that there is only one writer. */
 function isServerKey(key) {
-  return /\.Trio\.metricsData$|(?:^|\.)CaracAL\.(?:Metrics|TrioMetrics|Loot|Bank|Dashboard)\.v2$|(?:^|\.)CaracAL\.(?:Stand|Market|Mail|Tracktrix|Exchange)\.v1$|\.FarmMetrics\.deaths$|\.CaracAL\.Activity\.v1$|^CaracAL\.LootLedger\.v1$|\.(?:TrioBase\.activityLog|MerchantActivityLog\.entries|MerchantPontyLog\.entries)$/.test(key);
+  return /\.Trio\.metricsData$|(?:^|\.)CaracAL\.(?:Metrics|TrioMetrics|Loot|Bank|Dashboard)\.v2$|(?:^|\.)CaracAL\.(?:Stand|Market|Mail|Tracktrix|Exchange)\.v1$|\.FarmMetrics\.(?:deaths|close|hours)$|\.CaracAL\.Activity\.v1$|^CaracAL\.LootLedger\.v1$|\.(?:TrioBase\.activityLog|MerchantActivityLog\.entries|MerchantPontyLog\.entries)$/.test(key);
 }
 
 /** Read by the dashboards alone; the characters need no copy. */

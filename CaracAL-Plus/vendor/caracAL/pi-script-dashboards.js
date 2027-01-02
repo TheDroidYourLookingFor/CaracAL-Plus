@@ -2298,7 +2298,7 @@
        #${WINDOW_ID}.gx-window .gx-foot{flex-shrink:0;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:11px 18px;border-top:1px solid var(--gx-line);background:rgba(255,255,255,.025);color:var(--gx-dim);font-size:13px}
        #${WINDOW_ID}.gx-window .gx-foot b{color:var(--gx-text);font-weight:600}
        #${WINDOW_ID}.gx-window .gx-grow{flex:1}
-       #${WINDOW_ID}.gx-window .gx-tabs{display:flex;gap:3px;padding:4px;border-radius:10px;background:rgba(148,163,196,.13);border:1px solid rgba(148,163,196,.1)}
+       #${WINDOW_ID}.gx-window .gx-tabs{display:flex;flex-wrap:wrap;gap:3px;padding:4px;border-radius:10px;background:rgba(148,163,196,.13);border:1px solid rgba(148,163,196,.1)}
        #${WINDOW_ID}.gx-window .gx-tabs>button{flex:1;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--gx-dim);font:600 14px/1.2 var(--gx-font);white-space:nowrap;cursor:pointer}
        #${WINDOW_ID}.gx-window .gx-tabs>button:hover{color:#fff}
        #${WINDOW_ID}.gx-window .gx-tabs>button.on{background:var(--gx-lime);color:var(--gx-ink)}
@@ -11411,14 +11411,25 @@
     content.append(form);
   }
 
-  const TIMELINE_KINDS = { death: ["Deaths", "#ff7777"], hunt: ["Hunts", "#62d985"], drop: ["Valuable drops", "#ffd23f"], cave: ["Cave", "#c58cff"], restart: ["Restarts", "var(--gx-lime)"] };
+  const TIMELINE_KINDS = { death: ["Deaths", "#ff7777"], close: ["Close calls", "#ffa53d"], hunt: ["Hunts", "#62d985"], drop: ["Valuable drops", "#ffd23f"], cave: ["Cave", "#c58cff"], restart: ["Restarts", "var(--gx-lime)"] };
   let timelineKind = "report";
+  /** The blows before a death or a close call in words, or "" for entries from before they were noted. */
+  function beatingText({ took, attackers, hardest, ms }) {
+    return took > 0 ? `: ${took.toLocaleString()} damage${attackers > 1 ? " from " + attackers + " attackers" : ""}${ms ? " in " + (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + " s" : ""}, hardest blow ${number(hardest).toLocaleString()}` : "";
+  }
+  /** Everybody who fights at times: the Trio and the one who goes on alone, whoever of them is playing now. */
+  function allFighters() {
+    const roles = teamRoles();
+    return [...new Set([...activeTrioTeam().map((member) => member.name), ...roles.trio, roles.wolf])].filter(Boolean);
+  }
   /** What happened, newest first, put together from what the characters already save. */
   function timelineEntries() {
     const list = [], add = (at, kind, text) => { if (Number.isFinite(Number(at)) && at > 0) list.push({ at: Number(at), kind, text }); };
-    activeTrioTeam().forEach(({ name }) => {
+    allFighters().forEach((name) => {
       const deaths = entry(name + ".FarmMetrics.deaths")?.value;
-      (Array.isArray(deaths) ? deaths : []).forEach((death) => add(death.at, "death", `${name} died in ${death.map}${death.by ? " to " + monsterTitle(death.by) : ""}`));
+      (Array.isArray(deaths) ? deaths : []).forEach((death) => add(death.at, "death", `${name} died in ${death.map}${death.by ? " to " + monsterTitle(death.by) : ""}${beatingText(death)}`));
+      const close = entry(name + ".FarmMetrics.close")?.value;
+      (Array.isArray(close) ? close : []).forEach((one) => add(one.at, "close", `${name} was down to ${one.percent}% in ${one.map}${one.by ? " because of " + monsterTitle(one.by) : ""}${beatingText(one)}`));
     });
     const outcomes = { completed: "done", abandoned: "given up", expired: "ran out of time" };
     (huntRecord()?.history || []).forEach((hunt) => add(hunt.at, "hunt", `${hunt.count} × ${monsterTitle(hunt.type)} ${outcomes[hunt.outcome] || hunt.outcome} (${merchantDuration(hunt.ms)})`));
@@ -11489,7 +11500,53 @@
     const notes = seen.filter((item) => item.kind !== "hunt").slice(0, 40), noteCard = panelCard("WORTH KNOWING");
     notes.forEach((item) => noteCard.append(timelineRow(item)));
     if (!notes.length) noteCard.append(make("div", { class: "gx-label", text: "No deaths, valuable drops, caves or restarts." }));
-    body.append(goldCard, list("BEST FINDS", finds), list("KILLS", hunted, true), noteCard);
+    body.append(fightTimeCard(since), merchantTimeCard(since), goldCard, list("BEST FINDS", finds), list("KILLS", hunted, true), noteCard);
+  }
+  const LOST_TIME = { "no target": ["No target", "#5aa9ff"], "out of range": ["Out of range", "#ffb454"], waiting: ["Ready, not used", "#ff7777"], travelling: ["Travelling", "#8f8fa8"], "map change": ["After a door", "#6d7f8f"], "no mana": ["No mana", "#4b7bff"], dead: ["Dead", "#c0392b"], stunned: ["Stunned", "#c58cff"] };
+  const JOB_COLORS = ["#62d985", "#5aa9ff", "#ffb454", "#c58cff", "#4bd0c0", "#ff7777", "#d8c24a", "#8f8fa8"];
+  /** What the Merchant spent his time on, from the same hourly records. */
+  function merchantTimeCard(since) {
+    const card = panelCard("MERCHANT'S TIME"), from = Math.floor(since / 3600000) * 3600000, saved = entry(MERCHANT_NAME + ".FarmMetrics.hours")?.value, jobs = {};
+    let all = 0;
+    for (const hour of Array.isArray(saved) ? saved : []) {
+      if (hour.at < from) continue;
+      all += number(hour.ms);
+      for (const [job, ms] of Object.entries(hour.lost || {})) jobs[job] = number(jobs[job]) + number(ms);
+    }
+    if (all >= 60000) {
+      const bar = make("div", { role: "img", "aria-label": "Time by job", style: { display: "flex", height: "10px", borderRadius: "5px", overflow: "hidden", background: "var(--gx-edge)", margin: "4px 0 8px" } }), rows = Object.entries(jobs).sort((a, b) => (a[0] === "Waiting") - (b[0] === "Waiting") || b[1] - a[1]);
+      const grid = make("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))", gap: "3px 18px" } }), color = (job, index) => job === "Waiting" ? "transparent" : JOB_COLORS[index % JOB_COLORS.length];
+      rows.forEach(([job, ms], index) => {
+        bar.append(make("span", { title: `${job}: ${merchantDuration(ms)}`, style: { width: ms / all * 100 + "%", background: color(job, index) } }));
+        grid.append(make("div", { style: { display: "flex", gap: "7px", alignItems: "center" } }, make("span", { style: { width: "8px", height: "8px", borderRadius: "50%", background: color(job, index), border: "1px solid var(--gx-edge)" } }), make("span", { style: { flex: "1" }, text: job }), make("span", { class: "gx-label", text: `${merchantDuration(ms)} · ${(ms / all * 100).toFixed(ms / all < 0.1 ? 1 : 0)}%` })));
+      });
+      card.append(bar, grid);
+    }
+    card.append(make("div", { class: "gx-label", text: all >= 60000 ? `Measured, from ${clockText(from)} on: ${merchantDuration(all)} in the game. Changing servers is not counted.` : "Nothing measured in this time yet." }));
+    return card;
+  }
+  /** How much of his time each fighter's attack was in use, and what it waited for otherwise. Measured by the server's process hour by hour, so the range begins at a full hour. */
+  function fightTimeCard(since) {
+    const card = panelCard("FIGHTING TIME"), from = Math.floor(since / 3600000) * 3600000;
+    const rows = allFighters().map((name) => {
+      const saved = entry(name + ".FarmMetrics.hours")?.value, total = { name, ms: 0, used: 0, damage: 0, heal: 0, xp: 0, lost: {} };
+      for (const hour of Array.isArray(saved) ? saved : []) {
+        if (hour.at < from) continue;
+        for (const field of ["ms", "used", "damage", "heal", "xp"]) total[field] += number(hour[field]);
+        for (const [why, ms] of Object.entries(hour.lost || {})) total.lost[why] = number(total.lost[why]) + number(ms);
+      }
+      return total;
+    }).filter((total) => total.ms >= 60000);
+    rows.forEach((total) => {
+      const bar = make("div", { role: "img", "aria-label": `${Math.round(total.used / total.ms * 100)}% in use`, style: { display: "flex", height: "10px", borderRadius: "5px", overflow: "hidden", background: "var(--gx-edge)", margin: "4px 0" } });
+      const part = (ms, color, title) => bar.append(make("span", { title, style: { width: ms / total.ms * 100 + "%", background: color } })), lost = Object.entries(total.lost).sort((a, b) => b[1] - a[1]), share = (ms) => (ms / total.ms * 100).toFixed(ms / total.ms < 0.1 ? 1 : 0) + "%";
+      part(total.used, "#62d985", "Attack in use " + share(total.used));
+      lost.forEach(([why, ms]) => part(ms, LOST_TIME[why]?.[1] || "#999", (LOST_TIME[why]?.[0] || why) + " " + share(ms)));
+      card.append(make("div", { style: { padding: "4px 0" } }, make("div", { style: { display: "flex", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } }, make("b", { text: total.name }), make("span", { class: "gx-label", text: `${merchantDuration(total.ms)} in the game · ${compact(total.damage / total.ms * 1000)} damage/s${total.heal > total.damage / 20 ? " · " + compact(total.heal / total.ms * 1000) + " healing/s" : ""} · ${compact(total.xp / total.ms * 3600000)} XP/h` })), bar,
+        make("div", { class: "gx-label", text: [`Attack in use ${share(total.used)}`, ...lost.slice(0, 4).map(([why, ms]) => `${LOST_TIME[why]?.[0] || why} ${share(ms)}`)].join(" · ") })));
+    });
+    card.append(make("div", { class: "gx-label", text: rows.length ? `Measured, from ${clockText(from)} on.` : "Nothing measured in this time yet." }));
+    return card;
   }
   function timelineRow(item) {
     return make("div", { style: { display: "grid", gridTemplateColumns: "76px 10px minmax(0,1fr)", gap: "8px", alignItems: "center", padding: "3px 0" } }, make("span", { class: "gx-label", text: new Date(item.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }),

@@ -1630,7 +1630,7 @@ async function make_game(proc_args, reusedVisit = false) {
     game_context.caracalNative.hurry = records.hurry;
     let telemetryAt = 0;
     const spectatorEvents = [];
-    const rollingDps = createRollingDps(), xpGained = createXpGained(), uptime = require("./attack-uptime")();
+    const rollingDps = createRollingDps(), xpGained = createXpGained(), uptime = require("./attack-uptime")(), jobs = require("./job-time")();
     const healHits = [];
     let totalHealDone = 0;
     const rollingHps = (nowMs) => {
@@ -1724,7 +1724,7 @@ async function make_game(proc_args, reusedVisit = false) {
           } catch (_) { }
         }
         ledgerWatch.look();
-        if (ch.ctype !== "merchant") uptime.look(game_context);
+        (ch.ctype === "merchant" ? jobs : uptime).look(game_context);
         const self = {
           name: String(ch.name),
           bossShare,
@@ -1796,7 +1796,7 @@ async function make_game(proc_args, reusedVisit = false) {
           type: "pi_spectator_frame",
           latency: sample,
           gear: gearChange(ch, game_context.G),
-          totals: totalsDue ? telemetry.report() : undefined,
+          totals: totalsDue ? { ...telemetry.report(), time: (ch.ctype === "merchant" ? jobs : uptime).totals() } : undefined,
           craftHold,
           bank: bankChange(ch, game_context.G),
           records: records.report(),
