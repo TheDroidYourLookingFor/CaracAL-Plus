@@ -773,12 +773,13 @@ function standStorageWait(job, short) {
     return !!helper;
 }
 
-/** How many pieces of an order to list were put up before it was interrupted: what was noted, or what stands there more than at its start. */
+/** How many pieces of an order to list were put up before it was interrupted: what was noted, or what stands there more than at its start. The slots are only known while the stand is open. */
 function standListedBefore(job) {
     var progress = standSaleProgress(job), here = Object.keys(character.slots).reduce(function (sum, slot) {
         var listing = /^trade/.test(slot) && character.slots[slot];
         return sum + (listing && !listing.b && !listing.giveaway && Number(listing.price) === Math.floor(Number(job.price)) && standJobMatches(job, listing) ? itemQty(listing) : 0);
     }, 0);
+    if (!character.stand) return Number(progress.listed) || 0;
     if (progress.before === undefined) { standSaleSave(job, { before: here, listed: Number(progress.listed) || 0 }); return Number(progress.listed) || 0; }
     return Math.max(Number(progress.listed) || 0, here - progress.before);
 }
@@ -805,11 +806,13 @@ async function standJobRun(job, owner) {
         await standPut(job, job.slot, old, owner);
         return label + " now costs " + gold + " gold each.";
     }
-    await standFetch(job, owner);
-    var already = job.op === "list" ? standListedBefore(job) : 0, short = Math.max(1, Math.floor(Number(job.q) || 1)) - already - standHeld(job);
+    var already = job.op === "list" ? standListedBefore(job) : 0, open = Math.max(1, Math.floor(Number(job.q) || 1)) - already;
+    if (open > 0) await standFetch(Object.assign({}, job, { q: open }), owner);
+    var short = Math.max(1, Math.floor(Number(job.q) || 1)) - already - standHeld(job);
     if (short > 0 && standStorageWait(job, short)) return "";
     if (!standHeld(job) && !already) throw new Error("the item is neither in his bag nor in the bank");
     if (!character.stand) await openStand();
+    if (job.op === "list") already = standListedBefore(job);
     if (job.op !== "list") {
         var place = firstFreeSlot(slotCapacity()), whole = Math.max(1, Math.floor(Number(job.q) || 1));
         if (place === -1) throw new Error("every slot of the stand is taken");

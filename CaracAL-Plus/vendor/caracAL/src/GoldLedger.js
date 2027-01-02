@@ -176,6 +176,7 @@ function createGoldLedger(file, { saveEvery = 300000, clock = Date.now } = {}) {
     load();
     let row = bosses.slice(-8).find((other) => other.id === id && other.server === server && clock() - other.at < 900000);
     if (!row) bosses.push(row = { at: clock(), id, mob, server, own: [], players: {} });
+    if (row.mob !== mob) Object.assign(row, { mob, at: clock() });
     if (!row.own.includes(name)) row.own.push(name);
     for (const [who, points] of Object.entries(players)) row.players[who] = Math.max(row.players[who] || 0, points);
     if (bosses.length > BOSSES) bosses.splice(0, bosses.length - BOSSES);

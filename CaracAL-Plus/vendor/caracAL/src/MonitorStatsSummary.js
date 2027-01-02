@@ -66,7 +66,7 @@ function* summarySteps(store, sinces) {
         part.items[name] = (part.items[name] || 0) + amount;
         monthItems[name] += amount;
       }
-      checkpoint.itemsPartial ||= entries >= 60;
+      checkpoint.itemsPartial ||= entries === 60 || entries >= 250;
       for (const [name, entry] of Object.entries(character.damage || {})) {
         const current = entry?.damage, before = checkpoint.damage[name]?.damage;
         if (part && known(entry?.dps)) { part.dps += entry.dps; part.dpsSamples += 1; }

@@ -491,10 +491,12 @@ async function doBank(forCourierSpace, scrollList) {
         setMerchantStep("Banking " + character.items[i].name + " — " + stored + " stack(s) stored");
         try {
             merchantOperationCheckpoint(operationOwner);
+            var waitsFor = typeof finishedGearWaits === "function" && finishedGearWaits(item) && finishedGearKey(item);
             var result = await merchantOperationAwait(bank_store(i), operationOwner);
             merchantOperationCheckpoint(operationOwner);
             if (result && (result.failed || result.success === false)) throw result;
             stored++;
+            if (waitsFor) finishedGearBanked(waitsFor);
         } catch (e) {
             merchantOperationCheckpoint(operationOwner);
             if (e && e.merchantInterrupted) throw e;

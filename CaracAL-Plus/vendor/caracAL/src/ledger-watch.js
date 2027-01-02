@@ -14,7 +14,7 @@ function bossShares(players) {
  * and the points everybody had when a boss fell. `tell(kind, data)` gets each once it is complete. Asks the server for nothing.
  */
 module.exports = function ledgerWatch(game, tell) {
-  let turn = null, names = null;
+  let turn = null, names = null, fought = { id: "", mob: "" };
 
   /** Prizes are announced by their display name, titled ones as "Shiny Bow", raised ones as "Bow +2". */
   function itemOf(label, reward) {
@@ -65,14 +65,16 @@ module.exports = function ledgerWatch(game, tell) {
     if (own?.id == null || !(own.p > 0)) return null;
     players[me.name] = own.p;
     for (const [id, other] of Object.entries(game.entities || {})) if (other?.s?.coop?.id === own.id && !other.npc && other.s.coop.p > 0) players[other.name || id] = other.s.coop.p;
+    const mob = game.entities?.[own.id]?.mtype;
+    if (mob) fought = { id: String(own.id), mob };
     return { id: String(own.id), players };
   }
 
-  /** A credit for the kill comes before the server forgets the points. */
+  /** A credit for the kill comes before the server forgets the points. It can be for another boss that falls nearby while the own one is out of sight. */
   function kill(data) {
     if (!game.G?.monsters?.[data?.mtype]?.cooperative) return;
-    const now = fight(), seen = now && game.entities?.[now.id];
-    if (!now || seen?.mtype && seen.mtype !== data.mtype) return;
+    const now = fight();
+    if (!now || fought.id === now.id && fought.mob !== data.mtype) return;
     tell("boss", { ...now, mob: data.mtype, server: `${game.server_region || ""} ${game.server_identifier || ""}`.trim() });
   }
 

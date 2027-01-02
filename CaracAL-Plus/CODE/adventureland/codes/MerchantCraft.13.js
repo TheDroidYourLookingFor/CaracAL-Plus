@@ -136,9 +136,20 @@ function finishedGearWanted() {
     return wanted;
 }
 
+var FINISHED_GEAR_BANKED_KEY = "droid_merchant_finished_gear_v1";
+
+/** Remembers a piece that went to the bank for somebody, so that it is brought to him later. Other gear in the bank is left alone. */
+function finishedGearBanked(key, gone) {
+    var noted = Object.assign({}, get(FINISHED_GEAR_BANKED_KEY));
+    if (gone) delete noted[key];
+    else noted[key] = now();
+    Object.keys(noted).forEach(function (old) { if (now() - noted[old] > 14 * 24 * 3600 * 1000) delete noted[old]; });
+    set(FINISHED_GEAR_BANKED_KEY, noted);
+}
+
 /** True for a finished piece that waits for its wearer. No vendor gets it, the bank keeps it until he can be served. */
 function finishedGearWaits(item) {
-    return !!item && itemLevel(item) > 0 && merchantLootRuleAction(item) === "upgrade" && !merchantUpgradePolicyActive(item) && !!cachedResult("finishedGearWanted", 3000, finishedGearWanted)[finishedGearKey(item)];
+    return !!item && itemLevel(item) > 0 && merchantLootRuleAction(item) === "upgrade" && !merchantUpgradePolicyActive(item) && !!cachedResult("finishedGearWanted", 10000, finishedGearWanted)[finishedGearKey(item)];
 }
 
 /** Any piece of gear counts, also one that is on no upgrade list: a higher level of what somebody wears is always worth bringing. */
@@ -148,12 +159,12 @@ function smartUpgradeItem(item) {
 }
 
 /**
- * Gear in the bank that is a higher level of what a fighter of the present team wears, the best first, each for one slot. Three alike that the upgrade list
+ * Gear in the bank that is a higher level of what a fighter of the present team wears, or a finished piece that was banked for him, the best first, each for one slot. Three alike that the upgrade list
  * still makes into one of the next level stay where they are.
  */
 function bankStepUps() {
-    var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null), found = [], alike = {}, planned = {}, result = [];
-    if (!bank || !MERCHANT_CONFIG.production.smartUpgrades || !MERCHANT_CONFIG.courier.enabled) return result;
+    var bank = character.bank || (typeof merchantBankViewerLoadLocal === "function" ? merchantBankViewerLoadLocal() : null), found = [], alike = {}, planned = {}, result = [], noted = get(FINISHED_GEAR_BANKED_KEY) || {};
+    if (!bank || !MERCHANT_CONFIG.production.smartUpgrades && !Object.keys(noted).length || !MERCHANT_CONFIG.courier.enabled) return result;
     MERCHANT_TEAM.forEach(function (name) {
         var state = readCourierRequest(name);
         if (state && courierServiceableRequest(state) && state.equipment && state.courier && state.courier.autoEquipUpgrades)
@@ -166,7 +177,7 @@ function bankStepUps() {
     Object.keys(bank).forEach(function (pack) {
         if (!/^items\d+$/.test(pack) || !Array.isArray(bank[pack])) return;
         bank[pack].forEach(function (item, index) {
-            if (!smartUpgradeItem(item) || item.l || item.b || item.name === "broom") return;
+            if (!item || item.l || item.b || item.name === "broom" || !smartUpgradeItem(item) && !noted[finishedGearKey(item)]) return;
             found.push({ pack: pack, index: index, item: item });
             alike[item.name + "+" + itemLevel(item)] = (alike[item.name + "+" + itemLevel(item)] || 0) + 1;
         });
@@ -176,7 +187,8 @@ function bankStepUps() {
         if (rule && alike[item.name + "+" + itemLevel(item)] >= 3 && itemLevel(item) < (Number(rule.maxLevel) || 0)) return;
         var best = null;
         Object.keys(planned).forEach(function (name) {
-            var slot = smartUpgradeSlot(planned[name], item), level = slot && itemLevel(planned[name].equipment[slot]);
+            var slot = smartUpgradeItem(item) && smartUpgradeSlot(planned[name], item) || noted[finishedGearKey(item)] && isUpgradeForMember(planned[name], item);
+            var level = slot && planned[name].equipment[slot] ? itemLevel(planned[name].equipment[slot]) : -1;
             if (slot && (!best || level < best.from)) best = { member: name, slot: slot, from: level };
         });
         if (!best) return;
@@ -212,7 +224,8 @@ async function runBankStepUps() {
         invalidateInventoryCaches();
         mrt.courierReturnQueue.push({ inventoryIndex: index, itemName: next.name, itemLevel: next.level, signature: signature, member: next.member, slot: next.slot, retryAt: 0 });
         persistReturnQueue();
-        merchantActivity("courier", "Took " + next.name + " +" + next.level + " for " + next.member + ", who wears +" + next.from + ".", "success");
+        finishedGearBanked(finishedGearKey(character.items[index]), true);
+        merchantActivity("courier", "Took " + next.name + " +" + next.level + " for " + next.member + (next.from < 0 ? "." : ", who wears +" + next.from + "."), "success");
         taken++;
     }
     if (taken) mrt.nextCourierAt = 0;
