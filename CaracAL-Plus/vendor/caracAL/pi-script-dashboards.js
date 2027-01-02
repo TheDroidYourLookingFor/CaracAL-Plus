@@ -6168,7 +6168,7 @@
     const search = make("input", { type: "search", class: "gx-input", placeholder: "🔍  Search every item in the game, also titled ones: shiny bow", value: merchantLootSearch, "data-loot-search": "", style: { flex: "1", minWidth: "200px" } });
     search.addEventListener("input", () => { merchantLootSearch = search.value; const caret = search.selectionStart; renderActive(panel); const next = panel.querySelector("[data-loot-search]"); next?.focus(); next?.setSelectionRange(caret, caret); });
     const title = panel.querySelector(".pi-title");
-    title.title = "Only items set to Bank, or Upgrade with Excess: Bank, are ever banked. Auto keeps the Merchant's careful built-in behavior. A limit beside Bank sells new finds over it; what is already banked stays.";
+    title.title = "Only items set to Bank, or Upgrade with Excess: Bank, are ever banked. Auto keeps the Merchant's careful built-in behavior. A limit beside Bank sells new finds over it; what is already banked stays, and upgraded pieces are never sold by it.";
     if (!title.querySelector(".gx-tip")) title.append(make("span", { class: "gx-tip", text: "?" }));
     top.append(gxLine(search, gxTabs([["all", "All"], ["armor", "Armor"], ["weapons", "Weapons"], ["tools", "Tools"], ["stackable", "Stackable"], ["misc", "Misc"]], merchantLootTab, (tab) => { merchantLootTab = tab; renderActive(panel); }, true)), chips);
     main.append(bulk, list);

@@ -1,4 +1,9 @@
 var trioGearUpgradeBusy = false;
+var TRIO_UPGRADE_SKIPPED_KEY = alStorageKey(character.name, "Trio", "upgradeSkipped");
+var TRIO_UPGRADE_SKIPPED_MS = 6 * 3600 * 1000;
+var TRIO_UPGRADE_TRIP_GAP_MS = 2 * 60 * 1000;
+var trioUpgradeTripAt = 0;
+var trioUpgradeTripWanted = null;
 var trioGearUpgradeRetryAt = 0;
 var trioGearUpgradeLastLog = null;
 var trioUpgradeDropCache = {};
@@ -128,10 +133,68 @@ function trioUpgradeInventoryIndex(target) {
     return best;
 }
 
+function trioUpgradeSkipKey(item) {
+    return item.name + "|" + itemLevel(item);
+}
+
+/** True while this step was too risky not long ago. Remembered over a reload, or every server change would cost a trip to town. */
+function trioUpgradeSkipped(item) {
+    var at = (get(TRIO_UPGRADE_SKIPPED_KEY) || {})[trioUpgradeSkipKey(item)];
+    return at > 0 && now() - at < TRIO_UPGRADE_SKIPPED_MS;
+}
+
+/** Whether a trip to town could bring this piece further: it is no titled one, and he has the scroll or the gold for it. */
+function trioUpgradeWorthATrip(item) {
+    var scrollName = item && !item.p && G.items[item.name].upgrade && !trioUpgradeSkipped(item) && scrollForUpgrade(item);
+    if (!scrollName || !G.items[scrollName]) return false;
+    var price = Number(G.items[scrollName].g) || 0;
+    return locate_item(scrollName) >= 0 || price > 0 && character.gold - price >= CONFIG.maintenanceGoldReserve;
+}
+
+/** No trip during or shortly before a boss, in a cave, an event or another mode. */
+function trioUpgradeTripAllowed() {
+    return !bossInterruptState && !trioGrinchTrip() && !trioGrinchSoon(180000) && !trioCaveUnderway() && !character.cave && !trioInArena() && !trioInGooBrawl() &&
+        !(typeof trioGroupActive === "function" && trioGroupActive());
+}
+
+/** Asked between two fights: goes to town with a piece that is not at its target yet, upgrades it as far as the chance allows and comes back. True when he has set out. */
+function trioUpgradeTripStep() {
+    var target = trioUpgradeTripWanted;
+    if (!target || autoTargetGoal !== "upgrade" || now() < trioUpgradeTripAt || trioGearUpgradeBusy || maintenanceActive || !trioUpgradeTripAllowed()) return false;
+    var currentTarget = get_targeted_monster();
+    if (currentTarget && !currentTarget.dead || characterIsUnderAttack() || movementIsBusy() || travelPromise || !maintenanceActivityIsClear()) return false;
+    trioUpgradeTripWanted = null;
+    trioUpgradeTrip(target).catch(function (error) { game_log("Upgrade trip: " + (error && (error.reason || error.message) || "it did not work"), "orange"); });
+    return true;
+}
+
+async function trioUpgradeTrip(target) {
+    var token = acquireTrioMaintenanceLease(), done = 0;
+    if (!token) return;
+    trioGearUpgradeBusy = true;
+    publishOwnState();
+    set_message("Upgrading " + G.items[target.name].name);
+    try {
+        for (var turns = 0; turns < 12; turns++) {
+            var index = trioUpgradeInventoryIndex(target);
+            if (index < 0 || itemLevel(character.items[index]) >= target.level || !trioUpgradeWorthATrip(character.items[index]) || !trioUpgradeTripAllowed()) break;
+            if (await trioUpgradeInventoryItem(target, index) !== true) break;
+            done++;
+        }
+    } finally {
+        trioUpgradeTripAt = now() + TRIO_UPGRADE_TRIP_GAP_MS;
+        trioGearUpgradeRetryAt = 0;
+        trioGearUpgradeBusy = false;
+        releaseTrioMaintenanceLease(token);
+        publishOwnState();
+    }
+    return done;
+}
+
 async function trioUpgradeInventoryItem(target, initialIndex) {
     var initial = character.items[initialIndex];
     if (!initial || initial.name !== target.name || initial.l || initial.b ||
-        itemLevel(initial) >= target.level || !character.c || !character.c.town) return false;
+        itemLevel(initial) >= target.level) return false;
     var identity = craftPropertyKey(initial);
     var scrollName = scrollForUpgrade(initial);
     if (!scrollName || !G.items[scrollName]) return false;
@@ -159,7 +222,11 @@ async function trioUpgradeInventoryItem(target, initialIndex) {
         var preview = await upgrade(index, scrollIndex, null, true);
         if (!preview || !Number.isFinite(preview.chance) ||
             preview.chance < CONFIG.maintenanceMinUpgradeChance || scriptPaused) {
-            trioGearUpgradeRetryAt = now() + Math.max(60000, CONFIG.maintenanceRetryMs || 0);
+            if (preview && Number.isFinite(preview.chance) && !scriptPaused) {
+                var skipped = Object.assign({}, get(TRIO_UPGRADE_SKIPPED_KEY));
+                skipped[trioUpgradeSkipKey(initial)] = now();
+                set(TRIO_UPGRADE_SKIPPED_KEY, skipped);
+            }
             return "skipped";
         }
         var result = await submitSafeCraft(intent, function () { return upgrade(index, scrollIndex); });
@@ -168,7 +235,6 @@ async function trioUpgradeInventoryItem(target, initialIndex) {
             game_log("Gear Tiers: upgraded " + target.name + " to +" + (itemLevel(initial) + 1) +
                 " (target +" + target.level + ").", "green");
         }
-        trioGearUpgradeRetryAt = now() + Math.max(5000, CONFIG.maintenanceRetryMs || 0);
         return result.success;
     } finally {
         safeCraftPreviewActive = false;
@@ -190,7 +256,10 @@ async function trioGearUpgradeStep() {
         var index = trioUpgradeInventoryIndex(target);
         if (index < 0) return false;
         var candidate = character.items[index];
-        if (itemLevel(candidate) < target.level) return trioUpgradeInventoryItem(target, index);
+        if (itemLevel(candidate) < target.level && trioUpgradeWorthATrip(candidate)) {
+            trioUpgradeTripWanted = target;
+            return false;
+        }
         if (worn && trioGearItemScore(worn) > trioGearItemScore(candidate)) return false;
         var expected = craftItemIdentity(candidate);
         var equipped = await equip(index, target.slot);

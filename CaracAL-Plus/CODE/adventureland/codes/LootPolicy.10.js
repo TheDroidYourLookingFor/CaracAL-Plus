@@ -610,15 +610,15 @@ function merchantLootSellQuantity(item) {
 function merchantLootPolicyAllowsBank(item) {
     if (!merchantItemMetadataReady(item)) return false;
     var action = merchantLootRuleAction(item);
-    return (action === "bank" && !merchantBankLimitExcess(item)) || (action === "upgrade" &&
+    return (action === "bank" && (itemLevel(item) > 0 || !merchantBankLimitExcess(item))) || (action === "upgrade" &&
         !merchantUpgradePolicyActive(item) && (merchantUpgradeExcessAction(item) === "bank" || typeof finishedGearWaits === "function" && finishedGearWaits(item)));
 }
 
-/** "Sell" is meant for what the monsters drop. A piece somebody has upgraded or combined never goes to a vendor by that rule. */
+/** "Sell" and a bank limit are meant for what the monsters drop. A piece somebody has upgraded or combined never goes to a vendor by them; over the limit it is banked all the same. */
 function merchantLootPolicyAllowsSell(item) {
     if (merchantNeverSellItem(item)) return false;
     var action = merchantLootRuleAction(item);
-    return (action === "sell" && !(itemLevel(item) > 0)) || (action === "bank" && merchantBankLimitExcess(item) > 0) ||
+    return (action === "sell" && !(itemLevel(item) > 0)) || (action === "bank" && !(itemLevel(item) > 0) && merchantBankLimitExcess(item) > 0) ||
         (action === "upgrade" && merchantUpgradeExcessAction(item) === "sell");
 }
 

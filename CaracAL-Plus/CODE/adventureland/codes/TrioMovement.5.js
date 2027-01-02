@@ -1007,7 +1007,7 @@ function mainLoop() {
     if (typeof handleMonsterHuntTrip === "function" && handleMonsterHuntTrip()) return;
 
     var currentTarget = get_targeted_monster();
-    if (!hopper && trioMaintenanceStep()) return;
+    if (!hopper && (trioMaintenanceStep() || typeof trioUpgradeTripStep === "function" && trioUpgradeTripStep())) return;
 
     if (!hopper && !courierRouteActive && (!currentTarget || currentTarget.dead) && trioHolidayStep()) return;
 
