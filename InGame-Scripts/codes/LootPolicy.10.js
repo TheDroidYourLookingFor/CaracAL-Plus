@@ -352,6 +352,10 @@ var MERCHANT_BANKABLE_PROTECTED_ITEMS = {
     slice_mint: true, slice_blueberry: true, slice_nightberry: true
 };
 
+var MERCHANT_BANKED_BY_DEFAULT = {
+    suckerpunch: true
+};
+
 var MERCHANT_GATHERING_TOOL_ITEMS = {
     rod: true, goldrod: true, slimerod: true,
     pickaxe: true, goldpickaxe: true
@@ -488,6 +492,7 @@ function merchantLootRule(name) {
         var cakeRule = MERCHANT_CONFIG.lootRules && MERCHANT_CONFIG.lootRules.cake;
         if (cakeRule && normalizeMerchantLootAction(cakeRule.action) === "bank") rule = { action: "bank" };
     }
+    if (!rule && MERCHANT_BANKED_BY_DEFAULT[name]) rule = { action: "bank" };
     if (!rule) return null;
     var action = normalizeMerchantLootAction(rule.action);
     return action === "auto" ? null : {

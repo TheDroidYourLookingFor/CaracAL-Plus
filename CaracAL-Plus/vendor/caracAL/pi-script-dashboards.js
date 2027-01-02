@@ -311,6 +311,7 @@
     "slice_strawberry", "slice_citrus", "slice_honey", "slice_mint", "slice_blueberry", "slice_nightberry",
     "sixcake", "anniversarygift", "gift0", "guestbook", "pendant", "stand0", "stand1",
   ]);
+  const MERCHANT_BANKED_BY_DEFAULT = { suckerpunch: "bank" };
   const MERCHANT_GATHERING_TOOL_ITEMS = new Set(["rod", "goldrod", "slimerod", "pickaxe", "goldpickaxe"]);
   const MERCHANT_OPERATIONAL_LOOT_PANEL_ITEMS = new Set(["hpot0", "hpot1", "mpot0", "mpot1", "scroll0", "scroll1", "scroll2", "cscroll0", "cscroll1", "cscroll2"]);
   let chosenPlan = "";
@@ -5799,8 +5800,8 @@
     ]},
     { title: "SNOWBALLS AND FROST STAFF", tab: "Snowballs", help: "Works like the Golden Dart Gun, but free. While a ticked boss is up, he stands with the team and throws snowballs at it for a share of the drops. A Frost Staff in his bags makes each snowball far stronger; he puts it on for the throws. He goes to a dangerous boss only while it fights somebody else, and home when it turns on him. The Snowman is immune to snowballs.", fields: [
       { path: "bossHunt.snowballs", label: "Throw snowballs at ticked bosses", type: "boolean", defaultValue: true },
-      ...Object.entries({ grinch: "Grinch", rudolph: "Reindeer (Rudolph)", snowman: "Snowman (plain hits, no snowballs)", icegolem: "Ice Golem", franky: "Franky", crabxx: "Giga Crab", dragold: "Dragold", mrpumpkin: "Mr. Pumpkin", mrgreen: "Mr. Green" }).map(([id, name], index) => (
-        { path: "bossHunt.snowBosses." + id, label: name, type: "boolean", defaultValue: index < 6 })),
+      ...Object.entries({ grinch: "Grinch", rudolph: "Reindeer (Rudolph)", icegolem: "Ice Golem", franky: "Franky", crabxx: "Giga Crab", dragold: "Dragold", mrpumpkin: "Mr. Pumpkin", mrgreen: "Mr. Green" }).map(([id, name], index) => (
+        { path: "bossHunt.snowBosses." + id, label: name, type: "boolean", defaultValue: index < 5 })),
     ]},
     { title: "GOLDEN DART GUN", tab: "Dart gun", ledger: "boss", help: "Uses a gun you already carry. Choose bosses below. Each encounter uses its own gold limit or the default when set to 0. With both limits at 0 the merchant stays home. Shots spend gold and can earn loot, not combat XP.", fields: [
       { path: "bossHunt.enabled", label: "Join selected bosses", type: "boolean", defaultValue: false },
@@ -5965,7 +5966,7 @@
     return limit !== null && limit !== "" && value >= 1 && value <= 1e9 ? value : null;
   }
   function merchantLootRule(settings, name) {
-    const rule = settings.lootRules[name];
+    const rule = settings.lootRules[name] || MERCHANT_BANKED_BY_DEFAULT[name];
     if (!rule) return null;
     const action = merchantLootNormalizeAction(isObject(rule) ? rule.action : rule);
     return action === "auto" ? null : { action, excessAction: action === "upgrade" ? merchantLootNormalizeExcessAction(rule.excessAction) : null, bankLimit: action === "bank" ? merchantLootNormalizeBankLimit(rule.bankLimit) : null };

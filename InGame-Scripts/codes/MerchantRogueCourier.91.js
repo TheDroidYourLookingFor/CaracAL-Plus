@@ -48,8 +48,6 @@ function merchantRogueWaitingStep() {
     return name ? "Courier queued — waiting for " + name + " (the Rogue) to become available" : null;
 }
 
-ROGUE_CONFIG.target.rareItems.forEach(function (name) { MERCHANT_HIDDEN_LOOT_ITEMS[name] = true; });
-
 /**
  * persisted trip record
  * { trip: {id, rogue, target:{region,id}, home:{region,id}, away, phase, reasons, critical, startedAt, phaseAt, attempts, hops, retargets, result},

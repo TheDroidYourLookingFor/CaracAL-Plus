@@ -125,7 +125,6 @@ function rogueUseElixirIfNeeded() {
 function rogueKeepItem(item) {
     if (!item || !item.name) return true;
     if (item.l || item.b) return true;
-    if (rogueIsRareItemName(item.name)) return true;
     if (ROGUE_CONFIG.courier.keepItems.indexOf(item.name) !== -1) return true;
     if (/^(hpot|mpot)/.test(item.name)) return true;
     if (rogueFallbackElixir(item)) return !rogueSurplusFallbackElixir(item);

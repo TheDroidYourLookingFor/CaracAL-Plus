@@ -297,7 +297,6 @@ var TRIO_NEVER_COURIER_ITEMS = { tracker: true };
 function isNeverCourierItem(item) {
     if (!item || !item.name) return false;
     if (TRIO_NEVER_COURIER_ITEMS[item.name]) return true;
-    if (typeof rogueIsRareItemName === "function" && rogueIsRareItemName(item.name)) return true;
     var definition = G.items && G.items[item.name];
     return !!(definition && definition.type === "tracker");
 }
