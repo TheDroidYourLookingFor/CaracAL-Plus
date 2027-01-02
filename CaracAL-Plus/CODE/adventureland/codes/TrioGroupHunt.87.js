@@ -16,17 +16,15 @@ function trioGroupStorageKey() {
     return alStorageKey(team.merchant && team.merchant !== "no-merchant" ? team.merchant : team.leader || character.name, "Trio", "groupHunt");
 }
 
-/** Turns what was saved into settings that are safe to use. Without a host there is nobody to follow, so the hunt stays off. */
+/** Turns what was saved into settings that are safe to use. */
 function trioGroupNormalize(raw) {
     var src = raw && typeof raw === "object" ? raw : {};
     var names = function (list) { return Array.isArray(list) ? list.map(String).map(function (name) { return name.trim(); }).filter(Boolean) : []; };
     var host = String(src.host || "").trim();
     return {
-        enabled: src.enabled === true && !!host,
         host: host,
         monster: String(src.monster || "pinkgoblin").trim() || "pinkgoblin",
         inParty: String(src.inParty || "").trim(),
-        members: names(src.members),
         allies: names(src.allies),
         events: src.events === true,
         loot: src.loot !== false,
@@ -44,20 +42,23 @@ function trioGroupConfig() {
     return trioGroupCached;
 }
 
-/** Whether this character hunts with the group now. A cave run that has begun is finished first, and events come first if they were allowed. */
+/**
+ * Whether this character hunts with the group now. CaracAL+ switches the mode on by starting only the one to three fighters who take part.
+ * Without a host there is nobody to follow. Events come first if they were allowed.
+ */
 function trioGroupActive() {
-    if (!character || character.cave || character.cave_entering) return false;
+    if (!character || character.cave || character.cave_entering || !alTeam().groupHunt) return false;
     var cfg = trioGroupConfig();
-    if (!cfg.enabled || cfg.members.length && cfg.members.indexOf(character.name) === -1) return false;
+    if (!cfg.host) return false;
     if (!cfg.events) return true;
     if (typeof trioCaveUnderway === "function" && trioCaveUnderway()) return false;
     var leader = trioLeads ? null : freshWarriorState();
     return !(trioLeads ? typeof bossInterruptState !== "undefined" && bossInterruptState : leader && leader.bossInterruptActive);
 }
 
-/** True for the one character that has a place in the host's party. */
+/** True for the one character that has a place in the host's party. Somebody who comes alone always takes it. */
 function trioGroupIsGuest(cfg) {
-    return !!cfg.inParty && cfg.inParty === character.name;
+    return TEAM.length === 1 || cfg.inParty === character.name;
 }
 
 function trioGroupHost() {

@@ -1226,6 +1226,7 @@ function read_pi_monitor_settings() {
       lone_wolf_cave: true,
       ...(parsed && parsed.lone_wolf_schedule && typeof parsed.lone_wolf_schedule === "object" && { lone_wolf_schedule: parsed.lone_wolf_schedule }),
       ...(parsed && typeof parsed.lone_wolf_name === "string" && { lone_wolf_name: parsed.lone_wolf_name }),
+      ...(parsed && parsed.group_hunt && Array.isArray(parsed.group_hunt.crew) && parsed.group_hunt.before && Array.isArray(parsed.group_hunt.before.members) && { group_hunt: parsed.group_hunt }),
     };
   } catch (_) {
     return empty_pi_monitor_settings();
@@ -2821,6 +2822,12 @@ function read_trio_map_details(map_id) {
     try { return res.json({ ok: true, mode: controls.lone_wolf_swap(req.body.mode) }); }
     catch (error) { return res.status(error.statusCode || 500).json({ ok: false, error: error.message }); }
   });
+  wrapper.post("/pi-control/group-hunt", async (req, res) => {
+    const controls = get_monitor_controls && get_monitor_controls();
+    if (!controls) return res.status(503).json({ ok: false, error: "Controls are not ready" });
+    try { return res.json({ ok: true, group: await controls.group_hunt(req.body?.on === true, (Array.isArray(req.body?.members) ? req.body.members : []).map(String), req.body?.realm ? String(req.body.realm) : "") }); }
+    catch (error) { return res.status(error.statusCode || 500).json({ ok: false, error: error.message }); }
+  });
   wrapper.post("/pi-control/:action/:character", async (req, res) => {
     const controls = get_monitor_controls && get_monitor_controls();
     if (!controls) return res.status(503).json({ ok: false, error: "Controls are not ready" });
@@ -3011,7 +3018,7 @@ function read_trio_map_details(map_id) {
   const my_acc = await account_info(sess);
   const default_realm = my_acc.response.servers[0];
   const publish_team = () => {
-    process.env.CARACAL_TEAM = JSON.stringify({ ...site_config.team(my_acc.response.characters), ...(pi_monitor_settings.lone_wolf && !pi_monitor_settings.lone_wolf.event && { loneWolf: true }) });
+    process.env.CARACAL_TEAM = JSON.stringify({ ...site_config.team(my_acc.response.characters), ...(pi_monitor_settings.lone_wolf && !pi_monitor_settings.lone_wolf.event && { loneWolf: true }), ...(pi_monitor_settings.group_hunt && { groupHunt: true }) });
   };
   publish_team();
 
@@ -3588,6 +3595,11 @@ function read_trio_map_details(map_id) {
       error.statusCode = 409;
       throw error;
     }
+    if (pi_monitor_settings.group_hunt && !meta.isMerchant && !pi_monitor_settings.group_hunt.crew.includes(char_name)) {
+      const error = new Error("The Group Hunt is on without this character. End it first.");
+      error.statusCode = 409;
+      throw error;
+    }
     if (meta.isMerchant && usage.merchant >= MAX_MERCHANT_SLOTS) {
       const error = new Error(`Merchant slot is already in use (${usage.merchant}/${MAX_MERCHANT_SLOTS}). Stop or pause the active merchant first.`);
       error.statusCode = 409;
@@ -3836,12 +3848,14 @@ function read_trio_map_details(map_id) {
 
   /** Restores the previous team and its active subset after an unsuccessful switch. */
   function team_recovery(merchant, members) {
-    const running = playing_fighters(), wolf = pi_monitor_settings.lone_wolf && { ...pi_monitor_settings.lone_wolf };
+    const running = playing_fighters(), wolf = pi_monitor_settings.lone_wolf && { ...pi_monitor_settings.lone_wolf }, group = pi_monitor_settings.group_hunt;
     const realms = Object.fromEntries(Object.entries(character_manage).map(([name, block]) => [name, block.realm]));
     return async error => {
       for (const name of playing_fighters()) await stop_character(name);
       if (wolf) pi_monitor_settings.lone_wolf = wolf;
       else delete pi_monitor_settings.lone_wolf;
+      if (group) pi_monitor_settings.group_hunt = group;
+      else delete pi_monitor_settings.group_hunt;
       for (const name of Object.keys(realms)) character_manage[name].realm = realms[name];
       try { await start_team(merchant, members, running); }
       catch (restore) { throw new Error(error.message + ". Recovery failed: " + restore.message); }
@@ -3911,6 +3925,7 @@ function read_trio_map_details(map_id) {
     if (!wolf_name && pi_monitor_settings.lone_wolf) refuse("Lone Wolf is on. End it before you choose nobody.", 409);
     const wolf = pi_monitor_settings.lone_wolf, { merchant, members } = JSON.parse(process.env.CARACAL_TEAM);
     if (lone_wolf_change) refuse("The team is just being switched. Try again in a moment.", 409);
+    if (pi_monitor_settings.group_hunt) refuse("The Group Hunt is on. End it before you change the team.", 409);
     if (wolf?.event) refuse("The Trio is in for an event. Change the team when it is over.", 409);
     if (storage_alts && storage_alts.record().order) refuse("A storage trip is running. Try again when the Merchant is back.", 409);
     const lead_of = (names) => names.find((name) => character_account_meta(name).ctype === "warrior") || names[0];
@@ -3955,6 +3970,7 @@ function read_trio_map_details(map_id) {
     const block = character_manage[char_name], meta = character_account_meta(char_name), before = pi_monitor_settings.lone_wolf;
     if (!block) throw missing_character_error(char_name);
     if (lone_wolf_change) refuse("Lone Wolf is just being switched");
+    if (on && pi_monitor_settings.group_hunt) refuse("The Group Hunt is on. End it first.");
     if (on ? before : !before) return character_control_state(char_name, block);
     if (on && (!meta.ctype || meta.isMerchant)) refuse("Only a fighter can be a Lone Wolf", 400);
     if (storage_alts && storage_alts.record().order) refuse("A storage trip is running. Try again when the Merchant is back.");
@@ -3981,6 +3997,43 @@ function read_trio_map_details(map_id) {
       lone_wolf_change = false;
     }
     return character_control_state(char_name, block);
+  }
+
+  /**
+   * A mode of its own beside the Trio and the Lone Wolf. On: only these one to three fighters and the Merchant play, on this server, and the
+   * Lone Wolf schedule rests. Off: whoever played before comes back, as Trio or as Lone Wolf, on the server they came from.
+   */
+  async function set_group_hunt(on, crew, realm) {
+    const refuse = (message, code = 409) => { throw Object.assign(new Error(message), { statusCode: code }); };
+    const before = pi_monitor_settings.group_hunt, { merchant, members } = JSON.parse(process.env.CARACAL_TEAM);
+    if (lone_wolf_change) refuse("The team is just being switched. Try again in a moment.");
+    if (!on && !before) return null;
+    if (storage_alts && storage_alts.record().order) refuse("A storage trip is running. Try again when the Merchant is back.");
+    const fighter = (name) => { const meta = character_manage[name] && character_account_meta(name); return Boolean(meta && meta.ctype && !meta.isMerchant && !(storage_alts && storage_alts.isTagged(name))); };
+    if (on && (!crew.length || crew.length > MAX_COMBAT_SLOTS || new Set(crew).size !== crew.length || !crew.every(fighter))) refuse("Choose one to three different fighters for the Group Hunt", 400);
+    const playing = playing_fighters(), place = (character_manage[merchant] || character_manage[playing[0]] || character_manage[members[0]] || {}).realm;
+    const same = on && before && [...before.crew].sort().join() === [...crew].sort().join() && (!realm || realm === place);
+    if (same) return before.crew;
+    const recover = team_recovery(merchant, members);
+    lone_wolf_change = true;
+    try {
+      for (const name of playing) await stop_character(name);
+      if (on) {
+        pi_monitor_settings.group_hunt = { crew, before: before ? before.before : { members, running: playing, realm: place, ...(pi_monitor_settings.lone_wolf && { wolf: pi_monitor_settings.lone_wolf }) } };
+        delete pi_monitor_settings.lone_wolf;
+        for (const name of crew) if (!members.includes(name)) ready_fighter(name, [merchant, ...members]);
+        await start_team(merchant, crew, crew, realm || place);
+      } else {
+        delete pi_monitor_settings.group_hunt;
+        if (before.before.wolf) pi_monitor_settings.lone_wolf = before.before.wolf;
+        await start_team(merchant, before.before.members, before.before.running, before.before.realm);
+      }
+    } catch (error) {
+      await recover(error);
+    } finally {
+      lone_wolf_change = false;
+    }
+    return on ? crew : null;
   }
 
   /**
@@ -4176,6 +4229,7 @@ function read_trio_map_details(map_id) {
       if (!names.includes(name)) saved[name] = { ...saved[name], enabled: false, stopped: true };
     }
     delete pi_monitor_settings.lone_wolf;
+    delete pi_monitor_settings.group_hunt;
     write_pi_monitor_settings(pi_monitor_settings);
   }
 
@@ -4318,7 +4372,7 @@ function read_trio_map_details(map_id) {
     report: (name) => stored_json(name + ".StorageAlt.status"),
     log: (text) => console.log(text),
   });
-  const wolf_team = () => pi_monitor_settings.lone_wolf && !pi_monitor_settings.lone_wolf.event ? pi_monitor_settings.lone_wolf.members : JSON.parse(process.env.CARACAL_TEAM).members;
+  const wolf_team = () => pi_monitor_settings.group_hunt ? (pi_monitor_settings.group_hunt.before.wolf || pi_monitor_settings.group_hunt.before).members : pi_monitor_settings.lone_wolf && !pi_monitor_settings.lone_wolf.event ? pi_monitor_settings.lone_wolf.members : JSON.parse(process.env.CARACAL_TEAM).members;
   const wolf_leader = () => {
     const members = wolf_team();
     const leader = members.find((name) => character_account_meta(name).ctype === "warrior") || members[0], state = stored_json(leader + ".Trio.state");
@@ -4345,7 +4399,7 @@ function read_trio_map_details(map_id) {
     realms: () => timerSnapshot(bossReports),
     roles: () => {
       const trio = wolf_team();
-      return { trio, leader: trio.find((name) => character_account_meta(name).ctype === "warrior") || trio[0] || null, wolf: pi_monitor_settings.lone_wolf?.name || pi_monitor_settings.lone_wolf_name || null };
+      return { trio, leader: trio.find((name) => character_account_meta(name).ctype === "warrior") || trio[0] || null, wolf: pi_monitor_settings.lone_wolf?.name || pi_monitor_settings.lone_wolf_name || null, group: pi_monitor_settings.group_hunt?.crew || null };
     },
     visit: () => stored_json("cstore_droid_trio_cave_visit_v1"),
     schedule: wolf_schedule,
@@ -4397,6 +4451,13 @@ function read_trio_map_details(map_id) {
     "lonewolf-off": (name) => set_lone_wolf(name, false),
     lone_wolf: () => pi_monitor_settings.lone_wolf?.name || null,
     team_roles: async (trio, wolf) => { const answer = await set_team_roles(trio, wolf); run_wolf_tick(); return answer; },
+    group_hunt: async (on, members, realm) => {
+      const place = realm && my_acc.resolve_realm("SR_" + realm) ? "SR_" + realm : "";
+      if (on && realm && !place) throw Object.assign(new Error("This server is not known"), { statusCode: 400 });
+      const answer = await set_group_hunt(on, members, place);
+      run_wolf_tick();
+      return answer;
+    },
     lone_wolf_events: (events) => {
       const rules = save_wolf_schedule({ rules: Object.fromEntries(Object.keys(WOLF_EVENTS).map((kind) => [kind, { on: events.map(String).includes(kind) }])) }).rules;
       return Object.keys(rules).filter((kind) => rules[kind].on);

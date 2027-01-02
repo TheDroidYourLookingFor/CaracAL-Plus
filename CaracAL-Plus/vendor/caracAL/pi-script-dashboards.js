@@ -319,7 +319,7 @@
   /** Who has which role, as the server last said it: { name, event, trio, leader, wolf }. `name` is set while somebody plays as a Lone Wolf. */
   function teamRoles() {
     const known = rolesRecord() || {}, alone = Boolean(window.CARACAL_TEAM?.loneWolf);
-    return { name: known.name || null, event: known.event || null, trio: Array.isArray(known.trio) ? known.trio : alone ? [] : MEMBER_NAMES, leader: known.leader || (alone ? "" : LEADER_NAME), wolf: known.wolf || known.name || (alone ? LEADER_NAME : "") };
+    return { name: known.name || null, event: known.event || null, trio: Array.isArray(known.trio) ? known.trio : alone ? [] : MEMBER_NAMES, leader: known.leader || (alone ? "" : LEADER_NAME), wolf: known.wolf || known.name || (alone ? LEADER_NAME : ""), group: Array.isArray(known.group) && known.group.length ? known.group : window.CARACAL_TEAM?.groupHunt ? MEMBER_NAMES : null };
   }
   /** The role that is playing now. Settings belong to the role, so the same fighter can be a Lone Wolf and a member of the Trio. */
   function playingPlan() { const roles = teamRoles(); return roles.name ? roles.event ? "trio" : "wolf" : rolesRecord() || !window.CARACAL_TEAM?.loneWolf ? "trio" : "wolf"; }
@@ -11635,36 +11635,36 @@
   const groupHuntKey = () => (MERCHANT_NAME && MERCHANT_NAME !== "no-merchant" ? MERCHANT_NAME : LEADER_NAME) + ".Trio.groupHunt";
   function readGroupHunt() {
     const saved = entry(groupHuntKey())?.value, src = isObject(saved) ? saved : {}, names = (list) => Array.isArray(list) ? list.map(String).filter(Boolean) : [];
-    return { enabled: src.enabled === true, host: String(src.host || ""), monster: String(src.monster || "pinkgoblin"), inParty: String(src.inParty || ""), members: names(src.members), allies: names(src.allies),
+    return { host: String(src.host || ""), realm: String(src.realm || ""), monster: String(src.monster || "pinkgoblin"), inParty: String(src.inParty || ""), members: names(src.members), allies: names(src.allies),
       events: src.events === true, loot: src.loot !== false, updatedAt: number(src.updatedAt, 0) };
   }
-  /** A hunt with other players: whom to follow, who of ours comes along and who has the place in their party. */
+  /** The Group Hunt, a mode of its own: one to three fighters log in and hunt with other players, everybody else stays out until it ends. */
   function renderGroupHunt(content, panel) {
-    const saved = readGroupHunt(), roles = teamRoles(), playing = activeTrioTeam().map(({ name }) => name);
+    const saved = readGroupHunt(), roles = teamRoles(), on = Boolean(roles.group), playing = activeTrioTeam().map(({ name }) => name);
     const team = Array.from(new Set([...roles.trio, ...playing, roles.wolf, ...saved.members].filter(Boolean))).map((name) => ({ name, ctype: characterStateFor(name)?.ctype || stateFor(name)?.ctype || "", here: playing.includes(name) }));
     if (!groupHuntDraft || groupHuntDraft._base !== saved.updatedAt) groupHuntDraft = { ...saved, _base: saved.updatedAt };
     const cfg = groupHuntDraft, main = gxFrame(content), redraw = () => renderActive(panel);
-    gxSide(panel, saved.enabled ? gxPill("ACTIVE", "green") : gxPill("OFF"));
+    gxSide(panel, on ? gxPill("ACTIVE", "green") : gxPill("OFF"));
     const note = (text) => make("div", { class: "gx-label", text });
     const field = (value, hint, change) => { const input = make("input", { class: "gx-input", type: "text", value, placeholder: hint, spellcheck: false, style: { width: "100%" } }); input.addEventListener("input", () => change(input.value)); return input; };
-    main.append(make("div", { class: "gx-strip" }, make("b", { text: saved.enabled ? "ACTIVE: " : "OFF: " }), saved.enabled ? `${saved.members.join(", ") || "the whole team"} with ${saved.host} on ${monsterTitle(saved.monster)}` : "Your team hunts by its usual rules."));
+    main.append(make("div", { class: "gx-strip" }, make("b", { text: on ? "ACTIVE: " : "OFF: " }), on ? `${roles.group.join(", ")} with ${saved.host} on ${monsterTitle(saved.monster)}. Your other fighters are logged out.` : "A mode of its own. Only the fighters you choose log in, with the Merchant to supply them. The Trio or the Lone Wolf comes back when you end it."));
 
     const lead = panelCard("1 \u00b7 Who leads"), options = (Array.isArray(trioGameData.monsters) ? trioGameData.monsters : []).filter((monster) => monster?.type && Number(monster.hp) > 0).sort((a, b) => String(a.name || a.type).localeCompare(String(b.name || b.type))).map((monster) => [monster.type, monster.name || monster.type]);
     if (!options.some(([type]) => type === cfg.monster)) options.push([cfg.monster, monsterTitle(cfg.monster)]);
-    lead.append(note("Character that holds the monsters. Everybody attacks his target."), field(cfg.host, "Name of the tank", (value) => { cfg.host = value.trim(); }), note("Monster. It only decides where your characters go while the tank is not in sight."), gxSelect(options, cfg.monster, (type) => { cfg.monster = type; }));
+    lead.append(note("Character that holds the monsters. Everybody attacks his target."), field(cfg.host, "Name of the tank", (value) => { cfg.host = value.trim(); }), note("Monster. It only decides where your characters go while the tank is not in sight."), gxSelect(options, cfg.monster, (type) => { cfg.monster = type; }),
+      note("Server of the group"), gxSelect([["", "Where the Merchant is now"], ...Array.from(new Set([...(rolesRecord()?.servers || []), cfg.realm].filter(Boolean))).map((realm) => [realm, realm.replace(/^(US|EU|ASIA)(?=.)/, "$1 ")])], cfg.realm, (realm) => { cfg.realm = realm; }));
     main.append(lead);
 
-    const who = panelCard("2 \u00b7 Who comes along");
+    const who = panelCard("2 \u00b7 Who comes along (1 to 3)");
     team.forEach(({ name, ctype, here }) => {
       const comes = cfg.members.includes(name), row = make("div", { class: "gx-line" }, make("b", { style: { color: GEAR_TIER_CLASS_COLORS[ctype] || "var(--gx-text)" }, text: name }), make("span", { class: "gx-label", text: [className(ctype), here ? "" : "not playing now"].filter(Boolean).join(" \u00b7 ") }), make("span", { class: "gx-grow" }));
-      row.append(gxButton(comes ? "Comes along" : "Stays out", () => { cfg.members = comes ? cfg.members.filter((other) => other !== name) : [...cfg.members, name]; if (comes && cfg.inParty === name) cfg.inParty = ""; redraw(); }, comes ? "small go" : "small"),
-        gxButton("In their party", () => { cfg.inParty = cfg.inParty === name ? "" : name; if (cfg.inParty && !comes) cfg.members = [...cfg.members, name]; redraw(); }, cfg.inParty === name ? "small go" : "small"));
+      row.append(gxButton(comes ? "Comes along" : "Stays out", () => { cfg.members = comes ? cfg.members.filter((other) => other !== name) : [...cfg.members, name]; if (!cfg.members.includes(cfg.inParty)) cfg.inParty = ""; if (cfg.members.length === 1) cfg.inParty = cfg.members[0]; redraw(); }, comes ? "small go" : "small"),
+        gxButton("In their party", () => { cfg.inParty = cfg.inParty === name ? "" : name; if (cfg.inParty && !comes) cfg.members = [...cfg.members, name]; if (cfg.members.length === 1) cfg.inParty = cfg.members[0]; redraw(); }, cfg.inParty === name ? "small go" : "small"));
       who.append(row);
     });
-    who.append(note("One of yours can have a place in their party. He leaves your party, asks the tank for the place and takes his invitation. The others help from outside: the drops and the experience go to the tank's party."),
+    who.append(note("One of yours can have a place in their party. He asks the tank for the place and takes his invitation. Others help from outside: the drops and the experience go to the tank's party."),
       note("More players of the group, for heals when they are in another party than the tank (names with commas)"), field(cfg.allies.join(", "), "Name, Name", (value) => { cfg.allies = value.split(",").map((name) => name.trim()).filter(Boolean); }));
-    const missing = cfg.members.filter((name) => !playing.includes(name));
-    if (missing.length) who.append(make("div", { class: "gx-strip t-gold", text: missing.join(", ") + (missing.length === 1 ? " is" : " are") + " not playing now" + (playingPlan() === "wolf" ? ", because the Lone Wolf is. Switch to the Trio for the group hunt." : ".") }));
+    if (cfg.members.length > 3) who.append(make("div", { class: "gx-strip t-gold", text: "Only three fighters can play at once." }));
     main.append(who);
 
     const rules = panelCard("3 \u00b7 Rules");
@@ -11672,18 +11672,25 @@
       note("Only monsters that are after the tank or his party are attacked, one at a time. No Taunt, Agitate, Absorb, Cleave, Stomp or volleys. War Cry, Dark Blessing, Hunter's Mark and a curse on a second monster are cast when they are ready. The tank is healed first."));
     main.append(rules);
 
-    const save = async (enabled) => {
-      if (enabled && !cfg.host) return statusNode(panel, "Enter the name of the tank first.", true);
-      if (enabled && !cfg.members.length) return statusNode(panel, "Choose who comes along first.", true);
-      const { _base, ...plan } = cfg, next = { ...plan, enabled, updatedAt: Date.now() };
+    /** Keeps the plan, and with `mode` also starts or ends the hunt. */
+    const save = async (mode) => {
+      if (mode === true && !cfg.host) return statusNode(panel, "Enter the name of the tank first.", true);
+      if (mode === true && (!cfg.members.length || cfg.members.length > 3)) return statusNode(panel, "Choose one to three fighters first.", true);
+      const { _base, ...plan } = cfg, next = { ...plan, updatedAt: Date.now() };
       try {
         await writeEntries({ [groupHuntKey()]: next });
         groupHuntDraft = { ...next, _base: next.updatedAt };
-        statusNode(panel, enabled ? "The group hunt is on." : saved.enabled ? "The group hunt is off. Your team goes back to its own hunt." : "Saved.");
+        if (mode !== undefined) {
+          statusNode(panel, mode ? "Logging the group in\u2026" : "Ending the group hunt\u2026", false, false);
+          const response = await fetch("/pi-control/group-hunt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: mode, members: next.members, realm: next.realm }), cache: "no-store" }), answer = await response.json().catch(() => ({}));
+          if (!response.ok || !answer.ok) throw new Error(answer.error || "The group hunt could not be switched");
+        }
+        activeSnapshot = await readSnapshot().catch(() => activeSnapshot);
+        statusNode(panel, mode === undefined ? "Saved." : mode ? "The group hunt is on." : "The group hunt is over. Your team is back.");
         redraw();
       } catch (error) { statusNode(panel, error.message || "The group hunt could not be saved.", true); }
     };
-    const foot = make("div", { class: "gx-foot" }, make("span", { class: "gx-grow" }), gxButton(saved.enabled ? "Stop" : "Save for later", () => void save(false)), gxButton(saved.enabled ? "Save changes" : "Start the group hunt", () => void save(true), "go"));
+    const foot = make("div", { class: "gx-foot" }, make("span", { class: "gx-grow" }), on ? gxButton("End the group hunt", () => void save(false)) : gxButton("Save for later", () => void save()), gxButton(on ? "Save changes" : "Start the group hunt", () => void save(true), "go"));
     foot.querySelectorAll("button").forEach(loginOnly);
     content.append(foot);
   }
