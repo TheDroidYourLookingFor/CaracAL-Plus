@@ -536,6 +536,11 @@ function trioSwiftness() {
     return !!needs && castCombatSkill("rspeed", trioVisiblePlayer(needs));
 }
 
+/** Whether the target has more left than this many plain hits take, so that an extra one is no waste. Every hit takes one from the Snowman, whatever its strength. */
+function outlastsHits(target, hits) {
+    return target.hp > (monsterStat(target, "1hp") ? 5 : character.attack * hits);
+}
+
 /** Use independent Rogue cooldowns between swings. Fan replaces a swing only on a safe pack. */
 function rogueDamage(target) {
     if (!followerCanAttackWarriorTarget(target)) return false;
@@ -545,7 +550,7 @@ function rogueDamage(target) {
         castRoleCombatSkill("mentalburst", target, reserve);
     }
     if (rogueFan(target)) return true;
-    if (!monsterStat(target, "invincible") && target.hp > character.attack && ratio(availableCombatMp(), character.max_mp) >= CONFIG.quickMp) {
+    if (!monsterStat(target, "invincible") && outlastsHits(target, 1) && ratio(availableCombatMp(), character.max_mp) >= CONFIG.quickMp) {
         var didQuick = !skillBlockedByImmunity(target, "quickstab") && castRoleCombatSkill("quickstab", target, reserve);
         if (!didQuick && !skillBlockedByImmunity(target, "quickpunch")) castRoleCombatSkill("quickpunch", target, reserve);
     }
@@ -1514,9 +1519,9 @@ function rangerClosingCast(target) {
         is_in_range(target, "huntersmark")) {
         if (castRoleCombatSkill("huntersmark", target, reserve)) return true;
     }
-    if (!skillBlockedByImmunity(target, "supershot") && !monsterStat(target, "1hp") && !monsterStat(target, "invincible") &&
+    if (!skillBlockedByImmunity(target, "supershot") && !monsterStat(target, "invincible") &&
         character.max_mp >= 700 && ratio(character.mp, character.max_mp) > 0.75 &&
-        target.hp > character.attack * 1.5 && skillReady("supershot", reserve) &&
+        outlastsHits(target, 1.5) && skillReady("supershot", reserve) &&
         is_in_range(target, "supershot")) {
         if (castRoleCombatSkill("supershot", target, reserve)) return true;
     }
@@ -2094,9 +2099,9 @@ function rangerStrike(target) {
         if (followerCanAttackWarriorTarget(target)) castRoleCombatSkill("huntersmark", target, character.mp_cost || 0);
     }
 
-    if (!skillBlockedByImmunity(target, "supershot") && !monsterStat(target, "1hp") && !monsterStat(target, "invincible") &&
+    if (!skillBlockedByImmunity(target, "supershot") && !monsterStat(target, "invincible") &&
         character.max_mp >= 700 && ratio(character.mp, character.max_mp) > 0.75 &&
-        target.hp > character.attack * 1.5 && skillReady("supershot") &&
+        outlastsHits(target, 1.5) && skillReady("supershot") &&
         is_in_range(target, "supershot")) {
         if (followerCanAttackWarriorTarget(target)) castRoleCombatSkill("supershot", target, character.mp_cost || 0);
     }
