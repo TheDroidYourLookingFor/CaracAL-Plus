@@ -502,7 +502,7 @@ function lostFoundDue() {
     var config = MERCHANT_CONFIG.lostFound;
     if (!config || config.enabled !== true || character.rip || mrt.forceCourier || now() < lostFoundState.retryAt || typeof get_lost_and_found !== "function" || typeof buy_lost_and_found !== "function") return false;
     var visit = lostFoundVisits()[merchantPontyServerLabel()], next = get(TRIO_GRINCH_NEXT_KEY);
-    if (!visit || !(visit.died > (visit.checked || 0)) || now() - visit.died > 3 * 60 * 60 * 1000) return false;
+    if (!visit || !(visit.died > (visit.checked || 0)) || now() - visit.died > 3 * 60 * 60 * 1000 || now() - (visit.checked || 0) < (Number(config.everyHours) || 0) * 3600000) return false;
     return !merchantSnowBoss() && !threatNearby() && !(next && now() - next.seen < 300000 && next.at - now() < 120000);
 }
 

@@ -5807,6 +5807,7 @@
       { path: "lostFound.enabled", label: "Look there after a Grinch", type: "boolean", defaultValue: false },
       { path: "lostFound.otherBosses", label: "Also after other bosses", type: "boolean", defaultValue: false },
       { path: "lostFound.snakeOil", label: "Drink a Snake Oil when Hop Sickness stops a purchase", type: "boolean", defaultValue: true },
+      { path: "lostFound.everyHours", label: "Hours between two looks on the same server (0 = after every kill)", type: "number", min: 0, max: 168, step: 1, defaultValue: 0 },
       { path: "lostFound.minValue", label: "Only items worth at least", type: "number", min: 0, max: 100000000000, step: 1000, defaultValue: 1000000 },
       { path: "lostFound.maxPrice", label: "Most to pay for one item (0 = no limit)", type: "number", min: 0, max: 100000000000, step: 1000, defaultValue: 50000000 },
     ]},

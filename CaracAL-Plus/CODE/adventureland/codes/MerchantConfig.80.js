@@ -258,6 +258,7 @@ var MERCHANT_CONFIG = {
     lostFound: {
         enabled: false,
         otherBosses: false,
+        everyHours: 0,
         minValue: 1000000,
         maxPrice: 50000000,
         snakeOil: true
