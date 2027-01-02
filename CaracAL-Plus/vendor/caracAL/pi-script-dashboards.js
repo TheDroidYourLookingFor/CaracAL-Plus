@@ -11138,6 +11138,30 @@
     if (!wanted || [wanted, twin].some((goal) => goal && item?.name === goal.name && number(item.level) >= number(goal.level))) return null;
     return wanted;
   }
+  /** How a gap can be closed: with a piece from the bank, with a new one from a vendor, or not by upgrading. Estimates only: average scroll and piece costs, as in the upgrade goal. */
+  function gearGapWay(goal, banked, sold) {
+    const level = number(goal.level), ready = banked.filter((item) => item.name === goal.name).sort((a, b) => (a.from < level) - (b.from < level) || (a.from < level ? b.from - a.from : a.from - b.from))[0];
+    if (!merchantItemMeta(goal.name)) return { gold: Infinity, text: "Unknown item" };
+    if (ready) {
+      const { arrive, gold } = upgradeGoalBankEstimate(ready, level);
+      return { gold: gold / Math.max(arrive, 0.01), text: ready.from >= level ? `Ready in the bank at +${ready.from}` : `+${ready.from} in the bank, ${Math.round(arrive * 100)}% to arrive at +${level}, scrolls about ${compact(gold)}` };
+    }
+    const offer = sold.find((item) => item.id === goal.name), estimate = offer && upgradeGoalEstimate(offer.price, level, upgradeGoalItem(goal.name)?.grades || [7, 9]);
+    return estimate ? { gold: estimate.gold, text: `From a vendor, about ${compact(estimate.gold)} gold${estimate.pieces > 1.05 ? " and " + (estimate.pieces < 10 ? estimate.pieces.toFixed(1) : Math.round(estimate.pieces).toLocaleString()) + " pieces" : ""}` } : { gold: Infinity, text: "No plain piece in the bank, and no vendor sells it" };
+  }
+  /** The gaps of everybody, the cheapest to close first. Nothing is started from here. */
+  function gearGapCard(team, slots) {
+    const banked = upgradeGoalBanked(), sold = upgradeGoalChoices(), card = panelCard("CHEAPEST STEPS TO THIS TIER");
+    const rows = team.flatMap((name) => {
+      const state = characterStateFor(name), own = stateFor(name), ctype = state.ctype || own.ctype || "";
+      return slots.map((slot) => ({ name, slot, goal: gearTierGap(ctype, slot, state.equipment?.[slot] || own.equipment?.[slot]) })).filter((row) => row.goal).map((row) => ({ ...row, ...gearGapWay(row.goal, banked, sold) }));
+    }).sort((a, b) => a.gold - b.gold);
+    const open = rows.filter((row) => row.gold < Infinity);
+    open.slice(0, 12).forEach((row) => card.append(make("div", { style: { display: "grid", gridTemplateColumns: "30px minmax(0,1fr)", gap: "8px", alignItems: "center", padding: "3px 0" } }, gxPicture(row.goal.name, 28),
+      make("span", {}, make("b", { text: `${row.name} · ${itemTitle(row.goal.name)}${row.goal.level ? " +" + row.goal.level : ""}` }), make("div", { class: "gx-label", text: row.text })))));
+    card.append(make("div", { class: "gx-label", text: !rows.length ? "No gaps in this tier." : `${open.length ? "Averages, not promises." : ""}${rows.length > open.length ? ` ${rows.length - open.length} more need a drop, an exchange or a compound.` : ""}`.trim() }));
+    return card;
+  }
   function gearColumn(name, slots) {
     const state = characterStateFor(name), own = stateFor(name), ctype = state.ctype || own.ctype || "", stats = { ...own, ...(state.max_hp ? { max_hp: state.max_hp } : {}) };
     const fact = (label, value, title) => make("span", { title }, label + " ", make("b", { text: value }));
@@ -11160,7 +11184,7 @@
       gxSwitch(gearView.gaps, (on) => { gearView.gaps = on; renderActive(panel); }, "Highlight Tier Gaps", "Marks what is below the Gear Tiers guide"),
       gearView.gaps ? gxSelect([[0, "Early"], [1, "Mid"], [2, "Endgame"]], gearView.tier, (tier) => { gearView.tier = Number(tier); renderActive(panel); }, true) : null);
     const classId = (name) => { const ctype = characterStateFor(name).ctype || stateFor(name).ctype; return ["warrior", "priest", "ranger", "rogue", "mage"].includes(ctype) ? ["trio-" + ctype + "-options", className(ctype)] : null; };
-    content.append(make("div", { class: "gx-main" }, make("div", { class: "gl-cols" }, ...team.map((name) => gearColumn(name, slots)))), make("div", { class: "gx-foot" },
+    content.append(make("div", { class: "gx-main" }, make("div", { class: "gl-cols" }, ...team.map((name) => gearColumn(name, slots))), gearView.gaps ? gearGapCard(team, slots) : null), make("div", { class: "gx-foot" },
       ...team.map(classId).filter(Boolean).map(([id, label]) => gxButton(label + " Options", () => openDashboard(id))), make("span", { class: "gx-grow" }),
       gxButton("Gear Tiers", () => switchTab(panel, "gear-tiers")), gxButton("Upgrades", () => openDashboard("merchant-upgrade")), gxButton("Deliver Gear", () => openDashboard("merchant-deliver"), "go")));
   }
