@@ -184,7 +184,9 @@ async function doExchange(job) {
     merchantCheckpoint();
     await readyExchangeBoost();
     merchantCheckpoint();
-    await merchantAwait("Exchange", exchange(job.index));
+    var index = character.items.findIndex(function (item) { return item && exchangeItem && item.name === exchangeItem.name && itemLevel(item) === itemLevel(exchangeItem) && !item.l && !item.b && itemQty(item) >= job.definition.e; });
+    if (index < 0) return;
+    await merchantAwait("Exchange", exchange(index));
 }
 
 /** Scrolls and offerings these jobs use up. buyScrollBatch takes both from the bank, and buys only scrolls. */
@@ -241,7 +243,8 @@ async function merchantUnloadOnTheWay(scrollList) {
     try { await merchantBankFirst(scrollList); mrt.unloadedAt = now(); } finally { mrt.courierSuppliesHeld = held; }
 }
 
-async function buyScrollBatch(scrollList) {
+/** `absent` remembers for one batch what the bank does not have, so that the next pass goes straight to the shop. */
+async function buyScrollBatch(scrollList, absent) {
     if (craftLedger.pending) return false;
     setMerchantStep("Preparing scrolls for upgrades and compounds");
 
@@ -250,7 +253,8 @@ async function buyScrollBatch(scrollList) {
         var missing = Math.max(0, scrollList[name] - merchantTotalItemQuantity(name));
         if (name && missing) bankNeeds[name] = scrollList[name];
     }
-    if (Object.keys(bankNeeds).length && MERCHANT_CONFIG.bank.enabled) {
+    var known = absent && Object.keys(bankNeeds).every(function (needed) { return absent[needed] && !craftIsRareScroll(needed); });
+    if (Object.keys(bankNeeds).length && MERCHANT_CONFIG.bank.enabled && !known) {
         try {
             await merchantUnloadOnTheWay(scrollList);
             await merchantFetchBankItems(bankNeeds, "production");
@@ -258,6 +262,7 @@ async function buyScrollBatch(scrollList) {
             if (!character.bank) return false;
             for (var itemName in bankNeeds) {
                 if (merchantTotalItemQuantity(itemName) < bankNeeds[itemName] && merchantFindBankStack(itemName)) return false;
+                if (absent && !merchantFindBankStack(itemName)) absent[itemName] = true;
             }
         } catch (error) {
             logError("Bank scroll retrieval", error, "production");

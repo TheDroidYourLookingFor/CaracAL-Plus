@@ -106,6 +106,13 @@ async function runToolMaintenance() {
         return false;
     }
 
+    tools = tools.filter(function (tool) {
+        var lacking = Object.keys(toolIngredientsNeeded([tool])).filter(function (part) { return !toolIngredientVendor(part); });
+        if (lacking.length) merchantActivity("gathering", "Cannot craft a replacement " + tool.name + " yet; missing " + lacking.join(", ") + ". Looking again in half an hour.", "warning");
+        return !lacking.length;
+    });
+    if (!tools.length) { mrt.lastToolCheck = now() + 1800000 - MERCHANT_CONFIG.tools.checkEveryMs; return false; }
+
     var needed = toolIngredientsNeeded(tools);
     for (var name in needed) {
         var vendor = toolIngredientVendor(name);

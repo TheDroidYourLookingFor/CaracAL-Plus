@@ -499,12 +499,13 @@ async function doBank(forCourierSpace, scrollList) {
             merchantOperationCheckpoint(operationOwner);
             if (e && e.merchantInterrupted) throw e;
             if (errMsg(e) === "bank_full" || (e && e.response === "bank_full")) {
+                if (bankFull) continue;
                 bankFull = true;
                 bankSpaceState.retryAt = now() + MERCHANT_CONFIG.bank.fullRetryMs;
                 saveMerchantBankSpaceState();
                 game_log("Bank full — pausing item deposits for " + merchantFormatDuration(MERCHANT_CONFIG.bank.fullRetryMs) +
                     "; selling surplus instead.", "orange");
-                break;
+                continue;
             }
             failedStores++;
             logError("Bank slot " + i, e);
@@ -976,21 +977,20 @@ async function doOverflowCleanup(targetSlots, maxSales) {
 function explicitSellIdentity(item) {
     if (!item) return "";
     return [item.name, itemLevel(item), item.p || "", item.q || 1,
-        item.rid || item.id || ""].join("|");
+        item.rid || item.id || "", item.stat_type || "", item.data ? JSON.stringify(item.data) : ""].join("|");
+}
+
+/** True when the loot rules sell this very item and nothing keeps it: no lock, no order, no fighter it is meant for. */
+function explicitSellAllowed(it) {
+    return Boolean(it && !it.l && !it.b && merchantLootPolicyDirectSell(it) && !merchantNeverSellItem(it) && !isProtectedMerchantItem(it) &&
+        !isPendingCraftItem(it) && !safeCraftPreviewActive && !reservedForReturn(it));
 }
 
 function explicitSellCandidates() {
     var result = [];
     for (var i = 0; i < character.items.length; i++) {
         var it = character.items[i];
-        if (!it || it.l || it.b) continue;
-        var explicitSell = merchantLootPolicyDirectSell(it);
-        if (!explicitSell) continue;
-
-        if (merchantNeverSellItem(it)) continue;
-        if (isProtectedMerchantItem(it)) continue;
-        if (isPendingCraftItem(it) || safeCraftPreviewActive) continue;
-        if (reservedForReturn(it)) continue;
+        if (!explicitSellAllowed(it)) continue;
         result.push({
             identity: explicitSellIdentity(it),
             name: it.name,
@@ -1026,10 +1026,7 @@ async function doExplicitSell(inPlace) {
         var slot = -1;
         for (var candidateIndex = 0; candidateIndex < character.items.length; candidateIndex++) {
             var candidateItem = character.items[candidateIndex];
-            var candidateExplicitSell = candidateItem && merchantLootPolicyDirectSell(candidateItem);
-            if (!candidateExplicitSell) continue;
-            if (explicitSellIdentity(candidateItem) === candidate.identity ||
-                (candidateItem.name === candidate.name && itemLevel(candidateItem) === candidate.level)) {
+            if (explicitSellIdentity(candidateItem) === candidate.identity && explicitSellAllowed(candidateItem)) {
                 slot = candidateIndex;
                 break;
             }

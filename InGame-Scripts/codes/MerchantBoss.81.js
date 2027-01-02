@@ -381,9 +381,16 @@ async function merchantBossLoot() {
  * and the event teleport takes no Merchants, so he throws from the shore north of it, out of reach of the frostballs (480). A boss he finds no way to is left alone for 15 minutes.
  */
 async function runMerchantSnowFight() {
-    var owner = merchantOperationOwner(), state = merchantSnowFight, boss = merchantSnowBoss(), calm = MERCHANT_SNOW_CALM[boss], failed = 0, readyAt = now();
+    try { return await merchantSnowFightRound(merchantOperationOwner()); }
+    finally { merchantFightPickup(true); }
+}
+
+/** One round of that fight. Collecting on the way opens a courier trip of its own, which the round has to know as his. */
+async function merchantSnowFightRound(owner) {
+    var state = merchantSnowFight, boss = merchantSnowBoss(), calm = MERCHANT_SNOW_CALM[boss], failed = 0, readyAt = now();
     async function leave(reason, wait) {
         merchantFightPickup(true);
+        owner.tripId = null;
         if (reason) merchantActivity("safety", reason, "warning");
         state.away = false;
         state.retryAt = now() + wait;
@@ -423,6 +430,7 @@ async function runMerchantSnowFight() {
         }
         state.misses = 0;
         merchantFightPickup();
+        owner.tripId = mrt.courierTripId || null;
         if (!calm && !MERCHANT_SNOW_PILE[boss] && target.target === character.name) return leave(name + " turned on the Merchant: going home.", 60000);
         if (!calm && !target.target || target.s && target.s.fullguardx) {
             if (now() - readyAt > 5000) return leave(null, 15000);

@@ -458,6 +458,14 @@ function cavePriestFight(engaged, focus) {
     caveAttack(focus);
 }
 
+/** Mental Burst and the quick weapon skill have cooldowns of their own, so they come on top of the swing. */
+function caveRogueSkills(focus) {
+    var mp = ratio(character.mp, character.max_mp), cost = character.mp_cost || 0;
+    var may = function (name) { return typeof skillBlockedByImmunity !== "function" || !skillBlockedByImmunity(focus, name); };
+    if ((mp > 0.5 || focus.hp <= character.attack * 0.6) && may("mentalburst")) caveCast("mentalburst", focus, cost);
+    if (mp > 0.5 && focus.hp > character.attack && !(may("quickstab") && caveCast("quickstab", focus, cost)) && may("quickpunch")) caveCast("quickpunch", focus, cost);
+}
+
 function caveFightTick() {
     if (!character.cave || character.cave.paused || character.rip || scriptPaused || !caveRun) return;
     var engaged = caveEngaged();
@@ -465,7 +473,10 @@ function caveFightTick() {
     if (role === "priest") cavePriestFight(engaged, focus);
     else if (role === "warrior") caveWarriorFight(engaged, focus);
     else if (role === "ranger") caveRangerFight(engaged, focus);
-    else caveAttack(focus);
+    else {
+        if (role === "rogue" && focus) caveRogueSkills(focus);
+        caveAttack(focus);
+    }
 }
 
 (function caveFightLoop() {

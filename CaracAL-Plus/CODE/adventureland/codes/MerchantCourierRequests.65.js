@@ -188,7 +188,7 @@ function courierRequestStamp(request) {
     }) : [];
     pickupItems.sort();
     return JSON.stringify([courierRequestRecipient(request), request.courier.pickupCount]).slice(0, -1) +
-        ",[" + pickupItems.join(",") + "]," + JSON.stringify([request.courier.gearRequest || null, request.courier.freeSlots, request.courier.vitalityElixirCount,
+        ",[" + pickupItems.join(",") + "]," + JSON.stringify([courierValidGearRequest(request), request.courier.freeSlots, request.courier.vitalityElixirCount,
         request.courier.vitalityElixirNeed, request.courier.tomeCount, request.courier.tomeTarget, request.courier.boostersMissing || null, request.courier.potionTrigger,
         request.courier.hpNeeded, request.courier.mpNeeded, request.equipment]).slice(1);
 }

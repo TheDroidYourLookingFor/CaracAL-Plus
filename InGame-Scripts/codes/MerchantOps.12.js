@@ -506,7 +506,7 @@ function standGameTakes(wanted, quantity) {
 function standBuyers() {
     var offers = [];
     explicitSellCandidates().forEach(function (candidate) {
-        var index = character.items.findIndex(function (item) { return item && explicitSellIdentity(item) === candidate.identity; }), item = character.items[index];
+        var index = character.items.findIndex(function (item) { return explicitSellAllowed(item) && explicitSellIdentity(item) === candidate.identity; }), item = character.items[index];
         if (!item || item.p) return;
         var vendor = computedItemValue(item), most = merchantLootSellQuantity(item);
         Object.values(parent.entities).forEach(function (player) {

@@ -214,8 +214,8 @@ function combatProjection(monster, states) {
         dps += effectiveDps(state, monster) * (state === priest && canHeal ? 1 - duty : 1);
     });
     var incomingMultiplier = !tank ? 1 : (monster.damage_type === "magical" ?
-        defenseMultiplier((tank.resistance || 0) - (monster.rpiercing || 0)) :
-        defenseMultiplier((tank.armor || 0) - (monster.apiercing || 0)));
+        defenseMultiplier((tank.resistance || 0) - 2 * (monster.rpiercing || 0)) :
+        defenseMultiplier((tank.armor || 0) - 2 * (monster.apiercing || 0)));
     var hit = (monster.attack || 0) * incomingMultiplier;
     var potionHps = 0;
     var potion = G.items.hpot0;
@@ -904,7 +904,13 @@ function priestWarmsUp(target) {
 function priestDamage(target) {
     if (priestWarmsUp(target)) return;
     var raidBoss = TRIO_RAID_BOSS_TYPES.indexOf(target.mtype) !== -1 || (target.attack || 0) >= 800;
+    var reserve = priestStrengthens(target, raidBoss);
     if (raidBoss && visibleTeammates().some(function (mate) { return !mate.rip && ratio(mate.hp, mate.max_hp) < 0.95; })) return;
+    if (!(character.mp_cost > 0) || availableCombatMp() >= reserve) trioBasicStrike(target);
+}
+
+/** Dark Blessing and Curse have cooldowns of their own and take nothing from a heal but mana, which the returned reserve protects. */
+function priestStrengthens(target, raidBoss) {
     var boss = isTrioListedBossType(target.mtype) || raidBoss;
     var reserve = Math.max(CONFIG.priestHealingReserveMp, boss ? 0.4 * character.max_mp : 0) + (character.mp_cost || 0);
     if (ratio(character.mp, character.max_mp) > 0.80 && ratio(character.hp, character.max_hp) > 0.80 &&
@@ -913,7 +919,7 @@ function priestDamage(target) {
         ((target.attack || 0) > 80 || (target.max_hp || 0) > 3000)) {
         castRoleCombatSkill("curse", target, reserve);
     }
-    if (!(character.mp_cost > 0) || availableCombatMp() >= reserve) trioBasicStrike(target);
+    return reserve;
 }
 
 var pullingOut = { id: null, since: 0 };
@@ -1462,6 +1468,7 @@ function followerCombat(target, strike) {
     }
 
     if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks()) {
+        if (personalThreat !== target && is_in_range(target) && trioWarriorHolds(target)) strike(target);
         moveToward(warrior, typeof trioFollowerAnchorDistance === "function" ?
             trioFollowerAnchorDistance() : Math.max(20, warrior.range), true);
         return;
@@ -2083,7 +2090,7 @@ function priestTriage(target, supportOnly) {
     });
     var partyHealInterval = urgent ? Math.min(CONFIG.priestPartyHealMinIntervalMs, 350) :
         Math.min(CONFIG.priestPartyHealMinIntervalMs, 800);
-    var partyHealReserve = urgent ? 0 : Math.min(CONFIG.priestHealingReserveMp, 150);
+    var partyHealReserve = urgent ? (is_in_range(patient, "heal") ? 2 * (character.mp_cost || 0) : 0) : Math.min(CONFIG.priestHealingReserveMp, 150);
     var wantsPartyHeal = (countInjuredTeammates(CONFIG.healBelow, cachedTeammates) >= 2 &&
         partyDeficit >= CONFIG.priestPartyHealMinAggregateDeficit) ||
         (urgent && countInjuredTeammates(0.85, cachedTeammates) >= 1);
@@ -2128,7 +2135,11 @@ function priestTriage(target, supportOnly) {
         }
     }
 
-    if (needsLivingHeal) return true;
+    if (needsLivingHeal) {
+        var held = !supportOnly && !urgent && target ? trioFollowerCombatTarget(target, freshWarriorState()) : null;
+        if (held && !held.dead && is_in_range(held, "curse") && followerCanAttackWarriorTarget(held)) priestStrengthens(held, (held.attack || 0) >= 800);
+        return true;
+    }
 
     var fallen = reviveTarget();
     if (fallen) {
@@ -2152,6 +2163,8 @@ function priestCombat(target, supportOnly) {
     var warrior = liveTrioMemberEntity(CONFIG.leader);
     var personalThreat = nearestConfiguredThreatTargeting(character.name);
     if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks()) {
+        var held = target && trioFollowerCombatTarget(target, freshWarriorState());
+        if (held && held !== personalThreat && followerCanAttackWarriorTarget(held) && is_in_range(held)) priestDamage(held);
         moveToward(warrior, typeof trioFollowerAnchorDistance === "function" ?
             trioFollowerAnchorDistance() : Math.max(20, warrior.range), true);
         return;
@@ -2207,6 +2220,8 @@ function rogueTrioCombat(target) {
 
     var personalThreat = nearestConfiguredThreatTargeting(character.name);
     if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks()) {
+        if (personalThreat !== target && distance(character, target) <= rogueAttackReach() && is_in_range(target) && trioWarriorHolds(target) &&
+            !rogueDamage(target)) trioBasicStrike(target);
         moveToward(warrior, Math.max(20, warrior.range));
         return;
     }

@@ -1155,7 +1155,7 @@ function trioDamageTaken(monsters) {
     return monsters.reduce(function (total, monster) {
         var base = G.monsters[monster.mtype] || {};
         var magical = (monster.damage_type || base.damage_type) === "magical";
-        var defense = magical ? (character.resistance || 0) - (monster.rpiercing || base.rpiercing || 0) : (character.armor || 0) - (monster.apiercing || base.apiercing || 0);
+        var defense = magical ? (character.resistance || 0) - 2 * (monster.rpiercing || base.rpiercing || 0) : (character.armor || 0) - 2 * (monster.apiercing || base.apiercing || 0);
         return total + (monster.attack || base.attack || 0) * (monster.frequency || base.frequency || 1) * defenseMultiplier(defense);
     }, 0);
 }
@@ -1425,7 +1425,7 @@ function trioPackHold(leader) {
     if (!packs.length) return false;
     var base = G.monsters[type] || {};
     var defense = base.damage_type === "pure" ? 1 : base.damage_type === "magical" ?
-        defenseMultiplier((character.resistance || 0) - (base.rpiercing || 0)) : defenseMultiplier((character.armor || 0) - (base.apiercing || 0));
+        defenseMultiplier((character.resistance || 0) - 2 * (base.rpiercing || 0)) : defenseMultiplier((character.armor || 0) - 2 * (base.apiercing || 0));
     var hits = (base.attack || 0) * defense * (base.frequency || 1);
     var nearest = Infinity, approach = null;
     packs.forEach(function (pack) {

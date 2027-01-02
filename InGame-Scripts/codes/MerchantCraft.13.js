@@ -783,7 +783,7 @@ async function runBatchedProduction() {
     var totalUpgraded = 0;
     var totalCompounded = 0;
 
-    var maxPasses = 5;
+    var maxPasses = 5, absent = {};
     for (var pass = 0; pass < maxPasses; pass++) {
         var upgradeJobs = allPendingUpgrades();
         var compoundJobs = allPendingCompounds();
@@ -791,7 +791,7 @@ async function runBatchedProduction() {
 
         var scrollList = scrollShoppingList(upgradeJobs, compoundJobs);
         merchantCheckpoint();
-        await buyScrollBatch(scrollList);
+        await buyScrollBatch(scrollList, compoundJobs.length ? null : absent);
         upgradeJobs = upgradeJobs.filter(function (job) {
             return craftSuppliesAvailable(character.items[job.index], "upgrade", job.rule.offering, job.rule);
         });

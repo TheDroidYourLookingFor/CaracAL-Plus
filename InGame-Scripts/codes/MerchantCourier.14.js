@@ -334,6 +334,16 @@ async function courierBuyPremium(requests, operationOwner) {
     }
 }
 
+/** Sends the piece a fighter asked for: the lowest level that is enough, and never one that is kept or meant for somebody else. */
+async function sendRequestedGear(receiver, request, operationOwner) {
+    var slot = -1;
+    character.items.forEach(function (item, index) {
+        if (!item || item.name !== request.name || item.l || item.b || item.p || itemLevel(item) < request.level || isProtectedMerchantItem(item) || reservedForReturn(item)) return;
+        if (slot < 0 || itemLevel(item) < itemLevel(character.items[slot])) slot = index;
+    });
+    return slot < 0 ? 0 : courierSend(receiver, slot, 1, "Courier " + request.name + " transfer", operationOwner);
+}
+
 async function sendCourierItem(receiver, itemName, amount, personalReserve, operationOwner) {
     operationOwner = operationOwner || merchantOperationOwner();
     merchantOperationCheckpoint(operationOwner);
@@ -769,7 +779,7 @@ async function serviceCourierMember(request, operationOwner) {
         premiumSent = given === null || premiumSent === null ? null : premiumSent + given;
     }
     var gearRequest = courierValidGearRequest(latest);
-    var gearSent = gearRequest ? await merchantOperationAwait(sendCourierItem(name, gearRequest.name, 1, 0, operationOwner).catch(function (error) {
+    var gearSent = gearRequest ? await merchantOperationAwait(sendRequestedGear(name, gearRequest, operationOwner).catch(function (error) {
         merchantOperationCheckpoint(operationOwner);
         if (error && error.merchantInterrupted) throw error;
         logError("Gear Tiers delivery to " + name, error, "courier"); return null;

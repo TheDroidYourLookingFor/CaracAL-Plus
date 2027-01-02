@@ -562,7 +562,28 @@ function trioSkillWaiting(target) {
     return false;
 }
 
+var trioFallen = null;
+
+/** After a kill a follower looks for the leader's next target at once instead of with the next round of the main loop. */
+function trioNextFocus() {
+    if (!trioFallen || trioCombatPlan || character.rip || scriptPaused) return false;
+    if (now() - trioFallen.at > 2000) { trioFallen = null; return false; }
+    var leader = freshWarriorState(), next = leader && leader.targetId && leader.targetId !== trioFallen.id ? get_entity(leader.targetId) : null;
+    if (!next || next.dead || !trioWarriorHolds(next)) return false;
+    trioFallen = null;
+    mainLoop();
+    return true;
+}
+
+/** A Priest who runs away goes on healing, herself too. */
+function priestHealsOnTheRun() {
+    if (role !== "priest") return;
+    trioCombatPlan = { id: null, at: now(), supportOnly: true };
+    priestCombat(null, true);
+}
+
 function trioCombatTick() {
+    if (!trioCombatPlan) trioNextFocus();
     var plan = trioCombatPlan;
     var hold = (typeof trioHoldActive !== "undefined" && trioHoldActive) || !!(plan && plan.supportOnly);
     if (!plan && !hold && !character.rip && !scriptPaused && now() - trioFillAt < 500 && msToNextAttack() <= 0) clearBystanders(null);
@@ -573,7 +594,8 @@ function trioCombatTick() {
         target = get_entity(plan.id);
         if (!target || target.dead) {
             trioCombatPlan = null;
-            if (trioLeads || multiTargetSkillsAllowed()) mainLoop();
+            if (trioLeads || role === "priest" || multiTargetSkillsAllowed()) mainLoop();
+            if (!trioLeads && !trioCombatPlan) trioFallen = { id: plan.id, at: now() };
             return;
         }
         if (role !== "priest" && !is_in_range(target) && !(role === "rogue" && trioLeads && multiTargetSkillsAllowed())) {
@@ -1003,7 +1025,10 @@ function mainLoop() {
     var formationCount = combatFormationStates().length;
     var trioReady = !trioLeads || formationCount >= trioQuorum("minimumCombatMembers");
 
-    if (trioLeaderEscapes()) return;
+    if (trioLeaderEscapes()) {
+        priestHealsOnTheRun();
+        return;
+    }
 
     var target = findCombatTarget();
     var leaderTargetChanged = false;
@@ -1024,6 +1049,7 @@ function mainLoop() {
     if (ratio(character.hp, character.max_hp) < CONFIG.retreatBelow && target) {
         set_message("Retreating");
         retreatFrom(target);
+        priestHealsOnTheRun();
         return;
     }
 

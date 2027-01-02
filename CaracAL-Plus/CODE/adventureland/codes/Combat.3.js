@@ -227,7 +227,7 @@ function performCombatAction(name, action, mpCost, target) {
         }
         recordFarmingAction(name, measuredPotion, results.some(function (entry) { return entry && entry.success === true; }));
 
-        var cooldownCompensationExcluded = ["heal", "partyheal", "use_hp", "use_mp",
+        var cooldownCompensationExcluded = ["partyheal", "use_hp", "use_mp",
             "regen_hp", "regen_mp"].indexOf(name) !== -1;
         if (!cooldownCompensationExcluded && typeof reduce_cooldown === "function" && character.ping >= 20) {
             reduce_cooldown(key, combatCooldownLead());
