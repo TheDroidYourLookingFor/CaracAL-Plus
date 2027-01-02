@@ -1042,6 +1042,7 @@ async function waitQueue(name, timeoutMs) {
 }
 
 /**
+ * Runs one job at a time. The log tells of it when it takes longer than a moment, and of every error.
  * options.quiet: no "started" / "completed" lines in the activity log for an action that runs very often and usually does nothing
  * (the quick Ponty check); an interruption or an error is still logged.
  */
@@ -1056,8 +1057,9 @@ function startAction(label, fn, options) {
     setMerchantStep("Starting " + label.toLowerCase());
     var category = merchantActionCategory(label);
     var startedAt = now();
-    var quiet = !!(options && options.quiet);
+    var quiet = !!(options && options.quiet), announced = false, announcing = null;
     var finishAction = function () {
+        if (announcing !== null) merchantClearTimeout(announcing);
         if (typeof parent !== "undefined") parent.caracalGoldJob = "";
         mrt.busy = false;
         mrt.phase = "Idle";
@@ -1081,6 +1083,7 @@ function startAction(label, fn, options) {
             }
             if (quiet && !mrt.cancelRequested) return;
             var elapsed = Math.max(0, now() - startedAt);
+            if (!announced && !mrt.cancelRequested) return;
             var waitingForServerReconnect = label === "Ponty server sweep" &&
                 typeof merchantPontyServerCycleActive === "function" && merchantPontyServerCycleActive();
             merchantActivity(category, label + (mrt.cancelRequested ? " interrupted for survival." :
@@ -1093,11 +1096,11 @@ function startAction(label, fn, options) {
         }
     };
     if (!quiet) {
-        try { merchantActivity(category, label + " started.", "info"); }
-        catch (reportError) {
-            try { game_log("Merchant " + label + " started; activity logging failed: " + errMsg(reportError), "orange"); }
-            catch (_) { }
-        }
+        announcing = merchantTimeout(function () {
+            announcing = null;
+            announced = true;
+            merchantActivity(category, label + " started.", "info");
+        }, 300);
     }
     Promise.resolve().then(fn).then(function () {
         reportActionResult(null);
