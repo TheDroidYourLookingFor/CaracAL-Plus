@@ -363,6 +363,7 @@ function trioFollowerTargetMatchesWarrior(target, leader) {
 
 function trioFollowerCombatTarget(target, leader) {
     if (target && target === trioHopperInSight()) return target;
+    if (typeof trioPowerlevelOwn === "function" && trioPowerlevelOwn(target)) return target;
     var liveTarget = null;
     if (target && typeof get_entity === "function") {
         try { liveTarget = get_entity(target.id); } catch (_) { liveTarget = null; }
@@ -1111,6 +1112,22 @@ function clearBystanders(target) {
     if (!best) return false;
     clearingBystander = best;
     try { return performCombatAction("attack", function () { return attack(best); }, cost, best); } finally { clearingBystander = null; }
+}
+
+/** While nobody leads, a follower strikes back at what bites him, and steps away from it when he is badly hurt. */
+function followerDefends() {
+    var biter = tickThreatEntities().filter(function (entity) { return entity.target === character.name && entity.visible && !entity.dead; }).sort(function (a, b) { return distance(character, a) - distance(character, b); })[0];
+    if (!biter) return false;
+    if (ratio(character.hp, character.max_hp) < CONFIG.retreatBelow) {
+        set_message("Retreating");
+        retreatFrom(biter);
+        return true;
+    }
+    var cost = character.mp_cost || 0;
+    if (returnsDamage(biter) || TRIO_RAID_BOSS_TYPES.indexOf(biter.mtype) !== -1 || (CONFIG.neverAttackMonsterTypes || []).indexOf(biter.mtype) !== -1 || availableCombatMp() < cost) return false;
+    clearingBystander = biter;
+    try { if (can_attack(biter)) performCombatAction("attack", function () { return attack(biter); }, cost, biter); } finally { clearingBystander = null; }
+    return false;
 }
 
 var trioFillAt = 0;
@@ -1980,10 +1997,16 @@ function paladinShield() {
     if (on ? hp > 0.85 || mp < 0.2 : hp < 0.5 && mp > 0.45) castCombatSkill("mshield");
 }
 
+/** Shield and healing for himself, also on the way and while he retreats. */
+function paladinMends() {
+    if (role !== "paladin" || character.rip || character.c && character.c.town || is_transporting(character)) return false;
+    paladinShield();
+    return ratio(character.hp, character.max_hp) < 0.75 && !!castCombatSkill("selfheal");
+}
+
 /** Keeps a Paladin alive, and as leader he takes monsters off the others: several with Pull, up to three with Intervene, one with Command. */
 function paladinGuard() {
-    paladinShield();
-    if (ratio(character.hp, character.max_hp) < 0.75 && castCombatSkill("selfheal")) return;
+    if (paladinMends()) return;
     if (!trioLeads || ratio(character.hp, character.max_hp) < 0.6) return;
     var mates = visibleTeammates().filter(function (mate) { return mate.name !== character.name && !mate.rip; });
     var chasers = trioVisibleEntities().filter(function (entity) {
@@ -2195,7 +2218,7 @@ function priestCombat(target, supportOnly) {
 
     var warrior = liveTrioMemberEntity(CONFIG.leader);
     var personalThreat = nearestConfiguredThreatTargeting(character.name);
-    if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks()) {
+    if (personalThreat && !returnsDamage(personalThreat) && warrior && trioLeaderTanks() && !(typeof trioPowerlevelOwn === "function" && trioPowerlevelOwn(personalThreat))) {
         var held = target && trioFollowerCombatTarget(target, freshWarriorState());
         if (held && held !== personalThreat && followerCanAttackWarriorTarget(held) && is_in_range(held)) priestDamage(held);
         moveToward(warrior, typeof trioFollowerAnchorDistance === "function" ?

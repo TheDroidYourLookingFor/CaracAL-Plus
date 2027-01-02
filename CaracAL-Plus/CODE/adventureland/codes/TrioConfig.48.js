@@ -419,6 +419,7 @@ var TEAM = alTeam().members.slice();
 
 /** How many members a rule needs, but never more than the team has. */
 function trioQuorum(key) {
+    if (typeof trioPowerlevelRole === "function" && trioPowerlevelRole()) return 1;
     return Math.max(1, Math.min(Number(CONFIG[key]) || 1, TEAM.length - trioRestingMembers().length));
 }
 

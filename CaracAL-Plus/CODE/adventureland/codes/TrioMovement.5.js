@@ -769,7 +769,10 @@ function trioCombatLoop() {
     try {
         var escaping = !scriptPaused && !courierTransferActive && trioEmergencyTownEscape();
         if (!escaping) {
-            if (!scriptPaused && !courierTransferActive) drinkPotion();
+            if (!scriptPaused && !courierTransferActive) {
+                drinkPotion();
+                if (role === "paladin") paladinMends();
+            }
             trioCombatTick();
         }
     }
@@ -859,6 +862,19 @@ function trioAwaitDeparture() {
     return !character.targets && !character.target && !scriptPaused;
 }
 
+/** Goes to town for potions between two fights when none are left and the Merchant did not come. True when he has set out. */
+function trioMaintenanceStep() {
+    var currentTarget = get_targeted_monster();
+    if (!maintenanceNeeded() || !maintenanceActivityIsClear() || currentTarget && !currentTarget.dead || characterIsUnderAttack() || movementIsBusy() || travelPromise) return false;
+    runRecurringMaintenance().catch(function (error) {
+        maintenanceActive = false;
+        nextMaintenanceAt = now() + CONFIG.maintenanceEveryMs;
+        nextMaintenanceAttemptAt = now() + MAINTENANCE_RETRY_BACKOFF_MS;
+        game_log(error.reason || error.message || "Town maintenance failed", "orange");
+    });
+    return true;
+}
+
 function mainLoop() {
     trioCombatPlan = null;
     trioHoldActive = false;
@@ -934,6 +950,7 @@ function mainLoop() {
     }
     usePotions();
     trioSwiftness();
+    if (groupHunt && setupComplete && !maintenanceActive && trioMaintenanceStep()) return;
     if (groupHunt && trioGroupTick()) return;
     trioGrinchTick();
     if (trioLeads) updateFightObservation();
@@ -967,7 +984,7 @@ function mainLoop() {
     var leaderUnavailable = !leader || leader.rip || !(leader.hp > 0) || !leader.readyForParty;
     if (!trioLeads && !hopper && role !== "priest" && leaderUnavailable) {
         trioLeaderMovementHandoff(null);
-        set_message("Waiting for Warrior");
+        if (!followerDefends()) set_message("Waiting for Warrior");
         return;
     }
 
@@ -978,6 +995,7 @@ function mainLoop() {
 
     if (trioGrinchWait()) return;
 
+    if (typeof trioPowerlevelRole === "function" && trioPowerlevelRole() && trioMaintenanceStep()) return;
     if (typeof trioPowerlevelTick === "function" && trioPowerlevelTick()) return;
 
     if (!trioLeads && !hopper && trioLeaderMovementHandoff(leader)) return;
@@ -989,16 +1007,7 @@ function mainLoop() {
     if (typeof handleMonsterHuntTrip === "function" && handleMonsterHuntTrip()) return;
 
     var currentTarget = get_targeted_monster();
-    if (!hopper && maintenanceNeeded() && maintenanceActivityIsClear() && (!currentTarget || currentTarget.dead) &&
-        !characterIsUnderAttack() && !movementIsBusy() && !travelPromise) {
-        runRecurringMaintenance().catch(function (error) {
-            maintenanceActive = false;
-            nextMaintenanceAt = now() + CONFIG.maintenanceEveryMs;
-            nextMaintenanceAttemptAt = now() + MAINTENANCE_RETRY_BACKOFF_MS;
-            game_log(error.reason || error.message || "Town maintenance failed", "orange");
-        });
-        return;
-    }
+    if (!hopper && trioMaintenanceStep()) return;
 
     if (!hopper && !courierRouteActive && (!currentTarget || currentTarget.dead) && trioHolidayStep()) return;
 

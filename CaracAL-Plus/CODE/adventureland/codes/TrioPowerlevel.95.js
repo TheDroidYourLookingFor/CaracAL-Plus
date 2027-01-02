@@ -80,6 +80,23 @@ function trioPowerlevelAllowsAttack(target) {
     return false;
 }
 
+/** Whether Powerlevel mode has this fighter kill this kind, whatever the team hunts otherwise. */
+function trioPowerlevelHunts(type) {
+    var cfg = trioPowerlevelConfig(), plRole = trioPowerlevelRole(cfg);
+    return !!plRole && !!type && (type === cfg.levelerMob || plRole === "trainee" && cfg.traineeAction === "hunt" && type === cfg.traineeMob);
+}
+
+/** A monster this fighter may hit without the leader of the Trio: his own in Powerlevel mode, or the one that the fighter he follows holds. */
+function trioPowerlevelOwn(monster) {
+    var cfg = trioPowerlevelConfig(), plRole = trioPowerlevelRole(cfg);
+    if (!plRole || !monster) return false;
+    if (plRole === "trainee" && cfg.traineeAction === "hunt") return monster.mtype === cfg.traineeMob;
+    var primary = trioPowerlevelPrimaryLeveler(cfg);
+    if (monster.mtype !== cfg.levelerMob || plRole === "trainee" && cfg.traineeAction !== "follow") return false;
+    var carry = primary !== character.name && typeof teamState !== "undefined" && teamState && teamState[primary];
+    return primary === character.name || !!(carry && carry.targetId === monster.id && monster.target && isCurrentPartyMember(monster.target));
+}
+
 /** Finds a safe spawn point for the given monster type across non-instance maps. */
 function trioPowerlevelSpawnFor(mtype) {
     if (!mtype || typeof G === "undefined" || !G.maps) return null;

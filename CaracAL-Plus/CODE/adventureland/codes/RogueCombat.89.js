@@ -133,7 +133,7 @@ function rogueScanCamp() {
             continue;
         }
         if (e.type !== "monster" || e.mtype !== monsterType || e.dead || e.rip || !e.visible) continue;
-        if (e.target && e.target !== character.name && ignore.indexOf(e.target) === -1) continue;
+        if (e.target && e.target !== character.name) continue;
         var d = distance(character, e);
         var reachable = d <= reach && is_in_range(e);
         var score = d - (currentId && e.id === currentId ? 40 : 0);

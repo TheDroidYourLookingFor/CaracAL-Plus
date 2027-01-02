@@ -136,7 +136,7 @@ const GPS_BUILD = (() => {
 })();
 const { timerSnapshot } = require("../src/boss-timers");
 const { createBossRadar } = require("../src/boss-radar");
-const { createWolfSchedule, wolfRules, changeRules, EVENTS: WOLF_EVENTS } = require("../src/wolf-schedule");
+const { createWolfSchedule, finishSwap, wolfRules, changeRules, EVENTS: WOLF_EVENTS } = require("../src/wolf-schedule");
 const bossReports = new Map();
 const bossRadar = createBossRadar({ fetch_list: async (url) => {
   const { default: fetch } = await import("node-fetch");
@@ -2994,7 +2994,7 @@ function read_trio_map_details(map_id) {
 
 (async () => {
   const cfg = require("../config");
-  const pi_monitor_settings = read_pi_monitor_settings();
+  const pi_monitor_settings = finishSwap(read_pi_monitor_settings());
   apply_pi_monitor_settings(cfg, pi_monitor_settings);
   const storage_mode = resolve_storage_mode(cfg);
   const configured_storage_paths = storage_paths(storage_mode);
@@ -3918,10 +3918,12 @@ function read_trio_map_details(map_id) {
     const recover = team_recovery(merchant, members);
     lone_wolf_change = true;
     try {
-      const fighters = playing_fighters();
+      const fighters = playing_fighters(), coming = event ? { kind: event, since: Date.now(), realm: wolf.event?.realm || (character_manage[merchant] || block).realm, ...(place && { place }) } : null;
+      wolf.swapping = { event: coming, crew: event ? [...wolf_crew(wolf)] : [wolf.name], others: fighters };
+      write_pi_monitor_settings(pi_monitor_settings);
       for (const name of fighters) await stop_character(name);
       if (event) {
-        wolf.event = { kind: event, since: Date.now(), realm: wolf.event?.realm || (character_manage[merchant] || block).realm, ...(place && { place }) };
+        wolf.event = coming;
         const crew = wolf_crew(wolf);
         let waiting = crew.length > 1;
         const release = () => {
@@ -3940,6 +3942,8 @@ function read_trio_map_details(map_id) {
         Object.assign(wolf, { members, running: fighters.length && wolf.running.length ? fighters : wolf.running });
         await start_team(merchant, [wolf.name], [wolf.name], home || realm);
       }
+      delete wolf.swapping;
+      write_pi_monitor_settings(pi_monitor_settings);
     } catch (error) {
       await recover(error);
     } finally {

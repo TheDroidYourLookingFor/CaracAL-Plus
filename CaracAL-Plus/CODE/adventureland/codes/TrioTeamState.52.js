@@ -164,7 +164,7 @@ function trioMayFight(monster) {
 /** Monsters that dodge nearly every physical hit, or give it back, never turn to the Warrior, so the others do not wait for that. */
 function trioWarriorHolds(monster) {
     var evasion = monster.evasion || (G.monsters[monster.mtype] || {}).evasion || 0;
-    if (evasion > 50 && !monster.target) return true;
+    if (evasion > 50 && !monster.target || typeof trioPowerlevelOwn === "function" && trioPowerlevelOwn(monster)) return true;
     if (returnsDamage(monster) && trioMayFight(monster)) return true;
     return monster.target === CONFIG.leader || !trioLeaderTanks() && !!monster.target && isCurrentPartyMember(monster.target) || trioCooperativeBoss(monster);
 }
@@ -187,7 +187,7 @@ function bossWatchFallbackType() {
 
 function currentCombatType(type) {
     if (!type || (CONFIG.neverAttackMonsterTypes || []).indexOf(type) !== -1) return false;
-    return type === selectedMonster || type === bossWatchFallbackType();
+    return type === selectedMonster || type === bossWatchFallbackType() || typeof trioPowerlevelHunts === "function" && trioPowerlevelHunts(type);
 }
 
 function currentCombatMonsterTypes() {

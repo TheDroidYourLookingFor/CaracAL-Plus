@@ -123,6 +123,7 @@ function upcoming({ rows = [], known = new Map(), others = new Map(), realms = [
 function createWolfSchedule(ports, clock = Date.now) {
   const known = new Map(), others = new Map(), skipped = new Map(), waiting = new Map(), appeared = new Map(), servers = new Set(), idOf = ({ kind, place }) => kind + "@" + place;
   const started = clock();
+  let failures = 0, retryAt = 0;
   let busy = false, again = false, shown = "", note = "", noted = "", arriving = null, asked = null;
   const history = [...(ports.history?.() || [])].slice(0, 40);
 
@@ -210,18 +211,26 @@ function createWolfSchedule(ports, clock = Date.now) {
         else note = "Finishing up";
       }
     }
+    if (manual) retryAt = 0;
+    if (swap !== undefined && now < retryAt) {
+      note = `The last swap failed, next try in ${Math.ceil((retryAt - now) / MINUTE)} min`;
+      swap = undefined;
+    }
     if (swap !== undefined) {
       const moves = Boolean(swap && wolf.event), why = swap === "manual" ? "because you asked" : swap ? `for ${EVENTS[swap]}` : "", where = place && place !== home ? ` on ${place.replace(/^(US|EU|ASIA)(?=.)/, "$1 ")}` : "";
       ports.log(moves ? `Lone Wolf: the Trio moves ${why}` : swap ? `Lone Wolf: the Trio comes in ${why}` : `Lone Wolf: ${wolf.name} goes on alone`);
       try {
         const done = await ports.swap(swap, place);
+        failures = 0;
         if (done !== false) {
           remember(moves ? `The Trio changes to ${place.replace(/^(US|EU|ASIA)(?=.)/, "$1 ")} ${why}` : swap ? `Swap: ${wolf.name} logs out, the Trio logs in ${why}${where}` : `Swap: the Trio logs out, ${wolf.name} logs in and goes on alone`, now);
           if (!swap) history[0].back = true;
           arriving = { at: clock() };
         }
       } catch (error) {
-        remember(`The swap failed: ${error.message}. Trying again.`, now);
+        const pause = Math.min(15, 2 ** failures++);
+        retryAt = clock() + pause * MINUTE;
+        remember(`The swap failed: ${error.message}. Trying again in ${pause} min.`, now);
         throw error;
       }
     }
@@ -250,4 +259,19 @@ function createWolfSchedule(ports, clock = Date.now) {
   return tick;
 }
 
-module.exports = { createWolfSchedule, wolfRules, changeRules, upcoming, noteGrinches, hunts, EVENTS };
+/** A swap that a restart cut off: switches on those who were to play after it, and the others off. */
+function finishSwap(settings) {
+  const wolf = settings.lone_wolf, half = wolf?.swapping;
+  if (!half) return settings;
+  delete wolf.swapping;
+  if (!Array.isArray(half.crew) || !half.crew.length) return settings;
+  if (half.event) wolf.event = half.event;
+  else delete wolf.event;
+  for (const name of new Set([...wolf.members, ...half.others || [], ...half.crew])) {
+    const saved = settings.characters[name], plays = half.crew.includes(name);
+    if (saved) Object.assign(saved, { enabled: plays, stopped: !plays }, plays && { paused: false });
+  }
+  return settings;
+}
+
+module.exports = { createWolfSchedule, finishSwap, wolfRules, changeRules, upcoming, noteGrinches, hunts, EVENTS };
