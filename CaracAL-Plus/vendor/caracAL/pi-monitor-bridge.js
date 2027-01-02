@@ -115,6 +115,7 @@
   let operationsLiveBankKind = "all";
   let operationsLiveDiagnostics = false;
   document.addEventListener("keydown", (evt) => {
+    if (evt.key === "Escape" && opsLiveExpandedModal) return opsLiveFocusedGraph ? opsLiveFocusGraph(null) : opsLiveCloseExpandedGraphs();
     if (evt.key === "Escape" && operationsLiveGraphPanel?.classList.contains("is-expanded")) opsLiveExpandGraphs(false);
     if (evt.key === "Escape") document.getElementById("caracal-ui-settings")?.remove();
     if (evt.key === "Escape" && (operationsLiveTrackerModalOpen || operationsLiveLedgerModalOpen || operationsLiveControlsModalOpen)) {
@@ -3319,6 +3320,18 @@
         width: 100%; flex: 1; min-height: 0; display: block;
       }
 
+      .clive-graph-card {
+        position: relative; cursor: zoom-in;
+        &:hover { border-color: var(--clive-accent) !important; }
+        &.is-focused { cursor: default; padding: 16px 20px !important; border-color: #2b3040 !important; }
+        &.is-focused .clive-bar { font-size: 15px; padding-block: 5px; }
+      }
+      .clive-chart-hover { position: absolute; width: 1px; background: rgba(255, 255, 255, .45); pointer-events: none; }
+      .clive-chart-readout {
+        position: absolute; display: grid; gap: 3px; padding: 8px 12px; border: 1px solid #2b3040; border-radius: 6px; background: rgba(8, 10, 15, .94);
+        color: #e5e7eb; font: 600 14px/1.35 ui-monospace, monospace; white-space: pre; pointer-events: none;
+        &[hidden] { display: none; }
+      }
       body.caracal-live-layout .clive-graphs:not(.is-expanded) { display: none; }
       body.caracal-live-layout .clive-right:has(.clive-graphs.is-expanded) {
         contain: none; will-change: auto; transform: none; transition: none; z-index: 60;
@@ -13360,7 +13373,7 @@
     const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
     return niceNorm * mag * 4;
   }
-  function opsLiveDrawMultiChart(canvas, seriesList) {
+  function opsLiveDrawMultiChart(canvas, seriesList, big = false) {
     const w = canvas.clientWidth || 310;
     const h = canvas.clientHeight || 118;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -13369,7 +13382,7 @@
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.scale(dpr, dpr);
-    ctx.font = "bold 10px ui-monospace, monospace";
+    ctx.font = `bold ${big ? 14 : 10}px ui-monospace, monospace`;
     const valid = (seriesList || []).filter((s) => Array.isArray(s.points) && s.points.length >= 2);
     if (!valid.length) {
       ctx.fillStyle = "rgba(156,163,175,0.85)";
@@ -13377,7 +13390,7 @@
       ctx.fillText("Collecting history…", w / 2, h / 2);
       return;
     }
-    const pad = { l: 42, r: 8, t: 8, b: 18 };
+    const pad = big ? { l: 64, r: 12, t: 12, b: 28 } : { l: 42, r: 8, t: 8, b: 18 }, ticks = big ? 8 : 3;
     const gw = w - pad.l - pad.r;
     const gh = h - pad.t - pad.b;
     let t0 = Infinity;
@@ -13390,6 +13403,7 @@
     }));
     const span = Math.max(1, t1 - t0);
     const maxV = opsLiveNiceCeil(rawMax);
+    canvas._chart = { from: t0, span, left: pad.l, width: gw };
     const xAt = (time) => pad.l + ((time - t0) / span) * gw;
     const yAt = (value) => pad.t + gh - Math.min(1, Math.max(0, value / maxV)) * gh;
 
@@ -13416,10 +13430,10 @@
     ctx.lineTo(pad.l + gw, pad.t + gh + 0.5);
     ctx.stroke();
 
-    for (let i = 0; i <= 3; i += 1) {
-      const gx = pad.l + (gw * i) / 3;
-      const date = new Date(t0 + (span * i) / 3);
-      ctx.textAlign = i === 0 ? "left" : i === 3 ? "right" : "center";
+    for (let i = 0; i <= ticks; i += 1) {
+      const gx = pad.l + (gw * i) / ticks;
+      const date = new Date(t0 + (span * i) / ticks);
+      ctx.textAlign = i === 0 ? "left" : i === ticks ? "right" : "center";
       ctx.fillText(span > 2 * 86400000
         ? date.toLocaleDateString([], { month: "short", day: "numeric" })
         : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }), gx, h - 4);
@@ -13452,7 +13466,7 @@
       canvas.title = lines.join("\n");
     };
   }
-  function opsLiveDrawChart(canvas, points, forceSize = false) {
+  function opsLiveDrawChart(canvas, points, forceSize = false, big = false) {
     const sizeKey = liveSizeKey(operationsLiveChartTab, operationsLiveSidebarCollapsed, liveMainSize.height);
     if (!forceSize && liveChartSize.key !== sizeKey) liveChartSize = { key: sizeKey, w: canvas.clientWidth, h: canvas.clientHeight };
     if (!forceSize && !liveChartSize.w) liveChartSize.key = "";
@@ -13464,19 +13478,20 @@
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.scale(dpr, dpr);
-    ctx.font = "9px ui-monospace, monospace";
+    ctx.font = `${big ? 14 : 9}px ui-monospace, monospace`;
     ctx.fillStyle = "rgba(156,163,175,0.85)";
     if (points.length < 2) {
       ctx.textAlign = "center";
       ctx.fillText("No saved history for this range yet", w / 2, h / 2);
       return;
     }
-    const accent = liveAccent();
-    const pad = { l: 42, r: 8, t: 8, b: 18 };
+    const accent = liveAccent(), label = big ? (value) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(value) : operationsFormatCompact;
+    const pad = big ? { l: 64, r: 12, t: 12, b: 28 } : { l: 42, r: 8, t: 8, b: 18 }, ticks = big ? 8 : 3;
     const gw = w - pad.l - pad.r;
     const gh = h - pad.t - pad.b;
     const t0 = points[0].time;
     const span = Math.max(1, points[points.length - 1].time - t0);
+    canvas._chart = { from: t0, span, left: pad.l, width: gw };
     let minV = Infinity;
     let maxV = -Infinity;
     points.forEach((p) => { minV = Math.min(minV, p.value); maxV = Math.max(maxV, p.value); });
@@ -13485,19 +13500,20 @@
     const yAt = (value) => pad.t + gh - ((value - minV) / (maxV - minV)) * gh;
     ctx.strokeStyle = "rgba(255,255,255,0.08)";
     ctx.lineWidth = 1;
-    for (let i = 0; i <= 3; i += 1) {
-      const gx = pad.l + (gw * i) / 3;
-      const gy = pad.t + (gh * i) / 3;
+    for (let i = 0; i <= ticks; i += 1) {
+      const gx = pad.l + (gw * i) / ticks;
+      const gy = pad.t + (gh * i) / ticks;
       ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(pad.l + gw, gy); ctx.moveTo(gx, pad.t); ctx.lineTo(gx, pad.t + gh); ctx.stroke();
-      const date = new Date(t0 + (span * i) / 3);
-      ctx.textAlign = i === 0 ? "left" : i === 3 ? "right" : "center";
+      const date = new Date(t0 + (span * i) / ticks);
+      ctx.textAlign = i === 0 ? "left" : i === ticks ? "right" : "center";
+      if (big && i && i < ticks) { ctx.textAlign = "right"; ctx.fillText(label(maxV - (maxV - minV) * i / ticks), pad.l - 4, gy + 4); ctx.textAlign = "center"; }
       ctx.fillText(span > 2 * 86400000
         ? date.toLocaleDateString([], { month: "short", day: "numeric" })
         : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }), gx, h - 4);
     }
     ctx.textAlign = "right";
-    ctx.fillText(operationsFormatCompact(maxV), pad.l - 4, pad.t + 8);
-    ctx.fillText(operationsFormatCompact(minV), pad.l - 4, pad.t + gh);
+    ctx.fillText(label(maxV), pad.l - 4, pad.t + 8);
+    ctx.fillText(label(minV), pad.l - 4, pad.t + gh);
     ctx.strokeStyle = accent;
     ctx.lineWidth = 1.6;
     ctx.fillStyle = `${accent}26`;
@@ -13517,7 +13533,7 @@
       ctx.fill();
       first = i + 1;
     });
-    canvas.addEventListener("mousemove", (event) => {
+    if (!big) canvas.addEventListener("mousemove", (event) => {
       const time = t0 + ((event.offsetX - pad.l) / gw) * span;
       const near = points.reduce((best, p) => (Math.abs(p.time - time) < Math.abs(best.time - time) ? p : best));
       canvas.title = `${new Date(near.time).toLocaleString()}: ${Math.round(near.value).toLocaleString()}`;
@@ -13871,6 +13887,8 @@
   }
 
   let opsLiveExpandedModal = null;
+  let opsLiveFocusedGraph = null;
+  let opsLiveExpandedTimer = null;
   const opsLiveExpandedRanges = {};
   function opsLiveGetExpandedRange(panelKey, allowed) {
     const saved = opsLiveExpandedRanges[panelKey] || liveChartRange(panelKey) || "1h";
@@ -13881,13 +13899,52 @@
       opsLiveExpandedModal.remove();
       opsLiveExpandedModal = null;
     }
+    clearInterval(opsLiveExpandedTimer);
+    window.removeEventListener("resize", opsLiveRedrawExpandedGraphs);
+    opsLiveFocusedGraph = null;
     if (operationsLiveGraphPanel) operationsLiveGraphPanel.classList.remove("is-expanded");
+  }
+  function opsLiveRedrawExpandedGraphs() {
+    if (opsLiveExpandedModal) opsLiveRenderExpandedGraphs(document.getElementById(OPERATIONS_DASHBOARD_ID)?._caracalSnapshots || []);
+  }
+  /** One graph fills the window, null shows all of them again. */
+  function opsLiveFocusGraph(key) {
+    opsLiveFocusedGraph = key;
+    opsLiveRedrawExpandedGraphs();
+  }
+  /** Shows the values of every line at the time under the mouse. */
+  function opsLiveChartHover(canvas, series, format) {
+    const line = operationsMake("div", "clive-chart-hover"), box = operationsMake("div", "clive-chart-readout"), holder = canvas.parentElement;
+    line.hidden = box.hidden = true;
+    holder.append(line, box);
+    canvas.addEventListener("mouseleave", () => { line.hidden = box.hidden = true; });
+    canvas.addEventListener("mousemove", (event) => {
+      const chart = canvas._chart;
+      if (!chart || event.offsetX < chart.left || event.offsetX > chart.left + chart.width) { line.hidden = box.hidden = true; return; }
+      const time = chart.from + (event.offsetX - chart.left) / chart.width * chart.span, x = canvas.offsetLeft + event.offsetX;
+      const rows = series.map((entry) => ({ entry, point: entry.points.reduce((best, point) => (point.value !== null && (!best || Math.abs(point.time - time) < Math.abs(best.time - time)) ? point : best), null) }))
+        .filter(({ point }) => point && Math.abs(point.time - time) < chart.span / 20).sort((a, b) => b.point.value - a.point.value);
+      line.hidden = box.hidden = !rows.length;
+      if (!rows.length) return;
+      Object.assign(line.style, { left: x + "px", top: canvas.offsetTop + "px", height: canvas.clientHeight + "px" });
+      box.replaceChildren(operationsMake("b", "", new Date(rows[0].point.time).toLocaleString()), ...rows.map(({ entry, point }) => {
+        const row = operationsMake("span", "", (entry.name ? entry.name + "  " : "") + format(point.value));
+        row.style.color = entry.color;
+        return row;
+      }));
+      Object.assign(box.style, { top: canvas.offsetTop + 12 + "px", left: Math.min(x + 14, holder.clientWidth - box.offsetWidth - 8) + "px" });
+    });
   }
   function opsLiveRenderExpandedGraphs(snapshots) {
     if (!opsLiveExpandedModal) return;
     const grid = opsLiveExpandedModal.querySelector("[data-expanded-grid]");
     if (!grid) return;
+    const focused = opsLiveFocusedGraph;
+    const scrolled = new Map(Array.from(grid.children, (card) => [card.dataset.graph, card.querySelector(".clive-bars")?.scrollTop || 0]));
     grid.replaceChildren();
+    grid.style.gridTemplateColumns = focused ? "minmax(0, 1fr)" : "repeat(3, minmax(0, 1fr))";
+    grid.style.gridTemplateRows = focused ? "minmax(0, 1fr)" : "repeat(3, minmax(0, 1fr))";
+    opsLiveExpandedModal.querySelector("[data-all-graphs]").hidden = !focused;
     const hour = 3600000;
     const ranges = { Live: 0, "1h": hour, "6h": 6 * hour, "24h": 24 * hour, "7d": 168 * hour, "30d": 720 * hour, "1y": 8760 * hour, All: Infinity };
     const roleColors = new Map((snapshots || []).map((s) => [s.name, s.role || ""]));
@@ -13895,7 +13952,13 @@
     const draws = [];
 
     const makeCard = (panelKey, title, allowedRanges, contentNode) => {
-      const card = operationsMake("div");
+      if (focused && focused !== panelKey) return null;
+      const card = operationsMake("div", `clive-graph-card${focused ? " is-focused" : ""}`);
+      card.dataset.graph = panelKey;
+      card.title = focused ? "" : "Click to fill the screen";
+      card.addEventListener("click", (event) => {
+        if (!focused && !event.target.closest("button")) opsLiveFocusGraph(panelKey);
+      });
       Object.assign(card.style, {
         background: "#13161f",
         border: "1px solid #2b3040",
@@ -13918,7 +13981,7 @@
       });
       const head = operationsMake("div", "", title);
       Object.assign(head.style, {
-        fontSize: "11px",
+        fontSize: focused ? "18px" : "11px",
         fontWeight: "700",
         letterSpacing: "0.06em",
         textTransform: "uppercase",
@@ -13930,17 +13993,19 @@
       allowedRanges.forEach((id) => {
         const btn = operationsMake("button", `clive-range-btn${id === activeRange ? " is-active" : ""}`, id);
         btn.type = "button";
-        btn.style.padding = "1px 4px";
-        btn.style.fontSize = "9px";
+        btn.style.padding = focused ? "4px 10px" : "1px 4px";
+        btn.style.fontSize = focused ? "14px" : "9px";
         btn.addEventListener("click", () => {
           opsLiveExpandedRanges[panelKey] = id;
-          opsLiveRenderExpandedGraphs(document.getElementById(OPERATIONS_DASHBOARD_ID)?._caracalSnapshots || []);
+          opsLiveRedrawExpandedGraphs();
         });
         rangeBar.appendChild(btn);
       });
       headRow.append(head, rangeBar);
       card.append(headRow, contentNode);
       grid.appendChild(card);
+      const list = card.querySelector(".clive-bars");
+      if (list) list.scrollTop = scrolled.get(panelKey) || 0;
       return card;
     };
 
@@ -13949,7 +14014,7 @@
       Object.assign(wrap.style, { display: "flex", flexDirection: "column", gap: "6px", flex: "1 1 auto", minHeight: "0" });
       if (barRows.length) {
         const list = operationsMake("div", "clive-bars");
-        Object.assign(list.style, { flex: "0 0 auto", maxHeight: "86px", overflowY: "auto" });
+        Object.assign(list.style, { flex: "0 0 auto", maxHeight: focused ? "34%" : "86px", overflowY: "auto" });
         const max = Math.max(1, ...barRows.map((r) => r.value));
         barRows.forEach((row) => {
           const bar = operationsMake("div", "clive-bar");
@@ -13964,8 +14029,9 @@
       const canvas = operationsMake("canvas");
       Object.assign(canvas.style, { width: "100%", flex: "1 1 auto", minHeight: "0", display: "block" });
       wrap.appendChild(canvas);
-      makeCard(panelKey, title, allowedRanges, wrap);
-      draws.push(() => opsLiveDrawMultiChart(canvas, series));
+      if (!makeCard(panelKey, title, allowedRanges, wrap)) return;
+      draws.push(() => opsLiveDrawMultiChart(canvas, series, Boolean(focused)));
+      if (focused) opsLiveChartHover(canvas, series, panelKey === "boss" ? (v) => `${v.toFixed(1)}%` : operationsChartFormat);
     };
 
     const allWithLive = ["Live", "1h", "6h", "24h", "7d", "30d", "1y", "All"];
@@ -13976,8 +14042,11 @@
     const goldPts = operationsGoldBalanceHistory(snapshots, sinceFor(goldRange), "bankGold");
     const goldCanvas = operationsMake("canvas");
     Object.assign(goldCanvas.style, { width: "100%", flex: "1 1 auto", minHeight: "0", display: "block" });
-    makeCard("gold", "Gold (Bank)", histOnly, goldCanvas);
-    draws.push(() => opsLiveDrawChart(goldCanvas, opsLiveChartSamples(goldPts || []), true));
+    if (makeCard("gold", "Gold (Bank)", histOnly, goldCanvas)) {
+      const samples = opsLiveChartSamples(goldPts || []);
+      draws.push(() => opsLiveDrawChart(goldCanvas, samples, true, Boolean(focused)));
+      if (focused) opsLiveChartHover(goldCanvas, [{ name: "", color: liveAccent(), points: samples }], (v) => Math.round(v).toLocaleString() + " gold");
+    }
 
     const xpRange = opsLiveGetExpandedRange("xp", allWithLive);
     const liveXpSeries = Array.from(opsLiveXpRing.entries()).map(([name, pts]) => ({ name, color: opsLiveClassColor(name, roleColors.get(name)), points: pts }));
@@ -14102,7 +14171,12 @@
     closeBtn.type = "button";
     closeBtn.title = "Close expanded graphs";
     closeBtn.addEventListener("click", opsLiveCloseExpandedGraphs);
-    top.append(title, closeBtn);
+    const all = operationsMake("button", "clive-icon-btn", "All graphs");
+    all.type = "button";
+    all.dataset.allGraphs = "1";
+    all.style.marginLeft = "auto";
+    all.addEventListener("click", () => opsLiveFocusGraph(null));
+    top.append(title, all, closeBtn);
     const grid = operationsMake("div");
     grid.dataset.expandedGrid = "1";
     Object.assign(grid.style, {
@@ -14117,7 +14191,9 @@
     overlay.append(top, grid);
     document.body.appendChild(overlay);
     opsLiveExpandedModal = overlay;
-    opsLiveRenderExpandedGraphs(document.getElementById(OPERATIONS_DASHBOARD_ID)?._caracalSnapshots || []);
+    opsLiveRedrawExpandedGraphs();
+    opsLiveExpandedTimer = setInterval(() => { if (!document.hidden && !overlay.querySelector(".clive-chart-readout:not([hidden])")) opsLiveRedrawExpandedGraphs(); }, 5000);
+    window.addEventListener("resize", opsLiveRedrawExpandedGraphs);
   }
 
   /** The full Classic graphs, built once and kept mounted across refreshes. */
