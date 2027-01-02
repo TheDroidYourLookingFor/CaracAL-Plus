@@ -1630,7 +1630,7 @@ async function make_game(proc_args, reusedVisit = false) {
     game_context.caracalNative.hurry = records.hurry;
     let telemetryAt = 0;
     const spectatorEvents = [];
-    const rollingDps = createRollingDps(), xpGained = createXpGained();
+    const rollingDps = createRollingDps(), xpGained = createXpGained(), uptime = require("./attack-uptime")();
     const healHits = [];
     let totalHealDone = 0;
     const rollingHps = (nowMs) => {
@@ -1658,6 +1658,7 @@ async function make_game(proc_args, reusedVisit = false) {
         if (data?.items || data?.slots) changes.gear = true;
         if (data?.bank || data?.user) changes.bank = true;
       });
+      game_context.socket.on("skill_timeout", (data) => uptime.timeout(data));
       game_context.socket.on("drop", (data) => chestsSeen.drop(data));
       for (const [kind, count] of [["hit", telemetry.hit], ["drop", telemetry.drop], ["kill_credit", telemetry.kill], ["chest_opened", telemetry.chest]]) {
         game_context.socket.on(kind, (data) => { try { count(data); } catch (_) {} });
@@ -1723,6 +1724,7 @@ async function make_game(proc_args, reusedVisit = false) {
           } catch (_) { }
         }
         ledgerWatch.look();
+        if (ch.ctype !== "merchant") uptime.look(game_context);
         const self = {
           name: String(ch.name),
           bossShare,
@@ -1733,6 +1735,7 @@ async function make_game(proc_args, reusedVisit = false) {
           dps10s: rollingDps(Date.now()),
           hps10s: rollingHps(Date.now()),
           healTotal: Math.round(totalHealDone),
+          uptime: ch.ctype === "merchant" ? undefined : uptime.read() || undefined,
           damageTotal: Math.round(rollingDps.dealt),
           xpTotal: Math.round(xpGained(ch)),
           holidaySpiritMs: Math.max(0, num(ch.s?.holidayspirit?.ms) || 0),

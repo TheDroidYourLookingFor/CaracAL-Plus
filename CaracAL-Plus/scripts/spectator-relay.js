@@ -14,6 +14,7 @@ const HOME_LOST_TRIES = 12;
 const HOME_DISTANCE = 280;
 const HOME_ANSWER_MS = 15000;
 const LOBBY_LIMIT = 4;
+const CHARACTER_LIMIT = 3;
 
 function mapName(packet) {
   return typeof packet === "string" && packet.startsWith('42["new_map"') ? /"name":"([^"]+)"/.exec(packet)?.[1] || "" : "";
@@ -29,8 +30,8 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now, { ma
     target.searchParams.sort();
     const key = target.href;
     if (feeds.has(key)) return feeds.get(key)(client);
-    const lobby = !target.searchParams.has("secret");
-    if (lobby && [...rooms].filter((open) => open.lobby).length >= LOBBY_LIMIT) {
+    const who = target.searchParams.get("secret") || "";
+    if ([...rooms].filter((open) => open.who === who).length >= (who ? CHARACTER_LIMIT : LOBBY_LIMIT)) {
       client.on("error", () => {});
       return client.close();
     }
@@ -61,7 +62,7 @@ module.exports = function spectatorRelay(WebSocket, redact, now = Date.now, { ma
     let retried = false;
     let lastFullAt = 0;
     let floor = null;
-    const room = { lobby, viewers, waiting, lastFullAt: () => lastFullAt };
+    const room = { who, viewers, waiting, lastFullAt: () => lastFullAt };
     rooms.add(room);
     let arriving = null;
     let floorTimeout;

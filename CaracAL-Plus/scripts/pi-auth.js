@@ -271,7 +271,15 @@ function public_view() {
   return !/^(0|false|no)$/i.test(process.env.PI_PUBLIC_VIEW || "");
 }
 
+let serves_dashboard = true;
+
+/** Called by the game client server: whatever host a request names, nothing there is part of the dashboard that visitors may read. */
+function without_dashboard() {
+  serves_dashboard = false;
+}
+
 function is_monitor_request(request) {
+  if (!serves_dashboard) return false;
   const host = String(request.headers && request.headers.host || "").toLowerCase();
   const publicHost = String(process.env.PI_PUBLIC_MONITOR_HOST || "").trim().toLowerCase();
   return (publicHost !== "" && host.replace(/:\d+$/, "") === publicHost) || host.endsWith(":" + (Number(process.env.PI_MONITOR_PORT) || 9024));
@@ -684,6 +692,7 @@ module.exports = {
   authenticated,
   authorize_websocket,
   express_middleware,
+  without_dashboard,
   filter_public_storage_entries,
   handle_node_auth,
   public_view,

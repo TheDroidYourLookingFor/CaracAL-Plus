@@ -17652,6 +17652,7 @@
       more.open = operationsLiveDiagnostics;
       more.append(operationsMake("summary", "", "Combat Diagnostics (advanced)"), statGrid([
         ["DPS (session)", selected.dps],
+        ...(selSpFrame?.self?.uptime ? [["Attack uptime (1 min)", `${selSpFrame.self.uptime.percent}%${selSpFrame.self.uptime.why ? " · " + selSpFrame.self.uptime.why : ""}`]] : []),
         ...(impacts ? [
           ["Recent impacts", impacts.samples], ["Avg HP error", impacts.meanHpError],
           ["Est. overheal", impacts.estimatedOverheal], ["Missed low HP", impacts.emergencyMisses],

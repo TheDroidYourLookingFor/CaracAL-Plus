@@ -57,6 +57,7 @@ const site_config = require("../../../scripts/site-config");
 const game_files = require("../game_files");
 const bwi = require("bot-web-interface");
 require("../src/table-changes").sendOnlyChanges(require("bot-web-interface/Client"));
+require("../src/viewer-list").oneEntryPerViewer(bwi, require("bot-web-interface/Publisher"));
 const monitoring_util = require("../monitoring_util");
 const express = require("express");
 const fs_regular = require("node:fs");
@@ -1806,6 +1807,17 @@ async function fetch_client_version_source(url) {
   return response.text();
 }
 
+let client_update_check = { at: 0, answer: null };
+
+/** The game's pages are read once in five minutes for everybody who asks. */
+function shared_client_update_check() {
+  if (!client_update_check.answer || Date.now() - client_update_check.at > 300000) {
+    const check = client_update_check = { at: Date.now(), answer: check_pi_client_update() };
+    check.answer.catch(() => { if (client_update_check === check) client_update_check = { at: 0, answer: null }; });
+  }
+  return client_update_check.answer;
+}
+
 async function check_pi_client_update() {
   const [homepage, comm] = await Promise.all([
     fetch_client_version_source("https://adventure.land/"),
@@ -2112,9 +2124,13 @@ function install_monitor_wrapper(
     res.setHeader("Cache-Control", "no-store, max-age=0");
     res.json({ ok: true, frames: out });
   });
+  let spectator_streams = 0;
   wrapper.get("/pi-monitor/spectator/stream", (req, res) => {
     const wanted = typeof req.query.character === "string" && req.query.character.trim() ? req.query.character.trim() : "";
     const view = typeof req.query.view === "string" ? req.query.view.trim() : null;
+    if (spectator_streams >= 100 || view === null && !pi_auth.authenticated(req)) return res.status(view === null ? 401 : 503).json({ ok: false, error: view === null ? "Sign in for the whole feed" : "Too many viewers at the moment" });
+    spectator_streams += 1;
+    res.once("close", () => { spectator_streams -= 1; });
     const packed = view !== null && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""));
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
@@ -2617,7 +2633,7 @@ function install_monitor_wrapper(
   wrapper.get("/pi-client-update/check", async (req, res) => {
     try {
       return res.json({
-        ...await check_pi_client_update(),
+        ...await shared_client_update_check(),
         updateStatus: {
           inProgress: Boolean(client_update_in_progress),
           error: client_update_last_error,

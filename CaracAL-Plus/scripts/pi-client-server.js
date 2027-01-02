@@ -8,6 +8,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { URL } = require("node:url");
 const pi_auth = require("./pi-auth");
+pi_auth.without_dashboard();
 const site_config = require("./site-config");
 const { installBattleText } = require("./hub-battle-text");
 const { VIEWER_KEY, useViewerFiles, buildViewerFile } = require("./hub-viewer-files");
@@ -1585,17 +1586,28 @@ function assetUnchanged(req, res, tag) {
   return matches;
 }
 
+let hubPage = { at: 0, answer: null };
+
+/** The game's page for the Hub is asked for once in ten seconds, however many views are opened. */
+async function readHubPage() {
+  if (!hubPage.answer || Date.now() - hubPage.at > 10000) {
+    const asked = hubPage = { at: Date.now(), answer: fetchRemote("/hub", { method: "GET", headers: upstreamHeaders({ headers: {} }, true), redirect: "manual" })
+      .then(async (response) => ({ status: response.status, headers: response.headers, body: await response.arrayBuffer() })) };
+    asked.answer.then((page) => { if (page.status !== 200 && hubPage === asked) hubPage = { at: 0, answer: null }; }, () => { if (hubPage === asked) hubPage = { at: 0, answer: null }; });
+  }
+  const { status, headers, body } = await hubPage.answer;
+  return { status, headers, arrayBuffer: async () => body.slice(0) };
+}
+
 async function readHubAsset(remotePath) {
   const url = new URL(remotePath, REMOTE_ORIGIN);
   const page = url.pathname === "/hub";
-  if (url.searchParams.has("pi_viewer")) url.searchParams.delete("pi_viewer");
+  for (const name of new Set(url.searchParams.keys())) if (!page && name !== "v" && !name.startsWith("pi_")) url.searchParams.delete(name);
+  const key = url.pathname + url.search;
+  url.searchParams.delete("pi_viewer");
   const source = page ? "/hub" : url.pathname + url.search;
   const load = async () => {
-    const response = await fetchRemote(source, {
-      method: "GET",
-      headers: page ? upstreamHeaders({ headers: {} }, true) : {},
-      redirect: "manual",
-    });
+    const response = page ? await readHubPage() : await fetchRemote(source, { method: "GET", headers: {}, redirect: "manual" });
     const type = response.headers.get("content-type") || "application/octet-stream";
     const headers = new Headers({ "content-type": type });
     const policy = response.headers.get("cache-control") || "";
@@ -1607,7 +1619,7 @@ async function readHubAsset(remotePath) {
     const body = transformHubAsset(Buffer.from(await response.arrayBuffer()), remotePath, type, response.status);
     return { status: response.status, headers, body, cacheable, ttl, tag: cacheable ? assetTag(body) : null };
   };
-  return page ? load() : readPublicHub(JSON.stringify([VERSION, HUB_PARTY_PORTRAIT_CACHE_KEY, VIEWER_KEY, remotePath]), 300000, load);
+  return page ? load() : readPublicHub(JSON.stringify([VERSION, HUB_PARTY_PORTRAIT_CACHE_KEY, VIEWER_KEY, key]), 300000, load);
 }
 
 async function proxyRemote(
@@ -1747,7 +1759,7 @@ function handleGameWebSocketUpgrade(req, socket, head) {
       upstreamUrl.searchParams.delete("secret");
     }
   }
-  const websocketServer = new WebSocketServer({ noServer: true, perMessageDeflate: { threshold: 200, zlibDeflateOptions: { level: 4 } } });
+  const websocketServer = new WebSocketServer({ noServer: true, maxPayload: isSpectator ? 65536 : 4194304, perMessageDeflate: { threshold: 200, zlibDeflateOptions: { level: 4 } } });
   websocketServer.handleUpgrade(req, socket, head, (client) => {
     client.on("error", () => {});
     if (isSpectator) {
